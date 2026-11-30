@@ -8,7 +8,7 @@
 <h3 align="center">Your Apple Health data, on a server you own.</h3>
 
 <p align="center">
-  A self-hosted dashboard for the <a href="https://apps.apple.com/app/id6759843047">HealthSave</a> iPhone app.<br>
+  A self-hosted dashboard for the <a href="https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&amp;ct=github-observatory&amp;mt=8">HealthSave</a> iPhone app.<br>
   Sleep, activity, blood tests and a whole year of records, each read against your own baseline.<br>
   No HealthSave account. Nothing leaves your server unless you choose.
 </p>
@@ -18,7 +18,7 @@
   <a href="https://github.com/umutkeltek/healthsave-observatory/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/umutkeltek/healthsave-observatory/ci.yml?style=for-the-badge&label=CI&logo=githubactions&logoColor=white&color=111318" alt="CI"></a>
   <a href="LICENSING.md"><img src="https://img.shields.io/badge/License-Elastic%202.0-111318?style=for-the-badge" alt="License: Elastic 2.0"></a>
   <a href="docs/operations/deployment.md"><img src="https://img.shields.io/badge/Docker-amd64%20%C2%B7%20arm64-111318?style=for-the-badge&logo=docker&logoColor=2496ED" alt="Docker images for amd64 and arm64"></a>
-  <a href="https://apps.apple.com/app/id6759843047"><img src="https://img.shields.io/badge/Download%20on%20the-App%20Store-0D96F6?style=for-the-badge&logo=apple&logoColor=white" alt="Download HealthSave on the App Store"></a>
+  <a href="https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&amp;ct=github-observatory&amp;mt=8"><img src="https://img.shields.io/badge/Download%20on%20the-App%20Store-0D96F6?style=for-the-badge&logo=apple&logoColor=white" alt="Download HealthSave on the App Store"></a>
 </p>
 
 <p align="center">
@@ -183,7 +183,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 
 | Source | How it connects | Status |
 |---|---|---|
-| **Apple Health**: Apple Watch, iPhone, and apps that write to it, such as Oura, Withings and many Garmin watches | [HealthSave](https://apps.apple.com/app/id6759843047) iPhone app | Ready |
+| **Apple Health**: Apple Watch, iPhone, and apps that write to it, such as Oura, Withings and many Garmin watches | [HealthSave](https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&ct=github-observatory&mt=8) iPhone app | Ready |
 | **Whoop**, **Amazfit / Zepp** | Direct plugins ([guide](docs/capture/plugins-whoop-amazfit.md)) | Early |
 | **Garmin Connect**, **Samsung / Huawei Health** | File importers ([guide](docs/capture/importers-garmin-samsung.md)) | Ready |
 | **Polar**, **Google Health** | Direct plugins ([`plugins/sources`](plugins/sources)) | Experimental |
@@ -224,7 +224,7 @@ The API stores every reading with the device it came from. The worker computes f
 
 More detail: [Privacy and egress](docs/concepts/privacy-and-egress.md) and [Security](docs/operations/security.md).
 
-The iPhone app also works without Observatory. Its dashboard, trends, and CSV, JSON and PDF export need no server, and it can write Home Assistant sensors directly. See [healthsave.app](https://healthsave.app/).
+The iPhone app also works without Observatory. Its dashboard, trends, and CSV, JSON and PDF export need no server, and it can write Home Assistant sensors directly. See [healthsave.app](https://healthsave.app/?utm_source=github-observatory).
 
 ## Setup
 
@@ -343,7 +343,7 @@ healthsave doctor --json
 | [Connect HealthSave](docs/connect-healthsave.md) | [Web vs Grafana](docs/surfaces/web-vs-grafana.md) | [API](docs/api/index.md) | [Participants](docs/operations/participants.md) |
 | [Troubleshooting](docs/operations/troubleshooting.md) | [Privacy and egress](docs/concepts/privacy-and-egress.md) | [Local LLM](docs/operations/local-llm.md) | [Development](docs/development/dev-setup.md) |
 
-Guides for the iPhone app, a metric reference and free in-browser tools are at **[healthsave.app](https://healthsave.app/)**: [Observatory](https://healthsave.app/observatory/) · [export guide](https://healthsave.app/export-health-data.html) · [metric reference](https://healthsave.app/metrics/) · [Apple Health XML to CSV converter](https://healthsave.app/tools/health-export-to-csv/), which runs in your browser.
+Guides for the iPhone app, a metric reference and free in-browser tools are at **[healthsave.app](https://healthsave.app/?utm_source=github-observatory)**: [Observatory](https://healthsave.app/observatory/?utm_source=github-observatory) · [export guide](https://healthsave.app/export-health-data.html?utm_source=github-observatory) · [metric reference](https://healthsave.app/metrics/?utm_source=github-observatory) · [Apple Health XML to CSV converter](https://healthsave.app/tools/health-export-to-csv/?utm_source=github-observatory), which runs in your browser.
 
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security reports: [SECURITY.md](SECURITY.md) · Releases: [CHANGELOG.md](CHANGELOG.md)
 

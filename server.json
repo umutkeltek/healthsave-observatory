@@ -8,7 +8,7 @@
     "source": "github",
     "subfolder": "packages/mcp"
   },
-  "websiteUrl": "https://healthsave.app/observatory/",
+  "websiteUrl": "https://healthsave.app/observatory/?utm_source=mcp-registry",
   "version": "1.5.4",
   "packages": [
     {
