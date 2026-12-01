@@ -3,7 +3,8 @@
 One version, stated in the places that must agree before a tag ships:
 ``pyproject.toml``, the FastAPI app in ``apps/api/server/main.py`` (which
 ``contracts/openapi/v1.locked.json`` snapshots), the release image tag
-``docker-compose.yml`` pulls by default, and a ``## [X.Y.Z]`` section in
+``docker-compose.yml`` pulls by default, the release the connector setup files
+name (``server.json``, ``llms-install.md``, ``docs/mcp.md``), and a ``## [X.Y.Z]`` section in
 ``CHANGELOG.md`` that becomes the GitHub Release notes.
 
 Usage:
@@ -70,6 +71,33 @@ def mcp_versions(root: Path = REPO_ROOT) -> dict[str, str]:
     return found
 
 
+# The connector setup files name a release by hand: the MCP Registry entry, the
+# install guide AI agents read, and the MCP page. A pinned image or git tag
+# (``healthsave-observatory:vX.Y.Z``, ``healthsave-observatory@vX.Y.Z``) or a
+# release written as `vX.Y.Z` in backticks counts.
+SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md")
+SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|`)v(\d+\.\d+\.\d+)")
+
+
+def setup_file_versions(root: Path = REPO_ROOT) -> dict[str, set[str]]:
+    """Releases each connector setup file names, for the files that exist.
+
+    A person or an AI agent copies these lines as they are, so after a release
+    they must name that release (RELEASING.md, step 1).
+    """
+    found: dict[str, set[str]] = {}
+    for name in SETUP_FILES:
+        path = root / name
+        if not path.exists():
+            continue
+        text = path.read_text()
+        pins = set(SETUP_PIN.findall(text))
+        if name == "server.json":
+            pins.add(json.loads(text).get("version", "nothing"))
+        found[name] = pins
+    return found
+
+
 def compose_image_versions(root: Path = REPO_ROOT) -> set[str]:
     """Release versions whose images docker-compose.yml pulls by default.
 
@@ -114,6 +142,13 @@ def problems(version: str, root: Path = REPO_ROOT) -> list[str]:
     for where, value in stated.items():
         if value != version:
             found.append(f"{where} says {value}, release is {version}")
+    for where, pins in setup_file_versions(root).items():
+        if pins != {version}:
+            names = ", ".join(sorted(pins)) or "no release"
+            found.append(
+                f"{where} names {names}, release is {version} "
+                f"(move it to v{version}: RELEASING.md step 1)"
+            )
     pulled = compose_image_versions(root)
     if pulled != {version}:
         names = ", ".join(sorted(pulled)) or "no ghcr.io release image"

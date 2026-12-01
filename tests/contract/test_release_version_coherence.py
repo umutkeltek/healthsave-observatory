@@ -150,3 +150,38 @@ def test_the_mcp_server_must_say_the_release_it_ships_in(tmp_path: Path) -> None
     (root / "packages/mcp/pyproject.toml").write_text('[project]\nname = "m"\nversion = "1.3.0"\n')
     (root / "packages/mcp/healthsave_mcp/__init__.py").write_text('__version__ = "1.4.0"\n')
     assert problems("1.4.0", root) == ["packages/mcp/pyproject.toml says 1.3.0, release is 1.4.0"]
+
+
+def test_the_connector_setup_files_must_name_the_release(tmp_path: Path) -> None:
+    root = _fake_repo(
+        tmp_path,
+        pyproject="1.5.4",
+        app="1.5.4",
+        lock="1.5.4",
+        changelog="## [1.5.4] - 2026-12-01\n\n- notes\n",
+    )
+    (root / "docs").mkdir()
+    (root / "server.json").write_text(
+        json.dumps(
+            {
+                "version": "1.5.4",
+                "packages": [{"identifier": "ghcr.io/o/healthsave-observatory:v1.5.4"}],
+            }
+        )
+    )
+    (root / "llms-install.md").write_text(
+        "`v1.5.4` below is the current release.\n"
+        "--from git+https://github.com/o/healthsave-observatory@v1.5.4#subdirectory=packages/mcp\n"
+    )
+    (root / "docs/mcp.md").write_text(
+        "uvx --from git+https://github.com/o/healthsave-observatory@v1.5.3#subdirectory=packages/mcp\n"
+        "Elevation gain needs Observatory 1.5.0 or later.\n"
+    )
+    assert problems("1.5.4", root) == [
+        "docs/mcp.md names 1.5.3, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)",
+    ]
+
+    (root / "docs/mcp.md").write_text("No pinned release here.\n")
+    assert problems("1.5.4", root) == [
+        "docs/mcp.md names no release, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)",
+    ]

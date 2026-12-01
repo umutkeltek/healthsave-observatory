@@ -9,8 +9,10 @@ Tags are `vX.Y.Z` ([semantic versioning](https://semver.org)). The version is
 stated in `pyproject.toml` and in the FastAPI app (`apps/api/server/main.py`),
 and the OpenAPI lock snapshots it. `docker-compose.yml` pulls that release's
 images by default (`${HEALTHSAVE_VERSION:-vX.Y.Z}`), so a checkout of a tag runs
-the images built from it. `tests/contract/test_release_version_coherence.py`
-fails CI when any of them disagree.
+the images built from it. The connector setup files (`server.json`,
+`llms-install.md`, `docs/mcp.md`) name the release too.
+`tests/contract/test_release_version_coherence.py` fails CI when any of them
+disagree.
 
 - **Patch** (`1.1.0` → `1.1.1`): fixes and docs only. No new route, field,
   migration or setting.
@@ -34,10 +36,16 @@ Plugins carry their own versions, independent of the server.
 
 ## Cutting a release
 
-1. Bump the version in `pyproject.toml`, `apps/api/server/main.py` and the
-   image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
+1. Bump the version in `pyproject.toml`, `apps/api/server/main.py`, the MCP
+   server (`packages/mcp/pyproject.toml`, `packages/mcp/healthsave_mcp/__init__.py`)
+   and the image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
    pinned environment). The lock diff should be the `info.version` line plus
    any surface change you meant to make.
+   Move the release named in the three connector setup files to `vX.Y.Z` as
+   well: `server.json` (`version` and the image tag), `llms-install.md` and
+   `docs/mcp.md`. People and AI agents copy these lines as they are, so an old
+   tag sends them to an old server. `grep -n 'v[0-9]' server.json llms-install.md docs/mcp.md`
+   lists them; the release check names any you missed.
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to the top of `CHANGELOG.md`. Write
    it for the person running the server: how to upgrade, what was fixed, what
    was added, and what stays compatible.
@@ -57,6 +65,11 @@ Plugins carry their own versions, independent of the server.
    Release exist, and that both packages are public, before you announce the
    release: `docker-compose.yml` pulls these images, so a missing or private
    one breaks every fresh install.
+6. Publish `server.json` to the MCP Registry for the new release, after its
+   images exist: `mcp-publisher login dns --domain healthsave.app --private-key <the
+   domain's registry key>`, then `mcp-publisher publish` and `mcp-publisher logout`.
+   Check that the new version is the latest:
+   `curl -s 'https://registry.modelcontextprotocol.io/v0.1/servers?search=healthsave'`.
 
 ## Never
 

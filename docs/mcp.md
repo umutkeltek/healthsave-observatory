@@ -27,18 +27,24 @@ population. Nothing is a diagnosis.
 
 ## Set it up (one line)
 
-On the computer that runs your Observatory:
+On the computer that runs your Observatory, in its folder
+(`~/healthsave-observatory` if you used `npx healthsave` or the install script):
 
 ```bash
-healthsave mcp
+cd ~/healthsave-observatory
+./healthsave mcp
 ```
+
+`./healthsave` is the command inside that folder. If you put it on your PATH
+(`./healthsave install-cli`), plain `healthsave mcp` works too; the other
+`healthsave mcp` lines on this page mean the same command.
 
 It makes a read-only key the first time, then prints one setup line per AI client
 with this server's address and that key filled in. Paste the line on the computer
 where your AI runs. For Claude Code it looks like this:
 
 ```bash
-claude mcp add healthsave -e HEALTHSAVE_URL=http://192.168.1.20:8000 -e HEALTHSAVE_API_KEY=<your read key> -- uvx --from "git+https://github.com/umutkeltek/healthsave-observatory@v1.5.3#subdirectory=packages/mcp" healthsave-mcp
+claude mcp add healthsave -e HEALTHSAVE_URL=http://192.168.1.20:8000 -e HEALTHSAVE_API_KEY=<your read key> -- uvx --from "git+https://github.com/umutkeltek/healthsave-observatory@v1.5.4#subdirectory=packages/mcp" healthsave-mcp
 ```
 
 Then ask Claude about your sleep. `claude mcp list` shows `healthsave` as connected.
