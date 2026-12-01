@@ -7,9 +7,11 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [Unreleased]
+## [1.5.4] - 2026-12-01
 
 ### Upgrade
+
+- Run `healthsave update --to v1.5.4` to update your server.
 
 - If you connected Whoop, run the Whoop back-fill once after the update
   (dry run first). It turns the Whoop recovery readings your server already
@@ -22,6 +24,8 @@ Plugins carry their own versions.
   ```
 
 ### Fixed
+
+- Daily syncs now reuse database queries across different batch sizes. On Linux, 30 synthetic days of Apple Health data peaked at 136.3 MB of API memory, down from 1,201 MB.
 
 - **Whoop recovery readings show.** Whoop's HRV (as RMSSD, never SDNN),
   resting heart rate and blood oxygen now reach the pages, the metric list
