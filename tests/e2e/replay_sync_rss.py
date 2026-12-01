@@ -9,9 +9,10 @@ allocations between requests. The HTTP client runs in a separate process.
 import hashlib
 import json
 import os
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPConnection
 from pathlib import Path
-from urllib.request import Request, urlopen
 from uuid import UUID
 
 LIMIT_BYTES = 250_000_000
@@ -24,7 +25,7 @@ def peak_rss() -> int:
     raise RuntimeError("Linux process high-water mark is unavailable")
 
 
-def post_day(day: int, run_id: str) -> int:
+def post_day(api: HTTPConnection, day: int, run_id: str) -> int:
     start = datetime(2023, 1, 1, tzinfo=UTC) + timedelta(days=day)
     metrics = (
         ("heart_rate", "count/min", 72, 1000 + (day * 113) % 525),
@@ -53,9 +54,10 @@ def post_day(day: int, run_id: str) -> int:
             dict(schema_version=2, metric=metric, batch_index=0, total_batches=1, samples=samples)
         ).encode()
         digest = hashlib.sha256(body).hexdigest()
-        request = Request(
-            "http://127.0.0.1:8000/api/v2/apple/batch",
-            data=body,
+        api.request(
+            "POST",
+            "/api/v2/apple/batch",
+            body=body,
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": os.getenv("API_KEY", ""),
@@ -63,7 +65,8 @@ def post_day(day: int, run_id: str) -> int:
                 "X-HealthSave-Payload-Hash": f"sha256:{digest}",
             },
         )
-        with urlopen(request, timeout=120) as response:
+        with api.getresponse() as response:
+            assert response.status == 200, (day, metric, response.status)
             receipt = json.load(response)
         assert receipt["status"] == "processed", (day, metric, receipt["status"])
         assert receipt["records_accepted"] == count and receipt["records_rejected"] == 0
@@ -74,8 +77,9 @@ def post_day(day: int, run_id: str) -> int:
 if __name__ == "__main__":
     run_id = os.urandom(8).hex()
     total = 0
-    for day in range(30):
-        total += post_day(day, run_id)
-        peak = peak_rss()
-        print(f"day {day + 1}: {total} accepted, API peak {peak / 1e6:.1f} MB", flush=True)
-        assert peak < LIMIT_BYTES, f"day {day + 1}: API peak {peak} >= {LIMIT_BYTES} bytes"
+    with closing(HTTPConnection("localhost", 8000, timeout=120)) as api:
+        for day in range(30):
+            total += post_day(api, day, run_id)
+            peak = peak_rss()
+            print(f"day {day + 1}: {total} accepted, API peak {peak / 1e6:.1f} MB", flush=True)
+            assert peak < LIMIT_BYTES, f"day {day + 1}: API peak {peak} >= {LIMIT_BYTES} bytes"
