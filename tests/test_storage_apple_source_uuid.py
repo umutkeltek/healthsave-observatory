@@ -27,6 +27,7 @@ of the two-arm writer.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -67,10 +68,7 @@ class _Result:
 class _RecordingSession:
     """Captures every SQL statement issued by the writer.
 
-    Counts rows per INSERT by inspecting the positional ``:bpm_<n>`` bind
-    keys the writer emits (the writer reuses column names as bind keys
-    with a row suffix). One ``inserted_new`` flag per row across every
-    INSERT in the call.
+    Returns one flag per input record across every INSERT in the call.
     """
 
     def __init__(self, insert_flags: list[bool]):
@@ -90,13 +88,7 @@ class _RecordingSession:
         sql = " ".join(str(statement).split())
         self.calls.append((sql, params or {}))
         if "INSERT INTO" in sql:
-            # Discover row count from the highest positional bind suffix.
-            rows_in_this_insert = 1
-            for key in params or {}:
-                for suffix in key.split("_"):
-                    if suffix.isdigit():
-                        rows_in_this_insert = max(rows_in_this_insert, int(suffix) + 1)
-                        break
+            rows_in_this_insert = len(json.loads(params["records"])) if "records" in params else 1
             rows = [
                 {"inserted_new": bool(self.insert_flags.pop(0))} for _ in range(rows_in_this_insert)
             ]

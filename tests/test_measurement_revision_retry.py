@@ -188,7 +188,7 @@ async def test_postwrite_eligibility_uses_complete_arbiter_identity():
     sql, params = session.execute.await_args.args
     for key, value in identity.items():
         assert f"existing.{key} = incoming.{key}" in str(sql)
-        assert params[f"{key}_0"] == value
+        assert params[key] == [value]
 
 
 _SLEEP_ROW = {

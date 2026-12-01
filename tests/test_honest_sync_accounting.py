@@ -10,6 +10,7 @@ is a rejection. These tests pin that distinction at the writer boundary.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -152,7 +153,7 @@ async def test_generic_metric_in_batch_duplicate_is_deduped_not_rejected():
     ]
     assert batch_calls, "expected a quantity_samples upsert"
     sql, params = batch_calls[0]
-    bound_times = [v for k, v in params.items() if k == "time" or k.startswith("time_")]
+    bound_times = [row["time"] for row in json.loads(params["records"])]
     assert len(bound_times) == len(set(bound_times)) == 2
 
 

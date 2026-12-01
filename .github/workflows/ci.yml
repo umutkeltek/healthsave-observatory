@@ -121,6 +121,11 @@ jobs:
           E2E_DATABASE_URL=postgresql://healthsave:${DB_PASSWORD}@localhost:5432/healthsave \
           pytest -m e2e -q tests/e2e
 
+      - name: Replay 30 daily syncs under the API memory budget
+        run: |
+          docker compose -p hdh-e2e up -d --wait --force-recreate --no-deps api
+          docker compose -p hdh-e2e exec -T api python - < tests/e2e/replay_sync_rss.py
+
       - name: Teardown
         if: always()
         run: docker compose -p hdh-e2e down -v

@@ -28,13 +28,13 @@ from analysis.config import AnalysisConfig  # noqa: E402
 
 
 def _explode_batched_params(params: dict) -> list[dict]:
-    """Normalize PERFORMANCE-001 batched binds into per-row dicts.
-
-    Production code binds multi-row inserts positionally as ``:column_i``.
-    Tests historically expected one row per call; this helper decodes the
-    positional binds back to ``{column: value}`` dicts, one per row, while
-    leaving named-binds (single-row or upstream paths) unchanged.
-    """
+    """Decode bound batches back into the rows PostgreSQL receives."""
+    if set(params) == {"records"}:
+        return json.loads(params["records"])
+    if isinstance(params.get("owner_id"), list):
+        return [
+            dict(zip(params, values, strict=True)) for values in zip(*params.values(), strict=True)
+        ]
     column_to_values: dict[str, dict[int, object]] = {}
     for key, value in params.items():
         if "_" in key:
@@ -143,19 +143,7 @@ class StorageBreakdownSession(FakeSession):
         if "healthsave_sync_receipts" in sql:
             return await FakeSession.execute(self, statement, params)
         if "INSERT INTO heart_rate" in sql:
-            # PERFORMANCE-001: one execute call carries the whole batch.
-            # Count distinct positional indices across the bound params to
-            # figure out how many rows are in this batch, then return one
-            # ``inserted_new`` row per sample in order.
-            if params:
-                indices = {
-                    int(key.rpartition("_")[2])
-                    for key in params
-                    if "_" in key and key.rpartition("_")[2].isdigit()
-                }
-                batch_size = max(len(indices), 1) if indices else 1
-            else:
-                batch_size = 1
+            batch_size = len(_explode_batched_params(params or {}))
             rows = [{"inserted_new": bool(self.insert_flags.pop(0))} for _ in range(batch_size)]
             return FakeResult(rows=rows)
         if sql.startswith("SELECT id FROM devices"):

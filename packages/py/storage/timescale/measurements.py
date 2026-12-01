@@ -42,6 +42,7 @@ from normalization.parsers import (
     to_float,
     to_int,
 )
+from pydantic_core import to_json
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,27 +164,10 @@ async def _execute_batch_insert_with_flags(
 ) -> list[bool | None]:
     """PERFORMANCE-001: single-round-trip upsert of N rows; returns per-row flags.
 
-    Builds the canonical upsert shape:
-
-        INSERT INTO <table> (<sql_columns>) VALUES ...[, ...]
-        [ON CONFLICT (<cols>) DO UPDATE SET ...]
-        RETURNING (xmax = 0) AS inserted_new
-
-    ``sql_columns`` is the column list inside INSERT INTO (...) — DB column
-    names. ``bind_keys`` is the names of dict keys in each row, which become
-    the bind-parameter names ``:bind_key``. The two lists are paired
-    positionally: the i-th ``:bind_key_i`` placeholder gets the value of
-    dict[i][bind_keys[i]], and Postgres resolves the SQL column list
-    against the positional values. This handles legacy aliasing like
-    ``metric`` (bind) vs ``metric_name`` (column) without breaking.
-
-    Single-row batches keep the named-param contract (``{bind_key: value}``)
-    so existing tests that inspect bound parameters continue to work;
-    larger batches bind positionally as ``:bind_key_<index>``. RETURNING
-    flags are returned in input order.
-
-    PostgreSQL requires ``VALUES`` to come BEFORE ``ON CONFLICT``; the
-    helper handles that automatically.
+    A multi-row batch is one JSON recordset parameter. PostgreSQL reads each
+    field using the destination column's type. This keeps one compiled and
+    prepared statement per column set regardless of sample count. Single rows
+    retain their named binds; both paths return the same per-row flags.
     """
     if not rows:
         return []
@@ -215,16 +199,18 @@ async def _execute_batch_insert_with_flags(
         value = row.get(flag_column) if hasattr(row, "get") else None
         return [None if value is None else bool(value)]
 
-    # Multi-row batched path: positional binds ``:bind_key_<index>``.
-    tuples = ", ".join(
-        "(" + ", ".join(f":{key}_{i}" for key in bind_keys) + ")" for i in range(len(rows))
+    records = [
+        {column: row.get(key) for column, key in zip(sql_columns, bind_keys, strict=True)}
+        for row in rows
+    ]
+    sql = (
+        f"{insert_prefix} SELECT {', '.join(sql_columns)} "
+        f"FROM json_populate_recordset(NULL::{table}, CAST(:records AS json)) "
+        f"AS incoming{update_clause}{returning_clause}"
     )
-    sql = f"{insert_prefix} VALUES {tuples}{update_clause}{returning_clause}"
-    bound: dict[str, object] = {}
-    for i, row in enumerate(rows):
-        for key in bind_keys:
-            bound[f"{key}_{i}"] = row.get(key)
-    result = await session.execute(text(sql), bound)
+    result = await session.execute(
+        text(sql), {"records": to_json(records, inf_nan_mode="strings").decode()}
+    )
     mappings = getattr(result, "mappings", None)
     flags: list[bool | None] = []
     if mappings is None:
@@ -346,6 +332,17 @@ async def _ingest_metric(
     return await _ingest_generic(session, device_id, metric, samples, owner_id=owner_id)
 
 
+_INCOMING_IDENTITY_ROWS = """
+    unnest(CAST(:time AS timestamptz[]), CAST(:device_id AS integer[]),
+           CAST(:owner_id AS uuid[]), CAST(:source_uuid AS uuid[]))
+    AS incoming(time, device_id, owner_id, source_uuid)
+"""
+
+
+def _column_arrays(rows: list[dict], *keys: str) -> dict[str, list]:
+    return {key: [row[key] for row in rows] for key in keys}
+
+
 async def _promote_legacy_source_uuids(
     session: AsyncSession,
     table: str,
@@ -361,25 +358,12 @@ async def _promote_legacy_source_uuids(
     if not rows:
         return
 
-    values = []
-    params = {}
-    for index, row in enumerate(rows):
-        values.append(
-            f"(CAST(:time_{index} AS TIMESTAMPTZ), CAST(:device_id_{index} AS INTEGER), "
-            f"CAST(:owner_id_{index} AS UUID), CAST(:source_uuid_{index} AS UUID))"
-        )
-        params[f"time_{index}"] = row["time"]
-        params[f"device_id_{index}"] = row["device_id"]
-        params[f"owner_id_{index}"] = row["owner_id"]
-        params[f"source_uuid_{index}"] = row["source_uuid"]
-
     await session.execute(
         text(
             f"""
             UPDATE {table} AS existing
                SET source_uuid = incoming.source_uuid
-              FROM (VALUES {", ".join(values)})
-                   AS incoming(time, device_id, owner_id, source_uuid)
+              FROM {_INCOMING_IDENTITY_ROWS}
              WHERE existing.time = incoming.time
                AND existing.device_id = incoming.device_id
                AND existing.owner_id = incoming.owner_id
@@ -387,7 +371,7 @@ async def _promote_legacy_source_uuids(
                AND existing.source_uuid IS NULL
             """
         ),
-        params,
+        _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
     )
 
 
@@ -413,25 +397,12 @@ async def _supersede_revised_source_uuids(
     if not rows:
         return []
 
-    values = []
-    params = {}
-    for index, row in enumerate(rows):
-        values.append(
-            f"(CAST(:time_{index} AS TIMESTAMPTZ), CAST(:device_id_{index} AS INTEGER), "
-            f"CAST(:owner_id_{index} AS UUID), CAST(:source_uuid_{index} AS UUID))"
-        )
-        params[f"time_{index}"] = row["time"]
-        params[f"device_id_{index}"] = row["device_id"]
-        params[f"owner_id_{index}"] = row["owner_id"]
-        params[f"source_uuid_{index}"] = row["source_uuid"]
-
     result = await session.execute(
         text(
             f"""
             UPDATE {table} AS existing
             SET status = 'superseded'
-            FROM (VALUES {", ".join(values)})
-              AS incoming(time, device_id, owner_id, source_uuid)
+            FROM {_INCOMING_IDENTITY_ROWS}
             WHERE existing.time = incoming.time
               AND existing.device_id = incoming.device_id
               AND existing.owner_id = incoming.owner_id
@@ -449,7 +420,7 @@ async def _supersede_revised_source_uuids(
             RETURNING incoming.owner_id, incoming.source_uuid, incoming.time
             """
         ),
-        params,
+        _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
     )
     return [dict(row) for row in result.mappings().all()]
 
@@ -469,26 +440,18 @@ async def _retired_identity_is_superseded(
     """
     if not identities:
         return False
-    values = []
-    params = {}
-    for index, row in enumerate(identities):
-        values.append(
-            f"(CAST(:owner_id_{index} AS UUID), CAST(:source_uuid_{index} AS UUID), "
-            f"CAST(:time_{index} AS TIMESTAMPTZ))"
-        )
-        for key in ("owner_id", "source_uuid", "time"):
-            params[f"{key}_{index}"] = row[key]
     result = await session.execute(
         text(f"""
             SELECT 1 FROM {table} AS existing
-            JOIN (VALUES {", ".join(values)}) AS incoming(owner_id, source_uuid, time)
+            JOIN unnest(CAST(:owner_id AS uuid[]), CAST(:source_uuid AS uuid[]),
+                        CAST(:time AS timestamptz[])) AS incoming(owner_id, source_uuid, time)
               ON existing.owner_id = incoming.owner_id
              AND existing.source_uuid = incoming.source_uuid
              AND existing.time = incoming.time
             WHERE existing.status = 'superseded'
             LIMIT 1
         """),
-        params,
+        _column_arrays(identities, "owner_id", "source_uuid", "time"),
     )
     return result.first() is not None
 
@@ -502,15 +465,6 @@ async def _lock_identity_revision_rows(session: AsyncSession, table: str, rows: 
     incoming-identity order, which deadlocks opposite moves). Missing slots
     remain protected by the bounded uniqueness retry below.
     """
-    values = []
-    params = {}
-    for index, row in enumerate(rows):
-        values.append(
-            f"(CAST(:time_{index} AS TIMESTAMPTZ), CAST(:device_id_{index} AS INTEGER), "
-            f"CAST(:owner_id_{index} AS UUID), CAST(:source_uuid_{index} AS UUID))"
-        )
-        for key in ("time", "device_id", "owner_id", "source_uuid"):
-            params[f"{key}_{index}"] = row[key]
     await session.execute(
         text(
             f"""
@@ -518,8 +472,7 @@ async def _lock_identity_revision_rows(session: AsyncSession, table: str, rows: 
             FROM {table} AS existing
             WHERE EXISTS (
                 SELECT 1
-                FROM (VALUES {", ".join(values)})
-                    AS incoming(time, device_id, owner_id, source_uuid)
+                FROM {_INCOMING_IDENTITY_ROWS}
                 WHERE existing.owner_id = incoming.owner_id
                   AND existing.time = incoming.time
                   AND (
@@ -531,7 +484,7 @@ async def _lock_identity_revision_rows(session: AsyncSession, table: str, rows: 
             FOR UPDATE OF existing
             """
         ),
-        params,
+        _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
     )
 
 
