@@ -73,9 +73,9 @@ npx healthsave
 
 Pick **Basic setup**. It creates the passwords and an API key, then starts the default services. After that:
 
-1. Run `healthsave pair`. It prints your server's address, the API key and a QR code.
+1. Run `cd ~/healthsave-observatory && ./healthsave pair`. It prints your server's address and API key, plus a QR code if `qrencode` is installed.
 2. Scan the QR code with the iPhone Camera. HealthSave opens Server Sync with the address and key filled in. Tap **Sync Latest Changes** to send the last 7 days, or **Backfill Past Data** for your whole history (needs Pro).
-3. On the server, open **http://localhost:4173**. `healthsave pair` also shows the dashboard password.
+3. On the server, open **http://localhost:4173**. The pairing command also shows the dashboard password.
 
 Observatory is free. Sending the last 7 days by hand is free too: the Server Sync screen that opens after you scan the QR code sends them without Pro. Your whole history (**Backfill Past Data**) and automatic sync (in the background and each time you open the app) need HealthSave Pro, a one-time purchase in the iPhone app; with Pro you can also open Server Sync from Settings at any time. Without Pro, scan the code again to send more. [What is free and what needs Pro](docs/connect-healthsave.md#free-and-pro). Other ways to install are under [Setup](#setup).
 
