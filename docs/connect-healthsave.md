@@ -8,18 +8,18 @@ HealthSave expects a **base server URL** and appends API paths itself.
 
 With the QR code (sending the last 7 days works without Pro):
 
-1. On the server, run `healthsave pair`. It prints the server URL, the API key and a QR code.
+1. On the server, run `./healthsave pair` from the Observatory checkout. It prints the server URL and API key. If a QR code is missing, install `qrencode` on the server and run the command again.
 2. Scan the QR code with the iPhone Camera. HealthSave opens **Server Sync** with the URL and key filled in.
 3. Tap **Sync Latest Changes** to send the last 7 days. To send your whole history, tap **Backfill Past Data** (needs Pro).
 
 By typing it in (needs Pro):
 
 1. Open **HealthSave -> Settings -> Server Sync**.
-2. Set **Server URL** to the backend URL printed by `healthsave pair`, for example `http://<server-lan-ip>:8000`.
-3. Set the **API key** that `healthsave pair` prints. Setup generates one, and the server refuses requests without it.
+2. Set **Server URL** to the backend URL printed by `./healthsave pair`, for example `http://<server-lan-ip>:8000`.
+3. Set the **API key** that `./healthsave pair` prints. Setup generates one, and the server refuses requests without it.
 4. Tap **Sync Latest Changes**.
 
-iOS will not sync to `localhost` from the phone; use the backend's LAN IP. Running `healthsave doctor` prints the exact URL to paste into the app.
+Use the backend's LAN IP when syncing from the phone. Running `./healthsave doctor` from the checkout prints the exact URL to paste into the app.
 
 ## Free and Pro
 

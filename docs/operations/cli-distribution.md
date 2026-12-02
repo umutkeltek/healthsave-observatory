@@ -6,20 +6,7 @@ Package managers install a thin bootstrapper. Stack operations live in the check
 
 ## Human Commands
 
-Install once:
-
-```bash
-npm i -g healthsave
-healthsave onboard
-```
-
-No global install:
-
-```bash
-npx healthsave
-```
-
-Both commands open the guided onboarding/control center. Users should not need to type a long setup command for the normal path.
+To install with npm, follow the [README Quick start](../../README.md#quick-start). Once installed, run `./healthsave onboard` from the Observatory checkout to open the control center.
 
 ## npm / npx
 
@@ -64,24 +51,18 @@ Neither command removes the checkout directory, running containers, Docker volum
 
 ## Scriptable Commands
 
-Agents, CI, and remote automation should use named commands:
+Agents, CI, and remote automation should use named commands from the Observatory checkout:
 
 ```bash
 set -euo pipefail
-healthsave setup basic --no-input
-healthsave doctor --json
-healthsave status --json
-healthsave layers --json
-healthsave logs api
+./healthsave setup basic --no-input
+./healthsave doctor --json
+./healthsave status --json
+./healthsave layers --json
+./healthsave logs api
 ```
 
-No-install automation on a clean machine:
-
-```bash
-npx --yes healthsave setup basic --no-input
-```
-
-That command belongs in automation docs. It should not be the main human install experience.
+On a clean machine, the [README Quick start](../../README.md#quick-start) shows the npm command for unattended Basic setup.
 
 ## Local Verification Before npm Publish
 

@@ -18,20 +18,9 @@ Recommended:
 curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash
 ```
 
-Package-manager path:
+With Node.js, follow the [README Quick start](../../README.md#quick-start) to install Observatory and run Basic setup.
 
-```bash
-npm i -g healthsave
-healthsave onboard
-```
-
-No global install:
-
-```bash
-npx healthsave
-```
-
-`healthsave onboard` opens the control center for setup, stack up/down, optional layer toggles, doctor/status, logs, verification, and local CLI installation.
+From your Observatory checkout, `./healthsave onboard` opens the control center for setup, stack up/down, optional layer toggles, doctor/status, logs, verification, and local CLI installation.
 
 ## Default Stack
 
@@ -131,7 +120,7 @@ If you would rather have this done for you, [Observatory Care](https://healthsav
 
 ## Connect iOS App
 
-Run `healthsave pair` and scan its QR code with the iPhone Camera: HealthSave opens Server Sync with the address and key filled in (without Pro it sends the last 7 days; your whole history needs Pro). Or, with HealthSave Pro, open Settings -> Server Sync and use the LAN URL printed by `healthsave doctor`, for example:
+From your Observatory checkout, run `./healthsave pair` and scan its QR code with the iPhone Camera. If the code is missing, install `qrencode` and run the command again. HealthSave opens Server Sync with the address and key filled in. You can send the last 7 days without Pro. To enter the settings by hand with HealthSave Pro, use the LAN URL printed by `./healthsave doctor`, for example:
 
 ```text
 http://<server-lan-ip>:8000

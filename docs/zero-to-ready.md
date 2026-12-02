@@ -14,18 +14,7 @@ This guide takes a clean machine from no checkout to a running HealthSave Observ
 
 ## 2. Open Onboarding
 
-Recommended when Node.js is available:
-
-```bash
-npm i -g healthsave
-healthsave onboard
-```
-
-No global install:
-
-```bash
-npx healthsave
-```
+With Node.js, follow the [README Quick start](../README.md#quick-start). It installs the stack and runs Basic setup.
 
 Server or clean-machine installer. Docker Compose v2 still needs to be installed and running:
 
@@ -39,7 +28,7 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.ps1 | iex
 ```
 
-All paths open the same guided control center. Use arrow keys and Enter. Choose Basic setup for the first run unless you already know you need custom passwords, an API key, local AI, or optional layers.
+The shell and PowerShell installers open the guided control center. Use the arrow keys and Enter to choose Basic setup or configure custom passwords, local AI or optional layers.
 
 ## 3. Basic Setup
 
@@ -95,14 +84,14 @@ Do not use `localhost` from the phone.
 
 ## 5. Connect HealthSave iOS
 
-The quickest way: scan the QR code that `healthsave pair` prints with the iPhone Camera. HealthSave opens Server Sync with the URL and key filled in; tap **Sync Latest Changes** to send the last 7 days (no Pro needed), or **Backfill Past Data** for your whole history (needs Pro).
+From your Observatory checkout, run `./healthsave pair` and scan the QR code with the iPhone Camera. If the code is missing, install `qrencode` and run the command again. HealthSave opens Server Sync with the URL and key filled in. Tap **Sync Latest Changes** to send the last 7 days (no Pro needed), or **Backfill Past Data** for your whole history (needs Pro).
 
 To type it in instead (needs HealthSave Pro):
 
 1. Open HealthSave on iPhone.
 2. Go to Settings -> Server Sync.
-3. Set Server URL to the LAN URL printed by `healthsave pair`.
-4. Set the API key that `healthsave pair` prints (setup generates one).
+3. Set Server URL to the LAN URL printed by `./healthsave pair`.
+4. Set the API key that `./healthsave pair` prints (setup generates one).
 5. Tap **Sync Latest Changes**.
 
 Automatic sync needs Pro. See [Connect HealthSave](connect-healthsave.md#free-and-pro).
@@ -166,7 +155,7 @@ healthsave layers --json
 healthsave logs api
 ```
 
-Fresh machines without a global install can use `npx --yes healthsave setup basic --no-input`. That is an automation command, not the main human install path.
+On a fresh machine, the [README Quick start](../README.md#quick-start) shows the npm command for unattended Basic setup.
 
 ## 10. Manual Checkout
 

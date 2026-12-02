@@ -65,10 +65,10 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 
 ## Quick start
 
-You need [Docker Compose v2](https://docs.docker.com/compose/install/) on macOS, Linux, or Windows through WSL2.
+You need Node.js and [Docker Compose v2](https://docs.docker.com/compose/install/) on macOS, Linux, or Windows through WSL2.
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.5.4 --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.5.4 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 The command installs Observatory v1.5.4 and runs **Basic setup**, which creates the passwords and an API key, then starts the default services. After that:
@@ -196,7 +196,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 
 ### Data out, only where you send it
 
-- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you used `npx healthsave` or the install script), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
+- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start or used the shell installer), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
 - **Home Assistant and MQTT.** Publish the signals you pick as sensors. See [Home Assistant & MQTT](docs/integrations/home-assistant.md).
 - **Grafana.** Bundled, for your own SQL charts. See [Grafana](docs/surfaces/grafana.md).
 - **API and export.** A read API under `/api/v2`, plus CSV and JSON export. See [API](docs/api/index.md).

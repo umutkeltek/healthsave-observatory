@@ -12,16 +12,7 @@ HealthSave Observatory runs as a Docker Compose stack. Install Docker first, the
 
 ## Recommended Path
 
-```bash
-npm i -g healthsave
-healthsave onboard
-```
-
-No global install:
-
-```bash
-npx healthsave
-```
+With Node.js, follow the [README Quick start](../README.md#quick-start) to install Observatory and run Basic setup.
 
 Server or clean-machine installer. Docker Compose v2 still needs to be installed and running:
 
@@ -35,35 +26,37 @@ Windows PowerShell handoff to WSL2:
 irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.ps1 | iex
 ```
 
-`healthsave onboard` opens the arrow-key control center for Basic setup, Advanced setup, stack control, optional layers, doctor/status, logs, verification, and CLI installation.
+`./healthsave onboard` opens the arrow-key control center for Basic setup, Advanced setup, stack control, optional layers, doctor/status, logs, verification, and CLI installation. Run it from your Observatory checkout.
 
 ## Setup Modes
 
-- Basic setup: generates local passwords and an API key, writes `.env`, creates `config.yaml` with local analysis on (anomalies, trends, correlations, recovery; no AI model needed), skips AI questions, and starts TimescaleDB, API, worker, Observatory web, and Grafana. `healthsave pair` shows the key again.
+- Basic setup: generates local passwords and an API key, writes `.env`, creates `config.yaml` with local analysis on (anomalies, trends, correlations, recovery; no AI model needed), skips AI questions, and starts TimescaleDB, API, worker, Observatory web, and Grafana. `./healthsave pair` shows the key again.
 - Advanced setup: asks for passwords, API key (a generated one is suggested), local AI/Ollama, and model choice.
 
 Re-running setup preserves existing `.env` and `config.yaml` values unless you edit them.
 
 ## Confirm Health
 
+From your Observatory checkout:
+
 ```bash
-healthsave doctor
-healthsave status
-healthsave layers
+./healthsave doctor
+./healthsave status
+./healthsave layers
 ```
 
 `doctor` checks platform tools, config files, service health, and URLs. `status` shows Docker state by product layer. `layers` explains API, database, worker, web, Grafana, local AI, agents, MQTT, and Home Assistant.
 
 ## Automation
 
-Agents and CI should use named commands:
+Agents and CI should use named commands from the Observatory checkout:
 
 ```bash
 set -euo pipefail
-healthsave setup basic --no-input
-healthsave doctor --json
-healthsave status --json
-healthsave logs api
+./healthsave setup basic --no-input
+./healthsave doctor --json
+./healthsave status --json
+./healthsave logs api
 ```
 
 ## Manual Checkout
