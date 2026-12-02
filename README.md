@@ -68,12 +68,12 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 You need [Docker Compose v2](https://docs.docker.com/compose/install/) on macOS, Linux, or Windows through WSL2.
 
 ```bash
-npx healthsave
+npx -y healthsave@0.1.5 setup basic --ref v1.5.4 --no-input
 ```
 
-Pick **Basic setup**. It creates the passwords and an API key, then starts the default services. After that:
+The command installs Observatory v1.5.4 and runs **Basic setup**, which creates the passwords and an API key, then starts the default services. After that:
 
-1. Run `cd ~/healthsave-observatory && ./healthsave pair`. It prints your server's address and API key, plus a QR code if `qrencode` is installed.
+1. Run `cd ~/healthsave-observatory && ./healthsave pair`. It prints your server's address and API key. If no QR code appears, install `qrencode` on the server and run the command again.
 2. Scan the QR code with the iPhone Camera. HealthSave opens Server Sync with the address and key filled in. Tap **Sync Latest Changes** to send the last 7 days, or **Backfill Past Data** for your whole history (needs Pro).
 3. On the server, open **http://localhost:4173**. The pairing command also shows the dashboard password.
 
@@ -239,18 +239,7 @@ Pre-built images for `linux/amd64` and `linux/arm64` are signed with cosign. It 
 
 ### Install
 
-With Node.js:
-
-```bash
-npm i -g healthsave
-healthsave onboard
-```
-
-No global install:
-
-```bash
-npx healthsave
-```
+With Node.js and no global install, follow [Quick start](#quick-start).
 
 Server or clean machine:
 
@@ -272,7 +261,7 @@ cd healthsave-observatory
 ./healthsave onboard
 ```
 
-Every path opens the same control center: arrow keys and Enter. It covers setup, starting and stopping the stack, optional layers, checks, logs, and installing the CLI.
+The shell and PowerShell installers and `./healthsave onboard` open the same control center. Use the arrow keys and Enter for setup, starting and stopping the stack, optional layers, checks, logs, and installing the CLI.
 
 - **Basic setup** (recommended first). Generates passwords and an API key, writes `.env`, creates `config.yaml` with local analysis on (anomalies, trends, correlations and recovery; no AI model needed), and starts the default services.
 - **Advanced setup.** Lets you choose the passwords, the API key, a local AI model (Ollama) and the optional layers. It checks your RAM and GPU and suggests a model.
@@ -293,7 +282,7 @@ Optional layers stay off until you turn them on: local AI (`healthsave up --ai`)
 
 ### Connect the iPhone app
 
-`healthsave pair` shows the server address, the API key, a QR code (when `qrencode` is installed) and the dashboard password.
+Run `./healthsave pair` in your Observatory checkout. It shows the server address, the API key and the dashboard password. Install `qrencode` and run the command again if you need the pairing QR code.
 
 - **With the QR code:** scan it with the iPhone Camera. HealthSave opens Server Sync with everything filled in. Without Pro it sends the last 7 days; your whole history needs Pro.
 - **By typing it in (needs Pro):** in HealthSave, open **Settings → Server Sync**, enter the address and the API key, then tap **Sync Latest Changes**.
@@ -302,12 +291,14 @@ Use the server's network address, for example `http://192.168.1.20:8000`. Do not
 
 ### Check, update, back up
 
+From your Observatory checkout:
+
 ```bash
-healthsave doctor        # platform, config, services and addresses
-healthsave status        # what is running
-healthsave update        # move to the newest release; takes a backup first
-healthsave backup        # database, .env and config.yaml in one file
-healthsave restore FILE  # takes a safety backup first
+./healthsave doctor        # platform, config, services and addresses
+./healthsave status        # what is running
+./healthsave update        # move to the newest release; takes a backup first
+./healthsave backup        # database, .env and config.yaml in one file
+./healthsave restore FILE  # takes a safety backup first
 ```
 
 Everything above is free. [Observatory Care](docs/operations/observatory-care.md), an optional licence, adds encrypted off-site backups, restore drills and one-command rollback.
@@ -317,16 +308,16 @@ To reach the dashboard away from home without opening a port on your router, use
 <details>
 <summary><b>Scripts, CI and the CLI lifecycle</b></summary>
 
-People should start with `healthsave onboard` or `npx healthsave`. Scripts and CI should use named commands:
+To run the control center from your checkout, use `./healthsave onboard`. Scripts and CI can run named commands from the same folder:
 
 ```bash
 set -euo pipefail
-healthsave setup basic --no-input
-healthsave doctor --json
+./healthsave setup basic --no-input
+./healthsave doctor --json
 ```
 
-- npm package: `healthsave`. Global install: `npm i -g healthsave`, then `healthsave onboard`. No install: `npx healthsave`.
-- From a checkout: `./healthsave onboard`. Put that checkout's command on your PATH with `./healthsave install-cli`; remove it with `./healthsave uninstall-cli`.
+- The npm bootstrap command in [Quick start](#quick-start) installs the checkout. Run pairing and maintenance commands from that folder.
+- Put the checkout's command on your PATH with `./healthsave install-cli`, and remove it with `./healthsave uninstall-cli`.
 - Uninstalling the npm package removes only the bootstrapper. Your checkout, containers, volumes, config and health data stay.
 - Homebrew formula template: `packaging/homebrew/healthsave.rb.template`.
 - More: [CLI distribution](docs/operations/cli-distribution.md).
