@@ -40,6 +40,7 @@ TYPE_TO_MODULES: dict[str, list[str]] = {
     "MetricSummary": ["server.api.v2_metrics"],
     "MetricSeries": ["server.api.v2_metrics"],
     "SeriesBatch": ["server.api.v2_metrics"],
+    "MetricDaily": ["server.api.v2_metrics"],
     "Receipts": ["server.api.v2_receipts"],
     "NarrativesList": ["server.api.v2_insights"],
     "TriggerResult": ["server.api.v2_insights"],

@@ -22,6 +22,7 @@ export type OwnerScope = "scoped" | "neutral" | "primary";
 const END = String.raw`(?:\?|$)`;
 const SCOPED: readonly RegExp[] = [
   new RegExp(String.raw`^/api/v2/metrics/[^/?]+/series${END}`),
+  new RegExp(String.raw`^/api/v2/metrics/[^/?]+/daily${END}`),
   new RegExp(String.raw`^/api/v2/series${END}`),
   new RegExp(String.raw`^/api/v2/export(?:/metrics)?${END}`),
   new RegExp(String.raw`^/api/v2/(?:sources|devices|streams)${END}`),

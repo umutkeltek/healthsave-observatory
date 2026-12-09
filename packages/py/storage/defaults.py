@@ -10,9 +10,11 @@ from __future__ import annotations
 from storage.ports import (
     AgentRepository,
     BriefingRepository,
+    DailyBucketQuery,
     ExperimentRepository,
     ExportRepository,
     ObservationRepository,
+    ObservatorySettingsReader,
     ReadinessRepository,
     SyncReceiptRepository,
     TimeSeriesQueryService,
@@ -23,6 +25,7 @@ from storage.timescale.briefings import default_repository as _briefing_reposito
 from storage.timescale.experiments import default_repository as _experiment_repository
 from storage.timescale.export import default_export_repository as _export_repository
 from storage.timescale.observations import CanonicalObservationRepository
+from storage.timescale.observatory_settings import default_repository as _observatory_settings
 from storage.timescale.sync_receipts import default_repository as _sync_receipt_repository
 
 _time_series_query_service = CanonicalObservationRepository()
@@ -60,12 +63,22 @@ def time_series_query_service() -> TimeSeriesQueryService:
     return _time_series_query_service
 
 
+def daily_bucket_query() -> DailyBucketQuery:
+    return _time_series_query_service
+
+
+def observatory_settings_reader() -> ObservatorySettingsReader:
+    return _observatory_settings
+
+
 __all__ = [
     "agent_repository",
     "briefing_repository",
+    "daily_bucket_query",
     "export_repository",
     "experiment_repository",
     "observation_repository",
+    "observatory_settings_reader",
     "readiness_repository",
     "sync_receipt_repository",
     "time_series_query_service",

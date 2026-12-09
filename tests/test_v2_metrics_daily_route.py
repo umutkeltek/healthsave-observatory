@@ -1,0 +1,293 @@
+"""v2 read API: ``/api/v2/metrics/{id}/daily`` — one bucket per day and per device.
+
+The raw series route keeps the newest 5000 rows, so a long range of a dense
+metric was cut to its last weeks. The daily route reads the whole range, one
+bucket per local day, source, device stream and aggregation scope. These tests
+pin what a bucket's value means; ``tests/e2e/test_daily_view_e2e.py`` proves
+the SQL against TimescaleDB.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from uuid import UUID
+
+import pytest
+from fastapi import HTTPException
+from server.api import v2_metrics
+from storage.timescale.observations import (
+    SERIES_ROW_LIMIT,
+    CanonicalObservationRepository,
+    DailyBucket,
+)
+
+_SOURCE = "11111111-1111-1111-1111-111111111111"
+_WATCH = "22222222-2222-2222-2222-222222222222"
+_RING = "33333333-3333-3333-3333-333333333333"
+_DAY = date(2026, 3, 1)
+
+
+def _bucket(
+    *,
+    stream_id: str | None,
+    scope: str = "interval_component",
+    count: int = 4,
+    mean: float | None = 60.0,
+    minimum: float | None = 50.0,
+    maximum: float | None = 70.0,
+    total: float | None = 240.0,
+    latest: float | None = 65.0,
+    day: date = _DAY,
+    unit: str | None = "bpm",
+) -> DailyBucket:
+    return DailyBucket(
+        day=day,
+        source_id=_SOURCE,
+        stream_id=stream_id,
+        aggregation_scope=scope,
+        unit=unit,
+        count=count,
+        numeric_count=count if mean is not None else 0,
+        mean=mean,
+        min=minimum,
+        max=maximum,
+        sum=total,
+        latest=latest,
+        first_at=datetime(2026, 3, 1, 6, tzinfo=UTC),
+        last_at=datetime(2026, 3, 1, 20, tzinfo=UTC),
+    )
+
+
+class _FakeRepo:
+    def __init__(self, buckets: list[DailyBucket]):
+        self.buckets = buckets
+        self.calls: list[dict] = []
+
+    async def query_daily_buckets(self, session, **kwargs):
+        self.calls.append(kwargs)
+        return self.buckets
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    def install(buckets: list[DailyBucket], time_zone: str = "Europe/Zurich") -> _FakeRepo:
+        repo = _FakeRepo(buckets)
+        monkeypatch.setattr(v2_metrics, "_DAILY", repo)
+
+        async def zone(session, owner_id):
+            return time_zone
+
+        monkeypatch.setattr(v2_metrics, "_owner_time_zone", zone)
+        return repo
+
+    return install
+
+
+@pytest.mark.asyncio
+async def test_two_devices_stay_two_buckets_and_are_never_averaged(fake) -> None:
+    fake(
+        [
+            _bucket(stream_id=_WATCH, mean=62.0),
+            _bucket(stream_id=_RING, mean=51.0, count=2),
+        ]
+    )
+    body = await v2_metrics.metric_daily("vital.heart_rate", range="all", session=None)
+    values = {b["stream_id"]: b["value"] for b in body["buckets"]}
+    assert values == {_WATCH: 62.0, _RING: 51.0}
+    assert all(b["rollup"] == "mean" for b in body["buckets"])
+
+
+@pytest.mark.asyncio
+async def test_a_sum_metric_sums_its_readings_and_a_day_total_stays_as_sent(fake) -> None:
+    fake(
+        [
+            _bucket(stream_id=_WATCH, total=1000.0, latest=100.0, mean=100.0, unit="count"),
+            _bucket(
+                stream_id=None,
+                scope="owner_all_source_day_total",
+                count=2,
+                total=16000.0,
+                latest=8000.0,
+                mean=8000.0,
+                unit="count",
+            ),
+        ]
+    )
+    body = await v2_metrics.metric_daily("activity.steps", range="1y", session=None)
+    by_scope = {b["aggregation_scope"]: b for b in body["buckets"]}
+    assert by_scope["interval_component"]["rollup"] == "sum"
+    assert by_scope["interval_component"]["value"] == 1000.0
+    assert by_scope["owner_all_source_day_total"]["rollup"] == "day_total"
+    assert by_scope["owner_all_source_day_total"]["value"] == 8000.0
+
+
+@pytest.mark.parametrize(
+    ("metric_id", "rollup", "expected"),
+    [
+        ("vital.heart_rate", "mean", 60.0),
+        ("activity.steps", "sum", 240.0),
+    ],
+)
+@pytest.mark.asyncio
+async def test_the_value_follows_the_metric_rollup(fake, metric_id, rollup, expected) -> None:
+    fake([_bucket(stream_id=_WATCH)])
+    body = await v2_metrics.metric_daily(metric_id, range="all", session=None)
+    assert body["buckets"][0]["rollup"] == rollup
+    assert body["buckets"][0]["value"] == expected
+
+
+def test_every_rollup_kind_picks_its_own_statistic() -> None:
+    bucket = _bucket(stream_id=_WATCH)
+    picks = {
+        rollup: v2_metrics.daily_value(bucket, rollup)
+        for rollup in ("latest", "mean", "sum", "min", "max", "count", "none")
+    }
+    assert picks == {
+        "latest": ("latest", 65.0),
+        "mean": ("mean", 60.0),
+        "sum": ("sum", 240.0),
+        "min": ("min", 50.0),
+        "max": ("max", 70.0),
+        "count": ("count", 4.0),
+        "none": ("none", None),
+    }
+    total = _bucket(stream_id=None, scope="device_day_total")
+    assert v2_metrics.daily_value(total, "sum") == ("day_total", 65.0)
+
+
+@pytest.mark.asyncio
+async def test_the_envelope_says_it_is_the_daily_view_and_counts_every_reading(fake) -> None:
+    repo = fake(
+        [
+            _bucket(stream_id=_WATCH, count=4000),
+            _bucket(stream_id=_WATCH, count=3000, day=date(2026, 3, 2)),
+        ]
+    )
+    body = await v2_metrics.metric_daily("vital.heart_rate", range="1y", session=None)
+    assert body["view"] == "daily"
+    assert body["row_limit"] == SERIES_ROW_LIMIT == 5000
+    assert body["reading_count"] == 7000
+    assert body["time_zone"] == "Europe/Zurich"
+    assert body["metric"]["id"] == "vital.heart_rate"
+    first = body["buckets"][0]
+    assert first["day"] == "2026-03-01"
+    assert first["t"] == "2026-03-01T00:00:00+01:00"
+    assert repo.calls[0]["time_zone"] == "Europe/Zurich"
+    assert repo.calls[0]["metric_id"] == "vital.heart_rate"
+
+
+def test_the_first_day_of_a_range_is_a_whole_local_day() -> None:
+    zurich = ZoneInfo("Europe/Zurich")
+    end = datetime(2026, 12, 9, 14, 0, tzinfo=UTC)
+    start = v2_metrics.daily_window_start(end, timedelta(days=90), zurich)
+    assert start == datetime(2026, 9, 10, 0, 0, tzinfo=zurich)
+    assert start.isoformat() == "2026-09-10T00:00:00+02:00"
+    tokyo = ZoneInfo("Asia/Tokyo")
+    late = datetime(2026, 12, 9, 20, 0, tzinfo=UTC)
+    assert v2_metrics.daily_window_start(late, timedelta(days=7), tokyo) == datetime(
+        2026, 12, 3, 0, 0, tzinfo=tokyo
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_route_reads_from_local_midnight(fake) -> None:
+    repo = fake([], time_zone="America/New_York")
+    body = await v2_metrics.metric_daily("activity.steps", range="90d", session=None)
+    start = repo.calls[0]["start"]
+    local = start.astimezone(ZoneInfo("America/New_York"))
+    assert (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0)
+    assert body["start"] == start.isoformat()
+
+
+@pytest.mark.asyncio
+async def test_unknown_metric_is_404_and_unknown_range_is_422(fake) -> None:
+    fake([])
+    with pytest.raises(HTTPException) as missing:
+        await v2_metrics.metric_daily("vital.nope", range="all", session=None)
+    assert missing.value.status_code == 404
+    with pytest.raises(HTTPException) as bad_range:
+        await v2_metrics.metric_daily("vital.heart_rate", range="5y", session=None)
+    assert bad_range.value.status_code == 422
+
+
+class _Result:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+
+class _Session:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    async def execute(self, statement, params=None):
+        self.calls.append((str(statement), params))
+        return _Result(self.rows)
+
+
+@pytest.mark.asyncio
+async def test_the_storage_read_groups_by_day_source_stream_scope_and_unit() -> None:
+    row = {
+        "day": _DAY,
+        "source_id": UUID(_SOURCE),
+        "stream_id": UUID(_WATCH),
+        "aggregation_scope": "interval_component",
+        "unit": "bpm",
+        "reading_count": 3,
+        "numeric_count": 3,
+        "mean_value": 61.0,
+        "min_value": 60.0,
+        "max_value": 62.0,
+        "sum_value": 183.0,
+        "latest_value": 62.0,
+        "first_at": datetime(2026, 3, 1, 6, tzinfo=UTC),
+        "last_at": datetime(2026, 3, 1, 8, tzinfo=UTC),
+    }
+    session = _Session([row])
+    buckets = await CanonicalObservationRepository().query_daily_buckets(
+        session,
+        owner_id=UUID(_SOURCE),
+        workspace_id=UUID(_SOURCE),
+        metric_id="vital.heart_rate",
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+        end=datetime(2026, 12, 1, tzinfo=UTC),
+        time_zone="Europe/Zurich",
+    )
+    sql, params = session.calls[0]
+    group_by = sql.split("GROUP BY", 1)[1].split("ORDER BY", 1)[0]
+    for column in ("day", "source_id", "stream_id", "aggregation_scope", "canonical_unit"):
+        assert column in group_by
+    assert "LIMIT" not in sql
+    assert "CAST(:start AS timestamptz) - interval '12 hours'" in sql
+    assert "WHERE day >= (CAST(:start AS timestamptz) AT TIME ZONE :time_zone)::date" in sql
+    assert params["time_zone"] == "Europe/Zurich"
+    assert buckets[0] == DailyBucket(
+        day=_DAY,
+        source_id=_SOURCE,
+        stream_id=_WATCH,
+        aggregation_scope="interval_component",
+        unit="bpm",
+        count=3,
+        numeric_count=3,
+        mean=61.0,
+        min=60.0,
+        max=62.0,
+        sum=183.0,
+        latest=62.0,
+        first_at=datetime(2026, 3, 1, 6, tzinfo=UTC),
+        last_at=datetime(2026, 3, 1, 8, tzinfo=UTC),
+    )
+
+
+def test_the_web_switches_to_the_daily_view_at_the_server_row_limit() -> None:
+    from pathlib import Path
+
+    api_ts = Path(__file__).resolve().parents[1] / "apps/web/app/lib/api.ts"
+    assert f"export const SERIES_ROW_LIMIT = {SERIES_ROW_LIMIT};" in api_ts.read_text()

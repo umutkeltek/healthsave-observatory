@@ -212,6 +212,20 @@ Batch time-series read: many canonical metrics in one request (the dashboard's g
     { "metric_id": "not.a.metric", "error": "unknown metric" } ] }
 ```
 
+### `GET /api/v2/metrics/{metric_id}/daily` — keyed
+A whole range of one metric, one bucket per day and per device. The series reads above return at most the newest 5000 readings (`row_limit`), so a long range of a dense metric such as heart rate loses its older part; this read has no row limit. **Query:** `range` (`24h`, `7d`, `30d`, `90d`, `1y`, `all`; default `30d`), optional `owner`. A bucket is one calendar day in the owner's time zone (`/api/v2/settings/analytical-time`, midnight to midnight) for one source, device stream, aggregation scope and unit. Buckets are never merged: two devices are two buckets, and a phone's all-source day total is never added to its own readings. `value` is the day's number and `rollup` says which: the metric's own rollup over that day's readings (`mean` for heart rate, `sum` for steps, also `latest`, `min`, `max`, `count`, or `none` with `value: null`), or `day_total` for a day total, shown as sent. `t` is the day's local midnight. `start` is the local midnight of the range's first day, so the first bucket is a whole day. Readings that reached the server by two paths count once (the same fusion as the series reads). 404 for an unknown metric, 422 for an unknown range.
+```json
+{ "metric": { "id": "vital.heart_rate", "display_name": "Heart Rate", "category": "vital",
+              "value_type": "quantity", "canonical_unit": "bpm" },
+  "range": "all", "start": "1976-06-27T00:00:00+01:00", "end": "2026-06-08T07:00:00+00:00",
+  "view": "daily", "time_zone": "Europe/Zurich", "row_limit": 5000, "reading_count": 48210,
+  "buckets": [ { "day": "2025-06-09", "t": "2025-06-09T00:00:00+02:00",
+                 "source_id": "<uuid>", "stream_id": "<uuid>", "aggregation_scope": "interval_component",
+                 "unit": "bpm", "rollup": "mean", "value": 63.4, "count": 141, "numeric_count": 141,
+                 "mean": 63.4, "min": 48.0, "max": 131.0, "sum": 8939.4, "latest": 58.0,
+                 "first_at": "2025-06-08T22:01:12+00:00", "last_at": "2025-06-09T21:58:40+00:00" } ] }
+```
+
 ### `GET /api/v2/privacy` — keyed
 The egress trust-boundary posture (the moat, made inspectable).
 ```json
@@ -398,7 +412,7 @@ Who this Observatory holds data for: the default owner first (`label: null`), th
                 "last_ingest_at": "2026-11-02T07:55:00Z" } ] }
 ```
 
-The owner-scoped reads (`/api/v2/metrics/{metric_id}/series`, `/api/v2/series`, `/api/v2/export/metrics`, `/api/v2/export`, `/api/v2/sources`, `/api/v2/devices`, `/api/v2/streams`, `/api/v2/streams/{stream_id}`, `/api/v2/readiness`) take an optional `owner=<uuid>` query parameter: the admin key may name any owner (default: the default owner), a participant `read` key only its own (403 otherwise), and a malformed value is 422.
+The owner-scoped reads (`/api/v2/metrics/{metric_id}/series`, `/api/v2/metrics/{metric_id}/daily`, `/api/v2/series`, `/api/v2/export/metrics`, `/api/v2/export`, `/api/v2/sources`, `/api/v2/devices`, `/api/v2/streams`, `/api/v2/streams/{stream_id}`, `/api/v2/readiness`) take an optional `owner=<uuid>` query parameter: the admin key may name any owner (default: the default owner), a participant `read` key only its own (403 otherwise), and a malformed value is 422.
 
 A `read` key minted for the primary person (`healthsave mcp key`, used by the MCP server in `docs/mcp.md`) reads the same owner-scoped routes for the default owner, plus `GET /api/v2/insights/findings`, `GET /api/v2/insights/correlations`, `GET /api/v2/labs`, `GET /api/v2/labs/{loinc}` and `GET /api/v2/settings/analytical-time`. A participant's `read` key gets 403 on those, and no `read` key may call any route that writes.
 
@@ -630,7 +644,7 @@ The Local Vault's inspectable chain of custody: the stored intelligence audit tr
 |---|---|
 | **HealthSave iOS app** | `POST /api/apple/batch`, `GET /api/apple/status`, `GET /api/health`, `GET /api/v2/setup/diagnostics`, `GET /api/v2/sync/*`, `GET /api/insights/*` |
 | **Home Assistant bridge** (`homeassistant_mqtt`) | **Does not call the API** — reads the DB directly via a storage repository and publishes to MQTT. (R3: will key HA entities on canonical stream UUIDs.) |
-| **Dashboard (apps/web "Private Observatory")** | `GET /api/v2/{meta,metrics,metrics/{id}/series,readiness,privacy,insights/*,sync/*,experiments,agents/proposals}` |
+| **Dashboard (apps/web "Private Observatory")** | `GET /api/v2/{meta,metrics,metrics/{id}/series,metrics/{id}/daily,readiness,privacy,insights/*,sync/*,experiments,agents/proposals}` |
 | **Grafana** | direct DB (not the API) |
 | **Worker / scheduler** | internal (writes findings consumed via `/api/v2/insights/*`) |
 | **Operator** | `GET /ready`, `GET /api/v2/setup/diagnostics`, `GET /api/v2/sync/coverage`, `GET /metrics` |

@@ -754,7 +754,8 @@ Example response:
 `healthsave participants add`. An `ingest` key reaches only the phone surface (`/api/apple/batch`,
 `/api/apple/status`, `/api/apple/coverage`, `/api/v2/apple/batch`, `/api/v2/sync/runs/*`) and always
 as its own owner; a `read` key reaches GETs on that surface and the owner-scoped reads below, as its
-own owner; anything else is 403. The owner-scoped reads (`/metrics/{metric_id}/series`, `/series`,
+own owner; anything else is 403. The owner-scoped reads (`/metrics/{metric_id}/series`,
+`/metrics/{metric_id}/daily`, `/series`,
 `/export/metrics`, `/export`, `/sources`, `/devices`, `/streams`, `/streams/{stream_id}`, `/readiness`)
 take an optional `owner=<uuid>`: the admin key may name any owner (default: the default owner); a
 read key may name only its own. See [Participants](docs/operations/participants.md).
@@ -765,6 +766,7 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/setup/diagnostics` | GET | open | self-describe the service so a misconfigured client (e.g. pointed at Grafana) detects it |
 | `/api/v2/metrics` | GET | open | list available canonical metrics |
 | `/api/v2/metrics/{metric_id}/series` | GET | key | time-series for one metric |
+| `/api/v2/metrics/{metric_id}/daily` | GET | key | the whole range as one bucket per local day, source, device stream and scope (no row limit; the series route keeps the newest 5000 rows) |
 | `/api/v2/series` | GET | key | batch time-series for many metrics (`ids=` comma list, max 24) |
 | `/api/v2/sources` | GET | key | Source integrations (Source/Device/Stream identity; optional `limit`/`offset`) |
 | `/api/v2/devices` | GET | key | distinct device emitters (derived from streams; optional `limit`/`offset`) |

@@ -14,12 +14,14 @@ storage-port discipline.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from contracts.observation import Observation
 from normalization.fusion import preferred_read_scope
 from sqlalchemy import bindparam, text
+
+from storage.ports import SERIES_ROW_LIMIT
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -50,6 +52,32 @@ class SeriesPoint:
     is_primary: bool = True
     tz_offset_minutes: int | None = None
     motion_context: str | None = None
+
+
+@dataclass(frozen=True)
+class DailyBucket:
+    """Every reading of one local day for one source, device stream, scope and unit.
+
+    Readings are fused first (one row per ``semantic_key``, as the raw series
+    reads do), so a sample that reached the server by two paths counts once.
+    Buckets of different streams or scopes are never merged: two devices stay
+    two buckets, and a phone's day total is never added to its own components.
+    """
+
+    day: date
+    source_id: str
+    stream_id: str | None
+    aggregation_scope: str
+    unit: str | None
+    count: int
+    numeric_count: int
+    mean: float | None
+    min: float | None
+    max: float | None
+    sum: float | None
+    latest: float | None
+    first_at: datetime
+    last_at: datetime
 
 
 def observation_columns(obs: Observation) -> dict[str, Any]:
@@ -357,6 +385,82 @@ _FUSED_SERIES_MANY_SQL = text(
 ).bindparams(bindparam("metric_ids", expanding=True))
 
 
+_DAILY_BUCKETS_SQL = text(
+    """
+    WITH ranked AS (
+      SELECT
+        interval_start, numeric_value, canonical_unit, source_id, stream_id,
+        aggregation_scope, recorded_at, created_at,
+        ROW_NUMBER() OVER (
+          PARTITION BY COALESCE(semantic_key, id::text)
+          ORDER BY is_primary DESC, recorded_at DESC NULLS LAST, created_at DESC, id
+        ) AS fusion_rank
+      FROM canonical_observations
+      WHERE owner_id = :owner_id
+        AND workspace_id = :workspace_id
+        AND metric_id = :metric_id
+        AND interval_start >= CAST(:start AS timestamptz) - interval '12 hours'
+        AND interval_start < :end
+        AND status = 'active'
+    ),
+    fused AS (
+      SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
+             aggregation_scope, recorded_at, created_at,
+             date_trunc(
+               'day',
+               (interval_start + CASE
+                  WHEN aggregation_scope <> 'interval_component' THEN interval '12 hours'
+                  ELSE interval '0 hours'
+                END) AT TIME ZONE :time_zone
+             )::date AS day
+      FROM ranked
+      WHERE fusion_rank = 1
+    )
+    SELECT day, source_id, stream_id, aggregation_scope, canonical_unit AS unit,
+           count(*) AS reading_count,
+           count(numeric_value) AS numeric_count,
+           avg(numeric_value) AS mean_value,
+           min(numeric_value) AS min_value,
+           max(numeric_value) AS max_value,
+           sum(numeric_value) AS sum_value,
+           (array_agg(numeric_value
+                      ORDER BY interval_start DESC, recorded_at DESC NULLS LAST, created_at DESC)
+              FILTER (WHERE numeric_value IS NOT NULL))[1] AS latest_value,
+           min(interval_start) AS first_at,
+           max(interval_start) AS last_at
+    FROM fused
+    WHERE day >= (CAST(:start AS timestamptz) AT TIME ZONE :time_zone)::date
+    GROUP BY day, source_id, stream_id, aggregation_scope, canonical_unit
+    ORDER BY day, source_id, stream_id NULLS FIRST, aggregation_scope, canonical_unit
+    """
+)
+
+
+def _optional_float(value: Any) -> float | None:
+    return None if value is None else float(value)
+
+
+def row_to_daily_bucket(row: dict[str, Any]) -> DailyBucket:
+    """Map one daily-bucket query row (pure)."""
+    stream = row.get("stream_id")
+    return DailyBucket(
+        day=row["day"],
+        source_id=str(row["source_id"]),
+        stream_id=str(stream) if stream else None,
+        aggregation_scope=row["aggregation_scope"] or "interval_component",
+        unit=row["unit"],
+        count=int(row["reading_count"]),
+        numeric_count=int(row["numeric_count"]),
+        mean=_optional_float(row["mean_value"]),
+        min=_optional_float(row["min_value"]),
+        max=_optional_float(row["max_value"]),
+        sum=_optional_float(row["sum_value"]),
+        latest=_optional_float(row["latest_value"]),
+        first_at=row["first_at"],
+        last_at=row["last_at"],
+    )
+
+
 def _coalesce_conflict_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep the last variant for each canonical unique-index key.
 
@@ -433,7 +537,7 @@ class CanonicalObservationRepository:
         metric_id: str,
         start: datetime,
         end: datetime,
-        limit: int = 5000,
+        limit: int = SERIES_ROW_LIMIT,
         stream_id: str | None = None,
         rollup_scope_only: bool = False,
     ) -> list[SeriesPoint]:
@@ -477,7 +581,7 @@ class CanonicalObservationRepository:
         metric_id: str,
         start: datetime,
         end: datetime,
-        limit: int = 5000,
+        limit: int = SERIES_ROW_LIMIT,
         stream_id: str | None = None,
     ) -> list[SeriesPoint]:
         """Read series collapsed by ``semantic_key`` when fusion metadata exists.
@@ -509,7 +613,7 @@ class CanonicalObservationRepository:
         metric_ids: list[str],
         start: datetime,
         end: datetime,
-        limit: int = 5000,
+        limit: int = SERIES_ROW_LIMIT,
         stream_id: str | None = None,
     ) -> dict[str, list[SeriesPoint]]:
         """Read fused series for several metrics in one round trip.
@@ -545,6 +649,41 @@ class CanonicalObservationRepository:
             row = dict(row)
             grouped.setdefault(row["metric_id"], []).append(row_to_series_point(row))
         return grouped
+
+    async def query_daily_buckets(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        workspace_id: UUID,
+        metric_id: str,
+        start: datetime,
+        end: datetime,
+        time_zone: str,
+    ) -> list[DailyBucket]:
+        """Read one bucket per local day, source, stream, scope and unit in [start, end).
+
+        No row limit: the answer grows with the number of days, not readings.
+        A reading belongs to the ``time_zone`` calendar day it starts on. A day
+        total (any scope but ``interval_component``) is stored at its local
+        midnight, so it is read at midnight + 12 h and stays on its own day,
+        whatever the phone's UTC offset. ``start`` should be a local midnight:
+        only days from its local date on are returned, and readings up to 12 h
+        before it are read so a day total stored a little earlier still lands
+        on its day. Ascending by day.
+        """
+        result = await session.execute(
+            _DAILY_BUCKETS_SQL,
+            {
+                "owner_id": str(owner_id),
+                "workspace_id": str(workspace_id),
+                "metric_id": metric_id,
+                "start": start,
+                "end": end,
+                "time_zone": time_zone,
+            },
+        )
+        return [row_to_daily_bucket(dict(row)) for row in result.mappings().all()]
 
 
 default_repository = CanonicalObservationRepository()

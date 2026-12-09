@@ -31,6 +31,7 @@ describe("ownerScope", () => {
   test("owner-scoped reads mirror the server's ?owner= routes", () => {
     for (const path of [
       "/api/v2/metrics/vital.heart_rate/series?range=7d",
+      "/api/v2/metrics/vital.heart_rate/daily?range=all",
       "/api/v2/series?ids=a,b&range=30d",
       "/api/v2/export/metrics",
       "/api/v2/export?metric=all",

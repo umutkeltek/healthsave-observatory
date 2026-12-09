@@ -2866,9 +2866,11 @@ label.field-label {
 
 @keyframes draw {
   from {
+    stroke-dasharray: 1;
     stroke-dashoffset: 1;
   }
   to {
+    stroke-dasharray: 1;
     stroke-dashoffset: 0;
   }
 }
@@ -2876,11 +2878,12 @@ label.field-label {
 /* Compact traces draw themselves in left-to-right (paths set pathLength={1}).
    Baseline ribbons and the signal sparkline (.spark) are excluded: their
    non-uniform SVG scaling can make a normalized dash shorter than the visible
-   jagged path and hide its tail (the Data metric view and wide Today cards). */
+   jagged path and hide its tail (the Data metric view and wide Today cards).
+   The same happens to a wide multi-series chart (the Library daily view), so
+   the dash lives only in the keyframes: once the draw-in ends the trace has
+   no dash and shows its whole range. */
 .multi-svg path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: draw var(--dur-4) var(--ease-io) both;
+  animation: draw var(--dur-4) var(--ease-io) backwards;
 }
 
 /* Freshness shimmer: a slow mint sweep over the ribbon when the signal is
@@ -6479,6 +6482,13 @@ body {
   margin: 0;
   color: var(--muted);
   font-size: 12px;
+}
+
+.lib-view-label,
+.lib-history-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .lib-detail-grid {

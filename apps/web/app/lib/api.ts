@@ -48,6 +48,45 @@ export type MetricSeries = {
   points: SeriesPoint[];
 };
 
+// The raw series route answers at most this many readings, newest first kept.
+// Mirrors storage.ports.SERIES_ROW_LIMIT.
+export const SERIES_ROW_LIMIT = 5000;
+
+// One day of one device stream in one aggregation scope, from
+// /api/v2/metrics/{id}/daily. `value` is the day's number by `rollup`:
+// mean, sum, latest, min, max, count, or the day total the phone sent.
+export type DailyBucket = {
+  day: string;
+  t: string;
+  source_id: string;
+  stream_id: string | null;
+  aggregation_scope: string;
+  unit: string | null;
+  rollup: string;
+  value: number | null;
+  count: number;
+  numeric_count: number;
+  mean: number | null;
+  min: number | null;
+  max: number | null;
+  sum: number | null;
+  latest: number | null;
+  first_at: string;
+  last_at: string;
+};
+
+export type MetricDaily = {
+  metric: MetricSummary;
+  range: string;
+  start: string;
+  end: string;
+  view: "daily";
+  time_zone: string;
+  row_limit: number;
+  reading_count: number;
+  buckets: DailyBucket[];
+};
+
 // One item per requested metric id: a known id carries metric+points (the
 // /metrics/{id}/series item shape); an unknown id carries metric_id+error.
 export type SeriesBatchItem = {
@@ -291,6 +330,16 @@ export function fetchMetrics(): Promise<MetricSummary[]> {
 
 export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSeries> {
   return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`);
+}
+
+// The whole range as one bucket per day and per device stream. Used when the
+// raw series would be cut at SERIES_ROW_LIMIT. It reads every reading in the
+// range (about 2.4 s for a million on a laptop), so it gets a longer timeout
+// than a page read: a home server may be several times slower.
+export const DAILY_TIMEOUT_MS = 30_000;
+
+export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily> {
+  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}`, DAILY_TIMEOUT_MS);
 }
 
 // Batch read: the dashboard grid's one-request replacement for per-metric

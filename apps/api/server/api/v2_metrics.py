@@ -8,23 +8,41 @@ shape; clients don't re-derive it). Additive, under the established
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from typing import TYPE_CHECKING
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
+from contracts.aggregation import AggregationScope
+from contracts.analytical_time import DEFAULT_TIME_ZONE
 from contracts.ontology import MetricDefinition, all_metrics, get_metric
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from storage.defaults import time_series_query_service
-from storage.ports import TimeSeriesQueryService
+from storage.defaults import (
+    daily_bucket_query,
+    observatory_settings_reader,
+    time_series_query_service,
+)
+from storage.ports import (
+    SERIES_ROW_LIMIT,
+    DailyBucketQuery,
+    ObservatorySettingsReader,
+    TimeSeriesQueryService,
+)
 
 from .access import ReadOwner
 from .deps import get_session, verify_api_key
+
+if TYPE_CHECKING:
+    from storage.ports import DailyBucket
 
 router = APIRouter(prefix="/api/v2")
 
 # Depend on the read port; storage.defaults hides production adapter selection.
 _REPO: TimeSeriesQueryService = time_series_query_service()
+_DAILY: DailyBucketQuery = daily_bucket_query()
+_SETTINGS: ObservatorySettingsReader = observatory_settings_reader()
 
 RANGE_WINDOWS: dict[str, timedelta] = {
     "24h": timedelta(hours=24),
@@ -255,4 +273,119 @@ async def metric_series_batch(
         "start": start.isoformat(),
         "end": end.isoformat(),
         "series": series,
+    }
+
+
+async def _owner_time_zone(session: AsyncSession, owner_id: UUID) -> str:
+    """The owner's own time zone, else the primary person's, else UTC."""
+    for candidate in dict.fromkeys((owner_id, DEFAULT_OWNER_ID)):
+        settings = await _SETTINGS.get(session, owner_id=candidate)
+        if settings is not None:
+            return settings.time_zone
+    return DEFAULT_TIME_ZONE
+
+
+def daily_window_start(end: datetime, window: timedelta, zone: ZoneInfo) -> datetime:
+    """Local midnight of the range's first day, so the first bucket is a whole day."""
+    first_day = (end.astimezone(zone) - window).date()
+    return datetime.combine(first_day, time(0), tzinfo=zone)
+
+
+def daily_value(bucket: DailyBucket, rollup: str) -> tuple[str, float | None]:
+    """Which number of a day's bucket stands for the day, and under what name.
+
+    A day total (any scope but ``interval_component``) is already the day's
+    number: it is shown as sent (the newest copy), never added up. Readings
+    follow the metric's own rollup: heart rate is a mean, steps a sum.
+    """
+    if bucket.aggregation_scope != AggregationScope.INTERVAL_COMPONENT:
+        return "day_total", bucket.latest
+    picks = {
+        "latest": bucket.latest,
+        "mean": bucket.mean,
+        "sum": bucket.sum,
+        "min": bucket.min,
+        "max": bucket.max,
+        "count": float(bucket.count),
+    }
+    if rollup not in picks:
+        return "none", None
+    return rollup, picks[rollup]
+
+
+@router.get("/metrics/{metric_id}/daily", dependencies=[Depends(verify_api_key)])
+async def metric_daily(
+    metric_id: str,
+    range: str = "30d",
+    session: AsyncSession = Depends(get_session),
+    owner_id: ReadOwner = DEFAULT_OWNER_ID,
+) -> dict:
+    """One metric over a whole range: one bucket per local day and per device.
+
+    The series routes return at most the newest ``row_limit`` readings, so a
+    long range of a dense metric loses its older part. This route has no row
+    limit: each bucket covers one calendar day (in the owner's time zone) of
+    one source, device stream, aggregation scope and unit. Buckets are never
+    merged across devices or scopes. ``value`` is the day's number under
+    ``rollup`` (the metric's rollup, or ``day_total`` for a day total sent by
+    a phone); ``mean``/``min``/``max``/``sum``/``latest`` are all given too.
+    """
+    metric = get_metric(metric_id)
+    if metric is None:
+        raise HTTPException(status_code=404, detail=f"unknown metric: {metric_id}")
+    window = RANGE_WINDOWS.get(range)
+    if window is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"unknown range '{range}'; expected one of {sorted(RANGE_WINDOWS)}",
+        )
+
+    time_zone = await _owner_time_zone(session, owner_id)
+    zone = ZoneInfo(time_zone)
+    end = datetime.now(UTC)
+    start = daily_window_start(end, window, zone)
+    buckets = await _DAILY.query_daily_buckets(
+        session,
+        owner_id=owner_id,
+        workspace_id=DEFAULT_WORKSPACE_ID,
+        metric_id=metric_id,
+        start=start,
+        end=end,
+        time_zone=time_zone,
+    )
+    rollup = metric.aggregation.default_rollup
+    items = []
+    for bucket in buckets:
+        name, value = daily_value(bucket, rollup)
+        items.append(
+            {
+                "day": bucket.day.isoformat(),
+                "t": datetime.combine(bucket.day, time(0), tzinfo=zone).isoformat(),
+                "source_id": bucket.source_id,
+                "stream_id": bucket.stream_id,
+                "aggregation_scope": bucket.aggregation_scope,
+                "unit": bucket.unit,
+                "rollup": name,
+                "value": value,
+                "count": bucket.count,
+                "numeric_count": bucket.numeric_count,
+                "mean": bucket.mean,
+                "min": bucket.min,
+                "max": bucket.max,
+                "sum": bucket.sum,
+                "latest": bucket.latest,
+                "first_at": bucket.first_at.isoformat(),
+                "last_at": bucket.last_at.isoformat(),
+            }
+        )
+    return {
+        "metric": _metric_summary(metric),
+        "range": range,
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "view": "daily",
+        "time_zone": time_zone,
+        "row_limit": SERIES_ROW_LIMIT,
+        "reading_count": sum(bucket.count for bucket in buckets),
+        "buckets": items,
     }

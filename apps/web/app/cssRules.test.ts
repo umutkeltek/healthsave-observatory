@@ -314,4 +314,13 @@ describe("CSS design-token enforcement (DESIGN.md)", () => {
 
     expect(animatedSelectors).toEqual([]);
   });
+
+  test("a finished multi-series draw-in leaves the whole trace visible", () => {
+    const base = css.match(/\.multi-svg path\s*\{([^{}]*)\}/)?.[1] ?? "";
+    expect(base).toContain("animation: draw");
+    expect(base).not.toContain("stroke-dasharray");
+    expect(base).not.toMatch(/animation:[^;]*\b(both|forwards)\b/);
+    const draw = css.match(/@keyframes draw\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(draw.match(/stroke-dasharray: 1/g)?.length).toBe(2);
+  });
 });

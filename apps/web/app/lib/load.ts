@@ -34,6 +34,7 @@ import {
   fetchPrivacy,
   fetchReadiness,
   fetchReceipts,
+  fetchDaily,
   fetchSeries,
   fetchSeriesBatch,
   fetchSources,
@@ -45,6 +46,7 @@ import {
   type LabMarkerDetail,
   type LabsOverview,
   type InsightsLatest,
+  type MetricDaily,
   type MetricSeries,
   type MetricSummary,
   type Moment,
@@ -59,6 +61,7 @@ import {
   type StreamView,
   type YearInHealth,
 } from "./api";
+import { isCutAtRowLimit } from "./dailyView";
 import { formatAgo } from "./format";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
@@ -345,6 +348,29 @@ export async function safeSeriesForRange(id: string, range: string): Promise<Ran
   if (allTime === null) return { kind: "empty", olderData: "unknown" };
   if (hasUsablePoints(allTime)) return { kind: "fallback", series: allTime };
   return { kind: "empty", olderData: "none" };
+}
+
+export async function safeDaily(id: string, range: string): Promise<MetricDaily | null> {
+  try {
+    return await ownerSwr(`daily:${id}:${range}`, 30_000, () => fetchDaily(id, range));
+  } catch (error) {
+    return swallow("loader", error);
+  }
+}
+
+// The Signal chart's read: the raw range, plus the daily view when the raw
+// read was cut at the row limit. A fallback read is all time, so its daily
+// view is all time too. `dailyFailed` means the chart shows the cut readings
+// and must say so.
+export type ChartRead = { read: RangeSeries; daily: MetricDaily | null; dailyFailed: boolean };
+
+export async function safeChartForRange(id: string, range: string): Promise<ChartRead> {
+  const read = await safeSeriesForRange(id, range);
+  if ((read.kind !== "requested" && read.kind !== "fallback") || !isCutAtRowLimit(read.series)) {
+    return { read, daily: null, dailyFailed: false };
+  }
+  const daily = await safeDaily(id, read.kind === "fallback" ? "all" : range);
+  return { read, daily, dailyFailed: daily === null };
 }
 
 // Identity / provenance loaders - the Sources view. Each returns the inner

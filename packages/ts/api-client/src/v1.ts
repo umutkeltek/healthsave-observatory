@@ -1077,6 +1077,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/metrics/{metric_id}/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metric Daily
+         * @description One metric over a whole range: one bucket per local day and per device.
+         *
+         *     The series routes return at most the newest ``row_limit`` readings, so a
+         *     long range of a dense metric loses its older part. This route has no row
+         *     limit: each bucket covers one calendar day (in the owner's time zone) of
+         *     one source, device stream, aggregation scope and unit. Buckets are never
+         *     merged across devices or scopes. ``value`` is the day's number under
+         *     ``rollup`` (the metric's rollup, or ``day_total`` for a day total sent by
+         *     a phone); ``mean``/``min``/``max``/``sum``/``latest`` are all given too.
+         */
+        get: operations["metric_daily_api_v2_metrics__metric_id__daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/metrics/{metric_id}/series": {
         parameters: {
             query?: never;
@@ -5676,6 +5704,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                };
+            };
+        };
+    };
+    metric_daily_api_v2_metrics__metric_id__daily_get: {
+        parameters: {
+            query?: {
+                range?: string;
+                /** @description Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own. */
+                owner?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string;
+            };
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

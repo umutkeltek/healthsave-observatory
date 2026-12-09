@@ -9,11 +9,11 @@
     "subfolder": "packages/mcp"
   },
   "websiteUrl": "https://healthsave.app/observatory/?utm_source=mcp-registry",
-  "version": "1.5.4",
+  "version": "1.6.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/umutkeltek/healthsave-observatory:v1.5.4",
+      "identifier": "ghcr.io/umutkeltek/healthsave-observatory:v1.6.0",
       "runtimeHint": "docker",
       "runtimeArguments": [
         {"type": "positional", "value": "-i"},

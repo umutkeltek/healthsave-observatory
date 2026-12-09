@@ -7,6 +7,49 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.0] - 2026-12-09
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.0` to update your server. No migration and
+  no setting to change.
+
+### Fixed
+
+- **Charts over a long range show the whole range.** A chart reads at most the
+  newest 5,000 readings. For a busy signal such as heart rate that is only a
+  few weeks, so the "90 days", "1 year" and "All time" charts on a signal's
+  page in the Library stopped about a month back even when the server held
+  years. Now, when a range holds more
+  than 5,000 readings, the Signal page draws one value per day for each
+  device instead: the day's average for heart rate, the day's sum for steps,
+  and the day total exactly as the phone sent it. Two devices stay two lines;
+  they are never averaged together.
+- **The page says which view it shows.** Above the chart, one line says either
+  "Every reading" or "Daily view", what a day's value is, and how many
+  readings the range holds.
+- **Short history is explained.** When a long range holds only a few weeks of
+  iPhone data, the page says so: older readings arrive when Backfill Past Data
+  finishes in the HealthSave iPhone app, which runs while the app is open.
+- **A wide chart with several devices draws its lines to the end.** On a large
+  screen the draw-in animation could stop a line partway across the chart.
+
+### Added
+
+- `GET /api/v2/metrics/{metric_id}/daily?range=` returns the whole range as one
+  bucket per local day, source, device stream and aggregation scope, with no
+  row limit. Days follow the time zone set under Settings, and the first day of
+  the range is a whole day. See
+  [API_REFERENCE.md](API_REFERENCE.md).
+
+### Compatible
+
+- Every existing route answers as before. `/api/v2/metrics/{metric_id}/series`
+  still returns at most 5,000 readings. This release changes the chart on each
+  signal's own page in the Library; the small charts on other pages read as
+  before.
+- Setup docs: onboarding and pairing now use the same installed checkout.
+
 ## [1.5.4] - 2026-12-01
 
 ### Upgrade

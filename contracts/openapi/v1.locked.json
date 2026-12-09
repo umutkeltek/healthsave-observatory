@@ -5828,7 +5828,7 @@
   },
   "info": {
     "title": "HealthSave Observatory",
-    "version": "1.5.4"
+    "version": "1.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8916,6 +8916,86 @@
           }
         },
         "summary": "List Metrics"
+      }
+    },
+    "/api/v2/metrics/{metric_id}/daily": {
+      "get": {
+        "description": "One metric over a whole range: one bucket per local day and per device.\n\nThe series routes return at most the newest ``row_limit`` readings, so a\nlong range of a dense metric loses its older part. This route has no row\nlimit: each bucket covers one calendar day (in the owner's time zone) of\none source, device stream, aggregation scope and unit. Buckets are never\nmerged across devices or scopes. ``value`` is the day's number under\n``rollup`` (the metric's rollup, or ``day_total`` for a day total sent by\na phone); ``mean``/``min``/``max``/``sum``/``latest`` are all given too.",
+        "operationId": "metric_daily_api_v2_metrics__metric_id__daily_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "metric_id",
+            "required": true,
+            "schema": {
+              "title": "Metric Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "30d",
+              "title": "Range",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Metric Daily Api V2 Metrics  Metric Id  Daily Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metric Daily"
       }
     },
     "/api/v2/metrics/{metric_id}/series": {

@@ -6,11 +6,20 @@ import { anomalyPinIndices } from "../../lib/annotations";
 import { quantile } from "../../components/chart/scale";
 import { formatValue } from "../../lib/format";
 import { comparability } from "../../lib/healthOpinion";
-import { agoLabel, safeFindings, safeMetrics, safeReadiness, safeSeriesForRange, safeStreams } from "../../lib/load";
+import {
+  chartViewLabel,
+  dailyGroupSummaries,
+  dailyPoints,
+  dailyDateLabel,
+  readingLineKeys,
+  shortHistoryNote,
+  splitDailyGroupKey,
+} from "../../lib/dailyView";
+import { agoLabel, type ChartRead, safeChartForRange, safeFindings, safeMetrics, safeReadiness, safeStreams } from "../../lib/load";
 import { METRIC_NOTES } from "../../lib/metricNotes";
 import { getPinnedMetrics } from "../../lib/prefs";
 import { friendlyName, shortId } from "../../lib/provenance";
-import { rangeLabel, type RangeSeries, rangeSeriesView } from "../../lib/ranges";
+import { rangeLabel, rangeSeriesView } from "../../lib/ranges";
 import { hasOwnerDailyTotalSemantics, summarizeNumericSeries } from "../../lib/series";
 import { BaselineRibbon } from "../../components/BaselineRibbon";
 import { MultiSeriesChart } from "../../components/MultiSeriesChart";
@@ -51,9 +60,9 @@ export default async function MetricDetailPage({
   const sp = await searchParams;
   const range: Range = RANGES.includes(sp.range as Range) ? (sp.range as Range) : "30d";
 
-  const noSeries: RangeSeries = { kind: "empty", olderData: "none" };
-  const [read, metrics, readiness, pinned, findings, streams] = await Promise.all([
-    metricId ? safeSeriesForRange(metricId, range) : Promise.resolve(noSeries),
+  const noSeries: ChartRead = { read: { kind: "empty", olderData: "none" }, daily: null, dailyFailed: false };
+  const [chart, metrics, readiness, pinned, findings, streams] = await Promise.all([
+    metricId ? safeChartForRange(metricId, range) : Promise.resolve(noSeries),
     safeMetrics(),
     safeReadiness(),
     getPinnedMetrics(),
@@ -63,6 +72,7 @@ export default async function MetricDetailPage({
 
   // One state for what the chart shows: the requested range, the all-time
   // fallback (labelled as all time, always disclosed), empty, or unreachable.
+  const { read, daily, dailyFailed } = chart;
   const view = rangeSeriesView(read, range);
   const effective = view.series;
   const metric = metrics?.find((m) => m.id === metricId) ?? effective?.metric;
@@ -98,15 +108,20 @@ export default async function MetricDetailPage({
     );
   }
 
-  const points = effective?.points ?? [];
+  // Daily view: one point per day for each device stream and scope; the
+  // newest reading still comes from the raw read, which keeps the newest rows.
+  const rawPoints = effective?.points ?? [];
+  const points = daily ? dailyPoints(daily) : rawPoints;
+  const viewLabel = chartViewLabel(effective, daily, dailyFailed);
   const numericPoints = points.filter((p): p is typeof p & { value: number } => p.value !== null);
   const values = numericPoints.map((p) => p.value);
-  const isOwnerDailyTotal = hasOwnerDailyTotalSemantics(points);
-  const sorted = [...values].sort((a, b) => a - b);
-  const { latest: latestObs } = summarizeNumericSeries(points);
-  const last = latestObs?.value ?? null;
   const bySource = groupBySource(points);
   const sourceIds = [...bySource.keys()];
+  const multiSource = sourceIds.length > 1;
+  const isOwnerDailyTotal = hasOwnerDailyTotalSemantics(points) && !(daily && multiSource);
+  const sorted = [...values].sort((a, b) => a - b);
+  const { latest: latestObs } = summarizeNumericSeries(rawPoints);
+  const last = latestObs?.value ?? null;
 
   // Resolve a point's source_id to a human label: prefer the device from the
   // stream registry, then a known integration name, then a shortened id — never
@@ -114,20 +129,41 @@ export default async function MetricDetailPage({
   const streamLabel = new Map(
     (streams ?? []).map((s) => [s.id, s.device_label ?? friendlyName(s.source_plugin_id)] as const),
   );
-  const sourceLabel = (id: string): string => {
+  const streamLabelFor = (id: string): string => {
     const mapped = streamLabel.get(id);
     if (mapped) return mapped;
     const friendly = friendlyName(id);
     if (friendly !== id) return friendly;
     return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? `Stream ${shortId(id)}` : id;
   };
-  const comp = comparability(metricId, sourceIds);
-  const divergence = detectDivergence(points);
+  const sourceLabel = (key: string): string => {
+    if (!daily) return streamLabelFor(key);
+    const { id, dayTotal } = splitDailyGroupKey(key);
+    return dayTotal ? `${streamLabelFor(id)} (day total)` : streamLabelFor(id);
+  };
+  const pluginByStream = new Map((streams ?? []).map((s) => [s.id, s.source_plugin_id] as const));
+  const comp = comparability(
+    metricId,
+    daily ? sourceIds.map((key) => pluginByStream.get(splitDailyGroupKey(key).id) ?? key) : sourceIds,
+  );
+  const fromPhone = points.some((p) => /apple|healthkit/i.test(pluginByStream.get(p.stream_id ?? "") ?? ""));
+  const historyNote = shortHistoryNote({
+    range: read.kind === "fallback" ? "all" : range,
+    earliest: stat?.first_observation_at ?? numericPoints[0]?.t ?? null,
+    fromPhone,
+    complete: !dailyFailed,
+    now: new Date(),
+  });
+  const readingSources = daily ? readingLineKeys(sourceIds) : sourceIds;
+  const dayTotalLines = sourceIds.length - readingSources.length;
+  const sourceCount = readingSources.length || sourceIds.length;
+  const divergence = detectDivergence(
+    daily ? points.filter((p) => !splitDailyGroupKey(p.source_id).dayTotal) : points,
+  );
   const notes = METRIC_NOTES[metricId] ?? [];
-  const multiSource = sourceIds.length > 1;
 
   const stats =
-    sorted.length >= 2
+    sorted.length >= 2 && (!daily || sourceIds.length === 1)
       ? [
           { label: "min", value: sorted[0] },
           { label: "P25", value: quantile(sorted, 0.25) },
@@ -149,14 +185,23 @@ export default async function MetricDetailPage({
         .filter((s) => s.points.length >= 2)
     : [];
 
-  const sourceSummaries = [...bySource.entries()]
-    .map(([sourceId, pts]) => ({
-      id: sourceId,
-      label: sourceLabel(sourceId),
-      count: pts.length,
-      numericCount: pts.filter((p) => p.value !== null).length,
-      last: latestLabel(pts),
-    }))
+  const sourceSummaries = (
+    daily
+      ? dailyGroupSummaries(daily).map((group) => ({
+          id: group.key,
+          label: sourceLabel(group.key),
+          count: group.readings,
+          numericCount: group.numericReadings,
+          last: agoLabel(group.lastAt),
+        }))
+      : [...bySource.entries()].map(([sourceId, pts]) => ({
+          id: sourceId,
+          label: sourceLabel(sourceId),
+          count: pts.length,
+          numericCount: pts.filter((p) => p.value !== null).length,
+          last: latestLabel(pts),
+        }))
+  )
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
   const anomalies = anomalyPinIndices(
@@ -204,8 +249,12 @@ export default async function MetricDetailPage({
             </div>
             <div className="lib-summary-tile">
               <span>Observations</span>
-              <strong>{(stat?.observation_count ?? values.length).toLocaleString()}</strong>
-              <small>{stat ? `${stat.days_with_data} days covered` : `${values.length} in ${view.windowLabel.toLowerCase()}`}</small>
+              <strong>{(stat?.observation_count ?? daily?.reading_count ?? values.length).toLocaleString()}</strong>
+              <small>
+                {stat
+                  ? `${stat.days_with_data} days covered`
+                  : `${(daily?.reading_count ?? values.length).toLocaleString()} in ${view.windowLabel.toLowerCase()}`}
+              </small>
             </div>
             <div className="lib-summary-tile">
               <span>Sources</span>
@@ -233,6 +282,12 @@ export default async function MetricDetailPage({
             {view.note && (
               <p className={`${read.kind === "fallback" ? "meta" : "empty"} lib-fallback-note`}>{view.note}</p>
             )}
+            {viewLabel && (
+              <p className={`${viewLabel.kind === "cut" ? "empty" : "meta"} lib-view-label`} data-view={viewLabel.kind}>
+                {viewLabel.text}
+              </p>
+            )}
+            {historyNote && <p className="meta lib-history-note">{historyNote}</p>}
             {values.length >= 2 && !multiSource && (
               <BaselineRibbon
                 values={values}
@@ -240,7 +295,9 @@ export default async function MetricDetailPage({
                 height={132}
                 axis={[view.windowLabel, read.kind === "fallback" ? "latest" : "today"]}
                 hoverLabels={numericPoints.map((p) =>
-                  new Date(p.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                  daily
+                    ? dailyDateLabel(p.t)
+                    : new Date(p.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
                 )}
                 unit={metric.canonical_unit}
               />
@@ -307,8 +364,15 @@ export default async function MetricDetailPage({
           <h2>Interpretation</h2>
           {multiSource ? (
             <p className="lib-divergence">
-              <strong>{sourceIds.length} sources stream this signal.</strong> Disagreeing sources stay separate.
-              {divergence.diverged && divergence.gapPct !== null
+              <strong>
+                {sourceCount} {sourceCount === 1 ? "source streams" : "sources stream"} this
+                signal.
+              </strong>{" "}
+              Disagreeing sources stay separate.
+              {dayTotalLines > 0
+                ? " The day total the phone sent is its own line; it is never added to or compared with one source."
+                : ""}
+              {readingSources.length > 1 && divergence.diverged && divergence.gapPct !== null
                 ? ` Current gap is about ${Math.round(divergence.gapPct)}%.`
                 : ""}
               {comp.caveat ? ` ${comp.caveat}` : ""}

@@ -21,6 +21,11 @@ Defined ports:
   time-series, satisfied by
   ``storage.timescale.observations.CanonicalObservationRepository``. The
   seam the analysis engine, the v2 read API, and the n-of-1 runner share.
+- :class:`DailyBucketQuery` — the whole range of one metric as one bucket
+  per local day, source, device stream and aggregation scope; the read the
+  v2 daily route uses when the raw series would be cut at
+  :data:`SERIES_ROW_LIMIT`.
+- :class:`ObservatorySettingsReader` — the owner's analytical time setting.
 - :class:`ExperimentRepository` (n-of-1 engine) — CRUD for committed ABAB
   experiments + the analysis results the runtime computes against them,
   reading time-series through the port above. Impl:
@@ -62,7 +67,8 @@ if TYPE_CHECKING:
     )
     from .timescale.briefings import FindingRow, NarrativeRow, RunStatusRow
     from .timescale.experiments import ExperimentResultRow, ExperimentRow
-    from .timescale.observations import SeriesPoint
+    from .timescale.observations import DailyBucket, SeriesPoint
+    from .timescale.observatory_settings import ObservatorySettings
     from .timescale.runs import PipelineRun, TriggeredBy
 
 
@@ -273,6 +279,9 @@ class MeasurementProjectionRepository(Protocol):
     ) -> IngestWriteResult: ...
 
 
+SERIES_ROW_LIMIT = 5000
+
+
 @runtime_checkable
 class TimeSeriesQueryService(Protocol):
     """Read port for metric time-series.
@@ -317,6 +326,33 @@ class TimeSeriesQueryService(Protocol):
         limit: int = 5000,
         stream_id: str | None = None,
     ) -> list[SeriesPoint]: ...
+
+
+class DailyBucketQuery(Protocol):
+    """One bucket per local day, source, device stream and aggregation scope.
+
+    Readings are fused first, like :meth:`TimeSeriesQueryService.query_fused_series`,
+    then bucketed by calendar day in ``time_zone``. Buckets are never merged
+    across streams or scopes, and there is no row limit.
+    """
+
+    async def query_daily_buckets(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        workspace_id: UUID,
+        metric_id: str,
+        start: datetime,
+        end: datetime,
+        time_zone: str,
+    ) -> list[DailyBucket]: ...
+
+
+class ObservatorySettingsReader(Protocol):
+    """The owner's person-local analytical settings, or None when unset."""
+
+    async def get(self, session: AsyncSession, *, owner_id: UUID) -> ObservatorySettings | None: ...
 
 
 @runtime_checkable
