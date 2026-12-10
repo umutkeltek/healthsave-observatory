@@ -127,8 +127,11 @@ export function chartViewLabel(
   return { kind: "readings", text: `Every reading: ${count.toLocaleString("en-US")} readings, each drawn as it arrived.` };
 }
 
-// One honest line when a long range holds only a few weeks of phone data: the
-// iPhone app sends the last 30 days first and older days through Backfill.
+// One honest note when a long range holds only a few weeks of phone data. It
+// names both causes: the iPhone app's first sync sends up to the last 30 days and
+// older days come through Backfill, and since iOS 27 Apple Health can share
+// data only from a date the person chose. The server cannot tell which one
+// applies, and the note never asks the person to share more.
 export function shortHistoryNote(args: {
   range: string;
   earliest: string | null;
@@ -144,6 +147,8 @@ export function shortHistoryNote(args: {
   if (days >= SHORT_HISTORY_DAYS) return null;
   return (
     `Only ${days} ${days === 1 ? "day is" : "days are"} on this server so far. ` +
-    "Older readings arrive when Backfill Past Data finishes in the HealthSave iPhone app (it runs while the app is open)."
+    "The HealthSave iPhone app's first sync sends up to the last 30 days; older readings arrive when Backfill Past Data finishes in the app (it runs while the app is open). " +
+    "Apple Health may also share only part of your history: since iOS 27 it can let HealthSave read data from a chosen date only, and days before that date are not sent to this server. " +
+    "You can see this choice in the iPhone's Health settings, under Data Access & Devices → HealthSave."
   );
 }

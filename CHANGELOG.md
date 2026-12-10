@@ -7,6 +7,29 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.1] - 2026-12-10
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.1` to update your server. No migration and
+  no setting to change.
+
+### Fixed
+
+- **The short-history note names both causes.** When a long range on a
+  signal's page in the Library holds only a few weeks of iPhone data, the note
+  under the chart named one cause only: Backfill has not finished. It now
+  names both. The HealthSave iPhone app's first sync sends up to the last 30
+  days, and older readings arrive when Backfill Past Data finishes in the app.
+  Also, since iOS 27 Apple Health can let HealthSave read data only from a date
+  the person chose, and days before that date are not sent to the server. The
+  note says where on the iPhone that choice can be seen. The server cannot tell
+  which cause applies, so the note names both and asks for nothing.
+
+### Compatible
+
+- Every route answers as before. Only the wording of the note changed.
+
 ## [1.6.0] - 2026-12-09
 
 ### Upgrade

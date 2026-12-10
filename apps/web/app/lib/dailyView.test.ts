@@ -177,11 +177,20 @@ describe("chart view label", () => {
 describe("short history note", () => {
   const now = new Date("2026-12-09T12:00:00Z");
 
-  test("a long range with a few weeks of phone data points at Backfill", () => {
+  test("a long range with a few weeks of phone data names both causes: the first sync and Apple Health's date limit", () => {
     const note = shortHistoryNote({ range: "all", earliest: "2026-11-09T08:00:00Z", fromPhone: true, complete: true, now });
     expect(note).toBe(
-      "Only 31 days are on this server so far. Older readings arrive when Backfill Past Data finishes in the HealthSave iPhone app (it runs while the app is open).",
+      "Only 31 days are on this server so far. " +
+        "The HealthSave iPhone app's first sync sends up to the last 30 days; older readings arrive when Backfill Past Data finishes in the app (it runs while the app is open). " +
+        "Apple Health may also share only part of your history: since iOS 27 it can let HealthSave read data from a chosen date only, and days before that date are not sent to this server. " +
+        "You can see this choice in the iPhone's Health settings, under Data Access & Devices → HealthSave.",
     );
+  });
+
+  test("the note informs and never asks the person to share more", () => {
+    const note = shortHistoryNote({ range: "1y", earliest: "2026-12-08T08:00:00Z", fromPhone: true, complete: true, now }) ?? "";
+    expect(note.startsWith("Only 2 days are on this server so far.")).toBe(true);
+    expect(note).not.toMatch(/\b(allow|grant|turn on|enable|give)\b/i);
   });
 
   test("silent for short ranges, long histories, other sources, or a read that was cut", () => {
