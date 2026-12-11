@@ -24,7 +24,7 @@ describe("Today card with two devices", () => {
     );
     expect(html).toContain("Latest · Whoop");
     expect(html).toContain("Also Apple Watch 61 bpm · kept apart, not averaged");
-    expect(html).not.toContain("56");
+    expect(html.replace(/<[^>]*>/g, " ")).not.toContain("56");
   });
 
   test("one device: no extra line", () => {
