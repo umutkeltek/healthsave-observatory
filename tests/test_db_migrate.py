@@ -395,7 +395,7 @@ async def test_cli_reports_checksum_mismatches_on_stderr_and_exits_zero(
 
     from scripts import migrate as cli
 
-    async def fake_apply(_url, _dir):
+    async def fake_apply(_url, _dir, **_kwargs):
         return MigrationResult(skipped=["001_edited.sql"], checksum_mismatches=["001_edited.sql"])
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db/h")
@@ -403,3 +403,65 @@ async def test_cli_reports_checksum_mismatches_on_stderr_and_exits_zero(
 
     assert await cli._run() == 0
     assert "001_edited.sql" in capsys.readouterr().err
+
+
+class FreshAnswerConnection(RecordingConnection):
+    def __init__(self, *, fresh: bool, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.fresh = fresh
+
+    async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
+        if "to_regclass" in query:
+            self.events.append(("fetch", (query, args)))
+            return [{"fresh": self.fresh}]
+        return await super().fetch(query, *args)
+
+
+@pytest.mark.asyncio
+async def test_empty_database_gets_the_baseline_before_the_migrations(tmp_path: Path) -> None:
+    baseline = tmp_path / "schema.sql"
+    baseline.write_text("CREATE TABLE devices (id SERIAL PRIMARY KEY);")
+    migrations = tmp_path / "migrations"
+    migrations.mkdir()
+    write_migration(migrations, "001_first.sql", "SELECT 1;")
+    conn = FreshAnswerConnection(fresh=True)
+
+    result = await apply_migrations(
+        "postgresql://u:p@db/h", migrations, baseline=baseline, connect=connector_for(conn)
+    )
+
+    sql = executed_sql(conn)
+    baseline_at = sql.index("CREATE TABLE devices (id SERIAL PRIMARY KEY);")
+    assert "pg_advisory_lock" in sql[0]
+    assert baseline_at < next(i for i, q in enumerate(sql) if "SELECT 1" in q)
+    assert ("transaction_enter", None) in conn.events
+    assert result.applied == ["001_first.sql"]
+
+
+@pytest.mark.asyncio
+async def test_database_with_the_schema_never_reruns_the_baseline(tmp_path: Path) -> None:
+    baseline = tmp_path / "schema.sql"
+    baseline.write_text("CREATE TABLE devices (id SERIAL PRIMARY KEY);")
+    conn = FreshAnswerConnection(fresh=False)
+
+    await apply_migrations(
+        "postgresql://u:p@db/h", tmp_path / "none", baseline=baseline, connect=connector_for(conn)
+    )
+
+    assert not any("CREATE TABLE devices" in q for q in executed_sql(conn))
+
+
+@pytest.mark.asyncio
+async def test_no_baseline_means_no_freshness_query(tmp_path: Path) -> None:
+    conn = RecordingConnection()
+
+    await apply_migrations("postgresql://u:p@db/h", tmp_path, connect=connector_for(conn))
+
+    assert not any(e == "fetch" and "to_regclass" in payload[0] for e, payload in conn.events)
+
+
+def test_cli_points_the_baseline_at_the_shipped_schema() -> None:
+    from scripts import migrate as cli
+
+    assert cli._baseline_path() == Path(__file__).resolve().parents[1] / "db" / "schema.sql"
+    assert cli._baseline_path().is_file()

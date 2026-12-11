@@ -21,6 +21,7 @@ def test_docker_image_contains_migration_runner_and_sql_files() -> None:
 
     assert "COPY packages/py/db/ ./db/" in dockerfile
     assert "COPY db/migrations/ ./db/migrations/" in dockerfile
+    assert "COPY db/schema.sql ./db/schema.sql" in dockerfile
     assert "COPY scripts/ ./scripts/" in dockerfile
 
 

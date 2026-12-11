@@ -34,6 +34,11 @@ def _migrations_dir() -> Path:
     return here.parent.parent / "db" / "migrations"
 
 
+def _baseline_path() -> Path:
+    """The full schema a fresh database starts from (db/schema.sql)."""
+    return Path(__file__).resolve().parent.parent / "db" / "schema.sql"
+
+
 async def _run() -> int:
     from db.migrate import apply_migrations
 
@@ -44,7 +49,7 @@ async def _run() -> int:
 
     migrations_dir = _migrations_dir()
     try:
-        result = await apply_migrations(db_url, migrations_dir)
+        result = await apply_migrations(db_url, migrations_dir, baseline=_baseline_path())
     except Exception as e:
         print(f"error: migration failed: {e}", file=sys.stderr)
         return 2

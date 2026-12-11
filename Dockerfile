@@ -30,6 +30,7 @@ COPY packages/py/normalization/ ./normalization/
 COPY packages/py/replay/ ./replay/
 COPY packages/py/observability/ ./observability/
 COPY plugins/ ./plugins/
+COPY db/schema.sql ./db/schema.sql
 COPY db/migrations/ ./db/migrations/
 COPY scripts/ ./scripts/
 

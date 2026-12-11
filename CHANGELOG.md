@@ -7,6 +7,30 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.2] - 2026-12-11
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.2` to update your server. No migration and
+  no setting to change. An existing server sees no difference.
+
+### Fixed
+
+- **The image can set up an empty database by itself.** Until now the database
+  tables came from `db/schema.sql`, which `docker-compose.yml` mounts into the
+  database container's first-start folder. A setup that runs only the published
+  images, without the repository's files (an app catalogue, a plain
+  `docker run`), got a database with no tables, and `migrate` stopped with
+  `relation "devices" does not exist`. The API image now carries
+  `db/schema.sql`, and `migrate` applies it once, in one transaction, when the
+  database has no `devices` table. Then it applies the migrations as before.
+
+### Compatible
+
+- A database that already has its tables is never touched by the new step:
+  `migrate` checks for the `devices` table first. The stock
+  `docker-compose.yml` works as before. Every route answers as before.
+
 ## [1.6.1] - 2026-12-10
 
 ### Upgrade

@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 );
 ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT;
 """
+_FRESH_SQL = "SELECT to_regclass('public.devices') IS NULL AS fresh"
 _LOCK_SQL = "SELECT pg_advisory_lock(753266010001)"
 _UNLOCK_SQL = "SELECT pg_advisory_unlock(753266010001)"
 
@@ -165,9 +166,17 @@ async def apply_migrations(
     database_url: str,
     migrations_dir: Path,
     *,
+    baseline: Path | None = None,
     connect: Connector | None = None,
 ) -> MigrationResult:
     """Apply every untracked migration under ``migrations_dir``.
+
+    ``baseline`` is the full schema (``db/schema.sql``). It runs once, in
+    one transaction, when the database has no ``devices`` table yet: an
+    install that starts from the published images alone (no schema file
+    mounted into the database's init folder) then gets the same schema a
+    compose install gets from ``docker-entrypoint-initdb.d``. A database
+    that already has the schema is never touched by it.
 
     Returns a :class:`MigrationResult` listing filenames applied + skipped.
     """
@@ -177,6 +186,12 @@ async def apply_migrations(
     try:
         await conn.execute(_LOCK_SQL)
         locked = True
+        if baseline is not None and baseline.is_file():
+            fresh = await conn.fetch(_FRESH_SQL)
+            if fresh and fresh[0]["fresh"]:
+                log.info("migrations: empty database, applying baseline %s", baseline.name)
+                async with conn.transaction():
+                    await conn.execute(baseline.read_text(encoding="utf-8"))
         await conn.execute(_BOOTSTRAP_SQL)
         rows = await conn.fetch("SELECT filename, checksum FROM schema_migrations")
         already_applied = {row["filename"]: row["checksum"] for row in rows}
