@@ -21,11 +21,14 @@ services:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
     ports:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
+    # Ask over TCP: on first start the image runs a socket-only server while it
+    # creates the database, and migrate must wait for the real one.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U healthsave"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U healthsave"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 120s
 
   migrate:
     image: ghcr.io/umutkeltek/healthsave-observatory:${HEALTHSAVE_VERSION:-v1.6.3}

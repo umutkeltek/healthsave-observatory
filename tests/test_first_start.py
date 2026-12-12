@@ -1,0 +1,128 @@
+"""A fresh install starts on the first try: the database is waited for over TCP,
+config.yaml stays readable by the containers, and doctor keeps passwords out of
+the output people paste into issues."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GRAFANA_PW = "grafana-secret-0123456789abcdef"
+
+
+def test_db_healthcheck_waits_for_tcp_not_the_init_socket() -> None:
+    text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    db = text.split("\n  db:\n", 1)[1].split("\n  migrate:\n", 1)[0]
+    migrate = text.split("\n  migrate:\n", 1)[1].split("\n  api:\n", 1)[0]
+    assert '"pg_isready -h 127.0.0.1 -U healthsave"' in db
+    assert "start_period:" in db
+    assert "db:\n        condition: service_healthy" in migrate
+
+
+def _setup_snippet(workdir: Path, snippet: str) -> str:
+    script = f"""
+set -euo pipefail
+export HEALTHSAVE_SETUP_TEST=1
+source "{ROOT / "setup.sh"}"
+cd "{workdir}"
+{snippet}
+"""
+    return subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True).stdout
+
+
+def _mode(path: Path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_new_config_is_readable_by_containers_under_strict_umask(tmp_path: Path) -> None:
+    shutil.copy(ROOT / "config.yaml.example", tmp_path / "config.yaml.example")
+    _setup_snippet(
+        tmp_path,
+        "umask 077\nwrite_config_from_example\nenable_local_analysis_jobs\n"
+        'set_config_llm_model "llama3.2:3b"',
+    )
+    config = tmp_path / "config.yaml"
+    assert _mode(config) == 0o644
+    text = config.read_text(encoding="utf-8")
+    assert 'model: "llama3.2:3b"' in text
+    assert not list(tmp_path.glob("config.yaml.tmp.*"))
+
+
+def test_config_edits_keep_the_existing_file_mode_and_inode(tmp_path: Path) -> None:
+    config = tmp_path / "config.yaml"
+    shutil.copy(ROOT / "config.yaml.example", config)
+    config.chmod(0o640)
+    inode = config.stat().st_ino
+    _setup_snippet(tmp_path, "umask 077\nenable_local_analysis_jobs")
+    assert _mode(config) == 0o640
+    assert config.stat().st_ino == inode
+
+
+def _fake(bin_dir: Path, name: str, body: str) -> None:
+    path = bin_dir / name
+    path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _healthy_checkout(tmp_path: Path, config_mode: int) -> tuple[Path, Path]:
+    checkout = tmp_path / "checkout"
+    bin_dir = tmp_path / "bin"
+    checkout.mkdir()
+    bin_dir.mkdir()
+    for name in ("healthsave", "setup.sh", ".env.example", "config.yaml.example"):
+        shutil.copy(ROOT / name, checkout / name)
+    (checkout / "apps/web").mkdir(parents=True)
+    shutil.copy(ROOT / "apps/web/pairing.sh", checkout / "apps/web/pairing.sh")
+    (checkout / ".env").write_text(
+        f"DB_PASSWORD=db-secret\nGRAFANA_PASSWORD={GRAFANA_PW}\n"
+        "API_KEY=0123456789abcdef0123456789abcdef0123456789abcdef\n",
+        encoding="utf-8",
+    )
+    shutil.copy(ROOT / "config.yaml.example", checkout / "config.yaml")
+    (checkout / "config.yaml").chmod(config_mode)
+    _fake(
+        bin_dir,
+        "docker",
+        'case "$*" in\n'
+        '  "compose ps"*) printf "db|running|0\\nmigrate|exited|0\\napi|running|0\\n'
+        'worker|running|0\\nweb|running|0\\ngrafana|running|0\\n" ;;\n'
+        "  *) exit 0 ;;\n"
+        "esac",
+    )
+    _fake(bin_dir, "curl", "exit 0")
+    return checkout, bin_dir
+
+
+def _doctor(checkout: Path, bin_dir: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(checkout / "healthsave"), "doctor"],
+        cwd="/tmp",
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+        text=True,
+        capture_output=True,
+        timeout=30,
+        stdin=subprocess.DEVNULL,
+    )
+
+
+def test_doctor_does_not_print_the_grafana_password(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o644)
+    proc = _doctor(checkout, bin_dir)
+    out = proc.stdout + proc.stderr
+    assert proc.returncode == 0, out
+    assert "HealthSave Observatory ready." in out
+    assert GRAFANA_PW not in out
+    assert "GRAFANA_PASSWORD in .env" in out
+    assert "readable only by you" not in out
+
+
+def test_doctor_warns_when_config_is_private_to_the_owner(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o600)
+    proc = _doctor(checkout, bin_dir)
+    out = proc.stdout + proc.stderr
+    assert "config.yaml is readable only by you" in out
+    assert "chmod 644 config.yaml" in out

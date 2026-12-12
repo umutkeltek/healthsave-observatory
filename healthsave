@@ -684,20 +684,23 @@ resolve_service_alias() {
 
 print_connection_summary() {
     # print_connection_summary [show_key] - setup passes 1 to show the API key
-    # once; doctor output gets pasted into issues, so it only says where to find it.
+    # and Grafana password once; doctor output gets pasted into issues, so it
+    # only says where to find them.
     local show_key="${1:-0}"
     local grafana_user="admin"
-    local grafana_pw
+    local grafana_pass_text="GRAFANA_PASSWORD in .env"
     local server_url
 
-    grafana_pw="$(read_env_value GRAFANA_PASSWORD)"
+    if [ "$show_key" = "1" ]; then
+        grafana_pass_text="$(read_env_value GRAFANA_PASSWORD)"
+    fi
     server_url="$(default_server_url)"
 
     echo
     log_ok "HealthSave Observatory ready."
     echo "  Observatory web: ${WEB_URL_DEFAULT}"
     echo "  API health:      ${API_URL_DEFAULT}/ready"
-    echo "  Grafana:         ${GRAFANA_URL_DEFAULT} (user: ${grafana_user}, pass: ${grafana_pw})"
+    echo "  Grafana:         ${GRAFANA_URL_DEFAULT} (user: ${grafana_user}, pass: ${grafana_pass_text})"
     echo
     if [ "$show_key" = "1" ]; then
         print_web_password
@@ -774,7 +777,7 @@ cmd_setup_basic() {
             log_error "$CONFIG_EXAMPLE missing - cannot generate $CONFIG_FILE."
             exit 1
         fi
-        cp "$CONFIG_EXAMPLE" "$CONFIG_FILE"
+        write_config_from_example
         enable_local_analysis_jobs
         log_ok "Wrote $CONFIG_FILE from $CONFIG_EXAMPLE with local analysis on (no AI, nothing leaves this machine)."
     fi
@@ -1135,6 +1138,9 @@ cmd_doctor_human() {
 
     if [ -f "$CONFIG_FILE" ]; then
         log_ok "config config.yaml"
+        if [ -z "$(find "$CONFIG_FILE" -prune -perm -004 2>/dev/null)" ]; then
+            log_warn "config.yaml is readable only by you, so the API and worker containers cannot read it and keep restarting. Run 'chmod 644 config.yaml', then 'healthsave up'."
+        fi
     else
         log_error "config config.yaml missing - run 'healthsave setup basic'"
         failures=$((failures + 1))

@@ -472,6 +472,14 @@ ensure_env_value() {
     fi
 }
 
+write_config_from_example() {
+    # The containers run as their own user and read config.yaml through a
+    # bind mount, so it must stay readable whatever the caller's umask is.
+    # Secrets belong in .env (mode 600), not here.
+    cp "$CONFIG_EXAMPLE" "$CONFIG_FILE"
+    chmod 644 "$CONFIG_FILE"
+}
+
 set_config_job_enabled() {
     # set_config_job_enabled <analysis-job> true|false - flips analysis.<job>.enabled
     local job="$1"
@@ -492,7 +500,8 @@ set_config_job_enabled() {
         }
         { print }
     ' "$CONFIG_FILE" >"$tmp"
-    mv "$tmp" "$CONFIG_FILE"
+    cat "$tmp" >"$CONFIG_FILE"
+    rm -f "$tmp"
 }
 
 set_config_daily_briefing_enabled() {
@@ -535,7 +544,8 @@ set_config_llm_model() {
         }
         { print }
     ' "$CONFIG_FILE" >"$tmp"
-    mv "$tmp" "$CONFIG_FILE"
+    cat "$tmp" >"$CONFIG_FILE"
+    rm -f "$tmp"
 }
 
 wait_for_ollama() {
@@ -624,7 +634,7 @@ cmd_setup() {
             log_error "$CONFIG_EXAMPLE is missing - cannot generate $CONFIG_FILE."
             exit 1
         fi
-        cp "$CONFIG_EXAMPLE" "$CONFIG_FILE"
+        write_config_from_example
         log_ok "Wrote $CONFIG_FILE from $CONFIG_EXAMPLE"
     fi
 
