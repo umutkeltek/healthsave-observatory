@@ -592,6 +592,35 @@ done
 return 1
 }
 
+wait_for_grafana_ready() {
+    # Grafana sets up its own database on first start, which takes about a
+    # minute after the API is ready; doctor checks it, so setup waits for it.
+    local attempt=0
+    while [ "$attempt" -lt 60 ]; do
+        if curl -fsS --connect-timeout 1 --max-time 3 "${GRAFANA_URL_DEFAULT}/api/health" >/dev/null 2>&1; then
+            return 0
+        fi
+        attempt=$((attempt + 1))
+        sleep 2
+    done
+    return 1
+}
+
+wait_for_services_ready() {
+    log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
+    if wait_for_api_ready; then
+        log_ok "API ready."
+    else
+        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api' if doctor fails."
+    fi
+    log_info "Waiting for Grafana on ${GRAFANA_URL_DEFAULT} (its first start takes about a minute)..."
+    if wait_for_grafana_ready; then
+        log_ok "Grafana ready."
+    else
+        log_warn "Grafana did not answer within 120 seconds. Run 'healthsave logs grafana' if doctor fails."
+    fi
+}
+
 check_endpoint() {
     # check_endpoint <label> <url>
     local label="$1"
@@ -717,12 +746,7 @@ cmd_setup() {
     # --- bring the stack up --------------------------------------------
     log_info "Starting Docker services (this may take a few minutes on first run)..."
     start_compose_services "$enable_ollama"
-    log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
-    if wait_for_api_ready; then
-        log_ok "API ready."
-    else
-        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api' if doctor fails."
-    fi
+    wait_for_services_ready
 
     # --- pull the Ollama model, if opted in ----------------------------
     if [ "$enable_ollama" -eq 1 ]; then

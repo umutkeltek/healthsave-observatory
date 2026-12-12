@@ -157,3 +157,25 @@ def test_doctor_warns_when_config_is_private_to_the_owner(tmp_path: Path) -> Non
     out = proc.stdout + proc.stderr
     assert "config.yaml is readable only by you" in out
     assert "chmod 644 config.yaml" in out
+
+
+def test_basic_setup_waits_for_grafana_before_it_reports(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o644)
+    (checkout / ".env").unlink()
+    (checkout / "config.yaml").unlink()
+    calls = tmp_path / "curl-calls"
+    _fake(bin_dir, "curl", f'printf "%s\\n" "$*" >> "{calls}"\nexit 0')
+    proc = subprocess.run(
+        [str(checkout / "healthsave"), "setup", "basic", "--no-input"],
+        cwd="/tmp",
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+        text=True,
+        capture_output=True,
+        timeout=30,
+        stdin=subprocess.DEVNULL,
+    )
+    out = proc.stdout + proc.stderr
+    assert proc.returncode == 0, out
+    assert "Grafana ready." in out
+    assert "localhost:3000/api/health" in calls.read_text(encoding="utf-8")
+    assert out.index("Grafana ready.") < out.index("HealthSave Observatory ready.")

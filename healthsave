@@ -724,7 +724,7 @@ Would:
    (anomalies, trends, correlations, recovery) on. These need no AI model.
 4. Keep local AI disabled unless already configured.
 5. Start default layers: database, migrations, API, worker, Observatory web, Grafana.
-6. Wait for API readiness.
+6. Wait for the API and Grafana to answer.
 7. Print the HealthSave app server URL and API key, Observatory web URL, and Grafana login.
 
 No files would be changed, and Docker would not be started.
@@ -790,12 +790,7 @@ cmd_setup_basic() {
     log_info "[4/5] Starting Docker services"
     make_mounted_files_readable
     docker compose up -d
-    log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
-    if wait_for_api_ready; then
-        log_ok "API ready."
-    else
-        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api' if doctor fails."
-    fi
+    wait_for_services_ready
 
     log_info "[5/5] Setup summary"
     print_connection_summary 1
