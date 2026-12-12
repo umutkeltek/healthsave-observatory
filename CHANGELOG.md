@@ -7,6 +7,46 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.4] - 2026-12-12
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.4` to update your server. No migration and
+  no setting to change.
+- If `healthsave doctor` now says `config.yaml is readable only by you`, run
+  `chmod 644 config.yaml`, then `healthsave up`.
+
+### Fixed
+
+- **A first start no longer stops at the migration step.** The database
+  health check asked over the local socket. On first start the database image
+  runs a socket-only server while it creates the database, so the check could
+  pass before the real server took network connections, and `migrate` failed
+  with `Connect call failed ... 5432`. The check now asks over TCP
+  (`pg_isready -h 127.0.0.1`), so `migrate` waits for the real server.
+- **Setup writes `config.yaml` readable by the containers.** With a strict
+  shell setting (`umask 077`) the file was readable only by you, and the API
+  and worker restarted in a loop. Setup now writes it with mode 644 and keeps
+  the mode of an existing file when it edits it. The file holds no passwords;
+  they stay in `.env` (mode 600). `healthsave doctor` warns when the
+  containers cannot read it.
+- **A clone made with `umask 077` starts.** The database schema and the
+  Grafana, MQTT and Tailscale files are mounted from the checkout, and the
+  containers run as their own users, so private copies stopped the database
+  and Grafana on first start. Setup, `healthsave up` and `healthsave update`
+  now make these public repository files readable before they start the
+  stack.
+- **Setup waits for Grafana before it reports done.** Grafana sets up its own
+  database on first start, about a minute after the API is ready, so a
+  `healthsave doctor` run straight after setup reported Grafana as down.
+- **`healthsave doctor` no longer prints the Grafana password.** Its output is
+  often pasted into issues. It now says where the password is
+  (`GRAFANA_PASSWORD` in `.env`). Setup still shows it once at the end.
+
+### Compatible
+
+- A running server sees no difference. Every route answers as before.
+
 ## [1.6.3] - 2026-12-12
 
 Sign in to the dashboard and open Settings → Pair an iPhone. Scan the code with the iPhone Camera to connect without a shell. Pairing requires web sign-in.
