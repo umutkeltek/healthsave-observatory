@@ -62,6 +62,37 @@ def test_config_edits_keep_the_existing_file_mode_and_inode(tmp_path: Path) -> N
     assert config.stat().st_ino == inode
 
 
+def test_files_mounted_from_a_strict_umask_clone_become_readable(tmp_path: Path) -> None:
+    schema = tmp_path / "db" / "schema.sql"
+    dashboards = tmp_path / "deploy" / "grafana" / "dashboards"
+    dashboards.mkdir(parents=True)
+    schema.parent.mkdir()
+    schema.write_text("select 1;\n", encoding="utf-8")
+    board = dashboards / "health.json"
+    board.write_text("{}\n", encoding="utf-8")
+    for path in (schema, board):
+        path.chmod(0o600)
+    for path in (dashboards, dashboards.parent):
+        path.chmod(0o700)
+    _setup_snippet(tmp_path, "umask 077\nmake_mounted_files_readable")
+    assert _mode(schema) == 0o644
+    assert _mode(board) == 0o644
+    assert _mode(dashboards) == 0o755
+    assert _mode(dashboards.parent) == 0o755
+
+
+def test_every_checkout_mount_in_compose_is_made_readable() -> None:
+    text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    mounts = {
+        line.split("- ./", 1)[1].split(":", 1)[0]
+        for line in text.splitlines()
+        if line.strip().startswith("- ./")
+    }
+    listed = _setup_snippet(ROOT, 'printf "%s" "$CHECKOUT_MOUNTS"').split()
+    for mount in mounts:
+        assert any(mount == item or mount.startswith(item + "/") for item in listed), mount
+
+
 def _fake(bin_dir: Path, name: str, body: str) -> None:
     path = bin_dir / name
     path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")

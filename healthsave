@@ -788,6 +788,7 @@ cmd_setup_basic() {
     log_info "Starting DB, API, worker, Observatory web, and Grafana. Local AI questions are skipped."
 
     log_info "[4/5] Starting Docker services"
+    make_mounted_files_readable
     docker compose up -d
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
@@ -1366,6 +1367,7 @@ cmd_up() {
     print_mosquitto_login
   fi
 
+  make_mounted_files_readable
   docker compose "${compose_args[@]}" up -d
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
@@ -1642,7 +1644,7 @@ mcp_release_tag() {
         tag="$(grep -oE 'healthsave-observatory:\$\{HEALTHSAVE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\}' docker-compose.yml 2>/dev/null \
             | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true)"
     fi
-    printf '%s' "${tag:-v1.6.3}"
+    printf '%s' "${tag:-v1.6.4}"
 }
 
 mcp_mint_key() {
@@ -1954,6 +1956,7 @@ cmd_update() {
 
     # Bring back exactly what was running, rebuilt from the new code. Naming a
     # profile-gated service (mqtt, ollama, ...) starts it without its --profile flag.
+    make_mounted_files_readable
     # shellcheck disable=SC2086
     if ! docker compose up -d --build $running; then
         log_error "The new release did not start. To go back:"
@@ -2056,6 +2059,7 @@ cmd_update_rollback() {
         log_info "The stack was not running before the update. Start it with 'healthsave up'."
         return 0
     fi
+    make_mounted_files_readable
     # shellcheck disable=SC2086
     if ! docker compose up -d --build $services; then
         log_error "${from_label} did not start. Check 'healthsave logs'."

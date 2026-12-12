@@ -306,8 +306,24 @@ compose() {
     docker compose "$@"
 }
 
+# Files the containers read straight from this checkout. Each container runs as
+# its own user, so a clone made under a strict umask (077) leaves them
+# unreadable: the database cannot load its schema and Grafana its dashboards.
+# They are public repository files with no secrets.
+CHECKOUT_MOUNTS="db/schema.sql deploy/grafana deploy/mosquitto deploy/tailscale"
+
+make_mounted_files_readable() {
+    local path
+    for path in $CHECKOUT_MOUNTS; do
+        [ -e "$path" ] && chmod -R go+rX "$path" 2>/dev/null
+    done
+    return 0
+}
+
 start_compose_services() {
     local enable_ollama="${1:-0}"
+
+    make_mounted_files_readable
 
     if [ "$enable_ollama" -eq 1 ]; then
         compose --profile local-ai up -d
