@@ -7,6 +7,10 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.3] - 2026-12-12
+
+Sign in to the dashboard and open Settings → Pair an iPhone. Scan the code with the iPhone Camera to connect without a shell. Pairing requires web sign-in.
+
 ## [1.6.2] - 2026-12-11
 
 ### Upgrade

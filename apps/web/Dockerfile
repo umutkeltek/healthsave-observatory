@@ -25,6 +25,7 @@ RUN useradd --create-home --uid 10001 appuser \
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
+COPY pairing.sh ./pairing.sh
 USER appuser
 EXPOSE 4173
 # Probe the lightweight /api/health route, not `/`: the Today page SSR fans out

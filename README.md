@@ -68,10 +68,10 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 You need Node.js and [Docker Compose v2](https://docs.docker.com/compose/install/) on macOS, Linux, or Windows through WSL2.
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.6.2 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.6.3 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
-The command installs Observatory v1.6.2 and runs **Basic setup**, which creates the passwords and an API key, then starts the default services. After that:
+The command installs Observatory v1.6.3 and runs **Basic setup**, which creates the passwords and an API key, then starts the default services. After that:
 
 1. Run `cd ~/healthsave-observatory && ./healthsave pair`. It prints your server's address and API key. If no QR code appears, install `qrencode` on the server and run the command again.
 2. Scan the QR code with the iPhone Camera. HealthSave opens Server Sync with the address and key filled in. Tap **Sync Latest Changes** to send the last 7 days, or **Backfill Past Data** for your whole history (needs Pro).

@@ -18,20 +18,20 @@ Treat the read key like a password: do not print it in logs or chat.
 ## 2. Pick how to run it
 
 Use the release tag the user's Observatory runs, so the two match. `./healthsave mcp`
-in the Observatory folder on the server prints it inside its setup line. `v1.6.2` below is the current release.
+in the Observatory folder on the server prints it inside its setup line. `v1.6.3` below is the current release.
 
 **With uv** (needs [uv](https://docs.astral.sh/uv/); check with `uvx --version`):
 
 ```
 command: uvx
-args:    --from git+https://github.com/umutkeltek/healthsave-observatory@v1.6.2#subdirectory=packages/mcp healthsave-mcp
+args:    --from git+https://github.com/umutkeltek/healthsave-observatory@v1.6.3#subdirectory=packages/mcp healthsave-mcp
 ```
 
 **With Docker** (no uv needed; the image is the one the Observatory stack runs):
 
 ```
 command: docker
-args:    run -i --rm --env HEALTHSAVE_URL --env HEALTHSAVE_API_KEY ghcr.io/umutkeltek/healthsave-observatory:v1.6.2 /opt/healthsave-mcp/bin/healthsave-mcp
+args:    run -i --rm --env HEALTHSAVE_URL --env HEALTHSAVE_API_KEY ghcr.io/umutkeltek/healthsave-observatory:v1.6.3 /opt/healthsave-mcp/bin/healthsave-mcp
 ```
 
 With Docker, `127.0.0.1` means the container itself. If the Observatory runs on the
@@ -49,7 +49,7 @@ there. For Cline the file is `cline_mcp_settings.json`. Example with uv:
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/umutkeltek/healthsave-observatory@v1.6.2#subdirectory=packages/mcp",
+        "git+https://github.com/umutkeltek/healthsave-observatory@v1.6.3#subdirectory=packages/mcp",
         "healthsave-mcp"
       ],
       "env": {

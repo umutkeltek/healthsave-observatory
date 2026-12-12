@@ -29,6 +29,8 @@ def _checkout(tmp_path: Path, env_text: str | None) -> tuple[Path, Path]:
     bin_dir.mkdir()
     for name in ("healthsave", "setup.sh", ".env.example", "config.yaml.example"):
         shutil.copy(ROOT / name, checkout / name)
+    (checkout / "apps/web").mkdir(parents=True)
+    shutil.copy(ROOT / "apps/web/pairing.sh", checkout / "apps/web/pairing.sh")
     if env_text is not None:
         (checkout / ".env").write_text(env_text, encoding="utf-8")
     return checkout, bin_dir

@@ -41,6 +41,7 @@ export default function SettingsPage() {
       <Suspense fallback={<CardSkeleton />}>
         <WebSignInSection />
       </Suspense>
+      <p><a href="/settings/pair">Pair an iPhone with this server</a></p>
       <BackupsSection />
       <Suspense fallback={<CardSkeleton />}>
         <SystemSection />
