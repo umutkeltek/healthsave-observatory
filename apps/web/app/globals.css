@@ -4935,6 +4935,11 @@ label.field-label {
   font-size: var(--fs-xs);
   color: var(--signal);
 }
+.firstrun-pair {
+  background: color-mix(in srgb, var(--accent) 85%, var(--surface));
+  min-height: 44px;
+  margin-bottom: var(--s1);
+}
 .firstrun-step strong {
   display: block;
   color: var(--ink);

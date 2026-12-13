@@ -145,7 +145,7 @@ export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | nul
   };
 }
 
-async function EmptyToday({ state }: { state: "empty" | "unreachable" }) {
+export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) {
   if (state === "unreachable") {
     return (
       <section className="lead">
@@ -173,23 +173,24 @@ async function EmptyToday({ state }: { state: "empty" | "unreachable" }) {
       <article className="hero today-hero firstrun">
         <div className="hero-eyebrow">Welcome</div>
         <h2>Your private observatory is ready</h2>
-        <p className="recovery-line" style={{ marginTop: 8 }}>
-          Sync Apple Health from the app, then explore your data across three surfaces.
+        <p className="recovery-line">
+          Your Apple Health data will appear here after your first sync.
         </p>
         <ol className="firstrun-steps">
           <li className="firstrun-step">
             <span className="firstrun-n">1</span>
             <div>
-              <strong>Pair HealthSave app.</strong>
+              <a className="btn firstrun-pair" href="/settings/pair">Pair an iPhone</a>
               <span className="firstrun-hint">
-                Open <strong>HealthSave → Settings → Server Sync</strong>{" "}on your phone and enter this server&apos;s URL.
+                Use the QR code or link to send the last 7 days from HealthSave for free.
               </span>
+              <span className="firstrun-hint">Pro adds automatic sync and your full history.</span>
             </div>
           </li>
           <li className="firstrun-step">
             <span className="firstrun-n">2</span>
             <div>
-              <strong>Explore the three pillars.</strong>
+              <strong>Explore your data.</strong>
               <span className="firstrun-hint">
                 <a href="/">Today</a> tracks recovery.{" "}
                 <a href="/sleep">Sleep</a> shows your nights.{" "}

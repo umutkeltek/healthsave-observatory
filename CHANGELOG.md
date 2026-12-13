@@ -7,6 +7,18 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.5] - 2026-12-13
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.5`. No migration or settings changes are needed.
+
+### Fixed
+
+- Before your first sync, **Today** now links directly to **Pair an iPhone**.
+  Scan the QR code or open the link on your iPhone to send the last 7 days
+  for free. HealthSave Pro adds automatic sync and your full history.
+
 ## [1.6.4] - 2026-12-12
 
 ### Upgrade
