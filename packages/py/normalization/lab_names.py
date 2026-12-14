@@ -234,6 +234,7 @@ def add_localized_rows(
     conflicts: list[str],
     main_aliases: dict[str, str],
     limit: int,
+    skip: frozenset[str] | set[str] = frozenset(),
 ) -> bool:
     """Add rows for lines the main reader skipped. Return True when any test name was seen."""
     names_found = bool(conflicts)
@@ -241,7 +242,8 @@ def add_localized_rows(
     for page in pages:
         for number, raw in enumerate(page.text.splitlines(), 1):
             row_id = f"p{page.page}-l{number}"
-            if row_id in evidence or f"Page {page.page}, line {number}" in conflicts:
+            seen = row_id in evidence or row_id in skip
+            if seen or f"Page {page.page}, line {number}" in conflicts:
                 names_found = True
                 continue
             line = " ".join(raw.split())

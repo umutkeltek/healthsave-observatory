@@ -377,6 +377,11 @@ ENGLISH_DROPPED = [
     "Ferritin 2276-4 1,250 ng/mL",
     "Vitamin B12 432 pg/mL 180-1,200",
     "Glucose 90 mg/dL 70 to " + "9" * 81,
+    "Creatinine 1 mg/dL 0 a 1,250",
+    "Creatinine 1,250 mg/dL",
+    "HDL cholesterol 1,250 mg/dL 40-60",
+    "Glucose 110 mg/dL(H) 70-99",
+    "Glucose 110 mg/dL 70-99 (see note)",
 ]
 
 
@@ -398,7 +403,16 @@ def test_english_lines_that_keep_their_row(monkeypatch):
         "Hemoglobin 14 g/dL 14-14",
         "HbA1c 5.4 % 4.0-5.6",
         "Ferritin <=12 ng/mL 20-200",
+        "Glucose 110 mg/dL 70-99 (H)",
+        "Ferritin 12 ng/mL 20-200 (L)",
+        "Glucose 110 mg/dL 70-99 (H*)",
+        "Glucose 40 mg/dL 70-99 (ll)",
+        "Glucose 110 mg/dL 70-99 ↑",
+        "Ferritin 12 ng/mL 20-200 ↓",
+        "TSH 2.1 m[IU]/L 0.4-4.0",
+        "TSH 2.1 u[IU]/mL 0.4-4.0",
     ]
+    assert found(monkeypatch, lines) == unfiltered(monkeypatch, lines)
     assert found(monkeypatch, lines) == [
         ("2276-4", "12", "ng/mL", "20", "200"),
         ("2345-7", "115", "mg/dL", "70", "99"),
@@ -409,6 +423,14 @@ def test_english_lines_that_keep_their_row(monkeypatch):
         ("718-7", "14", "g/dL", "14", "14"),
         ("4548-4", "5.4", "%", "4.0", "5.6"),
         ("2276-4", "<=12", "ng/mL", "20", "200"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2345-7", "40", "mg/dL", "70", "99"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("3016-3", "2.1", "m[IU]/L", "0.4", "4.0"),
+        ("3016-3", "2.1", "u[IU]/mL", "0.4", "4.0"),
     ]
 
 
@@ -426,9 +448,40 @@ def test_bracketed_english_lines_still_give_no_row(monkeypatch, line):
     assert found(monkeypatch, [line]) == []
 
 
+def assert_only_drops(monkeypatch, lines):
+    kept = {row.row_id: row for row in read(monkeypatch, lines).rows}
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        main = {row.row_id: row for row in read(monkeypatch, lines).rows}
+    assert all(main.get(row_id) == row for row_id, row in kept.items()), lines
+
+
 def test_the_filter_only_removes_rows(monkeypatch):
-    for line in ENGLISH + ENGLISH_DROPPED + EARLIER_LINES:
+    lines = ENGLISH + ENGLISH_DROPPED + EARLIER_LINES
+    for line in lines:
         assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
+    assert_only_drops(monkeypatch, lines[:200])
+    assert_only_drops(monkeypatch, lines[200:])
+
+
+@pytest.mark.parametrize("dropped", ENGLISH_DROPPED[-5:])
+def test_a_dropped_line_is_not_read_again_by_the_local_pass(monkeypatch, dropped):
+    assert found(monkeypatch, [dropped, "Glicose 92 mg/dL"]) == [("2345-7", "92", "mg/dL", "", "")]
+    assert read(monkeypatch, [dropped]).warnings[0] == NAMES_REFUSED_MESSAGE
+
+
+@pytest.mark.parametrize("english", [248, 249, 250])
+def test_dropped_lines_count_toward_the_row_limit(monkeypatch, english):
+    lines = ["Ferritin 50 ng/mL"] * english + ["Creatinine 1,250 mg/dL", "Glicose 92 mg/dL"]
+    if english == 250:
+        for drafting in (found, unfiltered):
+            with pytest.raises(ValueError, match="Import at most"):
+                drafting(monkeypatch, lines)
+        return
+    assert_only_drops(monkeypatch, lines)
+    main = unfiltered(monkeypatch, lines)
+    assert len(main) == english + 1 + (english < 249)
+    assert found(monkeypatch, lines) == [row for row in main if row[1] != "1,250"]
 
 
 @pytest.mark.parametrize("field", ["value", "low", "high", "unit"])
@@ -566,8 +619,8 @@ def test_fuzzed_lines_never_raise(monkeypatch):
         assert lab_names.read_line(line) in (None, "refused") or isinstance(
             lab_names.read_line(line), dict
         )
-    read(monkeypatch, mutated[:250])
-    read(monkeypatch, mutated[250:])
+    assert_only_drops(monkeypatch, mutated[:250])
+    assert_only_drops(monkeypatch, mutated[250:])
     for line in mutated:
         assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
 
