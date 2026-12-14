@@ -294,7 +294,7 @@ def test_restore_opens_a_backup_written_by_v1_6_8(env):
     assert (env.tmp / "restored.dump").read_bytes() == b"PGDMP-fake-dump"
 
 
-@pytest.mark.parametrize("wrong", ["wrong136", "wrong625"])
+@pytest.mark.parametrize("wrong", ["wrong225", "wrong458"])
 def test_a_wrong_passphrase_that_passes_the_padding_check_is_still_refused(env, wrong):
     archive = env.tmp / V168_BACKUP.name
     shutil.copy(V168_BACKUP, archive)
@@ -304,6 +304,54 @@ def test_a_wrong_passphrase_that_passes_the_padding_check_is_still_refused(env, 
     assert "Could not decrypt" in proc.stderr
     assert "DROP DATABASE" not in env.calls()
     assert wrong not in proc.stdout + proc.stderr
+
+
+MKTEMP_SHIM = r"""#!/usr/bin/env bash
+made="$(/usr/bin/mktemp "$@")" || exit 1
+printf '%s\n' "$made" >> "__MADE__"
+printf '%s\n' "$made"
+"""
+
+
+def _restore_v168_with_docker(env, docker_body: str) -> tuple[subprocess.CompletedProcess, Path]:
+    made = env.tmp / "mktemp.log"
+    env._tool("mktemp", MKTEMP_SHIM.replace("__MADE__", str(made)))
+    env._tool("docker", docker_body.replace("__RESTORED__", str(env.tmp / "restored.dump")))
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    return env.run("restore", str(archive), "--yes"), made
+
+
+def _leftovers(made: Path) -> list[str]:
+    paths = made.read_text().split() if made.exists() else []
+    assert paths, "restore made no temporary directory"
+    return [p for p in paths if Path(p).exists()]
+
+
+def test_restore_leaves_no_plaintext_when_docker_is_not_running(env):
+    docker = FAKE_DOCKER.replace(
+        'if [ "$1" = "info" ]; then exit 0; fi', 'if [ "$1" = "info" ]; then exit 1; fi'
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "Docker is not running" in proc.stderr
+    assert _leftovers(made) == []
+
+
+def test_restore_leaves_no_plaintext_when_the_database_restore_fails(env):
+    docker = FAKE_DOCKER.replace(
+        '*"pg_restore"*) cat > "__RESTORED__" ;;',
+        '*"pg_restore"*) cat > "__RESTORED__"; '
+        'echo "pg_restore: error: could not execute query" >&2 ;;\n'
+        '  *"timescaledb_post_restore"*) exit 1 ;;',
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "The restore did not complete" in proc.stderr
+    assert "pg_restore: error: could not execute query" in proc.stderr
+    assert "DROP DATABASE" in env.calls()
+    assert _leftovers(made) == []
+    assert PASSPHRASE not in proc.stdout + proc.stderr
 
 
 def test_restore_reports_a_decrypt_that_does_not_yield_a_tar_as_undecryptable(env):

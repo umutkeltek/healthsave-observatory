@@ -2641,6 +2641,17 @@ cmd_backup() {
     fi
 }
 
+RESTORE_WORK=""
+
+restore_cleanup() {
+    # The work dir holds the decrypted archive, MANIFEST and db.dump: plaintext
+    # health data that must not outlive the restore, whatever path it ends on.
+    if [ -n "$RESTORE_WORK" ]; then
+        rm -rf "$RESTORE_WORK"
+        RESTORE_WORK=""
+    fi
+}
+
 cmd_restore() {
     local file=""
     local assume_yes=0
@@ -2697,23 +2708,26 @@ cmd_restore() {
     fi
 
     local work archive
-    work="$(mktemp -d)"
+    RESTORE_WORK="$(mktemp -d)"
+    work="$RESTORE_WORK"
+    trap restore_cleanup EXIT
+    trap 'restore_cleanup; exit 130' INT TERM
     archive="$(open_backup_archive "$file" "$work")" || {
-        rm -rf "$work"
+        restore_cleanup
         exit 1
     }
     if ! tar -C "$work" -xf "$archive" MANIFEST db.dump 2>/dev/null; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file is not a healthsave backup (MANIFEST or db.dump missing)."
         exit 1
     fi
     if [ "$(manifest_value "$work/MANIFEST" format)" != "$BACKUP_FORMAT" ]; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file was made by an unsupported backup format."
         exit 1
     fi
     if ! backup_dump_intact "$work"; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file is damaged: its database dump does not match the checksum in its MANIFEST."
         exit 1
     fi
@@ -2725,7 +2739,7 @@ cmd_restore() {
     want_ts="$(manifest_value "$work/MANIFEST" timescaledb)"
     have_ts="$(db_query healthsave "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'" 2>/dev/null || true)"
     if [ -n "$want_ts" ] && [ -n "$have_ts" ] && [ "$want_ts" != "$have_ts" ]; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "The backup was made with TimescaleDB ${want_ts}; this database runs ${have_ts}. Set TIMESCALE_IMAGE in .env to the matching version, restore, then upgrade."
         exit 1
     fi
@@ -2733,12 +2747,12 @@ cmd_restore() {
     log_info "Backup from $(manifest_value "$work/MANIFEST" created_at), TimescaleDB ${want_ts:-unknown}."
     if [ "$assume_yes" != "1" ]; then
         if [ ! -t 0 ]; then
-            rm -rf "$work"
+            restore_cleanup
             log_error "restore replaces the whole database. Re-run with --yes to confirm."
             exit 2
         fi
         if ! prompt_yes_no "Replace this Observatory's database with the backup?" "N"; then
-            rm -rf "$work"
+            restore_cleanup
             log_info "Nothing changed."
             return 0
         fi
@@ -2746,7 +2760,7 @@ cmd_restore() {
 
     local safety
     safety="$(write_backup backups pre-restore)" || {
-        rm -rf "$work"
+        restore_cleanup
         log_error "Could not save the current database first, so nothing was changed."
         exit 1
     }
@@ -2789,11 +2803,14 @@ cmd_restore() {
 
     if [ "$failed" != "0" ]; then
         log_error "The restore did not complete (schema_migrations: expected ${want_migrations:-?}, found ${have_migrations:-none})."
-        log_error "pg_restore output: ${work}/pg_restore.log"
+        if [ -s "$work/pg_restore.log" ]; then
+            log_error "Last pg_restore messages:"
+            tail -n 15 "$work/pg_restore.log" | sed 's/^/  /' >&2
+        fi
         log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
         exit 1
     fi
-    rm -rf "$work"
+    restore_cleanup
     log_ok "Restored. ${have_migrations} migrations recorded, matching the backup."
     log_info "Previous database kept in ${safety}"
 }
