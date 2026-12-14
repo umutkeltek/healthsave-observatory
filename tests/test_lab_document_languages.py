@@ -6,15 +6,19 @@ from collections import defaultdict
 import pytest
 from contracts.lab_imports import LabDocumentPage
 from normalization import lab_documents
-from normalization.lab_documents import NO_ROWS_MESSAGE, draft_rows, extract_document
+from normalization.lab_documents import (
+    NAMES_REFUSED_MESSAGE,
+    NO_ROWS_MESSAGE,
+    draft_rows,
+    extract_document,
+)
 from normalization.labs import MARKER_CATALOG
 
 from tests.test_lab_document_review import pdf_bytes
 
 
 def rows_for(lines: list[str]):
-    rows, _, _ = draft_rows([LabDocumentPage(page=1, text="\n".join(lines), method="text")])
-    return rows
+    return draft_rows([LabDocumentPage(page=1, text="\n".join(lines), method="text")]).rows
 
 
 def found(lines: list[str]):
@@ -28,7 +32,7 @@ PT_BR = [
     "Hematócrito 42,0 % 39,0 a 50,0",
     "Colesterol total 180 mg/dL",
     "Colesterol HDL 55 mg/dL",
-    "Colesterol LDL ........: 100 mg/dL",
+    "Colesterol LDL (calculado) ........: 100 mg/dL",
     "Creatinina 0,90 mg/dL 0,70 até 1,30",
     "TSH ultrassensível 2,10 µUI/mL 0,45 a 4,50",
     "T4 Livre 1,20 ng/dL 0,70 a 1,80",
@@ -96,7 +100,7 @@ def test_french_report_names():
     lines = [
         "Hémoglobine 13,8 g/dL 12,0 à 16,0",
         "Glycémie 0,95 g/L 0,70 à 1,10",
-        "Cholestérol LDL 1,10 g/L",
+        "Cholestérol LDL calculé 1,10 g/L",
         "Créatinine 8,5 mg/L 6,0 à 12,0",
         "Ferritine 85 µg/L 20 à 250",
         "ASAT 24 UI/L 5 à 40",
@@ -149,6 +153,7 @@ def test_layout_prefixes_and_printed_codes():
         "2345-7",
     ]
     assert [row[0] for row in found(["Glicose 2345-7 90 mg/dL 70 a 99"])] == ["2345-7"]
+    assert found(["2345-7 Glucose 90 mg/dL"]) == []
     assert found(["Hemoglobina 2276-4 12 ng/mL"]) == []
 
 
@@ -230,3 +235,70 @@ def test_pdf_without_known_names_explains_why():
         "Portuguese, Spanish, German and French, and printed LOINC codes; add results with "
         "Add a result."
     )
+
+
+ROUND_TWO_REFUSED = [
+    "Creatinina (urina) 80 mg/dL",
+    "Creatinine (urine) 80 mg/dL",
+    "Glicose (pós-prandial) 120 mg/dL",
+    "LDL-Cholesterin (direkt) 102 mg/dL",
+    "Colesterol LDL 100 mg/dL",
+    "25-OH Vitamina D (D2 + D3) 30 ng/mL",
+    "25-OH Vitamin D (D2 + D3) 30 ng/mL",
+    "25-hidroxivitamina D 30 ng/mL",
+    "1,25-OH Vitamina D 32 pg/mL",
+    "1,25-OH Vitamin D 32 pg/mL",
+    "Leucócitos 6 /campo",
+    "Hématies 10 /champ",
+    "Créatinine 70 à 100 µmol/L",
+    "HDL cholestérol 50 à 60 mg/dL",
+    "LDL cholestérol 1,10 g/L",
+    "Ferritina 2276-4 1.250 ng/mL",
+    "Ferritin 2276-4 1,250 ng/mL",
+    "Leucócitos 6500 /mm³ 4.000 a 11.000",
+    "Leucócitos 6500 /mm³ 4000 a 11 000",
+    "White blood cells 6 500 /uL",
+    "Hemoglobin (Ferritin) 2276-4 12 ng/mL",
+]
+
+
+@pytest.mark.parametrize("line", ROUND_TWO_REFUSED)
+def test_unsure_lines_give_no_row(line):
+    assert found([line]) == []
+
+
+def test_named_conflicts_are_reported_not_drafted():
+    drafted = draft_rows(
+        [LabDocumentPage(page=1, text="Hemoglobin (Ferritin) 2276-4 12 ng/mL", method="text")]
+    )
+    assert drafted.rows == [] and drafted.conflicts == ["Page 1, line 1"]
+
+
+def test_known_qualifiers_and_count_units_still_draft():
+    assert found(
+        [
+            "Colesterol LDL (Friedewald) 100 mg/dL",
+            "LDL-Cholesterin berechnet 102 mg/dl",
+            "Hemoglobin (HGB) 14 g/dL",
+            "Leucócitos 6500 /mm³ 4000 a 11000",
+            "Hémoglobine 13,8 g/dL",
+            "25-OH Vitamina D3 30 ng/mL",
+        ]
+    ) == [
+        ("13457-7", "100", "mg/dL", "", ""),
+        ("13457-7", "102", "mg/dl", "", ""),
+        ("718-7", "14", "g/dL", "", ""),
+        ("6690-2", "6500", "/mm³", "4000", "11000"),
+        ("718-7", "13,8", "g/dL", "", ""),
+        ("1989-3", "30", "ng/mL", "", ""),
+    ]
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="local Poppler required")
+def test_pdf_with_names_but_unsafe_values_says_so():
+    extracted = extract_document(
+        latin1_pdf(["Synthetic report - not a patient", "Leucócitos 6.500 /mm³"]), "refused.pdf"
+    )
+    assert extracted.rows == []
+    assert extracted.warnings[0] == NAMES_REFUSED_MESSAGE
+    assert NO_ROWS_MESSAGE not in extracted.warnings
