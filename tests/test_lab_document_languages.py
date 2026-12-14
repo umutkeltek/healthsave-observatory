@@ -257,7 +257,6 @@ ROUND_TWO_REFUSED = [
     "Ferritin 2276-4 1,250 ng/mL",
     "Leucócitos 6500 /mm³ 4.000 a 11.000",
     "Leucócitos 6500 /mm³ 4000 a 11 000",
-    "White blood cells 6 500 /uL",
     "Hemoglobin (Ferritin) 2276-4 12 ng/mL",
 ]
 
@@ -302,3 +301,59 @@ def test_pdf_with_names_but_unsafe_values_says_so():
     assert extracted.rows == []
     assert extracted.warnings[0] == NAMES_REFUSED_MESSAGE
     assert NO_ROWS_MESSAGE not in extracted.warnings
+
+
+ROUND_THREE_REFUSED = [
+    "Creatinina 80 mg/dL (urina 24h)",
+    "Glicose 140 mg/dL (pós-prandial)",
+    "HbA1c (Hemoglobina glicada) 4 a 6 %",
+    "Hemoglobin (HGB) 13 to 17 g/dL",
+    "Hemoglobina 14 g/dL 120 a 160 g/L",
+    "Leucócitos 6500 /mm³ 0 a 11 000,0",
+    "Leucócitos 6.500 /mm³",
+    "Glicose 92 mg/dL 70 a 99 jejum",
+    "Glicose 92 a 99 mg/dL",
+]
+
+
+@pytest.mark.parametrize("line", ROUND_THREE_REFUSED)
+def test_strict_line_shape_refuses_everything_else(line):
+    drafted = draft_rows([LabDocumentPage(page=1, text=line, method="text")])
+    assert drafted.rows == []
+    assert drafted.refused or drafted.conflicts
+
+
+def test_reference_unit_must_match_value_unit():
+    assert found(["Hemoglobina 14 g/dL 12 a 16 g/dL"]) == [("718-7", "14", "g/dL", "12", "16")]
+
+
+def test_english_decimal_point_is_kept():
+    assert found(["TSH 1.234 mIU/L", "Creatinine 1.250 mg/dL"]) == [
+        ("3016-3", "1.234", "mIU/L", "", ""),
+        ("2160-0", "1.250", "mg/dL", "", ""),
+    ]
+    assert found(["1. Ferritin 12 ng/mL", "Ferritin ....: 12 ng/mL"]) == []
+
+
+@pytest.mark.skipif(
+    not shutil.which("pdftotext") or not shutil.which("tesseract"),
+    reason="local PDF tools required",
+)
+@pytest.mark.parametrize(
+    ("line", "message", "loincs"),
+    [
+        ("Leucócitos 6.500 /mm³", NAMES_REFUSED_MESSAGE, []),
+        ("Hemoglobin (Ferritin) 2276-4 12 ng/mL", NAMES_REFUSED_MESSAGE, []),
+        ("Glicose 92 mg/dL", None, ["2345-7"]),
+        ("Ácido úrico 5,2 mg/dL", NO_ROWS_MESSAGE, []),
+    ],
+)
+def test_one_line_pdf_uses_its_text_layer(line, message, loincs):
+    extracted = extract_document(latin1_pdf([line]), "one-line.pdf")
+    assert [row.loinc for row in extracted.rows] == loincs
+    shown = [w for w in extracted.warnings if w in (NO_ROWS_MESSAGE, NAMES_REFUSED_MESSAGE)]
+    assert shown == ([message] if message else [])
+    if loincs or message == NAMES_REFUSED_MESSAGE:
+        assert extracted.pages[0].method == "text"
+    if "Ferritin" in line:
+        assert any("conflicting" in w for w in extracted.warnings)

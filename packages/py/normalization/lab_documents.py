@@ -179,6 +179,7 @@ _LOCALIZED_ALIASES = {
     _fold(name)[0]: loinc for loinc, names in _LOCALIZED_NAMES.items() for name in names
 }
 _ALIASES = {**_LOCALIZED_ALIASES, **_ENGLISH_ALIASES}
+_ENGLISH_ORDER = sorted(_ENGLISH_ALIASES, key=len, reverse=True)
 _LABEL = re.compile(
     r"^(?:[•·*–-]\s*|\d{1,2}[.)]\s+)?("
     + "|".join(re.escape(a) for a in sorted(_ALIASES, key=len, reverse=True))
@@ -196,9 +197,21 @@ _SAME_TEST = {
     },
 }
 _NEEDS_QUALIFIER = {"13457-7"}
-_RANGE = r"\s*(?:[-–]|\s(?:a|até|ate|bis|à)\s)\s*"
 _UNIT_FAMILIES = {"2345-7": ("2345-7", "14749-6"), "4548-4": ("4548-4", "59261-8")}
-_GROUPED_THOUSANDS = re.compile(r"^[1-9]\d{0,2}(?:[.,]\d{3})+$")
+_ENGLISH_GROUPED = re.compile(r"^[1-9]\d{0,2}(?:,\d{3})+$")
+_LOCAL_GROUPED = re.compile(r"\.\d{3}(?!\d)")
+_LINE_NUMBER = r"\d+(?:[.,]\d+)?"
+_FLAG = r"(?:(?:H|L|HIGH|LOW|\*{1,2})\s+)?"
+_RANGE_WORDS = {"-", "–", "a", "até", "ate", "bis", "à", "to"}
+_STRICT = {
+    english: re.compile(
+        rf"(?P<value>(?:<=|>=|[<>≤≥])?[+-]?{_LINE_NUMBER})\s+{_FLAG}(?P<unit>\S+)"
+        rf"(?:\s+(?P<low>{_LINE_NUMBER})\s*(?:[-–]|\s{words}\s)\s*(?P<high>{_LINE_NUMBER})"
+        r"(?:\s+(?P<range_unit>\S+))?)?\s*",
+        re.IGNORECASE,
+    )
+    for english, words in ((True, "(?!)"), (False, "(?:a|até|bis|à)"))
+}
 NAMES_REFUSED_MESSAGE = (
     "Test names were found, but their values or units could not be read safely. "
     "Add them with Add a result."
@@ -218,7 +231,7 @@ class ExtractedDocument:
 
 def _unit_code(loinc: str, unit: str) -> str | None:
     ucum = normalize_unit(unit)
-    if ucum is None:
+    if ucum is None or unit.casefold() in _RANGE_WORDS:
         return None
     fitting = [
         code
@@ -228,45 +241,118 @@ def _unit_code(loinc: str, unit: str) -> str | None:
     return fitting[0] if len(fitting) == 1 else None
 
 
-def _safe_number(text: str | None) -> bool:
-    return not text or not _GROUPED_THOUSANDS.match(text.lstrip("<>=≤≥+-"))
+def _grouped(text: str | None, english: bool) -> bool:
+    if not text:
+        return False
+    digits = text.lstrip("<>=≤≥+-")
+    return bool(_ENGLISH_GROUPED.match(digits) if english else _LOCAL_GROUPED.search(digits))
 
 
 @dataclass(frozen=True)
 class _Label:
     loinc: str
     tail: str
-    checked: bool
+    english: bool
 
 
-def _match_label(line: str) -> _Label | str | None:
+def _english_label(line: str) -> str | None:
+    for alias in _ENGLISH_ORDER:
+        if re.match(re.escape(alias) + r"(?=\s|:|$)", line, re.IGNORECASE):
+            return alias
+    return None
+
+
+def _same_test_bracket(loinc: str, tail: str) -> tuple[str, re.Match | None]:
+    aside = re.match(r"\s*\(([^()]{1,40})\)", tail)
+    if not aside:
+        return "none", None
+    meaning = _fold(" ".join(aside[1].split()))[0]
+    named = _ALIASES.get(meaning)
+    if named and named != loinc:
+        return "conflict", aside
+    if named or meaning in _SAME_TEST.get(loinc, ()):
+        return "same", aside
+    return "other", aside
+
+
+def _localized_label(line: str, english: str | None) -> _Label | str | None:
     folded, origin = _fold(line)
     found = _LABEL.match(folded)
     if not found:
         return None
     label = found[1]
-    loinc = _ALIASES[label]
     printed_label = line[origin[found.start(1)] : origin[found.end(1)]]
-    checked = label not in _ENGLISH_ALIASES or printed_label.casefold() != label
+    if label in _ENGLISH_ALIASES and printed_label.casefold() == label:
+        return None
+    if english and len(label) <= len(english):
+        return None
+    loinc = _ALIASES[label]
     tail = line[origin[found.end()] :]
+    kind, aside = _same_test_bracket(loinc, tail)
+    if kind in ("conflict", "other"):
+        return "conflict" if kind == "conflict" else "refused"
     qualified = False
-    aside = re.match(r"\s*\(([^()]{1,40})\)", tail)
-    word = re.match(r"\s+([^\W\d_]+)(?=\s|:|$)", tail)
     if aside:
-        meaning = _fold(" ".join(aside[1].split()))[0]
-        named = _ALIASES.get(meaning)
-        if named and named != loinc:
-            return "conflict"
-        if named is None and meaning not in _SAME_TEST.get(loinc, ()):
-            return "refused"
-        qualified = meaning in _SAME_TEST.get(loinc, ())
+        qualified = _fold(" ".join(aside[1].split()))[0] in _SAME_TEST.get(loinc, ())
         tail = tail[aside.end() :]
-    elif word and _fold(word[1])[0] in _SAME_TEST.get(loinc, ()):
-        qualified = True
-        tail = tail[word.end() :]
-    if checked and loinc in _NEEDS_QUALIFIER and not qualified:
+    else:
+        word = re.match(r"\s+([^\W\d_]+)(?=\s|:|$)", tail)
+        if word and _fold(word[1])[0] in _SAME_TEST.get(loinc, ()):
+            qualified = True
+            tail = tail[word.end() :]
+    if loinc in _NEEDS_QUALIFIER and not qualified:
         return "refused"
-    return _Label(loinc, re.sub(r"^(?:[\s:]|\.{2,})*", "", tail), checked)
+    return _Label(loinc, tail, english=False)
+
+
+def _strict_row(label: _Label, printed: str | None) -> dict | None:
+    tail = label.tail
+    if printed:
+        tail = re.sub(rf"^\s*{re.escape(printed)}(?=\s)", "", tail)
+    tail = re.sub(r"^(?:[\s:]|\.{2,})*", "", tail)
+    shape = _STRICT[label.english].fullmatch(tail)
+    if not shape:
+        return None
+    if any(_grouped(shape[key], label.english) for key in ("value", "low", "high")):
+        return None
+    loinc = _unit_code(label.loinc, shape["unit"])
+    if not loinc or (printed and loinc != printed):
+        return None
+    if shape["range_unit"] and normalize_unit(shape["range_unit"]) != normalize_unit(shape["unit"]):
+        return None
+    return {
+        "loinc": loinc,
+        "value": shape["value"],
+        "unit": shape["unit"],
+        "low": shape["low"],
+        "high": shape["high"],
+    }
+
+
+def _main_row(line: str, label: str | None, code: re.Match, printed: str | None) -> dict | None:
+    tail = line[len(label) :] if label else line[code.end() :]
+    if printed:
+        tail = tail.replace(printed, "", 1)
+    tail = tail.strip(" :\t")
+    candidate = re.match(
+        rf"({_NUMBER})\s+(?:(?:H|L|HIGH|LOW|\*{{1,2}})\s+)?"
+        rf"([^\s]+)(?:\s+({_NUMBER})\s*[-–]\s*({_NUMBER}))?",
+        tail,
+        re.IGNORECASE,
+    )
+    if not candidate or any(_grouped(candidate[i], True) for i in (1, 3, 4)):
+        return None
+    return {
+        "loinc": printed or _ALIASES[label],
+        "value": candidate[1],
+        "unit": candidate[2],
+        "low": candidate[3],
+        "high": candidate[4],
+    }
+
+
+def _codes_conflict(named: str, printed: str) -> bool:
+    return named != printed and not any({named, printed} <= family for family in _RELATED_CODES)
 
 
 @dataclass(frozen=True)
@@ -285,65 +371,56 @@ def draft_rows(pages: list[LabDocumentPage]) -> DraftRows:
             where = f"Page {page.page}, line {number}"
             code = re.search(r"\b(\d{1,7}-\d)\b", line)
             printed = code[1] if code and code[1] in MARKER_CATALOG else None
-            label = _match_label(line)
+            english = _english_label(line)
+            label: _Label | str | None = _localized_label(line, english)
+            if label is not None:
+                english = None
+            elif english:
+                named = _ALIASES[english]
+                kind, aside = _same_test_bracket(named, line[len(english) :])
+                if kind == "conflict" or (printed and _codes_conflict(named, printed)):
+                    conflicts.append(where)
+                    continue
+                if kind == "same":
+                    label = _Label(named, line[len(english) + aside.end() :], english=True)
             if label == "conflict":
                 conflicts.append(where)
                 continue
             if label == "refused":
                 refused.append(where)
                 continue
-            if not printed and not label:
-                continue
-            if (
-                label
-                and printed
-                and label.loinc != printed
-                and not any({label.loinc, printed} <= family for family in _RELATED_CODES)
-            ):
-                conflicts.append(where)
-                continue
-            loinc = printed or label.loinc
-            tail = label.tail if label else line[code.end() :]
-            if printed:
-                tail = tail.replace(printed, "", 1)
-            tail = tail.strip(" :\t")
-            candidate = re.match(
-                rf"({_NUMBER})\s+(?:(?:H|L|HIGH|LOW|\*{{1,2}})\s+)?"
-                rf"([^\s]+)(?:\s+({_NUMBER}){_RANGE}({_NUMBER}))?",
-                tail,
-                re.IGNORECASE,
-            )
-            if not candidate:
-                if label:
-                    refused.append(where)
-                continue
-            if (
-                candidate[2].isdigit()
-                or not all(_safe_number(candidate[i]) for i in (1, 3, 4))
-                or re.match(r"\s*\d{3}(?![\d.,])", tail[candidate.end() :])
-            ):
-                refused.append(where)
-                continue
-            if label and label.checked:
-                fitting = _unit_code(loinc, candidate[2])
-                if not fitting or (printed and fitting != printed):
-                    refused.append(where)
+            if isinstance(label, _Label):
+                if printed and _codes_conflict(label.loinc, printed):
+                    conflicts.append(where)
                     continue
-                loinc = fitting
+                drafted = _strict_row(label, printed)
+            elif english or printed:
+                drafted = _main_row(line, english, code, printed)
+            else:
+                continue
+            if not drafted:
+                if english or label:
+                    refused.append(where)
+                continue
             row_id = f"p{page.page}-l{number}"
             rows.append(
                 LabReviewRow(
                     row_id=row_id,
-                    loinc=loinc,
-                    marker_name=MARKER_CATALOG[loinc].name,
-                    value=candidate[1].replace("≤", "<=").replace("≥", ">="),
-                    unit=candidate[2],
-                    reference_low=candidate[3] or "",
-                    reference_high=candidate[4] or "",
+                    loinc=drafted["loinc"],
+                    marker_name=MARKER_CATALOG[drafted["loinc"]].name,
+                    value=drafted["value"].replace("≤", "<=").replace("≥", ">="),
+                    unit=drafted["unit"],
+                    reference_low=drafted["low"] or "",
+                    reference_high=drafted["high"] or "",
                 )
             )
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
     return DraftRows(rows, evidence, conflicts, refused)
+
+
+def _names_found(text: str) -> bool:
+    found = draft_rows([LabDocumentPage(page=1, text=text, method="text")])
+    return bool(found.rows or found.conflicts or found.refused)
 
 
 def _csv_document(content: bytes) -> ExtractedDocument:
@@ -468,7 +545,7 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                 deadline,
             )
             method = "text"
-            if len(text.strip()) < 30:
+            if len(text.strip()) < 30 and not _names_found(text):
                 if not shutil.which("tesseract"):
                     raise RuntimeError("Scanned PDFs require local Tesseract OCR.")
                 image = str(Path(directory) / f"page-{page}")
@@ -499,7 +576,8 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
         raise ValueError(f"Import at most {MAX_ROWS} results at a time.")
     warnings = []
     if not rows:
-        warnings.append(NAMES_REFUSED_MESSAGE if drafted.refused else NO_ROWS_MESSAGE)
+        names_found = drafted.refused or drafted.conflicts
+        warnings.append(NAMES_REFUSED_MESSAGE if names_found else NO_ROWS_MESSAGE)
     warnings += [
         "Extraction is a draft, not a verified result. Compare every field with the original PDF.",
         "Enter the sample date and performing lab. Add missing markers manually.",
