@@ -42,7 +42,10 @@ case "$*" in
     while [ -f "$dir/hang" ]; do sleep 0.2; done
     exit 0 ;;
   "exec "*"CREATE EXTENSION"*) exit "$(cat "$dir/extension-rc" 2>/dev/null || echo 0)" ;;
-  "exec -i "*"pg_restore"*) cat > "$dir/drill-restored.dump" ;;
+  "exec -i "*"pg_restore"*)
+    cat > "$dir/drill-restored.dump"
+    [ -f "$dir/pg-restore-error" ] && { cat "$dir/pg-restore-error" >&2; exit 1; }
+    ;;
   "exec "*"query_to_xml"*) cat "$dir/drill-counts" ;;
   "exec "*"schema_migrations"*) cat "$dir/drill-migrations" 2>/dev/null || printf '27\n' ;;
 esac
@@ -181,6 +184,19 @@ def test_drill_reports_a_mismatch_as_fail_and_still_cleans_up(drill):
     assert "MISSING" in proc.stdout  # public.sleep never came back
     assert "RESULT: FAIL - 2 of 3 tables do not match" in proc.stdout
     assert drill.calls()[-1].startswith("rm -f -v healthsave-drill-")
+
+
+def test_a_failed_drill_reports_pg_restore_errors_as_counts_only(drill):
+    archive = drill.backup()
+    drill.license()
+    (drill.dir / "pg-restore-error").write_text(
+        "pg_restore: error: COPY heart_rate, line 1: 2026-12-01 72 bpm\n"
+    )
+    (drill.dir / "drill-counts").write_text("public.heart_rate=119\npublic.schema_migrations=27\n")
+    proc = drill.run("restore", "--drill", str(archive))
+    assert proc.returncode == 1
+    assert "pg_restore reported 1 error(s) and exited with code 1." in proc.stdout
+    assert "72 bpm" not in proc.stdout + proc.stderr
 
 
 def test_drill_accepts_a_count_inside_a_recorded_range(drill):

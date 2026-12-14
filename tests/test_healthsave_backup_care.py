@@ -274,6 +274,166 @@ def test_restore_with_the_wrong_passphrase_changes_nothing(env):
     assert "DROP DATABASE" not in env.calls()
 
 
+def _encrypt(plain: Path, out: Path, passphrase: str = PASSPHRASE) -> None:
+    subprocess.run(
+        ["openssl", "enc", *CIPHER, "-salt", "-pass", "env:P", "-in", str(plain), "-out", str(out)],
+        env={**os.environ, "P": passphrase},
+        check=True,
+        capture_output=True,
+    )
+
+
+V168_BACKUP = ROOT / "tests" / "fixtures" / "backup" / "healthsave-backup-v1.6.8.tar.enc"
+
+
+def test_restore_opens_a_backup_written_by_v1_6_8(env):
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 0, proc.stderr
+    assert (env.tmp / "restored.dump").read_bytes() == b"PGDMP-fake-dump"
+
+
+@pytest.mark.parametrize("wrong", ["wrong225", "wrong458"])
+def test_a_wrong_passphrase_that_passes_the_padding_check_is_still_refused(env, wrong):
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    (env.checkout / ".env").write_text(f"BACKUP_PASSPHRASE={wrong}\n", encoding="utf-8")
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 1
+    assert "Could not decrypt" in proc.stderr
+    assert "DROP DATABASE" not in env.calls()
+    assert wrong not in proc.stdout + proc.stderr
+
+
+MKTEMP_SHIM = r"""#!/usr/bin/env bash
+made="$(/usr/bin/mktemp "$@")" || exit 1
+printf '%s\n' "$made" >> "__MADE__"
+printf '%s\n' "$made"
+"""
+
+
+def _restore_v168_with_docker(env, docker_body: str) -> tuple[subprocess.CompletedProcess, Path]:
+    made = env.tmp / "mktemp.log"
+    env._tool("mktemp", MKTEMP_SHIM.replace("__MADE__", str(made)))
+    env._tool("docker", docker_body.replace("__RESTORED__", str(env.tmp / "restored.dump")))
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    return env.run("restore", str(archive), "--yes"), made
+
+
+def _leftovers(made: Path) -> list[str]:
+    paths = made.read_text().split() if made.exists() else []
+    assert paths, "restore made no temporary directory"
+    return [p for p in paths if Path(p).exists()]
+
+
+def test_restore_leaves_no_plaintext_when_docker_is_not_running(env):
+    docker = FAKE_DOCKER.replace(
+        'if [ "$1" = "info" ]; then exit 0; fi', 'if [ "$1" = "info" ]; then exit 1; fi'
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "Docker is not running" in proc.stderr
+    assert _leftovers(made) == []
+
+
+def test_restore_leaves_no_plaintext_when_the_database_restore_fails(env):
+    docker = FAKE_DOCKER.replace(
+        '*"pg_restore"*) cat > "__RESTORED__" ;;',
+        '*"pg_restore"*) cat > "__RESTORED__"; '
+        'echo "pg_restore: error: COPY heart_rate, line 1: 2026-12-01 72 bpm" >&2; exit 3 ;;\n'
+        '  *"timescaledb_post_restore"*) exit 1 ;;',
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "The restore did not complete" in proc.stderr
+    assert "pg_restore reported 1 error(s) and exited with code 3." in proc.stderr
+    assert "heart_rate" not in proc.stdout + proc.stderr
+    assert "72 bpm" not in proc.stdout + proc.stderr
+    assert "DROP DATABASE" in env.calls()
+    assert _leftovers(made) == []
+    assert PASSPHRASE not in proc.stdout + proc.stderr
+
+
+def test_restore_says_pg_restore_did_not_run_when_the_database_cannot_be_prepared(env):
+    docker = FAKE_DOCKER.replace(
+        '*"pg_restore"*) cat > "__RESTORED__" ;;',
+        '*"pg_restore"*) cat > "__RESTORED__" ;;\n  *"CREATE DATABASE"*) exit 1 ;;',
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "The restore did not complete" in proc.stderr
+    assert "pg_restore did not run" in proc.stderr
+    assert "exited with code 0" not in proc.stderr
+    assert "pg_restore -U" not in env.calls()
+    assert _leftovers(made) == []
+
+
+FAILING_RM = r"""#!/usr/bin/env bash
+for arg in "$@"; do
+    if [ -d "$arg" ] && grep -qxF "$arg" "__MADE__" 2>/dev/null; then exit 7; fi
+done
+exec /bin/rm "$@"
+"""
+
+
+def test_a_failed_cleanup_keeps_the_restore_exit_code_and_says_so(env):
+    env._tool("rm", FAILING_RM.replace("__MADE__", str(env.tmp / "mktemp.log")))
+    docker = FAKE_DOCKER.replace(
+        'if [ "$1" = "info" ]; then exit 0; fi', 'if [ "$1" = "info" ]; then exit 1; fi'
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    left = _leftovers(made)
+    for path in left:
+        shutil.rmtree(path)
+    assert proc.returncode == 1
+    assert "Docker is not running" in proc.stderr
+    assert "Delete it by hand" in proc.stderr
+    assert left
+
+
+def test_restore_reports_a_decrypt_that_does_not_yield_a_tar_as_undecryptable(env):
+    plain = env.tmp / "noise.bin"
+    plain.write_bytes(os.urandom(4096))
+    archive = env.tmp / "healthsave-backup-noise.tar.enc"
+    _encrypt(plain, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 1
+    assert "Could not decrypt" in proc.stderr
+    assert "not a healthsave backup" not in proc.stderr
+    assert "DROP DATABASE" not in env.calls()
+    assert PASSPHRASE not in proc.stdout + proc.stderr + env.calls()
+
+
+@pytest.mark.parametrize("fmt", ["ustar", "gnu", "pax", "pax-header-first"])
+def test_restore_opens_hand_encrypted_backups_in_every_tar_format(env, fmt):
+    import hashlib
+    import io
+
+    dump = b"PGDMP-fake-dump"
+    manifest = (
+        "format=healthsave-backup-1\ntimescaledb=2.17.2\nmigrations=27\n"
+        f"db_sha256={hashlib.sha256(dump).hexdigest()}\n"
+    ).encode()
+    tar_format = {"ustar": tarfile.USTAR_FORMAT, "gnu": tarfile.GNU_FORMAT}.get(
+        fmt, tarfile.PAX_FORMAT
+    )
+    plain = env.tmp / "old.tar"
+    with tarfile.open(plain, "w", format=tar_format) as tar:
+        for name, data in (("MANIFEST", manifest), ("db.dump", dump)):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            if fmt == "pax-header-first":
+                info.pax_headers = {"comment": "LIBARCHIVE.xattr.com.apple.provenance"}
+            tar.addfile(info, io.BytesIO(data))
+    archive = env.tmp / "healthsave-backup-old.tar.enc"
+    _encrypt(plain, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 0, proc.stderr
+    assert (env.tmp / "restored.dump").read_bytes() == dump
+
+
 def test_restore_refuses_a_dump_that_does_not_match_its_checksum(env):
     work = env.tmp / "forged"
     work.mkdir()

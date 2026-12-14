@@ -2249,6 +2249,36 @@ decrypt_file() {
         openssl enc -d "${BACKUP_CIPHER_ARGS[@]}" -pass env:HEALTHSAVE_BACKUP_PASSPHRASE -in "$1" -out "$2" 2>/dev/null)
 }
 
+is_tar_archive() {
+    # is_tar_archive <file> - true when the first 512-byte block is a tar header:
+    # the ustar magic at offset 257 and a checksum that matches the block.
+    # AES-CBC carries no MAC, so about one wrong passphrase in 256 still passes
+    # openssl's padding check and yields random bytes; this catches those.
+    local -a b
+    read -r -d '' -a b < <(LC_ALL=C od -An -v -tu1 -N512 "$1" 2>/dev/null) || true
+    [ "${#b[@]}" -eq 512 ] || return 1
+    [ "${b[257]} ${b[258]} ${b[259]} ${b[260]} ${b[261]}" = "117 115 116 97 114" ] || return 1
+    local i sum=0 stored=0 seen=0
+    for ((i = 0; i < 512; i++)); do
+        if [ "$i" -ge 148 ] && [ "$i" -lt 156 ]; then
+            sum=$((sum + 32))
+        else
+            sum=$((sum + b[i]))
+        fi
+    done
+    for ((i = 148; i < 156; i++)); do
+        if [ "${b[i]}" -ge 48 ] && [ "${b[i]}" -le 55 ]; then
+            stored=$((stored * 8 + b[i] - 48))
+            seen=1
+        elif [ "${b[i]}" -eq 32 ] && [ "$seen" -eq 0 ]; then
+            continue
+        else
+            break
+        fi
+    done
+    [ "$seen" -eq 1 ] && [ "$stored" -eq "$sum" ]
+}
+
 is_encrypted_backup() {
     [ "$(head -c 8 "$1" 2>/dev/null | tr -d '\000')" = "Salted__" ]
 }
@@ -2267,7 +2297,8 @@ open_backup_archive() {
         log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' healthsave restore $file"
         return 1
     fi
-    if ! decrypt_file "$file" "$work/decrypted.tar"; then
+    if ! decrypt_file "$file" "$work/decrypted.tar" || ! is_tar_archive "$work/decrypted.tar"; then
+        rm -f "$work/decrypted.tar"
         log_error "Could not decrypt $file: the BACKUP_PASSPHRASE is wrong, or the file is damaged."
         return 1
     fi
@@ -2610,6 +2641,33 @@ cmd_backup() {
     fi
 }
 
+RESTORE_WORK=""
+
+restore_cleanup() {
+    # The work dir holds the decrypted archive, MANIFEST and db.dump: plaintext
+    # health data that must not outlive the restore, whatever path it ends on.
+    if [ -n "$RESTORE_WORK" ]; then
+        if ! rm -rf "$RESTORE_WORK" 2>/dev/null; then
+            log_warn "Could not remove ${RESTORE_WORK}; it holds decrypted backup data. Delete it by hand."
+        fi
+        RESTORE_WORK=""
+    fi
+}
+
+restore_on_exit() {
+    # restore_on_exit <status> - clean up, then exit with the status the restore ended on.
+    restore_cleanup || true
+    exit "$1"
+}
+
+pg_restore_summary() {
+    # pg_restore_summary <log> <exit code> - counts only: the log can quote SQL and
+    # row contents, which are health data and must not reach the terminal.
+    local errors
+    errors="$(grep -c '^pg_restore: error' "$1" 2>/dev/null || true)"
+    printf 'pg_restore reported %s error(s) and exited with code %s.' "${errors:-0}" "$2"
+}
+
 cmd_restore() {
     local file=""
     local assume_yes=0
@@ -2666,23 +2724,26 @@ cmd_restore() {
     fi
 
     local work archive
-    work="$(mktemp -d)"
+    RESTORE_WORK="$(mktemp -d)"
+    work="$RESTORE_WORK"
+    trap 'restore_on_exit $?' EXIT
+    trap 'restore_cleanup; exit 130' INT TERM
     archive="$(open_backup_archive "$file" "$work")" || {
-        rm -rf "$work"
+        restore_cleanup
         exit 1
     }
     if ! tar -C "$work" -xf "$archive" MANIFEST db.dump 2>/dev/null; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file is not a healthsave backup (MANIFEST or db.dump missing)."
         exit 1
     fi
     if [ "$(manifest_value "$work/MANIFEST" format)" != "$BACKUP_FORMAT" ]; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file was made by an unsupported backup format."
         exit 1
     fi
     if ! backup_dump_intact "$work"; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "$file is damaged: its database dump does not match the checksum in its MANIFEST."
         exit 1
     fi
@@ -2694,7 +2755,7 @@ cmd_restore() {
     want_ts="$(manifest_value "$work/MANIFEST" timescaledb)"
     have_ts="$(db_query healthsave "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'" 2>/dev/null || true)"
     if [ -n "$want_ts" ] && [ -n "$have_ts" ] && [ "$want_ts" != "$have_ts" ]; then
-        rm -rf "$work"
+        restore_cleanup
         log_error "The backup was made with TimescaleDB ${want_ts}; this database runs ${have_ts}. Set TIMESCALE_IMAGE in .env to the matching version, restore, then upgrade."
         exit 1
     fi
@@ -2702,12 +2763,12 @@ cmd_restore() {
     log_info "Backup from $(manifest_value "$work/MANIFEST" created_at), TimescaleDB ${want_ts:-unknown}."
     if [ "$assume_yes" != "1" ]; then
         if [ ! -t 0 ]; then
-            rm -rf "$work"
+            restore_cleanup
             log_error "restore replaces the whole database. Re-run with --yes to confirm."
             exit 2
         fi
         if ! prompt_yes_no "Replace this Observatory's database with the backup?" "N"; then
-            rm -rf "$work"
+            restore_cleanup
             log_info "Nothing changed."
             return 0
         fi
@@ -2715,7 +2776,7 @@ cmd_restore() {
 
     local safety
     safety="$(write_backup backups pre-restore)" || {
-        rm -rf "$work"
+        restore_cleanup
         log_error "Could not save the current database first, so nothing was changed."
         exit 1
     }
@@ -2733,7 +2794,7 @@ cmd_restore() {
         docker compose stop "${stopped[@]}"
     fi
 
-    local failed=0
+    local failed=0 pg_rc=0 pg_ran=0
     db_query postgres "DROP DATABASE IF EXISTS healthsave WITH (FORCE)" >/dev/null || failed=1
     [ "$failed" = "0" ] && { db_query postgres "CREATE DATABASE healthsave" >/dev/null || failed=1; }
     [ "$failed" = "0" ] && { db_query healthsave "CREATE EXTENSION IF NOT EXISTS timescaledb" >/dev/null || failed=1; }
@@ -2741,7 +2802,8 @@ cmd_restore() {
     if [ "$failed" = "0" ]; then
         # TimescaleDB dumps restore with harmless warnings (e.g. the extension
         # already exists), so judge the result by the checks below, not the exit code.
-        docker compose exec -T db pg_restore -U healthsave -d healthsave --no-owner <"$work/db.dump" 2>"$work/pg_restore.log" || true
+        pg_ran=1
+        docker compose exec -T db pg_restore -U healthsave -d healthsave --no-owner <"$work/db.dump" 2>"$work/pg_restore.log" || pg_rc=$?
         db_query healthsave "SELECT timescaledb_post_restore()" >/dev/null || failed=1
     fi
 
@@ -2758,11 +2820,15 @@ cmd_restore() {
 
     if [ "$failed" != "0" ]; then
         log_error "The restore did not complete (schema_migrations: expected ${want_migrations:-?}, found ${have_migrations:-none})."
-        log_error "pg_restore output: ${work}/pg_restore.log"
+        if [ "$pg_ran" = "1" ]; then
+            log_error "$(pg_restore_summary "$work/pg_restore.log" "$pg_rc")"
+        else
+            log_error "The database could not be prepared, so pg_restore did not run."
+        fi
         log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
         exit 1
     fi
-    rm -rf "$work"
+    restore_cleanup
     log_ok "Restored. ${have_migrations} migrations recorded, matching the backup."
     log_info "Previous database kept in ${safety}"
 }
@@ -3165,8 +3231,9 @@ cmd_restore_drill() {
     local started=$SECONDS
     # Same flags as a real restore. TimescaleDB dumps restore with harmless
     # warnings, so the verdict comes from the counts, not pg_restore's exit code.
+    local pg_rc=0
     docker exec -i "$DRILL_CONTAINER" pg_restore -U healthsave -d healthsave --no-owner \
-        <"$DRILL_WORK/db.dump" 2>"$DRILL_WORK/pg_restore.log" || true
+        <"$DRILL_WORK/db.dump" 2>"$DRILL_WORK/pg_restore.log" || pg_rc=$?
     drill_query healthsave "SELECT timescaledb_post_restore()" >/dev/null \
         || drill_fail "timescaledb_post_restore() failed."
     local took=$((SECONDS - started))
@@ -3191,10 +3258,7 @@ cmd_restore_drill() {
         problems="${problems:+$problems }schema_migrations: expected ${want_migrations}, found ${have_migrations:-none}."
     fi
     if [ -n "$problems" ]; then
-        if [ -s "$DRILL_WORK/pg_restore.log" ]; then
-            printf '\nLast pg_restore messages:\n'
-            tail -n 15 "$DRILL_WORK/pg_restore.log" | sed 's/^/  /'
-        fi
+        printf '\n%s\n' "$(pg_restore_summary "$DRILL_WORK/pg_restore.log" "$pg_rc")"
         drill_fail "$problems"
     fi
     printf '\nRESULT: PASS - %s tables and %s rows restored in %ss, matching the backup; %s migrations.\n' \
