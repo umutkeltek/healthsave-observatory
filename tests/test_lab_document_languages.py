@@ -226,6 +226,7 @@ def test_pdf_without_known_names_explains_why():
     assert extracted.rows == []
     assert extracted.warnings[0] == NO_ROWS_MESSAGE
     assert NO_ROWS_MESSAGE == (
-        "No test names were recognised. This reader knows English names and printed LOINC "
-        "codes; add results with Add a result."
+        "No test names were recognised. This reader knows common test names in English, "
+        "Portuguese, Spanish, German and French, and printed LOINC codes; add results with "
+        "Add a result."
     )
