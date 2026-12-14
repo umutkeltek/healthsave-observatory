@@ -7,6 +7,35 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.8] - 2026-12-14
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.8`. You do not need a migration or any
+  settings change.
+
+### Fixed
+
+- **Lab import** no longer drafts a wrong value from some English line
+  layouts. It now leaves these lines out, so you add them by hand:
+  - a thousands value split by a space or a comma, such as
+    `White blood cells 6 500 /uL` or `Ferritin 1,250 ng/mL`;
+  - a note after the unit, such as `Creatinine 80 mg/dL (urine 24h)`;
+  - an hour mark before the unit, such as `Glucose 2 h mg/dL 70-99`;
+  - a range printed high to low, such as `70` to `99` written as `99-70`;
+  - other words after the result, such as `see note`.
+
+  The review page tells you when it found test names but left their values out.
+- One malformed line in a PDF no longer stops the whole import. The reader
+  skips that line and drafts the rest.
+
+### Not changed
+
+- The reader adds no new rows. Every row 1.6.7 drafted is drafted the same in
+  1.6.8, or left out. Flags such as `H`, `(L)`, `HH`, `H*`, `(High)` and `↑`
+  keep their row, and so do bracketed units such as `m[IU]/L`.
+- Every drafted row still waits for you to check and confirm it.
+
 ## [1.6.7] - 2026-12-14
 
 ### Upgrade
