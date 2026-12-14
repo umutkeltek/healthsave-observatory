@@ -183,7 +183,7 @@ _ENGLISH_ORDER = sorted(_ENGLISH_ALIASES, key=len, reverse=True)
 _LABEL = re.compile(
     r"^(?:[•·*–-]\s*|\d{1,2}[.)]\s+)?("
     + "|".join(re.escape(a) for a in sorted(_ALIASES, key=len, reverse=True))
-    + r")(?=[\s:(]|$)"
+    + r")(?=[\s:(\[]|$)"
 )
 _SAME_TEST = {
     "13457-7": {
@@ -199,19 +199,27 @@ _SAME_TEST = {
 _NEEDS_QUALIFIER = {"13457-7"}
 _UNIT_FAMILIES = {"2345-7": ("2345-7", "14749-6"), "4548-4": ("4548-4", "59261-8")}
 _ENGLISH_GROUPED = re.compile(r"^[1-9]\d{0,2}(?:,\d{3})+$")
-_LOCAL_GROUPED = re.compile(r"\.\d{3}(?!\d)")
-_LINE_NUMBER = r"\d+(?:[.,]\d+)?"
-_FLAG = r"(?:(?:H|L|HIGH|LOW|\*{1,2})\s+)?"
 _RANGE_WORDS = {"-", "–", "a", "até", "ate", "bis", "à", "to"}
 _STRICT = {
     english: re.compile(
-        rf"(?P<value>(?:<=|>=|[<>≤≥])?[+-]?{_LINE_NUMBER})\s+{_FLAG}(?P<unit>\S+)"
-        rf"(?:\s+(?P<low>{_LINE_NUMBER})\s*(?:[-–]|\s{words}\s)\s*(?P<high>{_LINE_NUMBER})"
+        rf"(?P<value>(?:<=|>=|[<>≤≥])?[+-]?{number})\s+{flag}(?P<unit>\S+)"
+        rf"(?:\s+(?P<low>{number})\s*(?:[-–]|\s{words}\s)\s*(?P<high>{number})"
         r"(?:\s+(?P<range_unit>\S+))?)?\s*",
         re.IGNORECASE,
     )
-    for english, words in ((True, "(?!)"), (False, "(?:a|até|bis|à)"))
+    for english, number, flag, words in (
+        (True, r"\d+(?:[.,]\d+)?", r"(?:(?:H|L|HIGH|LOW|\*{1,2})\s+)?", "(?!)"),
+        (False, r"\d+(?:,\d+)?", "", "(?:a|até|bis|à)"),
+    )
 }
+_FALLBACK_WORDS = re.compile(
+    r"(?<![^\W\d_])(?:"
+    + "|".join(
+        re.escape(a)
+        for a in sorted(set(_LOCALIZED_ALIASES) - set(_ENGLISH_ALIASES), key=len, reverse=True)
+    )
+    + r")(?![^\W\d_])"
+)
 NAMES_REFUSED_MESSAGE = (
     "Test names were found, but their values or units could not be read safely. "
     "Add them with Add a result."
@@ -241,11 +249,12 @@ def _unit_code(loinc: str, unit: str) -> str | None:
     return fitting[0] if len(fitting) == 1 else None
 
 
-def _grouped(text: str | None, english: bool) -> bool:
-    if not text:
-        return False
-    digits = text.lstrip("<>=≤≥+-")
-    return bool(_ENGLISH_GROUPED.match(digits) if english else _LOCAL_GROUPED.search(digits))
+def _grouped(text: str | None) -> bool:
+    return bool(text) and bool(_ENGLISH_GROUPED.match(text.lstrip("<>=≤≥+-")))
+
+
+def _number(text: str, english: bool) -> float:
+    return float(text if english else text.replace(",", "."))
 
 
 @dataclass(frozen=True)
@@ -307,13 +316,17 @@ def _localized_label(line: str, english: str | None) -> _Label | str | None:
 
 def _strict_row(label: _Label, printed: str | None) -> dict | None:
     tail = label.tail
-    if printed:
+    if printed and label.english:
         tail = re.sub(rf"^\s*{re.escape(printed)}(?=\s)", "", tail)
     tail = re.sub(r"^(?:[\s:]|\.{2,})*", "", tail)
     shape = _STRICT[label.english].fullmatch(tail)
     if not shape:
         return None
-    if any(_grouped(shape[key], label.english) for key in ("value", "low", "high")):
+    if label.english and any(_grouped(shape[key]) for key in ("value", "low", "high")):
+        return None
+    if shape["low"] and not (
+        _number(shape["low"], label.english) < _number(shape["high"], label.english)
+    ):
         return None
     loinc = _unit_code(label.loinc, shape["unit"])
     if not loinc or (printed and loinc != printed):
@@ -340,7 +353,7 @@ def _main_row(line: str, label: str | None, code: re.Match, printed: str | None)
         tail,
         re.IGNORECASE,
     )
-    if not candidate or any(_grouped(candidate[i], True) for i in (1, 3, 4)):
+    if not candidate or _grouped(candidate[1]):
         return None
     return {
         "loinc": printed or _ALIASES[label],
@@ -349,6 +362,14 @@ def _main_row(line: str, label: str | None, code: re.Match, printed: str | None)
         "low": candidate[3],
         "high": candidate[4],
     }
+
+
+def _plain_code_line(line: str) -> bool:
+    return (
+        line.isascii()
+        and not re.search(r"[()\[\]{}]", line)
+        and not _FALLBACK_WORDS.search(_fold(line)[0])
+    )
 
 
 def _codes_conflict(named: str, printed: str) -> bool:
@@ -394,8 +415,11 @@ def draft_rows(pages: list[LabDocumentPage]) -> DraftRows:
                     conflicts.append(where)
                     continue
                 drafted = _strict_row(label, printed)
-            elif english or printed:
+            elif english or (printed and _plain_code_line(line)):
                 drafted = _main_row(line, english, code, printed)
+            elif printed:
+                refused.append(where)
+                continue
             else:
                 continue
             if not drafted:
@@ -416,11 +440,6 @@ def draft_rows(pages: list[LabDocumentPage]) -> DraftRows:
             )
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
     return DraftRows(rows, evidence, conflicts, refused)
-
-
-def _names_found(text: str) -> bool:
-    found = draft_rows([LabDocumentPage(page=1, text=text, method="text")])
-    return bool(found.rows or found.conflicts or found.refused)
 
 
 def _csv_document(content: bytes) -> ExtractedDocument:
@@ -545,7 +564,7 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                 deadline,
             )
             method = "text"
-            if len(text.strip()) < 30 and not _names_found(text):
+            if len(text.strip()) < 30:
                 if not shutil.which("tesseract"):
                     raise RuntimeError("Scanned PDFs require local Tesseract OCR.")
                 image = str(Path(directory) / f"page-{page}")

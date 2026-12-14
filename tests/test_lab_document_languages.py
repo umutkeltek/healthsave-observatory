@@ -1,6 +1,8 @@
 """Lab report names in pt-BR, es, de and fr. Made-up values; no patient data."""
 
 import shutil
+import subprocess
+import zlib
 from collections import defaultdict
 
 import pytest
@@ -14,7 +16,7 @@ from normalization.lab_documents import (
 )
 from normalization.labs import MARKER_CATALOG
 
-from tests.test_lab_document_review import pdf_bytes
+from tests.test_lab_document_review import pdf_bytes, text_pdf
 
 
 def rows_for(lines: list[str]):
@@ -152,7 +154,7 @@ def test_layout_prefixes_and_printed_codes():
         "1920-8",
         "2345-7",
     ]
-    assert [row[0] for row in found(["Glicose 2345-7 90 mg/dL 70 a 99"])] == ["2345-7"]
+    assert found(["Glicose 2345-7 90 mg/dL 70 a 99"]) == []
     assert found(["2345-7 Glucose 90 mg/dL"]) == []
     assert found(["Hemoglobina 2276-4 12 ng/mL"]) == []
 
@@ -335,25 +337,148 @@ def test_english_decimal_point_is_kept():
     assert found(["1. Ferritin 12 ng/mL", "Ferritin ....: 12 ng/mL"]) == []
 
 
-@pytest.mark.skipif(
-    not shutil.which("pdftotext") or not shutil.which("tesseract"),
-    reason="local PDF tools required",
+OCR_TOOLS = pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in ("pdftotext", "pdftoppm", "tesseract")),
+    reason="local PDF and OCR tools required",
 )
+
+
+@OCR_TOOLS
 @pytest.mark.parametrize(
-    ("line", "message", "loincs"),
+    ("lines", "message", "loincs"),
     [
-        ("Leucócitos 6.500 /mm³", NAMES_REFUSED_MESSAGE, []),
-        ("Hemoglobin (Ferritin) 2276-4 12 ng/mL", NAMES_REFUSED_MESSAGE, []),
-        ("Glicose 92 mg/dL", None, ["2345-7"]),
-        ("Ácido úrico 5,2 mg/dL", NO_ROWS_MESSAGE, []),
+        (
+            ["Synthetic report - not a patient", "Leucócitos 6.500 /mm³"],
+            NAMES_REFUSED_MESSAGE,
+            [],
+        ),
+        (["Hemoglobin (Ferritin) 2276-4 12 ng/mL"], NAMES_REFUSED_MESSAGE, []),
+        (["Synthetic report - not a patient", "Glicose 92 mg/dL"], None, ["2345-7"]),
+        (["Ácido úrico 5,2 mg/dL"], NO_ROWS_MESSAGE, []),
     ],
 )
-def test_one_line_pdf_uses_its_text_layer(line, message, loincs):
-    extracted = extract_document(latin1_pdf([line]), "one-line.pdf")
+def test_pdf_messages_are_exclusive(lines, message, loincs):
+    extracted = extract_document(latin1_pdf(lines), "report.pdf")
     assert [row.loinc for row in extracted.rows] == loincs
     shown = [w for w in extracted.warnings if w in (NO_ROWS_MESSAGE, NAMES_REFUSED_MESSAGE)]
     assert shown == ([message] if message else [])
-    if loincs or message == NAMES_REFUSED_MESSAGE:
-        assert extracted.pages[0].method == "text"
-    if "Ferritin" in line:
+    if "Ferritin" in lines[0]:
         assert any("conflicting" in w for w in extracted.warnings)
+
+
+def scanned_pdf(tmp_path, image_lines: list[str], text_layer: str = "") -> bytes:
+    source = tmp_path / "image.pdf"
+    source.write_bytes(text_pdf(image_lines))
+    prefix = tmp_path / "scan"
+    subprocess.run(
+        ["pdftoppm", "-singlefile", "-scale-to", "1800", str(source), str(prefix)],
+        check=True,
+        capture_output=True,
+        timeout=20,
+    )
+    _, dimensions, _, pixels = prefix.with_suffix(".ppm").read_bytes().split(b"\n", 3)
+    width, height = dimensions.split()
+    compressed = zlib.compress(pixels)
+    draw = b"q 612 0 0 792 0 0 cm /Im1 Do Q"
+    if text_layer:
+        draw += b" BT /F1 6 Tf 20 20 Td (" + text_layer.encode() + b") Tj ET"
+    return pdf_bytes(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /XObject << /Im1 4 0 R >> /Font << /F1 6 0 R >> >> "
+            b"/Contents 5 0 R >>",
+            b"<< /Type /XObject /Subtype /Image /Width "
+            + width
+            + b" /Height "
+            + height
+            + b" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length "
+            + str(len(compressed)).encode()
+            + b" >>\nstream\n"
+            + compressed
+            + b"\nendstream",
+            f"<< /Length {len(draw)} >>\nstream\n".encode() + draw + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ]
+    )
+
+
+@OCR_TOOLS
+def test_scan_with_partial_text_layer_still_uses_ocr(tmp_path):
+    extracted = extract_document(
+        scanned_pdf(
+            tmp_path,
+            ["Synthetic report - not a patient", "Ferritin 12 ng/mL 20-200", "TSH 2.1 mIU/L"],
+            text_layer="Ferritin",
+        ),
+        "scan.pdf",
+    )
+    assert extracted.pages[0].method == "ocr"
+    assert [(r.loinc, r.value) for r in extracted.rows] == [("2276-4", "12"), ("3016-3", "2.1")]
+
+
+@OCR_TOOLS
+@pytest.mark.parametrize(
+    ("line", "language"),
+    [
+        ("Glicose 2 h mg/dL 70 a 99", "pt"),
+        ("Glucosa 2 h mg/dL 70 a 99", "es"),
+        ("Glukose 2 h mg/dL 70 bis 99", "de"),
+    ],
+)
+def test_scanned_qualifier_line_gives_no_row(tmp_path, line, language):
+    extracted = extract_document(
+        scanned_pdf(tmp_path, ["Synthetic report - not a patient", line]), f"{language}.pdf"
+    )
+    assert extracted.pages[0].method == "ocr"
+    assert extracted.rows == []
+
+
+@OCR_TOOLS
+def test_short_text_page_goes_to_ocr_as_on_main():
+    extracted = extract_document(latin1_pdf(["1. TSH 1.234 mIU/L"]), "short.pdf")
+    assert extracted.pages[0].method == "ocr"
+
+
+ROUND_FOUR_REFUSED = [
+    "Glicose 2 h mg/dL 70 a 99",
+    "Glucosa 2 h mg/dL 70 a 99",
+    "Glukose 2 h mg/dL 70 bis 99",
+    "Glycémie 2 h mg/dL 70 à 99",
+    "LDL-Cholesterin[direkt] 13457-7 100 mg/dL",
+    "Créatinine[urine] 2160-0 80 mg/dL",
+    "Glicose 5.5 mmol/L",
+    "Glucosa 5,5 mmol/L 3.9 a 6.1",
+    "Glukose 5,5 mmol/L 6,1 bis 3,9",
+    "Glicose 92 mg/dL 99 a 70",
+    "Glicose 2345-7 90 mg/dL",
+    "Glicose H 90 mg/dL",
+    "Glicose 90 H mg/dL",
+]
+
+
+@pytest.mark.parametrize("line", ROUND_FOUR_REFUSED)
+def test_non_english_value_must_follow_the_name(line):
+    drafted = draft_rows([LabDocumentPage(page=1, text=line, method="text")])
+    assert drafted.rows == []
+    assert drafted.refused or drafted.conflicts
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Glucosa (ayunas) 2345-7 90 mg/dL", "Serum [x] 2345-7 90 mg/dL", "Glykämie 2345-7 90 mg/dL"],
+)
+def test_printed_code_fallback_needs_a_plain_line(line):
+    drafted = draft_rows([LabDocumentPage(page=1, text=line, method="text")])
+    assert drafted.rows == [] and drafted.refused
+
+
+def test_english_round_four_results():
+    assert found(
+        ["2345-7 90 mg/dL", "HGB (Hemoglobin) 139 g/L", "Vitamin B12 432 pg/mL 180-1,200"]
+    ) == [
+        ("2345-7", "90", "mg/dL", "", ""),
+        ("718-7", "139", "g/L", "", ""),
+        ("2132-9", "432", "pg/mL", "180", "1,200"),
+    ]
