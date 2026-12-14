@@ -157,6 +157,12 @@ _SHAPE = re.compile(
 _RANGE_WORDS = {"-", "–", "a", "até", "bis", "à"}
 _UNIT_FAMILIES = {"2345-7": ("2345-7", "14749-6"), "4548-4": ("4548-4", "59261-8")}
 _BRACKETS = re.compile(r"[()\[\]{}<>]")
+_ABBREVIATIONS = {
+    "4548-4": {"hba1c", "a1c"},
+    "1742-6": {"alt", "tgp", "gpt"},
+    "1920-8": {"ast", "tgo", "got"},
+    "718-7": {"hgb", "hb"},
+}
 
 
 def _unit_code(loinc: str, unit: str) -> str | None:
@@ -187,8 +193,11 @@ def read_line(line: str) -> dict | str | None:
         if label[1] not in _ALIASES:
             return "refused"
         rest = line[origin[label.end(1)] :]
+        aside = re.match(r"\s+\(([^()]*)\)", rest)
+        if aside and aside[1].strip().casefold() in _ABBREVIATIONS.get(_ALIASES[label[1]], ()):
+            rest = rest[aside.end() :]
         shape = _SHAPE.fullmatch(rest)
-        if not shape or _BRACKETS.search(line) or re.search(r"\b\d{1,7}-\d\b", line):
+        if not shape or _BRACKETS.search(rest) or re.search(r"\b\d{1,7}-\d\b", line):
             return "refused"
         loinc = _unit_code(_ALIASES[label[1]], shape["unit"])
         if loinc is None:

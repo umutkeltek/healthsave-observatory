@@ -89,6 +89,7 @@ FR = [
 
 def test_portuguese_report_names(monkeypatch):
     assert found(monkeypatch, PT_BR) == [
+        ("4548-4", "5,4", "%", "4,0", "5,6"),
         ("2345-7", "92", "mg/dL", "70", "99"),
         ("718-7", "14,1", "g/dL", "13,5", "17,5"),
         ("4544-3", "42,0", "%", "39,0", "50,0"),
@@ -102,7 +103,15 @@ def test_portuguese_report_names(monkeypatch):
 
 def test_german_report_names(monkeypatch):
     rows = found(monkeypatch, DE)
-    assert [row[0] for row in rows] == ["718-7", "6690-2", "777-3", "2093-3", "2160-0", "3024-7"]
+    assert [row[0] for row in rows] == [
+        "718-7",
+        "6690-2",
+        "777-3",
+        "2093-3",
+        "2160-0",
+        "1742-6",
+        "3024-7",
+    ]
     assert rows[0][3:] == ("13,5", "17,5")
 
 
@@ -379,6 +388,45 @@ def test_rows_keep_document_order(monkeypatch):
     assert all(not r.confirmed for r in rows)
 
 
+def test_same_marker_abbreviation_in_brackets(monkeypatch):
+    assert found(
+        monkeypatch,
+        [
+            "HEMOGLOBINA GLICADA (HbA1c) 5,4 % 4,0 a 5,6",
+            "Hemoglobina glicada ( A1C ) 37 mmol/mol",
+            "GPT (ALT) 22 U/l 10 - 50",
+            "TGO (AST) 19 U/L 5 a 40",
+            "Hämoglobin (Hb) 14,2 g/dl",
+        ],
+    ) == [
+        ("4548-4", "5,4", "%", "4,0", "5,6"),
+        ("59261-8", "37", "mmol/mol", "", ""),
+        ("1742-6", "22", "U/l", "10", "50"),
+        ("1920-8", "19", "U/L", "5", "40"),
+        ("718-7", "14,2", "g/dl", "", ""),
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Hemoglobina (Ferritina) 14 g/dL",
+        "Glicose (pós-prandial) 120 mg/dL",
+        "HbA1c (Hemoglobina glicada) 5,4 % 4,0 a 5,6",
+        "Creatinina (urina) 80 mg/dL",
+        "GPT (AST) 22 U/L",
+        "TGO (ALT) 19 U/L",
+        "Hemoglobina (HbA1c) 5,4 %",
+        "HEMOGLOBINA GLICADA (HbA1c) (A1c) 5,4 %",
+        "HEMOGLOBINA GLICADA (HbA1c) 5,4 % 4,0 a 5,6 (método)",
+        "GPT 22 U/L (ALT)",
+    ],
+)
+def test_other_brackets_give_no_row(monkeypatch, line):
+    assert found(monkeypatch, [line]) == []
+    assert read(monkeypatch, [line]).warnings[0] == NAMES_REFUSED_MESSAGE
+
+
 def test_fuzzed_lines_never_raise(monkeypatch):
     source = PT_BR + DE + ES + FR + EARLIER_LINES
     pieces = list("0123456789,.:-–()[]{}<>/%µ³ àéüçãÁ\t•*H") + [
@@ -440,6 +488,7 @@ def test_portuguese_pdf_reads_accented_names():
         latin1_pdf(["Laudo sintético - não é de um paciente"] + PT_BR), "laudo.pdf"
     )
     assert [r.loinc for r in extracted.rows] == [
+        "4548-4",
         "2345-7",
         "718-7",
         "4544-3",
