@@ -342,16 +342,41 @@ def test_restore_leaves_no_plaintext_when_the_database_restore_fails(env):
     docker = FAKE_DOCKER.replace(
         '*"pg_restore"*) cat > "__RESTORED__" ;;',
         '*"pg_restore"*) cat > "__RESTORED__"; '
-        'echo "pg_restore: error: could not execute query" >&2 ;;\n'
+        'echo "pg_restore: error: COPY heart_rate, line 1: 2026-12-01 72 bpm" >&2; exit 3 ;;\n'
         '  *"timescaledb_post_restore"*) exit 1 ;;',
     )
     proc, made = _restore_v168_with_docker(env, docker)
     assert proc.returncode == 1
     assert "The restore did not complete" in proc.stderr
-    assert "pg_restore: error: could not execute query" in proc.stderr
+    assert "pg_restore reported 1 error(s) and exited with code 3." in proc.stderr
+    assert "heart_rate" not in proc.stdout + proc.stderr
+    assert "72 bpm" not in proc.stdout + proc.stderr
     assert "DROP DATABASE" in env.calls()
     assert _leftovers(made) == []
     assert PASSPHRASE not in proc.stdout + proc.stderr
+
+
+FAILING_RM = r"""#!/usr/bin/env bash
+for arg in "$@"; do
+    if [ -d "$arg" ] && grep -qxF "$arg" "__MADE__" 2>/dev/null; then exit 7; fi
+done
+exec /bin/rm "$@"
+"""
+
+
+def test_a_failed_cleanup_keeps_the_restore_exit_code_and_says_so(env):
+    env._tool("rm", FAILING_RM.replace("__MADE__", str(env.tmp / "mktemp.log")))
+    docker = FAKE_DOCKER.replace(
+        'if [ "$1" = "info" ]; then exit 0; fi', 'if [ "$1" = "info" ]; then exit 1; fi'
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    left = _leftovers(made)
+    for path in left:
+        shutil.rmtree(path)
+    assert proc.returncode == 1
+    assert "Docker is not running" in proc.stderr
+    assert "Delete it by hand" in proc.stderr
+    assert left
 
 
 def test_restore_reports_a_decrypt_that_does_not_yield_a_tar_as_undecryptable(env):

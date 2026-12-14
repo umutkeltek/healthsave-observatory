@@ -2647,9 +2647,25 @@ restore_cleanup() {
     # The work dir holds the decrypted archive, MANIFEST and db.dump: plaintext
     # health data that must not outlive the restore, whatever path it ends on.
     if [ -n "$RESTORE_WORK" ]; then
-        rm -rf "$RESTORE_WORK"
+        if ! rm -rf "$RESTORE_WORK" 2>/dev/null; then
+            log_warn "Could not remove ${RESTORE_WORK}; it holds decrypted backup data. Delete it by hand."
+        fi
         RESTORE_WORK=""
     fi
+}
+
+restore_on_exit() {
+    # restore_on_exit <status> - clean up, then exit with the status the restore ended on.
+    restore_cleanup || true
+    exit "$1"
+}
+
+pg_restore_summary() {
+    # pg_restore_summary <log> <exit code> - counts only: the log can quote SQL and
+    # row contents, which are health data and must not reach the terminal.
+    local errors
+    errors="$(grep -c '^pg_restore: error' "$1" 2>/dev/null || true)"
+    printf 'pg_restore reported %s error(s) and exited with code %s.' "${errors:-0}" "$2"
 }
 
 cmd_restore() {
@@ -2710,7 +2726,7 @@ cmd_restore() {
     local work archive
     RESTORE_WORK="$(mktemp -d)"
     work="$RESTORE_WORK"
-    trap restore_cleanup EXIT
+    trap 'restore_on_exit $?' EXIT
     trap 'restore_cleanup; exit 130' INT TERM
     archive="$(open_backup_archive "$file" "$work")" || {
         restore_cleanup
@@ -2778,7 +2794,7 @@ cmd_restore() {
         docker compose stop "${stopped[@]}"
     fi
 
-    local failed=0
+    local failed=0 pg_rc=0
     db_query postgres "DROP DATABASE IF EXISTS healthsave WITH (FORCE)" >/dev/null || failed=1
     [ "$failed" = "0" ] && { db_query postgres "CREATE DATABASE healthsave" >/dev/null || failed=1; }
     [ "$failed" = "0" ] && { db_query healthsave "CREATE EXTENSION IF NOT EXISTS timescaledb" >/dev/null || failed=1; }
@@ -2786,7 +2802,7 @@ cmd_restore() {
     if [ "$failed" = "0" ]; then
         # TimescaleDB dumps restore with harmless warnings (e.g. the extension
         # already exists), so judge the result by the checks below, not the exit code.
-        docker compose exec -T db pg_restore -U healthsave -d healthsave --no-owner <"$work/db.dump" 2>"$work/pg_restore.log" || true
+        docker compose exec -T db pg_restore -U healthsave -d healthsave --no-owner <"$work/db.dump" 2>"$work/pg_restore.log" || pg_rc=$?
         db_query healthsave "SELECT timescaledb_post_restore()" >/dev/null || failed=1
     fi
 
@@ -2803,10 +2819,7 @@ cmd_restore() {
 
     if [ "$failed" != "0" ]; then
         log_error "The restore did not complete (schema_migrations: expected ${want_migrations:-?}, found ${have_migrations:-none})."
-        if [ -s "$work/pg_restore.log" ]; then
-            log_error "Last pg_restore messages:"
-            tail -n 15 "$work/pg_restore.log" | sed 's/^/  /' >&2
-        fi
+        log_error "$(pg_restore_summary "$work/pg_restore.log" "$pg_rc")"
         log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
         exit 1
     fi
@@ -3213,8 +3226,9 @@ cmd_restore_drill() {
     local started=$SECONDS
     # Same flags as a real restore. TimescaleDB dumps restore with harmless
     # warnings, so the verdict comes from the counts, not pg_restore's exit code.
+    local pg_rc=0
     docker exec -i "$DRILL_CONTAINER" pg_restore -U healthsave -d healthsave --no-owner \
-        <"$DRILL_WORK/db.dump" 2>"$DRILL_WORK/pg_restore.log" || true
+        <"$DRILL_WORK/db.dump" 2>"$DRILL_WORK/pg_restore.log" || pg_rc=$?
     drill_query healthsave "SELECT timescaledb_post_restore()" >/dev/null \
         || drill_fail "timescaledb_post_restore() failed."
     local took=$((SECONDS - started))
@@ -3239,10 +3253,7 @@ cmd_restore_drill() {
         problems="${problems:+$problems }schema_migrations: expected ${want_migrations}, found ${have_migrations:-none}."
     fi
     if [ -n "$problems" ]; then
-        if [ -s "$DRILL_WORK/pg_restore.log" ]; then
-            printf '\nLast pg_restore messages:\n'
-            tail -n 15 "$DRILL_WORK/pg_restore.log" | sed 's/^/  /'
-        fi
+        printf '\n%s\n' "$(pg_restore_summary "$DRILL_WORK/pg_restore.log" "$pg_rc")"
         drill_fail "$problems"
     fi
     printf '\nRESULT: PASS - %s tables and %s rows restored in %ss, matching the backup; %s migrations.\n' \
