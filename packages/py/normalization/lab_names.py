@@ -219,10 +219,6 @@ def read_line(line: str) -> dict | str | None:
         return "refused"
 
 
-def starts_with_local_name(line: str) -> bool:
-    return bool(_LABEL.match(_fold(line)[0]))
-
-
 def _main_names(line: str, main_aliases: dict[str, str]) -> bool:
     if any(code in MARKER_CATALOG for code in re.findall(r"\b(\d{1,7}-\d)\b", line)):
         return True

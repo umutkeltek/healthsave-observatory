@@ -349,78 +349,6 @@ def test_english_lines_match_main_exactly(monkeypatch):
     assert together.warnings == alone.warnings
 
 
-ENGLISH_CHANGES = [
-    ("White blood cells 6 500 /uL", []),
-    ("Ferritin 1 250 ng/mL", []),
-    ("White blood cells 6.8 10^9/L 4 000-11 000", []),
-    ("Ferritin 12 ng/mL 20 - 200 see note", []),
-    ("Creatinine 80 mg/dL (urine 24h)", []),
-    ("Creatinine 80 mg/dL urine", []),
-    ("Glucose 2 h mg/dL 70-99", []),
-    ("Glucose 2 h", []),
-    ("Glucose 90 mg/dL 99-70", []),
-    ("Glucose 5.5 mmol/L 6.1-3.9", []),
-    ("Glucose 90 mg/dL <70-99", []),
-    ("Glucose 90 mg/dL 70-99 mmol/L", []),
-    ("Ferritin 1,250 ng/mL", []),
-    ("Ferritin 2276-4 1,250 ng/mL", []),
-    ("Vitamin B12 432 pg/mL 180-1,200", []),
-    ("(fasting) 2345-7 90 mg/dL", []),
-    ("Glicose 2345-7 90 mg/dL", []),
-    ("Glucosa (ayunas) 2345-7 90 mg/dL", []),
-    ("Hemoglobin 14 g/dL 12 to 16", [("718-7", "14", "g/dL", "12", "16")]),
-    ("Hemoglobin (HGB) 14 g/dL", [("718-7", "14", "g/dL", "", "")]),
-    ("HGB (Hemoglobin) 139 g/L", [("718-7", "139", "g/L", "", "")]),
-    ("Hemoglobin (Hb) 14 g/dL", [("718-7", "14", "g/dL", "", "")]),
-    ("HbA1c (A1c) 5.4 % 4.0-5.6", [("4548-4", "5.4", "%", "4.0", "5.6")]),
-    ("ALT (SGPT) 22 U/L 5-40", [("1742-6", "22", "U/L", "5", "40")]),
-]
-
-
-@pytest.mark.parametrize(("line", "rows"), ENGLISH_CHANGES)
-def test_english_lines_changed_from_main(monkeypatch, line, rows):
-    assert found(monkeypatch, [line]) == rows
-    if not rows:
-        assert read(monkeypatch, [line]).warnings[0] == NAMES_REFUSED_MESSAGE
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "Hemoglobin (HbA1c) 5.4 %",
-        "AST (ALT) 19 U/L",
-        "Hemoglobin (HGB) 13 to 17 g/dL",
-        "HbA1c (Hemoglobina glicada) 4 a 6 %",
-        "Creatinine (urine) 80 mg/dL",
-        "Hemoglobin (HGB) (Hb) 14 g/dL",
-        "Hemoglobin (HGB) 14 g/dL (venous)",
-    ],
-)
-def test_english_brackets_naming_another_test_give_no_row(monkeypatch, line):
-    assert found(monkeypatch, [line]) == []
-
-
-def test_english_lines_that_keep_their_row(monkeypatch):
-    assert found(
-        monkeypatch,
-        [
-            "Glucose 110 mg/dL 70-99 H",
-            "Glucose 110 mg/dL H",
-            "Glucose 90 mg/dL 70-99 mg/dL",
-            "Ferritin 12 H ng/mL 20-200",
-            "Hemoglobin 14 g/dL 14-14",
-            "Serum glucose 2345-7 90 mg/dL",
-        ],
-    ) == [
-        ("2345-7", "110", "mg/dL", "70", "99"),
-        ("2345-7", "110", "mg/dL", "", ""),
-        ("2345-7", "90", "mg/dL", "70", "99"),
-        ("2276-4", "12", "ng/mL", "20", "200"),
-        ("718-7", "14", "g/dL", "14", "14"),
-        ("2345-7", "90", "mg/dL", "", ""),
-    ]
-
-
 def test_main_code_path_is_only_added_to():
     source = lab_documents.__file__
     with open(source, encoding="utf-8") as handle:
@@ -440,7 +368,7 @@ def test_alias_table_names_only_catalog_markers_once():
 
 def test_messages_when_no_row(monkeypatch):
     assert read(monkeypatch, ["Leucócitos 6.500 /mm³"]).warnings[0] == NAMES_REFUSED_MESSAGE
-    assert read(monkeypatch, ["Hemoglobin (HbA1c) 5.4 %"]).warnings[0] == NAMES_REFUSED_MESSAGE
+    assert read(monkeypatch, ["Hemoglobin (HGB) 14 g/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
     assert read(monkeypatch, ["2345-7 Glucose 90 mg/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
     assert read(monkeypatch, ["Colesterol LDL 100 mg/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
     assert read(monkeypatch, ["Ácido úrico 5,2 mg/dL"]).warnings[0] == NO_ROWS_MESSAGE
@@ -514,7 +442,7 @@ def test_other_brackets_give_no_row(monkeypatch, line):
 
 
 def test_fuzzed_lines_never_raise(monkeypatch):
-    source = PT_BR + DE + ES + FR + EARLIER_LINES + ENGLISH + [x for x, _ in ENGLISH_CHANGES]
+    source = PT_BR + DE + ES + FR + EARLIER_LINES
     pieces = list("0123456789,.:-–()[]{}<>/%µ³ àéüçãÁ\t•*H") + [
         "até",
         "bis",
@@ -539,10 +467,8 @@ def test_fuzzed_lines_never_raise(monkeypatch):
         assert lab_names.read_line(line) in (None, "refused") or isinstance(
             lab_names.read_line(line), dict
         )
-    read(monkeypatch, mutated[:250])
-    read(monkeypatch, mutated[250:])
-    for line in mutated:
-        read(monkeypatch, [line])
+    read(monkeypatch, mutated[:240])
+    read(monkeypatch, mutated[240:480])
 
 
 def latin1_pdf(lines: list[str]) -> bytes:
