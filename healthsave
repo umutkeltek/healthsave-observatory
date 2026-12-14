@@ -2794,7 +2794,7 @@ cmd_restore() {
         docker compose stop "${stopped[@]}"
     fi
 
-    local failed=0 pg_rc=0
+    local failed=0 pg_rc=0 pg_ran=0
     db_query postgres "DROP DATABASE IF EXISTS healthsave WITH (FORCE)" >/dev/null || failed=1
     [ "$failed" = "0" ] && { db_query postgres "CREATE DATABASE healthsave" >/dev/null || failed=1; }
     [ "$failed" = "0" ] && { db_query healthsave "CREATE EXTENSION IF NOT EXISTS timescaledb" >/dev/null || failed=1; }
@@ -2802,6 +2802,7 @@ cmd_restore() {
     if [ "$failed" = "0" ]; then
         # TimescaleDB dumps restore with harmless warnings (e.g. the extension
         # already exists), so judge the result by the checks below, not the exit code.
+        pg_ran=1
         docker compose exec -T db pg_restore -U healthsave -d healthsave --no-owner <"$work/db.dump" 2>"$work/pg_restore.log" || pg_rc=$?
         db_query healthsave "SELECT timescaledb_post_restore()" >/dev/null || failed=1
     fi
@@ -2819,7 +2820,11 @@ cmd_restore() {
 
     if [ "$failed" != "0" ]; then
         log_error "The restore did not complete (schema_migrations: expected ${want_migrations:-?}, found ${have_migrations:-none})."
-        log_error "$(pg_restore_summary "$work/pg_restore.log" "$pg_rc")"
+        if [ "$pg_ran" = "1" ]; then
+            log_error "$(pg_restore_summary "$work/pg_restore.log" "$pg_rc")"
+        else
+            log_error "The database could not be prepared, so pg_restore did not run."
+        fi
         log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
         exit 1
     fi

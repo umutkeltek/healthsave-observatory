@@ -356,6 +356,20 @@ def test_restore_leaves_no_plaintext_when_the_database_restore_fails(env):
     assert PASSPHRASE not in proc.stdout + proc.stderr
 
 
+def test_restore_says_pg_restore_did_not_run_when_the_database_cannot_be_prepared(env):
+    docker = FAKE_DOCKER.replace(
+        '*"pg_restore"*) cat > "__RESTORED__" ;;',
+        '*"pg_restore"*) cat > "__RESTORED__" ;;\n  *"CREATE DATABASE"*) exit 1 ;;',
+    )
+    proc, made = _restore_v168_with_docker(env, docker)
+    assert proc.returncode == 1
+    assert "The restore did not complete" in proc.stderr
+    assert "pg_restore did not run" in proc.stderr
+    assert "exited with code 0" not in proc.stderr
+    assert "pg_restore -U" not in env.calls()
+    assert _leftovers(made) == []
+
+
 FAILING_RM = r"""#!/usr/bin/env bash
 for arg in "$@"; do
     if [ -d "$arg" ] && grep -qxF "$arg" "__MADE__" 2>/dev/null; then exit 7; fi
