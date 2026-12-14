@@ -175,7 +175,7 @@ async def lifespan(a: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="HealthSave Observatory", version="1.6.6", lifespan=lifespan)
+app = FastAPI(title="HealthSave Observatory", version="1.6.7", lifespan=lifespan)
 
 
 @app.exception_handler(json.JSONDecodeError)

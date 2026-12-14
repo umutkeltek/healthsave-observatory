@@ -7,6 +7,28 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.7] - 2026-12-14
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.7`. No migration or settings changes are needed.
+
+### Added
+
+- **Lab import** now reads lab PDFs printed in Portuguese, Spanish, German or
+  French for the tests it already reads in English, for example
+  `HEMOGLOBINA GLICADA (HbA1c)`, `GLICOSE`, `Glukose` or
+  `cholestérol HDL`. Values with a comma decimal such as `5,4 %` work.
+  The reader is strict: a line whose shape or unit does not fit gives no row.
+  Every drafted row still waits for you to check and confirm it.
+- If a PDF gives no rows, the review page now says so in plain words.
+
+### Not changed
+
+- Tests outside the reader's list (for example uric acid or CK) still give no
+  row. Use **Add a result** for them.
+- English reports give the same rows as in 1.6.6.
+
 ## [1.6.6] - 2026-12-14
 
 ### Upgrade
