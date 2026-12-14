@@ -274,6 +274,79 @@ def test_restore_with_the_wrong_passphrase_changes_nothing(env):
     assert "DROP DATABASE" not in env.calls()
 
 
+def _encrypt(plain: Path, out: Path, passphrase: str = PASSPHRASE) -> None:
+    subprocess.run(
+        ["openssl", "enc", *CIPHER, "-salt", "-pass", "env:P", "-in", str(plain), "-out", str(out)],
+        env={**os.environ, "P": passphrase},
+        check=True,
+        capture_output=True,
+    )
+
+
+V168_BACKUP = ROOT / "tests" / "fixtures" / "backup" / "healthsave-backup-v1.6.8.tar.enc"
+
+
+def test_restore_opens_a_backup_written_by_v1_6_8(env):
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 0, proc.stderr
+    assert (env.tmp / "restored.dump").read_bytes() == b"PGDMP-fake-dump"
+
+
+@pytest.mark.parametrize("wrong", ["wrong136", "wrong625"])
+def test_a_wrong_passphrase_that_passes_the_padding_check_is_still_refused(env, wrong):
+    archive = env.tmp / V168_BACKUP.name
+    shutil.copy(V168_BACKUP, archive)
+    (env.checkout / ".env").write_text(f"BACKUP_PASSPHRASE={wrong}\n", encoding="utf-8")
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 1
+    assert "Could not decrypt" in proc.stderr
+    assert "DROP DATABASE" not in env.calls()
+    assert wrong not in proc.stdout + proc.stderr
+
+
+def test_restore_reports_a_decrypt_that_does_not_yield_a_tar_as_undecryptable(env):
+    plain = env.tmp / "noise.bin"
+    plain.write_bytes(os.urandom(4096))
+    archive = env.tmp / "healthsave-backup-noise.tar.enc"
+    _encrypt(plain, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 1
+    assert "Could not decrypt" in proc.stderr
+    assert "not a healthsave backup" not in proc.stderr
+    assert "DROP DATABASE" not in env.calls()
+    assert PASSPHRASE not in proc.stdout + proc.stderr + env.calls()
+
+
+@pytest.mark.parametrize("fmt", ["ustar", "gnu", "pax", "pax-header-first"])
+def test_restore_opens_hand_encrypted_backups_in_every_tar_format(env, fmt):
+    import hashlib
+    import io
+
+    dump = b"PGDMP-fake-dump"
+    manifest = (
+        "format=healthsave-backup-1\ntimescaledb=2.17.2\nmigrations=27\n"
+        f"db_sha256={hashlib.sha256(dump).hexdigest()}\n"
+    ).encode()
+    tar_format = {"ustar": tarfile.USTAR_FORMAT, "gnu": tarfile.GNU_FORMAT}.get(
+        fmt, tarfile.PAX_FORMAT
+    )
+    plain = env.tmp / "old.tar"
+    with tarfile.open(plain, "w", format=tar_format) as tar:
+        for name, data in (("MANIFEST", manifest), ("db.dump", dump)):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            if fmt == "pax-header-first":
+                info.pax_headers = {"comment": "LIBARCHIVE.xattr.com.apple.provenance"}
+            tar.addfile(info, io.BytesIO(data))
+    archive = env.tmp / "healthsave-backup-old.tar.enc"
+    _encrypt(plain, archive)
+    proc = env.run("restore", str(archive), "--yes")
+    assert proc.returncode == 0, proc.stderr
+    assert (env.tmp / "restored.dump").read_bytes() == dump
+
+
 def test_restore_refuses_a_dump_that_does_not_match_its_checksum(env):
     work = env.tmp / "forged"
     work.mkdir()

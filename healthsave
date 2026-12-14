@@ -2249,6 +2249,36 @@ decrypt_file() {
         openssl enc -d "${BACKUP_CIPHER_ARGS[@]}" -pass env:HEALTHSAVE_BACKUP_PASSPHRASE -in "$1" -out "$2" 2>/dev/null)
 }
 
+is_tar_archive() {
+    # is_tar_archive <file> - true when the first 512-byte block is a tar header:
+    # the ustar magic at offset 257 and a checksum that matches the block.
+    # AES-CBC carries no MAC, so about one wrong passphrase in 256 still passes
+    # openssl's padding check and yields random bytes; this catches those.
+    local -a b
+    read -r -d '' -a b < <(LC_ALL=C od -An -v -tu1 -N512 "$1" 2>/dev/null) || true
+    [ "${#b[@]}" -eq 512 ] || return 1
+    [ "${b[257]} ${b[258]} ${b[259]} ${b[260]} ${b[261]}" = "117 115 116 97 114" ] || return 1
+    local i sum=0 stored=0 seen=0
+    for ((i = 0; i < 512; i++)); do
+        if [ "$i" -ge 148 ] && [ "$i" -lt 156 ]; then
+            sum=$((sum + 32))
+        else
+            sum=$((sum + b[i]))
+        fi
+    done
+    for ((i = 148; i < 156; i++)); do
+        if [ "${b[i]}" -ge 48 ] && [ "${b[i]}" -le 55 ]; then
+            stored=$((stored * 8 + b[i] - 48))
+            seen=1
+        elif [ "${b[i]}" -eq 32 ] && [ "$seen" -eq 0 ]; then
+            continue
+        else
+            break
+        fi
+    done
+    [ "$seen" -eq 1 ] && [ "$stored" -eq "$sum" ]
+}
+
 is_encrypted_backup() {
     [ "$(head -c 8 "$1" 2>/dev/null | tr -d '\000')" = "Salted__" ]
 }
@@ -2267,7 +2297,8 @@ open_backup_archive() {
         log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' healthsave restore $file"
         return 1
     fi
-    if ! decrypt_file "$file" "$work/decrypted.tar"; then
+    if ! decrypt_file "$file" "$work/decrypted.tar" || ! is_tar_archive "$work/decrypted.tar"; then
+        rm -f "$work/decrypted.tar"
         log_error "Could not decrypt $file: the BACKUP_PASSPHRASE is wrong, or the file is damaged."
         return 1
     fi
