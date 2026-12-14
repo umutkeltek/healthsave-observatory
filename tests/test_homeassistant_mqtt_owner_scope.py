@@ -175,6 +175,23 @@ def _rendered(messages: list[Any], *, drop_clock: bool = False) -> str:
     return text
 
 
+def _published_values(messages: list[Any]) -> list[Any]:
+    found: list[Any] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list | tuple):
+            for item in value:
+                walk(item)
+        elif not isinstance(value, bool):
+            found.append(value)
+
+    walk(messages)
+    return found
+
+
 # ─── SQL shape: every query, every table ──────────────────────────────
 
 
@@ -226,12 +243,16 @@ def test_unscoped_coverage_query_is_unchanged_for_the_phone_facing_routes() -> N
 @pytest.mark.asyncio
 async def test_owner_b_rows_never_appear_in_owner_a_published_payloads() -> None:
     messages, _ = await _publish_for(OWNER_A)
-    text = _rendered(messages)
+    values = _published_values(messages)
+    numbers = {value for value in values if isinstance(value, int | float)}
+    texts = [value for value in values if isinstance(value, str)]
 
-    for leaked in ("199", "198", "91.1", "92.2", "99999", "88888", "77.7", _SECRET, "21.0"):
-        assert leaked not in text, leaked
-    for expected in ("61", "62", "44.4", "4321", "97.5", "apple_watch"):
-        assert expected in text, expected
+    for leaked in (199, 198, 91.1, 92.2, 99999, 88888, 77.7, 21.0):
+        assert leaked not in numbers, leaked
+    assert not any(_SECRET.casefold() in text.casefold() for text in texts)
+    for expected in (61, 62, 44.4, 4321, 97.5):
+        assert expected in numbers, expected
+    assert any("apple_watch" in text for text in texts)
 
 
 @pytest.mark.asyncio
