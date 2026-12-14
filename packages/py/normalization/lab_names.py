@@ -145,7 +145,7 @@ _LABEL = re.compile(
     + "|".join(
         re.escape(alias) for alias in sorted({*_ALIASES, *_NAMES_ONLY}, key=len, reverse=True)
     )
-    + r")(?=[\s:.]|$)"
+    + r")(?=[\s:.(\[]|$)"
 )
 _NUMBER = r"\d+(?:,\d+)?"
 _SHAPE = re.compile(
@@ -220,8 +220,7 @@ def read_line(line: str) -> dict | str | None:
 
 
 def _main_names(line: str, main_aliases: dict[str, str]) -> bool:
-    code = re.search(r"\b(\d{1,7}-\d)\b", line)
-    if code and code[1] in MARKER_CATALOG:
+    if any(code in MARKER_CATALOG for code in re.findall(r"\b(\d{1,7}-\d)\b", line)):
         return True
     return any(
         re.match(re.escape(alias) + r"(?=\s|:|$)", line, re.IGNORECASE) for alias in main_aliases
@@ -234,6 +233,7 @@ def add_localized_rows(
     evidence: dict[str, dict],
     conflicts: list[str],
     main_aliases: dict[str, str],
+    limit: int,
 ) -> bool:
     """Add rows for lines the main reader skipped. Return True when any test name was seen."""
     names_found = bool(conflicts)
@@ -263,6 +263,8 @@ def add_localized_rows(
                     reference_high=found["high"],
                 )
             except Exception:
+                continue
+            if len(rows) >= limit:
                 continue
             rows.append(row)
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}

@@ -255,7 +255,7 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                 )
             )
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
-    names_found = add_localized_rows(pages, rows, evidence, conflicts, _ALIASES)
+    names_found = add_localized_rows(pages, rows, evidence, conflicts, _ALIASES, MAX_ROWS)
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Import at most {MAX_ROWS} results at a time.")
     warnings = [

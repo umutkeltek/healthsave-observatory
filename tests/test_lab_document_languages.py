@@ -382,6 +382,20 @@ def test_messages_when_no_row(monkeypatch):
     )
 
 
+def test_a_full_main_import_is_not_lost_to_a_local_row(monkeypatch):
+    lines = ["Ferritin 50 ng/mL"] * lab_documents.MAX_ROWS + ["Glicose 92 mg/dL"]
+    assert found(monkeypatch, lines) == main_found(monkeypatch, lines)
+    assert len(found(monkeypatch, lines)) == lab_documents.MAX_ROWS
+
+
+def test_names_found_message_for_tight_brackets_and_later_codes(monkeypatch):
+    for line in ["GPT(AST) 22 U/L", "TGO(ALT) 22 U/L", "Glicose(pós-prandial) 140 mg/dL"]:
+        assert read(monkeypatch, [line]).warnings[0] == NAMES_REFUSED_MESSAGE
+    assert (
+        read(monkeypatch, ["Reference 0-5 mg/L LOINC 1988-5"]).warnings[0] == NAMES_REFUSED_MESSAGE
+    )
+
+
 def test_rows_keep_document_order(monkeypatch):
     rows = read(monkeypatch, ["Glicose 92 mg/dL", "Ferritin 12 ng/mL", "Hierro 90 µg/dL"]).rows
     assert [r.loinc for r in rows] == ["2345-7", "2276-4", "2498-4"]
