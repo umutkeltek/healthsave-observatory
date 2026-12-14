@@ -47,6 +47,12 @@ def main_found(monkeypatch, lines: list[str]):
     return table(read(monkeypatch, lines, main_only=True))
 
 
+def unfiltered(monkeypatch, lines: list[str]):
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        return found(monkeypatch, lines)
+
+
 PT_BR = [
     "HEMOGLOBINA GLICADA (HbA1c) 5,4 % 4,0 a 5,6",
     "GLICOSE 92 mg/dL 70 a 99",
@@ -349,6 +355,99 @@ def test_english_lines_match_main_exactly(monkeypatch):
     assert together.warnings == alone.warnings
 
 
+ENGLISH_DROPPED = [
+    "White blood cells 6 500 /uL",
+    "Ferritin 1 250 ng/mL",
+    "ALT 1 250U/L",
+    "White blood cells 6.8 10^9/L 4 000-11 000",
+    "Ferritin 12 ng/mL 20 - 200 see note",
+    "Creatinine 80 mg/dL (urine 24h)",
+    "Creatinine 80 mg/dL urine",
+    "Hemoglobin 14 g/dL 12 to 16",
+    "Glucose 90 mg/dL 70-99 mmol/L",
+    "Hemoglobin 14 N/A",
+    "Hemoglobin 14 g/dL(12-16)",
+    "Glucose 2 h mg/dL 70-99",
+    "Glucose 2 hr mg/dL",
+    "Glucose 2 hours mg/dL 70-99",
+    "Ferritin 12 h ng/mL",
+    "Glucose 90 mg/dL 99-70",
+    "Glucose 5.5 mmol/L 6.1-3.9",
+    "Ferritin 1,250 ng/mL",
+    "Ferritin 2276-4 1,250 ng/mL",
+    "Vitamin B12 432 pg/mL 180-1,200",
+    "Glucose 90 mg/dL 70 to " + "9" * 81,
+]
+
+
+@pytest.mark.parametrize("line", ENGLISH_DROPPED)
+def test_unsure_english_lines_are_dropped(monkeypatch, line):
+    assert unfiltered(monkeypatch, [line]) != []
+    assert found(monkeypatch, [line]) == []
+    assert read(monkeypatch, [line]).warnings[0] == NAMES_REFUSED_MESSAGE
+
+
+def test_english_lines_that_keep_their_row(monkeypatch):
+    lines = [
+        "Ferritin 12 low ng/mL 20-200",
+        "Glucose 115 high mg/dL 70-99",
+        "Platelets 250 x10^9/L 150-400 10*3/uL",
+        "• 2345-7 90 mg/dL",
+        "Glucose 110 mg/dL 70-99 H",
+        "Glucose 90 mg/dL 70-99 mg/dL",
+        "Hemoglobin 14 g/dL 14-14",
+        "HbA1c 5.4 % 4.0-5.6",
+        "Ferritin <=12 ng/mL 20-200",
+    ]
+    assert found(monkeypatch, lines) == [
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("2345-7", "115", "mg/dL", "70", "99"),
+        ("777-3", "250", "x10^9/L", "150", "400"),
+        ("2345-7", "90", "mg/dL", "", ""),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2345-7", "90", "mg/dL", "70", "99"),
+        ("718-7", "14", "g/dL", "14", "14"),
+        ("4548-4", "5.4", "%", "4.0", "5.6"),
+        ("2276-4", "<=12", "ng/mL", "20", "200"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ALT (SGPT) 1 250U/L",
+        "Hemoglobin (HGB) 14 N/A",
+        "Hemoglobin (Hb) 14 g/dL(12-16)",
+        "HbA1c (A1c) 42 mmol/mol 20-42",
+        "Hemoglobin (HGB) 14 g/dL",
+    ],
+)
+def test_bracketed_english_lines_still_give_no_row(monkeypatch, line):
+    assert found(monkeypatch, [line]) == []
+
+
+def test_the_filter_only_removes_rows(monkeypatch):
+    for line in ENGLISH + ENGLISH_DROPPED + EARLIER_LINES:
+        assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
+
+
+@pytest.mark.parametrize("field", ["value", "low", "high", "unit"])
+def test_one_oversized_line_does_not_lose_the_document(monkeypatch, field):
+    long = "9" * 81
+    line = {
+        "value": f"Glucose {long} mg/dL",
+        "low": f"Glucose 90 mg/dL {long}-99",
+        "high": f"Glucose 90 mg/dL 70-{long}",
+        "unit": "Glucose 90 " + "x" * 81,
+    }[field]
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        assert found(monkeypatch, [line, "Ferritin 12 ng/mL"]) == [
+            ("2276-4", "12", "ng/mL", "", "")
+        ]
+    assert found(monkeypatch, [line, "Ferritin 12 ng/mL"]) == [("2276-4", "12", "ng/mL", "", "")]
+
+
 def test_main_code_path_is_only_added_to():
     source = lab_documents.__file__
     with open(source, encoding="utf-8") as handle:
@@ -442,7 +541,7 @@ def test_other_brackets_give_no_row(monkeypatch, line):
 
 
 def test_fuzzed_lines_never_raise(monkeypatch):
-    source = PT_BR + DE + ES + FR + EARLIER_LINES
+    source = PT_BR + DE + ES + FR + EARLIER_LINES + ENGLISH + ENGLISH_DROPPED
     pieces = list("0123456789,.:-–()[]{}<>/%µ³ àéüçãÁ\t•*H") + [
         "até",
         "bis",
@@ -467,8 +566,10 @@ def test_fuzzed_lines_never_raise(monkeypatch):
         assert lab_names.read_line(line) in (None, "refused") or isinstance(
             lab_names.read_line(line), dict
         )
-    read(monkeypatch, mutated[:240])
-    read(monkeypatch, mutated[240:480])
+    read(monkeypatch, mutated[:250])
+    read(monkeypatch, mutated[250:])
+    for line in mutated:
+        assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
 
 
 def latin1_pdf(lines: list[str]) -> bytes:

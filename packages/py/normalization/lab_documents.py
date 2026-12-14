@@ -19,7 +19,14 @@ from contracts._base import DEFAULT_OWNER_ID
 from contracts.lab_imports import LabDocumentPage, LabReviewRow
 
 from .lab_names import NAMES_REFUSED_MESSAGE, NO_ROWS_MESSAGE, add_localized_rows
-from .labs import MARKER_CATALOG, LabCsvParse, parse_lab_csv
+from .labs import (
+    MARKER_CATALOG,
+    LabCsvParse,
+    _parse_number,
+    conversion_factor,
+    normalize_unit,
+    parse_lab_csv,
+)
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 12
@@ -51,6 +58,39 @@ _ALIASES.update(
 # A generic analyte label can accompany either explicitly printed measurement
 # code. This does not convert between their units or choose a missing code.
 _RELATED_CODES = ({"2345-7", "14749-6"}, {"4548-4", "59261-8"})
+_FLAG = r"(?:H|L|HIGH|LOW|\*{1,2})"
+_COMMA_THOUSANDS = re.compile(r"(?:<=|>=|[<>≤≥])?[+-]?\d{1,3},\d{3}")
+
+
+def _same_unit(extra: str, unit: str) -> bool:
+    first, second = normalize_unit(extra), normalize_unit(unit)
+    if first is None or second is None:
+        return extra.casefold() == unit.casefold()
+    return first == second or conversion_factor(first, second) == 1.0
+
+
+def _unsure(tail: str, candidate: re.Match) -> bool:
+    value, unit, low, high = candidate[1], candidate[2], candidate[3], candidate[4]
+    if unit != "%" and not re.search(r"[^\W\d_]", unit):
+        return True
+    if re.search(r"[()\[\]{}<>]", unit) or unit.casefold() in {"n/a", "na"}:
+        return True
+    if re.fullmatch(r"\d{1,3}", value) and re.match(r"\d{3}(?![\d^*])", unit):
+        return True
+    if re.match(r"\s+(?:h|hr|hrs|hours)\s+\S", tail[len(value) :]):
+        return True
+    if any(n and _COMMA_THOUSANDS.fullmatch(n) for n in (value, low, high)):
+        return True
+    if low and high:
+        lowest, highest = _parse_number(low), _parse_number(high)
+        if lowest is not None and highest is not None and lowest > highest:
+            return True
+    rest = tail[candidate.end() :].split()
+    if rest and re.fullmatch(_FLAG, rest[-1], re.IGNORECASE):
+        rest.pop()
+    if rest and low and len(rest) == 1 and _same_unit(rest[0], unit):
+        rest.pop()
+    return bool(rest)
 
 
 @dataclass(frozen=True)
@@ -243,8 +283,10 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
             if not candidate:
                 continue
             row_id = f"p{page.page}-l{number}"
-            rows.append(
-                LabReviewRow(
+            try:
+                if _unsure(tail, candidate):
+                    continue
+                row = LabReviewRow(
                     row_id=row_id,
                     loinc=loinc,
                     marker_name=MARKER_CATALOG[loinc].name,
@@ -253,7 +295,9 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                     reference_low=candidate[3] or "",
                     reference_high=candidate[4] or "",
                 )
-            )
+            except Exception:
+                continue
+            rows.append(row)
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
     names_found = add_localized_rows(pages, rows, evidence, conflicts, _ALIASES, MAX_ROWS)
     if len(rows) > MAX_ROWS:
