@@ -18,8 +18,20 @@ from pathlib import Path
 from contracts._base import DEFAULT_OWNER_ID
 from contracts.lab_imports import LabDocumentPage, LabReviewRow
 
-from .lab_names import NAMES_REFUSED_MESSAGE, NO_ROWS_MESSAGE, add_localized_rows
-from .labs import MARKER_CATALOG, LabCsvParse, parse_lab_csv
+from .lab_names import (
+    NAMES_REFUSED_MESSAGE,
+    NO_ROWS_MESSAGE,
+    add_localized_rows,
+    starts_with_local_name,
+)
+from .labs import (
+    MARKER_CATALOG,
+    LabCsvParse,
+    _parse_number,
+    _parse_value,
+    normalize_unit,
+    parse_lab_csv,
+)
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 12
@@ -51,6 +63,45 @@ _ALIASES.update(
 # A generic analyte label can accompany either explicitly printed measurement
 # code. This does not convert between their units or choose a missing code.
 _RELATED_CODES = ({"2345-7", "14749-6"}, {"4548-4", "59261-8"})
+_SAME_TEST = {
+    "718-7": {"hgb", "hb", "hemoglobin", "haemoglobin"},
+    "4548-4": {"hba1c", "a1c"},
+    "1742-6": {"alt", "sgpt"},
+    "1920-8": {"ast", "sgot"},
+}
+_FLAG = r"(?-i:H|L|HIGH|LOW|High|Low|\*{1,2})"
+_SHAPE = re.compile(
+    rf"(?P<value>{_NUMBER})\s+(?:{_FLAG}\s+)?(?P<unit>\S+)"
+    rf"(?:\s+(?P<low>{_NUMBER})(?:\s*[-–]\s*|\s+to\s+)(?P<high>{_NUMBER})"
+    r"(?:\s+(?P<range_unit>\S+))?)?"
+    rf"(?:\s+{_FLAG})?",
+    re.IGNORECASE,
+)
+
+
+def _same_unit(first: str, second: str) -> bool:
+    return (normalize_unit(first) or first.casefold()) == (
+        normalize_unit(second) or second.casefold()
+    )
+
+
+def _read_result(tail: str) -> re.Match | None:
+    shape = _SHAPE.fullmatch(tail)
+    if not shape:
+        return None
+    unit = shape["unit"]
+    if normalize_unit(unit) is None and not ("/" in unit and re.search(r"[^\W\d_]", unit)):
+        return None
+    if _parse_value(shape["value"])[0] is None:
+        return None
+    if shape["low"] is not None:
+        low, high = _parse_number(shape["low"]), _parse_number(shape["high"])
+        if low is None or high is None or low > high:
+            return None
+        extra = shape["range_unit"]
+        if extra is not None and not re.fullmatch(_FLAG, extra) and not _same_unit(extra, unit):
+            return None
+    return shape
 
 
 @dataclass(frozen=True)
@@ -223,6 +274,11 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                     break
             if not loinc:
                 continue
+            if not label and (
+                re.search(r"[()\[\]{}<>]|[^\x00-\x7f]", line[: code.start()])
+                or starts_with_local_name(line)
+            ):
+                continue
             if label and code and code[1] in MARKER_CATALOG:
                 named_code = _ALIASES[label]
                 if named_code != loinc and not any(
@@ -231,15 +287,13 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                     conflicts.append(f"Page {page.page}, line {number}")
                     continue
             tail = line[len(label) :] if label else line[code.end() :]
+            aside = re.match(r"\s*\(([^()]*)\)", tail) if label else None
+            if aside and aside[1].strip().casefold() in _SAME_TEST.get(_ALIASES[label], ()):
+                tail = tail[aside.end() :]
             if code and code[1] in MARKER_CATALOG:
                 tail = tail.replace(code[1], "", 1)
             tail = tail.strip(" :\t")
-            candidate = re.match(
-                rf"({_NUMBER})\s+(?:(?:H|L|HIGH|LOW|\*{{1,2}})\s+)?"
-                rf"([^\s]+)(?:\s+({_NUMBER})\s*[-–]\s*({_NUMBER}))?",
-                tail,
-                re.IGNORECASE,
-            )
+            candidate = _read_result(tail)
             if not candidate:
                 continue
             row_id = f"p{page.page}-l{number}"
@@ -248,10 +302,10 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                     row_id=row_id,
                     loinc=loinc,
                     marker_name=MARKER_CATALOG[loinc].name,
-                    value=candidate[1].replace("≤", "<=").replace("≥", ">="),
-                    unit=candidate[2],
-                    reference_low=candidate[3] or "",
-                    reference_high=candidate[4] or "",
+                    value=candidate["value"].replace("≤", "<=").replace("≥", ">="),
+                    unit=candidate["unit"],
+                    reference_low=candidate["low"] or "",
+                    reference_high=candidate["high"] or "",
                 )
             )
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
