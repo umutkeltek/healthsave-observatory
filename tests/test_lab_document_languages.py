@@ -1,0 +1,231 @@
+"""Lab report names in pt-BR, es, de and fr. Made-up values; no patient data."""
+
+import shutil
+from collections import defaultdict
+
+import pytest
+from contracts.lab_imports import LabDocumentPage
+from normalization import lab_documents
+from normalization.lab_documents import NO_ROWS_MESSAGE, draft_rows, extract_document
+from normalization.labs import MARKER_CATALOG
+
+from tests.test_lab_document_review import pdf_bytes
+
+
+def rows_for(lines: list[str]):
+    rows, _, _ = draft_rows([LabDocumentPage(page=1, text="\n".join(lines), method="text")])
+    return rows
+
+
+def found(lines: list[str]):
+    return [(r.loinc, r.value, r.unit, r.reference_low, r.reference_high) for r in rows_for(lines)]
+
+
+PT_BR = [
+    "HEMOGLOBINA GLICADA (HbA1c) 5,4 % 4,0 a 5,6",
+    "GLICOSE 92 mg/dL 70 a 99",
+    "Hemoglobina 14,1 g/dL 13,5 a 17,5",
+    "Hematócrito 42,0 % 39,0 a 50,0",
+    "Colesterol total 180 mg/dL",
+    "Colesterol HDL 55 mg/dL",
+    "Colesterol LDL ........: 100 mg/dL",
+    "Creatinina 0,90 mg/dL 0,70 até 1,30",
+    "TSH ultrassensível 2,10 µUI/mL 0,45 a 4,50",
+    "T4 Livre 1,20 ng/dL 0,70 a 1,80",
+    "Leucócitos 6.500 /mm³ 4.000 a 11.000",
+]
+
+
+def test_portuguese_report_names():
+    assert found(PT_BR) == [
+        ("4548-4", "5,4", "%", "4,0", "5,6"),
+        ("2345-7", "92", "mg/dL", "70", "99"),
+        ("718-7", "14,1", "g/dL", "13,5", "17,5"),
+        ("4544-3", "42,0", "%", "39,0", "50,0"),
+        ("2093-3", "180", "mg/dL", "", ""),
+        ("2085-9", "55", "mg/dL", "", ""),
+        ("13457-7", "100", "mg/dL", "", ""),
+        ("2160-0", "0,90", "mg/dL", "0,70", "1,30"),
+        ("3016-3", "2,10", "µUI/mL", "0,45", "4,50"),
+        ("3024-7", "1,20", "ng/dL", "0,70", "1,80"),
+    ]
+
+
+def test_german_report_names():
+    lines = [
+        "Hämoglobin 14,2 g/dl 13,5 bis 17,5",
+        "Leukozyten 6,8 /nl 4,0 - 10,0",
+        "Thrombozyten 250 Tsd/µl 150 - 400",
+        "Gesamtcholesterin 190 mg/dl",
+        "Kreatinin 0,9 mg/dl 0,7 bis 1,2",
+        "GPT (ALT) 22 U/l 10 - 50",
+        "Freies T4 1,3 ng/dl 0,9 - 1,7",
+    ]
+    assert [row[0] for row in found(lines)] == [
+        "718-7",
+        "6690-2",
+        "777-3",
+        "2093-3",
+        "2160-0",
+        "1742-6",
+        "3024-7",
+    ]
+    assert found(lines)[0][3:] == ("13,5", "17,5")
+
+
+def test_spanish_report_names():
+    lines = [
+        "Hemoglobina glicosilada 5,3 % 4,0 a 5,6",
+        "Glucosa 88 mg/dL 70 - 110",
+        "Colesterol HDL 52 mg/dL",
+        "Triglicéridos 110 mg/dL 0 a 150",
+        "Plaquetas 230 10^3/µL 150 a 450",
+        "Hierro 90 µg/dL 60 a 170",
+    ]
+    assert [row[0] for row in found(lines)] == [
+        "4548-4",
+        "2345-7",
+        "2085-9",
+        "2571-8",
+        "777-3",
+        "2498-4",
+    ]
+
+
+def test_french_report_names():
+    lines = [
+        "Hémoglobine 13,8 g/dL 12,0 à 16,0",
+        "Glycémie 0,95 g/L 0,70 à 1,10",
+        "Cholestérol LDL 1,10 g/L",
+        "Créatinine 8,5 mg/L 6,0 à 12,0",
+        "Ferritine 85 µg/L 20 à 250",
+        "ASAT 24 UI/L 5 à 40",
+    ]
+    assert found(lines) == [
+        ("718-7", "13,8", "g/dL", "12,0", "16,0"),
+        ("2345-7", "0,95", "g/L", "0,70", "1,10"),
+        ("13457-7", "1,10", "g/L", "", ""),
+        ("2160-0", "8,5", "mg/L", "6,0", "12,0"),
+        ("2276-4", "85", "µg/L", "20", "250"),
+        ("1920-8", "24", "UI/L", "5", "40"),
+    ]
+
+
+def test_near_neighbours_give_no_row():
+    assert (
+        found(
+            [
+                "ÁCIDO ÚRICO 5,2 mg/dL 3,5 a 7,2",
+                "CREATINOQUINASE TOTAL (CK) 120 U/L 30 a 200",
+                "CK TOTAL 120 U/L",
+                "CK-MB 15 U/L",
+                "Glicose pós-prandial 120 mg/dL",
+                "Glicose 1 hora 150 mg/dL",
+                "Colesterol não-HDL 130 mg/dL",
+                "Colesterol VLDL 24 mg/dL",
+                "Creatinina urinária 80 mg/dL",
+                "Proteína C reativa ultrassensível 0,8 mg/L",
+                "T4 total 8,0 µg/dL",
+                "Ferro (Hemoglobina) 80 µg/dL",
+                "Glykiertes Hämoglobin 5,6 g/dL",
+                "Leucócitos 6.500 /mm³",
+                "Bilirrubina total 0,8 mg/dL",
+            ]
+        )
+        == []
+    )
+
+
+def test_unit_chooses_between_mass_and_molar_codes():
+    assert [row[0] for row in found(["Glicose 5,1 mmol/L", "Hemoglobina glicada 37 mmol/mol"])] == [
+        "14749-6",
+        "59261-8",
+    ]
+
+
+def test_layout_prefixes_and_printed_codes():
+    assert [row[0] for row in found(["• TGO (AST) 22 U/L 5 a 40", "2. Glicose: 90 mg/dL"])] == [
+        "1920-8",
+        "2345-7",
+    ]
+    assert [row[0] for row in found(["Glicose 2345-7 90 mg/dL 70 a 99"])] == ["2345-7"]
+    assert found(["Hemoglobina 2276-4 12 ng/mL"]) == []
+
+
+def test_english_results_unchanged():
+    assert found(
+        [
+            "Hemoglobin 13.9 g/dL 13.0-17.0",
+            "HbA1c 5.4 % 4.0-5.6",
+            "Total cholesterol 190 mg/dL",
+            "LDL cholesterol 110 mg/dL 0-130",
+            "TSH 2.1 mIU/L 0.4-4.0",
+            "25-OH Vitamin D 32 ng/mL 30-100",
+            "Ferritin <=12 ng/mL 20-200",
+            "Glucose 14749-6 5.2 mmol/L 3.9-5.6",
+            "Ferritin 12 H ng/mL 20-200",
+        ]
+    ) == [
+        ("718-7", "13.9", "g/dL", "13.0", "17.0"),
+        ("4548-4", "5.4", "%", "4.0", "5.6"),
+        ("2093-3", "190", "mg/dL", "", ""),
+        ("13457-7", "110", "mg/dL", "0", "130"),
+        ("3016-3", "2.1", "mIU/L", "0.4", "4.0"),
+        ("1989-3", "32", "ng/mL", "30", "100"),
+        ("2276-4", "<=12", "ng/mL", "20", "200"),
+        ("14749-6", "5.2", "mmol/L", "3.9", "5.6"),
+        ("2276-4", "12", "ng/mL", "20", "200"),
+    ]
+
+
+def test_alias_table_names_only_catalog_markers_once():
+    codes = defaultdict(set)
+    for loinc, names in lab_documents._LOCALIZED_NAMES.items():
+        assert loinc in MARKER_CATALOG
+        for name in names:
+            codes[lab_documents._fold(name)[0]].add(loinc)
+    for name, loinc in lab_documents._ENGLISH_ALIASES.items():
+        codes[name].add(loinc)
+    assert {name: c for name, c in codes.items() if len(c) > 1} == {}
+
+
+def latin1_pdf(lines: list[str]) -> bytes:
+    stream = (
+        b"BT /F1 14 Tf 40 740 Td "
+        + b" 0 -24 Td ".join(b"(" + line.encode("latin-1") + b") Tj" for line in lines)
+        + b" ET"
+    )
+    return pdf_bytes(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream",
+        ]
+    )
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="local Poppler required")
+def test_portuguese_pdf_reads_accented_names():
+    extracted = extract_document(
+        latin1_pdf(["Laudo sintético - não é de um paciente"] + PT_BR[:8]), "laudo.pdf"
+    )
+    assert len(extracted.rows) == 8
+    assert NO_ROWS_MESSAGE not in extracted.warnings
+    assert all(not row.confirmed for row in extracted.rows)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="local Poppler required")
+def test_pdf_without_known_names_explains_why():
+    extracted = extract_document(
+        latin1_pdf(["Synthetic report - not a patient", "Ácido úrico 5,2 mg/dL 3,5 a 7,2"]),
+        "unknown.pdf",
+    )
+    assert extracted.rows == []
+    assert extracted.warnings[0] == NO_ROWS_MESSAGE
+    assert NO_ROWS_MESSAGE == (
+        "No test names were recognised. This reader knows English names and printed LOINC "
+        "codes; add results with Add a result."
+    )
