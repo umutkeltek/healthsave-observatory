@@ -1,4 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { Window } from "happy-dom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import * as actions from "../lib/actions";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnalyticalTimeSettingsForm, TimeBasisStatus, TimeBasisSummary } from "./AnalyticalTimeSettings";
 import type { AnalyticalTimeSettings } from "../lib/api";
@@ -25,12 +29,59 @@ describe("AnalyticalTimeSettingsForm", () => {
     }
   });
 
-  test("preserves an unknown time zone by prepending it to the dropdown", () => {
-    const custom = { ...BASE_SETTINGS, time_zone: "Asia/Kolkata" };
+  test("preserves a saved alias outside the browser list", () => {
+    const custom = { ...BASE_SETTINGS, time_zone: "US/Pacific" };
     const html = renderToStaticMarkup(<AnalyticalTimeSettingsForm initial={custom} />);
-    // The custom zone should appear as the first option (selected).
-    const match = html.match(/<option[^>]*value="Asia\/Kolkata"[^>]*selected[^>]*>Asia\/Kolkata<\/option>/);
+    const match = html.match(/<option[^>]*value="US\/Pacific"[^>]*selected[^>]*>US\/Pacific<\/option>/);
     expect(match).not.toBeNull();
+  });
+
+  test("chooses and saves São Paulo and Kolkata without changing the day boundary", async () => {
+    const window = new Window();
+    const rootElement = window.document.createElement("div");
+    Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
+    const root = createRoot(rootElement);
+    const save = spyOn(actions, "updateAnalyticalTimeAction").mockResolvedValue({ ok: true });
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const browser = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...options, timeZone: "America/Sao_Paulo" });
+    const zones = spyOn(Intl, "supportedValuesOf")
+      .mockReturnValue(["America/Sao_Paulo", "Asia/Calcutta", "Africa/Nairobi"]);
+    try {
+      const initial = { ...BASE_SETTINGS, time_zone: "UTC", revision: 0 };
+      await act(async () => root.render(<AnalyticalTimeSettingsForm initial={initial} />));
+      const select = rootElement.querySelector("select")!;
+      const button = (label: string) => Array.from(rootElement.querySelectorAll("button"))
+        .find((item) => item.textContent === label);
+      expect(select.value).toBe("UTC");
+      expect(rootElement.textContent).toContain("Days are counted in UTC. Your browser is in America/Sao_Paulo.");
+      expect(select.querySelectorAll('option[value="Africa/Nairobi"]').length).toBe(1);
+      await act(async () => button("Use it")!.click());
+      expect(select.value).toBe("America/Sao_Paulo");
+      expect(save).not.toHaveBeenCalled();
+
+      for (const zone of ["Asia/Kolkata", "America/Sao_Paulo"]) {
+        expect(select.querySelectorAll('option[value="' + zone + '"]').length).toBe(1);
+        await act(async () => {
+          select.value = zone;
+          select.dispatchEvent(new window.Event("change", { bubbles: true }));
+        });
+        expect(select.value).toBe(zone);
+        await act(async () => button("Save time basis")!.click());
+        expect(save).toHaveBeenLastCalledWith({ time_zone: zone, day_boundary_minutes: 240 });
+      }
+      expect(save).toHaveBeenCalledTimes(2);
+      await act(async () => root.render(<AnalyticalTimeSettingsForm initial={{ ...initial, time_zone: "US/Pacific" }} />));
+      expect(button("Use it")).toBeUndefined();
+      expect(select.querySelector('option[value="US/Pacific"]')).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      save.mockRestore();
+      browser.mockRestore();
+      zones.mockRestore();
+      for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, key);
+      await window.happyDOM.close();
+    }
   });
 
   test("offers the canonical day-boundary presets (00:00 → 12:00)", () => {

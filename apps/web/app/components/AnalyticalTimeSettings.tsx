@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import type { AnalyticalTimeSettings } from "../lib/api";
 import { updateAnalyticalTimeAction } from "../lib/actions";
 import { runAction } from "../lib/session";
 
-const COMMON_ZONES = [
-  "UTC",
+const FALLBACK_ZONES = [
   "Europe/Istanbul",
   "Europe/London",
   "Europe/Berlin",
@@ -19,6 +18,13 @@ const COMMON_ZONES = [
   "Asia/Singapore",
   "Australia/Sydney",
 ];
+
+function timeZones(saved: string, browser: string, supported: string[]) {
+  const zones = new Set([...supported, "America/Sao_Paulo", "Asia/Kolkata", saved]);
+  if (browser) zones.add(browser);
+  zones.delete("UTC");
+  return ["UTC", ...Array.from(zones).sort()];
+}
 
 function boundaryLabel(minutes: number): string {
   const hours = Math.floor(minutes / 60);
@@ -64,19 +70,46 @@ export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTim
   const [boundary, setBoundary] = useState(initial.day_boundary_minutes);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<TimeBasisSaveStatus | null>(null);
-  const zones = COMMON_ZONES.includes(timeZone) ? COMMON_ZONES : [timeZone, ...COMMON_ZONES];
+  const [browserZone, setBrowserZone] = useState("");
+  const [supported, setSupported] = useState(FALLBACK_ZONES);
+
+  useEffect(() => {
+    setBrowserZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    if (Intl.supportedValuesOf) setSupported(Intl.supportedValuesOf("timeZone"));
+  }, []);
+
+  const zones = timeZones(initial.time_zone, browserZone, supported);
+  const suggestZone = initial.time_zone === "UTC" && browserZone && browserZone !== "UTC";
+
+  function selectZone(zone: string) {
+    setTimeZone(zone);
+    setStatus(null);
+  }
 
   return (
     <article className="card">
       <h2>Analytical day</h2>
       <p className="set-hint">
-        Calendar charts use your local time. Readings before the boundary stay with the previous
+        Calendar charts use the saved time zone. Readings before the boundary stay with the previous
         physiological day; sleep is assigned by wake time. Absolute source timestamps are never changed.
       </p>
+      {suggestZone && (
+        <p className="set-hint">
+          Days are counted in UTC. Your browser is in {browserZone}.{" "}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={pending || timeZone === browserZone}
+            onClick={() => selectZone(browserZone)}
+          >
+            Use it
+          </button>
+        </p>
+      )}
       <div className="field-grid">
         <label className="field-label">
           Time zone
-          <select className="field-input" value={timeZone} onChange={(event) => setTimeZone(event.target.value)}>
+          <select className="field-input" value={timeZone} disabled={pending} onChange={(event) => selectZone(event.target.value)}>
             {zones.map((zone) => (
               <option value={zone} key={zone}>{zone}</option>
             ))}
@@ -87,7 +120,11 @@ export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTim
           <select
             className="field-input"
             value={boundary}
-            onChange={(event) => setBoundary(Number(event.target.value))}
+            disabled={pending}
+            onChange={(event) => {
+              setBoundary(Number(event.target.value));
+              setStatus(null);
+            }}
           >
             {[0, 120, 180, 240, 270, 300, 360, 480, 720].map((minutes) => (
               <option value={minutes} key={minutes}>{boundaryLabel(minutes)}</option>

@@ -7,6 +7,20 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.6] - 2026-12-14
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.6`. Your saved time zone and day boundary
+  stay the same. No migration is needed.
+
+### Fixed
+
+- **Settings → Analytical day** now lists your browser’s IANA time zones,
+  including `America/Sao_Paulo` and `Asia/Kolkata`. If your days are counted
+  in UTC and your browser uses a different zone, choose **Use it** to select
+  that zone. Only **Save time basis** changes how charts group your days.
+
 ## [1.6.5] - 2026-12-13
 
 ### Upgrade
