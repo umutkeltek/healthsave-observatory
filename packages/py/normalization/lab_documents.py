@@ -18,6 +18,7 @@ from pathlib import Path
 from contracts._base import DEFAULT_OWNER_ID
 from contracts.lab_imports import LabDocumentPage, LabReviewRow
 
+from .lab_names import NAMES_REFUSED_MESSAGE, NO_ROWS_MESSAGE, add_localized_rows
 from .labs import MARKER_CATALOG, LabCsvParse, parse_lab_csv
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
@@ -254,6 +255,7 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                 )
             )
             evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
+    names_found = add_localized_rows(pages, rows, evidence, conflicts, _ALIASES, MAX_ROWS)
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Import at most {MAX_ROWS} results at a time.")
     warnings = [
@@ -271,6 +273,8 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
         warnings.append(
             "Local OCR was used. Pay particular attention to decimal points, signs and units."
         )
+    if not rows:
+        warnings.insert(0, NAMES_REFUSED_MESSAGE if names_found else NO_ROWS_MESSAGE)
     return ExtractedDocument(pages, rows, warnings, evidence)
 
 
