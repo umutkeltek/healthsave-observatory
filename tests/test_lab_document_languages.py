@@ -47,6 +47,12 @@ def main_found(monkeypatch, lines: list[str]):
     return table(read(monkeypatch, lines, main_only=True))
 
 
+def unfiltered(monkeypatch, lines: list[str]):
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        return found(monkeypatch, lines)
+
+
 PT_BR = [
     "HEMOGLOBINA GLICADA (HbA1c) 5,4 % 4,0 a 5,6",
     "GLICOSE 92 mg/dL 70 a 99",
@@ -349,6 +355,216 @@ def test_english_lines_match_main_exactly(monkeypatch):
     assert together.warnings == alone.warnings
 
 
+ENGLISH_DROPPED = [
+    "White blood cells 6 500 /uL",
+    "Ferritin 1 250 ng/mL",
+    "ALT 1 250U/L",
+    "White blood cells 6.8 10^9/L 4 000-11 000",
+    "Ferritin 12 ng/mL 20 - 200 see note",
+    "Creatinine 80 mg/dL (urine 24h)",
+    "Creatinine 80 mg/dL urine",
+    "Hemoglobin 14 g/dL 12 to 16",
+    "Glucose 90 mg/dL 70-99 mmol/L",
+    "Hemoglobin 14 N/A",
+    "Hemoglobin 14 g/dL(12-16)",
+    "Glucose 2 h mg/dL 70-99",
+    "Glucose 2 hr mg/dL",
+    "Glucose 2 hours mg/dL 70-99",
+    "Ferritin 12 h ng/mL",
+    "Glucose 90 mg/dL 99-70",
+    "Glucose 5.5 mmol/L 6.1-3.9",
+    "Ferritin 1,250 ng/mL",
+    "Ferritin 2276-4 1,250 ng/mL",
+    "Vitamin B12 432 pg/mL 180-1,200",
+    "Glucose 90 mg/dL 70 to " + "9" * 81,
+    "Creatinine 1 mg/dL 0 a 1,250",
+    "Creatinine 1,250 mg/dL",
+    "HDL cholesterol 1,250 mg/dL 40-60",
+    "Glucose 110 mg/dL(H) 70-99",
+    "Glucose 110 mg/dL 70-99 (see note)",
+]
+
+
+@pytest.mark.parametrize("line", ENGLISH_DROPPED)
+def test_unsure_english_lines_are_dropped(monkeypatch, line):
+    assert unfiltered(monkeypatch, [line]) != []
+    assert found(monkeypatch, [line]) == []
+    assert read(monkeypatch, [line]).warnings[0] == NAMES_REFUSED_MESSAGE
+
+
+def test_english_lines_that_keep_their_row(monkeypatch):
+    lines = [
+        "Ferritin 12 low ng/mL 20-200",
+        "Glucose 115 high mg/dL 70-99",
+        "Platelets 250 x10^9/L 150-400 10*3/uL",
+        "• 2345-7 90 mg/dL",
+        "Glucose 110 mg/dL 70-99 H",
+        "Glucose 90 mg/dL 70-99 mg/dL",
+        "Hemoglobin 14 g/dL 14-14",
+        "HbA1c 5.4 % 4.0-5.6",
+        "Ferritin <=12 ng/mL 20-200",
+        "Glucose 110 mg/dL 70-99 (H)",
+        "Ferritin 12 ng/mL 20-200 (L)",
+        "Glucose 110 mg/dL 70-99 (H*)",
+        "Glucose 40 mg/dL 70-99 (LL)",
+        "Glucose 110 mg/dL 70-99 ↑",
+        "Ferritin 12 ng/mL 20-200 ↓",
+        "TSH 2.1 m[IU]/L 0.4-4.0",
+        "TSH 2.1 u[IU]/mL 0.4-4.0",
+    ]
+    assert found(monkeypatch, lines) == unfiltered(monkeypatch, lines)
+    assert found(monkeypatch, lines) == [
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("2345-7", "115", "mg/dL", "70", "99"),
+        ("777-3", "250", "x10^9/L", "150", "400"),
+        ("2345-7", "90", "mg/dL", "", ""),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2345-7", "90", "mg/dL", "70", "99"),
+        ("718-7", "14", "g/dL", "14", "14"),
+        ("4548-4", "5.4", "%", "4.0", "5.6"),
+        ("2276-4", "<=12", "ng/mL", "20", "200"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2345-7", "40", "mg/dL", "70", "99"),
+        ("2345-7", "110", "mg/dL", "70", "99"),
+        ("2276-4", "12", "ng/mL", "20", "200"),
+        ("3016-3", "2.1", "m[IU]/L", "0.4", "4.0"),
+        ("3016-3", "2.1", "u[IU]/mL", "0.4", "4.0"),
+    ]
+
+
+FLAG_LINES = [
+    ("Glucose 410 mg/dL 70-99 HH", ("2345-7", "410", "mg/dL", "70", "99")),
+    ("Glucose 38 mg/dL 70-99 LL", ("2345-7", "38", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 (High)", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 (Low)", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 H*", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 L*", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 high", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 LOW", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 (HH)", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 (L)", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Ferritin 12 ng/mL 20-200 (L*)", ("2276-4", "12", "ng/mL", "20", "200")),
+    ("Ferritin 900 ng/mL HH", ("2276-4", "900", "ng/mL", "", "")),
+]
+FLAGS_STILL_DROPPED = [
+    "Glucose 110 mg/dL 70-99 see note",
+    "Glucose 110 mg/dL 70-99 (see note)",
+    "Glucose 110 mg/dL 70-99 (hh)",
+    "Glucose 110 mg/dL 70-99 h*",
+    "Glucose 110 mg/dL 70-99 (H",
+    "Glucose 110 mg/dL 70-99 Higher",
+    "Glucose 110 mg/dL 70-99 HHH",
+]
+
+
+def ocr_read(monkeypatch, lines: list[str]):
+    def run(command, deadline):
+        if command[0] == "pdfinfo":
+            return "Pages: 1\n"
+        if command[0] == "pdftotext":
+            return ""
+        if command[0] == "pdftoppm":
+            return ""
+        if command[0] == "tesseract":
+            return "\n".join([HEADER, *lines])
+        raise AssertionError(command)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_run", run)
+        patch.setattr(lab_documents.shutil, "which", lambda name: "/usr/bin/" + name)
+        return lab_documents._pdf_document(b"%PDF-1.4")
+
+
+@pytest.mark.parametrize(("line", "row"), FLAG_LINES)
+def test_flag_words_keep_mains_row(monkeypatch, line, row):
+    assert found(monkeypatch, [line]) == unfiltered(monkeypatch, [line]) == [row]
+    scanned = ocr_read(monkeypatch, [line])
+    assert scanned.pages[0].method == "ocr"
+    assert table(scanned) == [row]
+
+
+@pytest.mark.parametrize("line", FLAGS_STILL_DROPPED)
+def test_other_trailing_words_still_drop(monkeypatch, line):
+    assert unfiltered(monkeypatch, [line]) != []
+    assert found(monkeypatch, [line]) == []
+    assert table(ocr_read(monkeypatch, [line])) == []
+
+
+def test_flag_lines_only_drop_as_a_document(monkeypatch):
+    lines = [line for line, _ in FLAG_LINES] + FLAGS_STILL_DROPPED
+    assert_only_drops(monkeypatch, lines)
+    assert found(monkeypatch, lines) == [row for _, row in FLAG_LINES]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ALT (SGPT) 1 250U/L",
+        "Hemoglobin (HGB) 14 N/A",
+        "Hemoglobin (Hb) 14 g/dL(12-16)",
+        "HbA1c (A1c) 42 mmol/mol 20-42",
+        "Hemoglobin (HGB) 14 g/dL",
+    ],
+)
+def test_bracketed_english_lines_still_give_no_row(monkeypatch, line):
+    assert found(monkeypatch, [line]) == []
+
+
+def assert_only_drops(monkeypatch, lines):
+    kept = {row.row_id: row for row in read(monkeypatch, lines).rows}
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        main = {row.row_id: row for row in read(monkeypatch, lines).rows}
+    assert all(main.get(row_id) == row for row_id, row in kept.items()), lines
+
+
+def test_the_filter_only_removes_rows(monkeypatch):
+    lines = ENGLISH + ENGLISH_DROPPED + EARLIER_LINES
+    for line in lines:
+        assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
+    assert_only_drops(monkeypatch, lines[:200])
+    assert_only_drops(monkeypatch, lines[200:])
+
+
+@pytest.mark.parametrize("dropped", ENGLISH_DROPPED[-5:])
+def test_a_dropped_line_is_not_read_again_by_the_local_pass(monkeypatch, dropped):
+    assert found(monkeypatch, [dropped, "Glicose 92 mg/dL"]) == [("2345-7", "92", "mg/dL", "", "")]
+    assert read(monkeypatch, [dropped]).warnings[0] == NAMES_REFUSED_MESSAGE
+
+
+@pytest.mark.parametrize("english", [248, 249, 250])
+def test_dropped_lines_count_toward_the_row_limit(monkeypatch, english):
+    lines = ["Ferritin 50 ng/mL"] * english + ["Creatinine 1,250 mg/dL", "Glicose 92 mg/dL"]
+    if english == 250:
+        for drafting in (found, unfiltered):
+            with pytest.raises(ValueError, match="Import at most"):
+                drafting(monkeypatch, lines)
+        return
+    assert_only_drops(monkeypatch, lines)
+    main = unfiltered(monkeypatch, lines)
+    assert len(main) == english + 1 + (english < 249)
+    assert found(monkeypatch, lines) == [row for row in main if row[1] != "1,250"]
+
+
+@pytest.mark.parametrize("field", ["value", "low", "high", "unit"])
+def test_one_oversized_line_does_not_lose_the_document(monkeypatch, field):
+    long = "9" * 81
+    line = {
+        "value": f"Glucose {long} mg/dL",
+        "low": f"Glucose 90 mg/dL {long}-99",
+        "high": f"Glucose 90 mg/dL 70-{long}",
+        "unit": "Glucose 90 " + "x" * 81,
+    }[field]
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_unsure", lambda *args: False)
+        assert found(monkeypatch, [line, "Ferritin 12 ng/mL"]) == [
+            ("2276-4", "12", "ng/mL", "", "")
+        ]
+    assert found(monkeypatch, [line, "Ferritin 12 ng/mL"]) == [("2276-4", "12", "ng/mL", "", "")]
+
+
 def test_main_code_path_is_only_added_to():
     source = lab_documents.__file__
     with open(source, encoding="utf-8") as handle:
@@ -442,7 +658,7 @@ def test_other_brackets_give_no_row(monkeypatch, line):
 
 
 def test_fuzzed_lines_never_raise(monkeypatch):
-    source = PT_BR + DE + ES + FR + EARLIER_LINES
+    source = PT_BR + DE + ES + FR + EARLIER_LINES + ENGLISH + ENGLISH_DROPPED
     pieces = list("0123456789,.:-–()[]{}<>/%µ³ àéüçãÁ\t•*H") + [
         "até",
         "bis",
@@ -467,8 +683,10 @@ def test_fuzzed_lines_never_raise(monkeypatch):
         assert lab_names.read_line(line) in (None, "refused") or isinstance(
             lab_names.read_line(line), dict
         )
-    read(monkeypatch, mutated[:240])
-    read(monkeypatch, mutated[240:480])
+    assert_only_drops(monkeypatch, mutated[:250])
+    assert_only_drops(monkeypatch, mutated[250:])
+    for line in mutated:
+        assert found(monkeypatch, [line]) in ([], unfiltered(monkeypatch, [line])), line
 
 
 def latin1_pdf(lines: list[str]) -> bytes:
@@ -623,3 +841,19 @@ def test_scanned_local_line_drafts(tmp_path):
     assert [(r.loinc, r.value, r.reference_low, r.reference_high) for r in extracted.rows] == [
         ("2345-7", "92", "70", "99")
     ]
+
+
+@POPPLER
+def test_flag_lines_from_a_text_pdf():
+    lines = [line for line, _ in FLAG_LINES]
+    extracted = extract_document(text_pdf([HEADER, *lines]), "report.pdf")
+    assert extracted.pages[0].method == "text"
+    assert table(extracted) == [row for _, row in FLAG_LINES]
+
+
+@OCR_TOOLS
+def test_flag_lines_from_a_scan(tmp_path):
+    lines = [line for line, _ in FLAG_LINES[:6]]
+    extracted = extract_document(scanned_pdf(tmp_path, [HEADER, *lines]), "scan.pdf")
+    assert extracted.pages[0].method == "ocr"
+    assert table(extracted) == [row for _, row in FLAG_LINES[:6]]
