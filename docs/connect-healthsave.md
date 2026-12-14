@@ -21,6 +21,12 @@ By typing it in (needs Pro):
 
 Use the backend's LAN IP when syncing from the phone. Running `./healthsave doctor` from the checkout prints the exact URL to paste into the app.
 
+## If Test Connection Fails
+
+| What the app shows | What to do |
+|---|---|
+| `Server reached, but /api/health didn't return JSON.` | The Server URL leads to the web dashboard, not the API. The dashboard answers `/api/health` with plain text `ok`; the API answers `{"status":"ok"}`. Use the API address instead: `http://<server-lan-ip>:8000` at home, or `https://healthsave-observatory.<tailnet>.ts.net:8443` with [Tailscale](operations/remote-access.md) (the address without `:8443` is the dashboard). On the TrueNAS app, use the **API Port** (default 30662), not the WebUI Port (default 30661). Behind your own [reverse proxy](operations/reverse-proxy.md), send the hostname to the API. Or run `./healthsave pair` and scan the code. |
+
 ## Free and Pro
 
 Observatory is free. In the HealthSave app, HealthSave Pro is a one-time purchase (no subscription).
