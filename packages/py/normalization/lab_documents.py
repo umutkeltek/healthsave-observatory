@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,13 +18,8 @@ from pathlib import Path
 from contracts._base import DEFAULT_OWNER_ID
 from contracts.lab_imports import LabDocumentPage, LabReviewRow
 
-from .labs import (
-    MARKER_CATALOG,
-    LabCsvParse,
-    normalize_unit,
-    parse_lab_csv,
-    unit_dimension,
-)
+from .lab_names import NAMES_REFUSED_MESSAGE, NO_ROWS_MESSAGE, add_localized_rows
+from .labs import MARKER_CATALOG, LabCsvParse, parse_lab_csv
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 12
@@ -43,27 +37,8 @@ FIELDS = (
     "panel",
 )
 _NUMBER = r"(?:<=|>=|[<>≤≥])?[+-]?\d+(?:[.,]\d+)?"
-NO_ROWS_MESSAGE = (
-    "No test names were recognised. This reader knows common test names in English, "
-    "Portuguese, Spanish, German and French, and printed LOINC codes; add results with "
-    "Add a result."
-)
-
-
-def _fold(text: str) -> tuple[str, list[int]]:
-    folded, origin = [], []
-    for index, char in enumerate(text):
-        base = "".join(
-            c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c)
-        ).casefold()
-        folded.append(base)
-        origin.extend([index] * len(base))
-    origin.append(len(text))
-    return "".join(folded), origin
-
-
-_ENGLISH_ALIASES = {_fold(m.name)[0]: m.loinc for m in MARKER_CATALOG.values()}
-_ENGLISH_ALIASES.update(
+_ALIASES = {m.name.casefold(): m.loinc for m in MARKER_CATALOG.values()}
+_ALIASES.update(
     {
         "haemoglobin": "718-7",
         "hemoglobin": "718-7",
@@ -72,157 +47,6 @@ _ENGLISH_ALIASES.update(
         "25-oh vitamin d": "1989-3",
         "ldl cholesterol": "13457-7",
     }
-)
-# Reviewed names for catalog markers only, as printed on pt-BR, es, de and fr
-# reports. A localized match must also carry a unit that fits the marker.
-_LOCALIZED_NAMES = {
-    "718-7": (
-        "hemoglobina",
-        "hämoglobin",
-        "hb",
-        "hémoglobine",
-    ),
-    "4544-3": ("hematócrito", "hematocrito", "hämatokrit", "hkt", "hématocrite"),
-    "789-8": (
-        "hemácias",
-        "eritrócitos",
-        "hematíes",
-        "eritrocitos",
-        "glóbulos rojos",
-        "erythrozyten",
-        "hématies",
-        "érythrocytes",
-        "globules rouges",
-    ),
-    "6690-2": (
-        "leucócitos",
-        "leucocitos",
-        "glóbulos blancos",
-        "leukozyten",
-        "leucocytes",
-        "globules blancs",
-    ),
-    "777-3": ("plaquetas", "thrombozyten", "plaquettes"),
-    "2276-4": ("ferritina", "ferritine"),
-    "2498-4": ("ferro sérico", "ferro", "hierro sérico", "hierro", "eisen", "fer sérique", "fer"),
-    "2132-9": ("vitamina b12", "vitamine b12"),
-    "1989-3": (
-        "25-oh vitamina d3",
-        "25-hidroxivitamina d3",
-        "25-oh-vitamin d3",
-        "25-hydroxy-vitamin d3",
-        "25-oh vitamine d3",
-        "25-hydroxyvitamine d3",
-    ),
-    "4548-4": (
-        "hemoglobina glicada",
-        "hemoglobina glicosilada",
-        "hemoglobina glucosilada",
-        "glykiertes hämoglobin",
-        "glykohämoglobin",
-        "hémoglobine glyquée",
-        "hémoglobine glycosylée",
-    ),
-    "2345-7": ("glicose", "glicemia", "glucosa", "glucemia", "glukose", "glycémie"),
-    "2093-3": ("colesterol total", "gesamtcholesterin", "cholesterin gesamt", "cholestérol total"),
-    "2085-9": (
-        "colesterol hdl",
-        "hdl colesterol",
-        "hdl-colesterol",
-        "colesterol-hdl",
-        "hdl-cholesterin",
-        "hdl cholesterin",
-        "cholestérol hdl",
-        "hdl cholestérol",
-        "hdl-cholestérol",
-    ),
-    "13457-7": (
-        "colesterol ldl",
-        "ldl colesterol",
-        "ldl-colesterol",
-        "colesterol-ldl",
-        "ldl-cholesterin",
-        "ldl cholesterin",
-        "cholestérol ldl",
-        "ldl cholestérol",
-        "ldl-cholestérol",
-    ),
-    "2571-8": ("triglicerídeos", "triglicérides", "triglicéridos", "triglyceride", "triglyzeride"),
-    "3016-3": ("tsh ultrassensível", "tsh ultrasensible"),
-    "3024-7": ("t4 livre", "t4 libre", "freies t4", "ft4"),
-    "2160-0": ("creatinina", "kreatinin", "créatinine"),
-    "1988-5": (
-        "proteína c reativa",
-        "proteína c reactiva",
-        "c-reaktives protein",
-        "protéine c réactive",
-        "pcr",
-    ),
-    "1742-6": (
-        "tgp",
-        "alanina aminotransferase",
-        "alanina aminotransferasa",
-        "gpt",
-        "alat",
-        "alanine aminotransférase",
-    ),
-    "1920-8": (
-        "tgo",
-        "aspartato aminotransferase",
-        "aspartato aminotransferasa",
-        "got",
-        "asat",
-        "aspartate aminotransférase",
-    ),
-}
-_LOCALIZED_ALIASES = {
-    _fold(name)[0]: loinc for loinc, names in _LOCALIZED_NAMES.items() for name in names
-}
-_ALIASES = {**_LOCALIZED_ALIASES, **_ENGLISH_ALIASES}
-_ENGLISH_ORDER = sorted(_ENGLISH_ALIASES, key=len, reverse=True)
-_LABEL = re.compile(
-    r"^(?:[•·*–-]\s*|\d{1,2}[.)]\s+)?("
-    + "|".join(re.escape(a) for a in sorted(_ALIASES, key=len, reverse=True))
-    + r")(?=[\s:(\[]|$)"
-)
-_SAME_TEST = {
-    "13457-7": {
-        "calculado",
-        "calculada",
-        "calculated",
-        "calculee",
-        "calcule",
-        "berechnet",
-        "friedewald",
-    },
-}
-_NEEDS_QUALIFIER = {"13457-7"}
-_UNIT_FAMILIES = {"2345-7": ("2345-7", "14749-6"), "4548-4": ("4548-4", "59261-8")}
-_ENGLISH_GROUPED = re.compile(r"^[1-9]\d{0,2}(?:,\d{3})+$")
-_RANGE_WORDS = {"-", "–", "a", "até", "ate", "bis", "à", "to"}
-_STRICT = {
-    english: re.compile(
-        rf"(?P<value>(?:<=|>=|[<>≤≥])?[+-]?{number})\s+{flag}(?P<unit>\S+)"
-        rf"(?:\s+(?P<low>{number})\s*(?:[-–]|\s{words}\s)\s*(?P<high>{number})"
-        r"(?:\s+(?P<range_unit>\S+))?)?\s*",
-        re.IGNORECASE,
-    )
-    for english, number, flag, words in (
-        (True, r"\d+(?:[.,]\d+)?", r"(?:(?:H|L|HIGH|LOW|\*{1,2})\s+)?", "(?!)"),
-        (False, r"\d+(?:,\d+)?", "", "(?:a|até|bis|à)"),
-    )
-}
-_FALLBACK_WORDS = re.compile(
-    r"(?<![^\W\d_])(?:"
-    + "|".join(
-        re.escape(a)
-        for a in sorted(set(_LOCALIZED_ALIASES) - set(_ENGLISH_ALIASES), key=len, reverse=True)
-    )
-    + r")(?![^\W\d_])"
-)
-NAMES_REFUSED_MESSAGE = (
-    "Test names were found, but their values or units could not be read safely. "
-    "Add them with Add a result."
 )
 # A generic analyte label can accompany either explicitly printed measurement
 # code. This does not convert between their units or choose a missing code.
@@ -235,211 +59,6 @@ class ExtractedDocument:
     rows: list[LabReviewRow]
     warnings: list[str]
     evidence: dict[str, dict]
-
-
-def _unit_code(loinc: str, unit: str) -> str | None:
-    ucum = normalize_unit(unit)
-    if ucum is None or unit.casefold() in _RANGE_WORDS:
-        return None
-    fitting = [
-        code
-        for code in _UNIT_FAMILIES.get(loinc, (loinc,))
-        if unit_dimension(MARKER_CATALOG[code].canonical_unit) == unit_dimension(ucum)
-    ]
-    return fitting[0] if len(fitting) == 1 else None
-
-
-def _grouped(text: str | None) -> bool:
-    return bool(text) and bool(_ENGLISH_GROUPED.match(text.lstrip("<>=≤≥+-")))
-
-
-def _number(text: str, english: bool) -> float:
-    return float(text if english else text.replace(",", "."))
-
-
-@dataclass(frozen=True)
-class _Label:
-    loinc: str
-    tail: str
-    english: bool
-
-
-def _english_label(line: str) -> str | None:
-    for alias in _ENGLISH_ORDER:
-        if re.match(re.escape(alias) + r"(?=\s|:|$)", line, re.IGNORECASE):
-            return alias
-    return None
-
-
-def _same_test_bracket(loinc: str, tail: str) -> tuple[str, re.Match | None]:
-    aside = re.match(r"\s*\(([^()]{1,40})\)", tail)
-    if not aside:
-        return "none", None
-    meaning = _fold(" ".join(aside[1].split()))[0]
-    named = _ALIASES.get(meaning)
-    if named and named != loinc:
-        return "conflict", aside
-    if named or meaning in _SAME_TEST.get(loinc, ()):
-        return "same", aside
-    return "other", aside
-
-
-def _localized_label(line: str, english: str | None) -> _Label | str | None:
-    folded, origin = _fold(line)
-    found = _LABEL.match(folded)
-    if not found:
-        return None
-    label = found[1]
-    printed_label = line[origin[found.start(1)] : origin[found.end(1)]]
-    if label in _ENGLISH_ALIASES and printed_label.casefold() == label:
-        return None
-    if english and len(label) <= len(english):
-        return None
-    loinc = _ALIASES[label]
-    tail = line[origin[found.end()] :]
-    kind, aside = _same_test_bracket(loinc, tail)
-    if kind in ("conflict", "other"):
-        return "conflict" if kind == "conflict" else "refused"
-    qualified = False
-    if aside:
-        qualified = _fold(" ".join(aside[1].split()))[0] in _SAME_TEST.get(loinc, ())
-        tail = tail[aside.end() :]
-    else:
-        word = re.match(r"\s+([^\W\d_]+)(?=\s|:|$)", tail)
-        if word and _fold(word[1])[0] in _SAME_TEST.get(loinc, ()):
-            qualified = True
-            tail = tail[word.end() :]
-    if loinc in _NEEDS_QUALIFIER and not qualified:
-        return "refused"
-    return _Label(loinc, tail, english=False)
-
-
-def _strict_row(label: _Label, printed: str | None) -> dict | None:
-    tail = label.tail
-    if printed and label.english:
-        tail = re.sub(rf"^\s*{re.escape(printed)}(?=\s)", "", tail)
-    tail = re.sub(r"^(?:[\s:]|\.{2,})*", "", tail)
-    shape = _STRICT[label.english].fullmatch(tail)
-    if not shape:
-        return None
-    if label.english and any(_grouped(shape[key]) for key in ("value", "low", "high")):
-        return None
-    if shape["low"] and not (
-        _number(shape["low"], label.english) < _number(shape["high"], label.english)
-    ):
-        return None
-    loinc = _unit_code(label.loinc, shape["unit"])
-    if not loinc or (printed and loinc != printed):
-        return None
-    if shape["range_unit"] and normalize_unit(shape["range_unit"]) != normalize_unit(shape["unit"]):
-        return None
-    return {
-        "loinc": loinc,
-        "value": shape["value"],
-        "unit": shape["unit"],
-        "low": shape["low"],
-        "high": shape["high"],
-    }
-
-
-def _main_row(line: str, label: str | None, code: re.Match, printed: str | None) -> dict | None:
-    tail = line[len(label) :] if label else line[code.end() :]
-    if printed:
-        tail = tail.replace(printed, "", 1)
-    tail = tail.strip(" :\t")
-    candidate = re.match(
-        rf"({_NUMBER})\s+(?:(?:H|L|HIGH|LOW|\*{{1,2}})\s+)?"
-        rf"([^\s]+)(?:\s+({_NUMBER})\s*[-–]\s*({_NUMBER}))?",
-        tail,
-        re.IGNORECASE,
-    )
-    if not candidate or _grouped(candidate[1]):
-        return None
-    return {
-        "loinc": printed or _ALIASES[label],
-        "value": candidate[1],
-        "unit": candidate[2],
-        "low": candidate[3],
-        "high": candidate[4],
-    }
-
-
-def _plain_code_line(line: str) -> bool:
-    return (
-        line.isascii()
-        and not re.search(r"[()\[\]{}]", line)
-        and not _FALLBACK_WORDS.search(_fold(line)[0])
-    )
-
-
-def _codes_conflict(named: str, printed: str) -> bool:
-    return named != printed and not any({named, printed} <= family for family in _RELATED_CODES)
-
-
-@dataclass(frozen=True)
-class DraftRows:
-    rows: list[LabReviewRow]
-    evidence: dict[str, dict]
-    conflicts: list[str]
-    refused: list[str]
-
-
-def draft_rows(pages: list[LabDocumentPage]) -> DraftRows:
-    rows, evidence, conflicts, refused = [], {}, [], []
-    for page in pages:
-        for number, raw in enumerate(page.text.splitlines(), 1):
-            line = " ".join(raw.split())
-            where = f"Page {page.page}, line {number}"
-            code = re.search(r"\b(\d{1,7}-\d)\b", line)
-            printed = code[1] if code and code[1] in MARKER_CATALOG else None
-            english = _english_label(line)
-            label: _Label | str | None = _localized_label(line, english)
-            if label is not None:
-                english = None
-            elif english:
-                named = _ALIASES[english]
-                kind, aside = _same_test_bracket(named, line[len(english) :])
-                if kind == "conflict" or (printed and _codes_conflict(named, printed)):
-                    conflicts.append(where)
-                    continue
-                if kind == "same":
-                    label = _Label(named, line[len(english) + aside.end() :], english=True)
-            if label == "conflict":
-                conflicts.append(where)
-                continue
-            if label == "refused":
-                refused.append(where)
-                continue
-            if isinstance(label, _Label):
-                if printed and _codes_conflict(label.loinc, printed):
-                    conflicts.append(where)
-                    continue
-                drafted = _strict_row(label, printed)
-            elif english or (printed and _plain_code_line(line)):
-                drafted = _main_row(line, english, code, printed)
-            elif printed:
-                refused.append(where)
-                continue
-            else:
-                continue
-            if not drafted:
-                if english or label:
-                    refused.append(where)
-                continue
-            row_id = f"p{page.page}-l{number}"
-            rows.append(
-                LabReviewRow(
-                    row_id=row_id,
-                    loinc=drafted["loinc"],
-                    marker_name=MARKER_CATALOG[drafted["loinc"]].name,
-                    value=drafted["value"].replace("≤", "<=").replace("≥", ">="),
-                    unit=drafted["unit"],
-                    reference_low=drafted["low"] or "",
-                    reference_high=drafted["high"] or "",
-                )
-            )
-            evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
-    return DraftRows(rows, evidence, conflicts, refused)
 
 
 def _csv_document(content: bytes) -> ExtractedDocument:
@@ -589,15 +208,57 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
             pages.append(LabDocumentPage(page=page, text=text.strip(), method=method))
             if sum(len(p.text) for p in pages) > MAX_TEXT:
                 raise ValueError("The PDF contains too much text. Split it into smaller files.")
-    drafted = draft_rows(pages)
-    rows, evidence, conflicts = drafted.rows, drafted.evidence, drafted.conflicts
+    rows, evidence = [], {}
+    conflicts = []
+    for page in pages:
+        for number, raw in enumerate(page.text.splitlines(), 1):
+            line = " ".join(raw.split())
+            code = re.search(r"\b(\d{1,7}-\d)\b", line)
+            loinc = code[1] if code and code[1] in MARKER_CATALOG else None
+            label = None
+            for alias in sorted(_ALIASES, key=len, reverse=True):
+                if re.match(re.escape(alias) + r"(?=\s|:|$)", line, re.IGNORECASE):
+                    label = alias
+                    loinc = loinc or _ALIASES[alias]
+                    break
+            if not loinc:
+                continue
+            if label and code and code[1] in MARKER_CATALOG:
+                named_code = _ALIASES[label]
+                if named_code != loinc and not any(
+                    {named_code, loinc} <= family for family in _RELATED_CODES
+                ):
+                    conflicts.append(f"Page {page.page}, line {number}")
+                    continue
+            tail = line[len(label) :] if label else line[code.end() :]
+            if code and code[1] in MARKER_CATALOG:
+                tail = tail.replace(code[1], "", 1)
+            tail = tail.strip(" :\t")
+            candidate = re.match(
+                rf"({_NUMBER})\s+(?:(?:H|L|HIGH|LOW|\*{{1,2}})\s+)?"
+                rf"([^\s]+)(?:\s+({_NUMBER})\s*[-–]\s*({_NUMBER}))?",
+                tail,
+                re.IGNORECASE,
+            )
+            if not candidate:
+                continue
+            row_id = f"p{page.page}-l{number}"
+            rows.append(
+                LabReviewRow(
+                    row_id=row_id,
+                    loinc=loinc,
+                    marker_name=MARKER_CATALOG[loinc].name,
+                    value=candidate[1].replace("≤", "<=").replace("≥", ">="),
+                    unit=candidate[2],
+                    reference_low=candidate[3] or "",
+                    reference_high=candidate[4] or "",
+                )
+            )
+            evidence[row_id] = {"source_page": page.page, "source_excerpt": line[:2000]}
+    names_found = add_localized_rows(pages, rows, evidence, conflicts, _ALIASES)
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Import at most {MAX_ROWS} results at a time.")
-    warnings = []
-    if not rows:
-        names_found = drafted.refused or drafted.conflicts
-        warnings.append(NAMES_REFUSED_MESSAGE if names_found else NO_ROWS_MESSAGE)
-    warnings += [
+    warnings = [
         "Extraction is a draft, not a verified result. Compare every field with the original PDF.",
         "Enter the sample date and performing lab. Add missing markers manually.",
         "Some results may not be detected. Check that every result you want is included.",
@@ -612,6 +273,8 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
         warnings.append(
             "Local OCR was used. Pay particular attention to decimal points, signs and units."
         )
+    if not rows:
+        warnings.insert(0, NAMES_REFUSED_MESSAGE if names_found else NO_ROWS_MESSAGE)
     return ExtractedDocument(pages, rows, warnings, evidence)
 
 
