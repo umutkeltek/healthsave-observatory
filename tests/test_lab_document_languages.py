@@ -406,7 +406,7 @@ def test_english_lines_that_keep_their_row(monkeypatch):
         "Glucose 110 mg/dL 70-99 (H)",
         "Ferritin 12 ng/mL 20-200 (L)",
         "Glucose 110 mg/dL 70-99 (H*)",
-        "Glucose 40 mg/dL 70-99 (ll)",
+        "Glucose 40 mg/dL 70-99 (LL)",
         "Glucose 110 mg/dL 70-99 ↑",
         "Ferritin 12 ng/mL 20-200 ↓",
         "TSH 2.1 m[IU]/L 0.4-4.0",
@@ -432,6 +432,70 @@ def test_english_lines_that_keep_their_row(monkeypatch):
         ("3016-3", "2.1", "m[IU]/L", "0.4", "4.0"),
         ("3016-3", "2.1", "u[IU]/mL", "0.4", "4.0"),
     ]
+
+
+FLAG_LINES = [
+    ("Glucose 410 mg/dL 70-99 HH", ("2345-7", "410", "mg/dL", "70", "99")),
+    ("Glucose 38 mg/dL 70-99 LL", ("2345-7", "38", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 (High)", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 (Low)", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 H*", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 L*", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 high", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 LOW", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Glucose 110 mg/dL 70-99 (HH)", ("2345-7", "110", "mg/dL", "70", "99")),
+    ("Glucose 40 mg/dL 70-99 (L)", ("2345-7", "40", "mg/dL", "70", "99")),
+    ("Ferritin 12 ng/mL 20-200 (L*)", ("2276-4", "12", "ng/mL", "20", "200")),
+    ("Ferritin 900 ng/mL HH", ("2276-4", "900", "ng/mL", "", "")),
+]
+FLAGS_STILL_DROPPED = [
+    "Glucose 110 mg/dL 70-99 see note",
+    "Glucose 110 mg/dL 70-99 (see note)",
+    "Glucose 110 mg/dL 70-99 (hh)",
+    "Glucose 110 mg/dL 70-99 h*",
+    "Glucose 110 mg/dL 70-99 (H",
+    "Glucose 110 mg/dL 70-99 Higher",
+    "Glucose 110 mg/dL 70-99 HHH",
+]
+
+
+def ocr_read(monkeypatch, lines: list[str]):
+    def run(command, deadline):
+        if command[0] == "pdfinfo":
+            return "Pages: 1\n"
+        if command[0] == "pdftotext":
+            return ""
+        if command[0] == "pdftoppm":
+            return ""
+        if command[0] == "tesseract":
+            return "\n".join([HEADER, *lines])
+        raise AssertionError(command)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lab_documents, "_run", run)
+        patch.setattr(lab_documents.shutil, "which", lambda name: "/usr/bin/" + name)
+        return lab_documents._pdf_document(b"%PDF-1.4")
+
+
+@pytest.mark.parametrize(("line", "row"), FLAG_LINES)
+def test_flag_words_keep_mains_row(monkeypatch, line, row):
+    assert found(monkeypatch, [line]) == unfiltered(monkeypatch, [line]) == [row]
+    scanned = ocr_read(monkeypatch, [line])
+    assert scanned.pages[0].method == "ocr"
+    assert table(scanned) == [row]
+
+
+@pytest.mark.parametrize("line", FLAGS_STILL_DROPPED)
+def test_other_trailing_words_still_drop(monkeypatch, line):
+    assert unfiltered(monkeypatch, [line]) != []
+    assert found(monkeypatch, [line]) == []
+    assert table(ocr_read(monkeypatch, [line])) == []
+
+
+def test_flag_lines_only_drop_as_a_document(monkeypatch):
+    lines = [line for line, _ in FLAG_LINES] + FLAGS_STILL_DROPPED
+    assert_only_drops(monkeypatch, lines)
+    assert found(monkeypatch, lines) == [row for _, row in FLAG_LINES]
 
 
 @pytest.mark.parametrize(
@@ -777,3 +841,19 @@ def test_scanned_local_line_drafts(tmp_path):
     assert [(r.loinc, r.value, r.reference_low, r.reference_high) for r in extracted.rows] == [
         ("2345-7", "92", "70", "99")
     ]
+
+
+@POPPLER
+def test_flag_lines_from_a_text_pdf():
+    lines = [line for line, _ in FLAG_LINES]
+    extracted = extract_document(text_pdf([HEADER, *lines]), "report.pdf")
+    assert extracted.pages[0].method == "text"
+    assert table(extracted) == [row for _, row in FLAG_LINES]
+
+
+@OCR_TOOLS
+def test_flag_lines_from_a_scan(tmp_path):
+    lines = [line for line, _ in FLAG_LINES[:6]]
+    extracted = extract_document(scanned_pdf(tmp_path, [HEADER, *lines]), "scan.pdf")
+    assert extracted.pages[0].method == "ocr"
+    assert table(extracted) == [row for _, row in FLAG_LINES[:6]]

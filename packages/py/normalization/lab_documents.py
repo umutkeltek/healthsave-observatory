@@ -59,7 +59,8 @@ _ALIASES.update(
 # code. This does not convert between their units or choose a missing code.
 _RELATED_CODES = ({"2345-7", "14749-6"}, {"4548-4", "59261-8"})
 _FLAG = r"(?:H|L|HIGH|LOW|\*{1,2})"
-_TRAILING_FLAG = rf"{_FLAG}|\((?:H|L|H\*|L\*|HH|LL)\)|↑|↓"
+_FLAG_WORD = r"(?:H|L|HH|LL|H\*|L\*|(?i:HIGH|LOW))"
+_TRAILING_FLAG = re.compile(rf"(?i:{_FLAG})|{_FLAG_WORD}|\({_FLAG_WORD}\)|[↑↓]")
 _COMMA_THOUSANDS = re.compile(r"(?:<=|>=|[<>≤≥])?[+-]?\d{1,3},\d{3}")
 
 
@@ -89,7 +90,7 @@ def _unsure(tail: str, candidate: re.Match) -> bool:
         if lowest is not None and highest is not None and lowest > highest:
             return True
     rest = tail[candidate.end() :].split()
-    if rest and re.fullmatch(_TRAILING_FLAG, rest[-1], re.IGNORECASE):
+    if rest and _TRAILING_FLAG.fullmatch(rest[-1]):
         rest.pop()
     if rest and low and len(rest) == 1 and _same_unit(rest[0], unit):
         rest.pop()
