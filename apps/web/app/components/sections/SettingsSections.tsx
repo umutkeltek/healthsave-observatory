@@ -33,18 +33,19 @@ async function safeAnalyticalTime() {
 }
 
 export async function AnalyticalTimeSection() {
-  const settings = await safeAnalyticalTime();
+  const [settings, locale] = await Promise.all([safeAnalyticalTime(), getLocale()]);
+  const copy = getDictionary(locale).analyticalTime;
   if (!settings) {
     return (
       <section className="lead">
         <article className="card">
-          <h2>Analytical day</h2>
-          <p className="empty">Time-basis settings unavailable (backend unreachable).</p>
+          <h2>{copy.title}</h2>
+          <p className="empty">{copy.unavailable}</p>
         </article>
       </section>
     );
   }
-  return <section className="lead"><AnalyticalTimeSettingsForm initial={settings} /></section>;
+  return <section className="lead"><AnalyticalTimeSettingsForm initial={settings} copy={copy} /></section>;
 }
 
 export async function PreferencesSection() {

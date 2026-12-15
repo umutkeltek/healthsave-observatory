@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import * as actions from "../lib/actions";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnalyticalTimeSettingsForm, TimeBasisStatus, TimeBasisSummary } from "./AnalyticalTimeSettings";
+import { dictionaries } from "../lib/i18n";
 import type { AnalyticalTimeSettings } from "../lib/api";
 
 const BASE_SETTINGS: AnalyticalTimeSettings = {
@@ -27,6 +28,17 @@ describe("AnalyticalTimeSettingsForm", () => {
     ]) {
       expect(html).toContain(zone);
     }
+  });
+
+  test("Brazilian Portuguese keeps São Paulo and the saved boundary distinct from a draft", () => {
+    const copy = dictionaries["pt-BR"].analyticalTime;
+    const saved = { ...BASE_SETTINGS, time_zone: "America/Sao_Paulo" };
+    const html = renderToStaticMarkup(<AnalyticalTimeSettingsForm initial={saved} copy={copy} />);
+    expect(html).toContain("Fuso horário");
+    expect(html).toContain("Salvar ajustes de horário");
+    expect(html).toContain("Configuração atual: America/Sao_Paulo · início do dia às 04:00");
+    const draft = renderToStaticMarkup(<TimeBasisSummary saved={saved} draft={BASE_SETTINGS} copy={copy} />);
+    expect(draft).toContain("Ainda não salvo: Europe/Istanbul · início do dia às 04:00");
   });
 
   test("preserves a saved alias outside the browser list", () => {

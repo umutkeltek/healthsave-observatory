@@ -177,10 +177,41 @@ def test_layout_and_unit_choice(monkeypatch):
     ]
 
 
+def test_portuguese_urate_and_total_ck_are_drafts(monkeypatch):
+    document = read(
+        monkeypatch,
+        [
+            "ÁCIDO ÚRICO 5,2 mg/dL 3,5 a 7,2",
+            "CREATINOQUINASE TOTAL (CK) 120 U/L 30 a 200",
+            "CK TOTAL 130 U/L",
+        ],
+    )
+    assert table(document) == [
+        ("3084-1", "5,2", "mg/dL", "3,5", "7,2"),
+        ("2157-6", "120", "U/L", "30", "200"),
+        ("2157-6", "130", "U/L", "", ""),
+    ]
+    assert all(not row.confirmed for row in document.rows)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Ácido úrico urinário 5,2 mg/dL",
+        "Ácido úrico 5,2 mg/dL (urina)",
+        "Ácido úrico 5,2 mmol/L",
+        "Ácido úrico 120 U/L",
+        "Creatinoquinase total (CK-MB) 15 U/L",
+        "Creatinoquinase total 120 mg/dL",
+        "CK total 1.250 U/L",
+        "CK-MB 15 U/L",
+    ],
+)
+def test_no_urine_molar_or_isoenzyme_substitution(monkeypatch, line):
+    assert found(monkeypatch, [line]) == []
+
+
 EARLIER_LINES = [
-    "ÁCIDO ÚRICO 5,2 mg/dL 3,5 a 7,2",
-    "CREATINOQUINASE TOTAL (CK) 120 U/L 30 a 200",
-    "CK TOTAL 120 U/L",
     "CK-MB 15 U/L",
     "Glicose pós-prandial 120 mg/dL",
     "Glicose 1 hora 150 mg/dL",
@@ -587,7 +618,7 @@ def test_messages_when_no_row(monkeypatch):
     assert read(monkeypatch, ["Hemoglobin (HGB) 14 g/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
     assert read(monkeypatch, ["2345-7 Glucose 90 mg/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
     assert read(monkeypatch, ["Colesterol LDL 100 mg/dL"]).warnings[0] == NAMES_REFUSED_MESSAGE
-    assert read(monkeypatch, ["Ácido úrico 5,2 mg/dL"]).warnings[0] == NO_ROWS_MESSAGE
+    assert read(monkeypatch, ["Bilirrubina total 0,8 mg/dL"]).warnings[0] == NO_ROWS_MESSAGE
     with_rows = read(monkeypatch, ["Glicose 92 mg/dL", "Leucócitos 6.500 /mm³"])
     assert NAMES_REFUSED_MESSAGE not in with_rows.warnings
     assert NO_ROWS_MESSAGE not in with_rows.warnings
@@ -747,7 +778,12 @@ def test_portuguese_pdf_reads_accented_names():
         ([HEADER, "2345-7 Glucose 90 mg/dL"], NAMES_REFUSED_MESSAGE, []),
         ([HEADER, "Leucócitos 6.500 /mm³"], NAMES_REFUSED_MESSAGE, []),
         (["Hemoglobin (Ferritin) 2276-4 12 ng/mL"], NAMES_REFUSED_MESSAGE, []),
-        ([HEADER, "Ácido úrico 5,2 mg/dL 3,5 a 7,2"], NO_ROWS_MESSAGE, []),
+        ([HEADER, "Bilirrubina total 0,8 mg/dL"], NO_ROWS_MESSAGE, []),
+        (
+            [HEADER, "Ácido úrico 5,2 mg/dL 3,5 a 7,2", "CREATINOQUINASE TOTAL (CK) 120 U/L"],
+            None,
+            ["3084-1", "2157-6"],
+        ),
     ],
 )
 def test_review_pdfs(lines, message, loincs):

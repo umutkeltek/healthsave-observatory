@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import type { AnalyticalTimeSettings } from "../lib/api";
 import { updateAnalyticalTimeAction } from "../lib/actions";
+import { dictionaries, fillTemplate, type Dictionary } from "../lib/i18n";
 import { runAction } from "../lib/session";
 
 const FALLBACK_ZONES = [
@@ -34,29 +35,31 @@ function boundaryLabel(minutes: number): string {
 
 type Basis = Pick<AnalyticalTimeSettings, "time_zone" | "day_boundary_minutes">;
 
-function basisLabel(basis: Basis): string {
-  return `${basis.time_zone} · day boundary ${boundaryLabel(basis.day_boundary_minutes)}`;
+type TimeCopy = Dictionary["analyticalTime"];
+
+function basisLabel(template: string, basis: Basis): string {
+  return fillTemplate(template, { zone: basis.time_zone, time: boundaryLabel(basis.day_boundary_minutes) });
 }
 
 // The saved basis (from the server) is what analyses use; the form's draft is
 // only that until it is saved.
-export function TimeBasisSummary({ saved, draft }: { saved: Basis; draft: Basis }) {
+export function TimeBasisSummary({ saved, draft, copy = dictionaries.en.analyticalTime }: { saved: Basis; draft: Basis; copy?: TimeCopy }) {
   const unsaved = draft.time_zone !== saved.time_zone || draft.day_boundary_minutes !== saved.day_boundary_minutes;
   return (
     <>
-      <p className="meta">Current basis: {basisLabel(saved)}</p>
-      {unsaved && <p className="meta">Not saved yet: {basisLabel(draft)}</p>}
+      <p className="meta">{basisLabel(copy.current, saved)}</p>
+      {unsaved && <p className="meta">{basisLabel(copy.draft, draft)}</p>}
     </>
   );
 }
 
 export type TimeBasisSaveStatus = { kind: "saved" } | { kind: "error"; message: string };
 
-export function TimeBasisStatus({ status }: { status: TimeBasisSaveStatus | null }) {
+export function TimeBasisStatus({ status, copy = dictionaries.en.analyticalTime }: { status: TimeBasisSaveStatus | null; copy?: TimeCopy }) {
   if (!status) return null;
   return status.kind === "saved" ? (
     <span className="meta" role="status">
-      Saved. Calendar analyses now use this time basis.
+      {copy.saved}
     </span>
   ) : (
     <span className="exp-error" role="status">
@@ -65,7 +68,7 @@ export function TimeBasisStatus({ status }: { status: TimeBasisSaveStatus | null
   );
 }
 
-export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTimeSettings }) {
+export function AnalyticalTimeSettingsForm({ initial, copy = dictionaries.en.analyticalTime }: { initial: AnalyticalTimeSettings; copy?: TimeCopy }) {
   const [timeZone, setTimeZone] = useState(initial.time_zone);
   const [boundary, setBoundary] = useState(initial.day_boundary_minutes);
   const [pending, startTransition] = useTransition();
@@ -88,27 +91,24 @@ export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTim
 
   return (
     <article className="card">
-      <h2>Analytical day</h2>
-      <p className="set-hint">
-        Calendar charts use the saved time zone. Readings before the boundary stay with the previous
-        physiological day; sleep is assigned by wake time. Absolute source timestamps are never changed.
-      </p>
+      <h2>{copy.title}</h2>
+      <p className="set-hint">{copy.hint}</p>
       {suggestZone && (
         <p className="set-hint">
-          Days are counted in UTC. Your browser is in {browserZone}.{" "}
+          {fillTemplate(copy.suggest, { zone: browserZone })}{" "}
           <button
             type="button"
             className="btn btn-ghost"
             disabled={pending || timeZone === browserZone}
             onClick={() => selectZone(browserZone)}
           >
-            Use it
+            {copy.useZone}
           </button>
         </p>
       )}
       <div className="field-grid">
         <label className="field-label">
-          Time zone
+          {copy.zone}
           <select className="field-input" value={timeZone} disabled={pending} onChange={(event) => selectZone(event.target.value)}>
             {zones.map((zone) => (
               <option value={zone} key={zone}>{zone}</option>
@@ -116,7 +116,7 @@ export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTim
           </select>
         </label>
         <label className="field-label">
-          Day starts at
+          {copy.start}
           <select
             className="field-input"
             value={boundary}
@@ -144,14 +144,14 @@ export function AnalyticalTimeSettingsForm({ initial }: { initial: AnalyticalTim
                 day_boundary_minutes: boundary,
               }),
             );
-            setStatus(result.ok ? { kind: "saved" } : { kind: "error", message: result.error ?? "Could not save." });
+            setStatus(result.ok ? { kind: "saved" } : { kind: "error", message: result.error ?? copy.failed });
           })}
         >
-          {pending ? "Saving…" : "Save time basis"}
+          {pending ? copy.saving : copy.save}
         </button>
-        <TimeBasisStatus status={status} />
+        <TimeBasisStatus copy={copy} status={status} />
       </div>
-      <TimeBasisSummary saved={initial} draft={{ time_zone: timeZone, day_boundary_minutes: boundary }} />
+      <TimeBasisSummary copy={copy} saved={initial} draft={{ time_zone: timeZone, day_boundary_minutes: boundary }} />
     </article>
   );
 }

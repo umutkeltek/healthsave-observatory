@@ -283,6 +283,8 @@ _CATALOG: tuple[MarkerInfo, ...] = (
     MarkerInfo("3016-3", "TSH", "m[IU]/L"),
     MarkerInfo("3024-7", "Free T4", "ng/dL"),
     MarkerInfo("2160-0", "Creatinine", "mg/dL"),
+    MarkerInfo("3084-1", "Uric acid", "mg/dL"),
+    MarkerInfo("2157-6", "Creatine kinase total", "U/L"),
     MarkerInfo("1988-5", "CRP", "mg/L"),
     MarkerInfo("1742-6", "ALT", "U/L"),
     MarkerInfo("1920-8", "AST", "U/L"),

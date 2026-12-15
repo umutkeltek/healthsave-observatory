@@ -98,6 +98,8 @@ _LOCALIZED_NAMES = {
     "2571-8": ("triglicerídeos", "triglicérides", "triglicéridos", "triglyceride", "triglyzeride"),
     "3016-3": ("tsh ultrassensível", "tsh ultrasensible"),
     "3024-7": ("t4 livre", "t4 libre", "freies t4", "ft4"),
+    "3084-1": ("ácido úrico",),
+    "2157-6": ("creatinoquinase total", "creatina quinase total", "ck total"),
     "2160-0": ("creatinina", "kreatinin", "créatinine"),
     "1988-5": (
         "proteína c reativa",
@@ -162,6 +164,7 @@ _ABBREVIATIONS = {
     "1742-6": {"alt", "tgp", "gpt"},
     "1920-8": {"ast", "tgo", "got"},
     "718-7": {"hgb", "hb"},
+    "2157-6": {"ck"},
 }
 
 
