@@ -14,6 +14,10 @@
 </p>
 
 <p align="center">
+  On Android? HealthSave for Android reads Health Connect and is in a closed test on Google Play that anyone can join, in two steps: <a href="https://groups.google.com/g/healthsave-test">join the test group</a> with your Google Play account, then <a href="https://play.google.com/apps/testing/com.healthsave.android">tap “Become a tester”</a>. Pro is a separate purchase on each store.
+</p>
+
+<p align="center">
   <a href="https://github.com/umutkeltek/healthsave-observatory/releases/latest"><img src="https://img.shields.io/github/v/release/umutkeltek/healthsave-observatory?style=for-the-badge&label=Release&color=111318" alt="Latest release"></a>
   <a href="https://github.com/umutkeltek/healthsave-observatory/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/umutkeltek/healthsave-observatory/ci.yml?style=for-the-badge&label=CI&logo=githubactions&logoColor=white&color=111318" alt="CI"></a>
   <a href="LICENSING.md"><img src="https://img.shields.io/badge/License-Elastic%202.0-111318?style=for-the-badge" alt="License: Elastic 2.0"></a>

@@ -11,6 +11,8 @@ custom cards, no extra integration.
 | [`blueprints/observatory_low_data_warning.yaml`](blueprints/observatory_low_data_warning.yaml) | Warns when the bridge goes offline or when no new data has reached Observatory for hours |
 | [`dashboards/observatory_body.yaml`](dashboards/observatory_body.yaml) | "Body" view: today's sleep, resting heart rate and HRV, 7-day graphs, sources and data age |
 
+On Android? HealthSave for Android reads Health Connect and is in a closed test on Google Play that anyone can join, in two steps: [join the test group](https://groups.google.com/g/healthsave-test) with your Google Play account, then [tap “Become a tester”](https://play.google.com/apps/testing/com.healthsave.android). Pro is a separate purchase on each store.
+
 ## The 5-minute path
 
 You need HealthSave Observatory running with data arriving (see the [quick start](../../../docs/quick-start.md)),
