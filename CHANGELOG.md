@@ -7,6 +7,44 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.9] - 2026-12-16
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.9`. You do not need a migration or any
+  settings change.
+- On the TrueNAS app, update the app when the catalogue offers 1.6.9.
+
+### Fixed
+
+- **Restore** now refuses every wrong backup passphrase with
+  "Could not decrypt". Before, about one wrong passphrase in 256 got past the
+  first check and restore said the file was not a HealthSave backup. Nothing
+  was restored in either case. The backup file format is the same, so backups
+  made by earlier versions restore as before.
+- **Restore** removes its decrypted working files on every exit, also when it
+  stops early, for example when Docker is not running. A failed restore prints
+  only an error count, not database log lines.
+
+### Added
+
+- **Lab import** drafts two more tests: uric acid (`Ácido úrico`) and total
+  creatine kinase (`Creatinoquinase total`, `CK total`, `CK`), when the line
+  includes a compatible unit. Every drafted row still waits for you to check
+  and confirm it.
+- **Brazilian Portuguese preview.** With `HEALTHSAVE_EXPERIMENTAL_LOCALES=1`
+  on the `web` service, **Settings → Language → Português (Brasil)**
+  translates menus, page titles, the sign-in screen, shared controls and the
+  analytical day settings. This is a preview: some page content is still in
+  English. Without the setting nothing changes. See
+  [the preview guide](docs/surfaces/observatory-web.md#brazilian-portuguese-preview),
+  which also covers the TrueNAS app.
+
+### Not changed
+
+- No new route, field, migration or setting. The App Store app works as
+  before.
+
 ## [1.6.8] - 2026-12-14
 
 ### Upgrade

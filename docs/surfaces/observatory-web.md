@@ -48,7 +48,9 @@ analytical day settings, set `HEALTHSAVE_EXPERIMENTAL_LOCALES=1` for the
 `web` service and recreate that service. With Docker Compose, run
 `HEALTHSAVE_EXPERIMENTAL_LOCALES=1 docker compose up -d --no-deps web`
 from the installation directory. Keep the setting in your Compose environment
-to retain the preview when you recreate the service.
+to retain the preview when you recreate the service. On the TrueNAS app, open
+**Apps → healthsave-observatory → Edit → Additional Environment Variables**,
+add `HEALTHSAVE_EXPERIMENTAL_LOCALES` with the value `1`, and save.
 
 Choose **Settings → Language → Português (Brasil)**. The browser remembers
 your choice. Some page content is still in English.
