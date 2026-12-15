@@ -4,6 +4,7 @@ import {
   availableLocales,
   dictionaries,
   LOCALES,
+  LOCALE_OPTIONS,
   parseLocale,
   resolveAvailableLocale,
 } from "./i18n";
@@ -23,7 +24,8 @@ describe("i18n", () => {
   test("parseLocale accepts only supported locales", () => {
     expect(parseLocale("fr")).toBe("fr");
     expect(parseLocale("zh-TW")).toBe("zh-TW");
-    expect(parseLocale("pt-BR")).toBe("en");
+    expect(parseLocale("pt-BR")).toBe("pt-BR");
+    expect(parseLocale("pt-PT")).toBe("en");
     expect(parseLocale(undefined)).toBe("en");
   });
 
@@ -32,7 +34,13 @@ describe("i18n", () => {
     expect(availableLocales(true)).toEqual(LOCALES);
     expect(resolveAvailableLocale("fr", false)).toBe("en");
     expect(resolveAvailableLocale("fr", true)).toBe("fr");
-    expect(resolveAvailableLocale("pt-BR", true)).toBe("en");
+    expect(resolveAvailableLocale("pt-BR", true)).toBe("pt-BR");
+    expect(resolveAvailableLocale("pt-BR", false)).toBe("en");
+  });
+
+  test("the language picker offers each supported locale once", () => {
+    expect(LOCALE_OPTIONS.map(({ value }) => value).sort()).toEqual([...LOCALES].sort());
+    expect(LOCALE_OPTIONS).toContainEqual({ value: "pt-BR", label: "Português (Brasil)" });
   });
 
   test("all dictionaries cover every leaf and preserve placeholders", () => {

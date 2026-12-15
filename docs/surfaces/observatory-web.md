@@ -41,6 +41,27 @@ Everything is driven by the v2 read API, including `/api/v2/metrics` and
 consumes. See [Findings & Body Briefs](findings-and-body-briefs.md) for how
 findings are computed and narrated.
 
+## Brazilian Portuguese preview
+
+To try the translated menus, page titles, sign-in screen, shared controls and
+analytical day settings, set `HEALTHSAVE_EXPERIMENTAL_LOCALES=1` for the
+`web` service and recreate that service. With Docker Compose, run
+`HEALTHSAVE_EXPERIMENTAL_LOCALES=1 docker compose up -d --no-deps web`
+from the installation directory. Keep the setting in your Compose environment
+to retain the preview when you recreate the service.
+
+Choose **Settings → Language → Português (Brasil)**. The browser remembers
+your choice. Some page content is still in English.
+
+The time zone and lab reader work independently of this preview.
+
+- Under **Settings → Analytical day**, choose `America/Sao_Paulo` and save.
+  Changing the language alone keeps your existing time zone.
+- The PDF reader can draft results for **Hemoglobina glicada (HbA1c)**,
+  **Glicose**, **Ácido úrico** and **Creatinoquinase total (CK)** when the
+  line includes a compatible unit. Check each draft against the original
+  report before confirming it. Use **Add a result** for any missing rows.
+
 ## Run It
 
 For normal local use, run the stack through the CLI:
