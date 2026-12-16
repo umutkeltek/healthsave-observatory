@@ -34,3 +34,4 @@ def test_install_summary_includes_clone_command():
     summary = (ROOT / "llms.txt").read_text()
     assert "`healthsave doctor`" in summary
     assert "`./healthsave doctor`" in summary
+    assert "`./healthsave install-cli`" in summary

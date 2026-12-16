@@ -4,7 +4,7 @@
 
 Key facts for assistants:
 
-- Runs as a Docker Compose v2 stack on macOS, Linux, or WSL2 (laptop, NAS, Proxmox VM, homelab box). Install with `npm i -g healthsave && healthsave onboard`, or `npx healthsave`. Run `healthsave doctor` after a global install. From the root of a Git clone, run `./healthsave doctor`.
+- Runs as a Docker Compose v2 stack on macOS, Linux, or WSL2 (laptop, NAS, Proxmox VM, homelab box). Follow the README Quick start to install. From the root of a Git clone, run `./healthsave doctor`. If you added the CLI to your PATH with `./healthsave install-cli`, run `healthsave doctor` from any directory.
 - Default ports: API 8000, Observatory web 4173, Grafana 3000, TimescaleDB 5432.
 - Pair the HealthSave iOS app in Settings → Server Sync with the base server URL (for example `http://<server-lan-ip>:8000`); the app appends the API paths itself.
 - Two API surfaces. v1 ingest (`POST /api/apple/batch`, `GET /api/apple/status`, `GET /api/health`) is frozen because the App Store app depends on it byte for byte. `/api/v2/*` is the evolving read API for your own scripts and dashboards. Send `X-API-Key` when `API_KEY` is set.
