@@ -52,11 +52,11 @@ analysis:
 
 llm:
   # Local-first default. No data leaves the Docker network unless you
-  # change this to a cloud provider and supply an api_key.
+  # enable cloud egress and configure a cloud provider.
   provider: "ollama"
   model: "llama3.1:8b"
   base_url: "http://ollama:11434"
-  api_key: ""                   # Left empty for ollama; set for cloud providers
+  api_key: ""                   # Leave empty. Set LLM_API_KEY in .env instead.
   temperature: 0.3
   max_tokens: 1000
   # Ollama running on ANOTHER machine in your LAN is fully supported: point

@@ -405,10 +405,11 @@ GRAFANA_IMAGE=grafana/grafana-oss:11.2.0
 # LLM provider for the Phase 1 AI analysis engine. The local-first
 # default runs fully on-device via Ollama - no data ever leaves the
 # Docker network. Change these only if you explicitly want to use a
-# cloud provider (in which case also set the provider's api_key in
-# config.yaml).
+# cloud provider. Keep its key here in LLM_API_KEY and leave api_key
+# empty in config.yaml, which other users on this host may be able to read.
 LLM_PROVIDER=ollama
 LLM_BASE_URL=http://ollama:11434
+LLM_API_KEY=
 OLLAMA_MODEL=llama3.1:8b
 
 # setup.sh creates config.yaml and keeps Compose pointed at it.
@@ -485,6 +486,22 @@ ensure_env_value() {
         rm -f "${ENV_FILE}.bak"
     else
         printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+    fi
+}
+
+check_config_key() {
+    [ -f "$CONFIG_FILE" ] || return 0
+    if awk '
+        { sub(/(^|[[:space:]])#.*/, "") }
+        match($0, /(^|[{,])[[:space:]]*["\047]?api_key["\047]?[[:space:]]*:[[:space:]]*/) {
+            value = substr($0, RSTART + RLENGTH)
+            if (value !~ /^(""|\047\047|null|Null|NULL|~)?[[:space:]]*([,}]|$)/) found = 1
+        }
+        END { exit !found }
+    ' "$CONFIG_FILE"; then
+        log_warn "$CONFIG_FILE contains an AI key. Other users on this host may be able to read it. Move the key to LLM_API_KEY in .env (chmod 600 .env) and leave api_key empty in $CONFIG_FILE."
+    elif [ "${1:-}" = "permissions" ] && [ -z "$(find "$CONFIG_FILE" -prune -perm -004 2>/dev/null)" ]; then
+        log_warn "config.yaml is readable only by you, so the API and worker containers cannot read it and keep restarting. Run 'chmod 644 config.yaml', then 'healthsave up'."
     fi
 }
 
@@ -682,6 +699,7 @@ cmd_setup() {
         write_config_from_example
         log_ok "Wrote $CONFIG_FILE from $CONFIG_EXAMPLE"
     fi
+    check_config_key
 
     # --- Ollama opt-in --------------------------------------------------
     local enable_ollama=0
@@ -787,6 +805,7 @@ cmd_setup() {
 
 # ------------------------------------------------------------------ doctor
 cmd_doctor() {
+    check_config_key
     log_info "Running post-install health checks..."
     local failures=0
 

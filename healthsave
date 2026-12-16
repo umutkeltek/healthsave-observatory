@@ -782,6 +782,7 @@ cmd_setup_basic() {
         log_ok "Wrote $CONFIG_FILE from $CONFIG_EXAMPLE with local analysis on (no AI, nothing leaves this machine)."
     fi
 
+    check_config_key
     ensure_env_value "ANALYSIS_CONFIG_FILE" "./config.yaml"
 
     log_info "[3/5] Using Basic mode"
@@ -1134,9 +1135,7 @@ cmd_doctor_human() {
 
     if [ -f "$CONFIG_FILE" ]; then
         log_ok "config config.yaml"
-        if [ -z "$(find "$CONFIG_FILE" -prune -perm -004 2>/dev/null)" ]; then
-            log_warn "config.yaml is readable only by you, so the API and worker containers cannot read it and keep restarting. Run 'chmod 644 config.yaml', then 'healthsave up'."
-        fi
+        check_config_key permissions
     else
         log_error "config config.yaml missing - run 'healthsave setup basic'"
         failures=$((failures + 1))
@@ -1200,6 +1199,7 @@ cmd_doctor_human() {
 }
 
 cmd_doctor_json() {
+    check_config_key
     local docker_cli
     local docker_daemon
     local docker_compose

@@ -4,6 +4,7 @@ the output people paste into issues."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -179,3 +180,51 @@ def test_basic_setup_waits_for_grafana_before_it_reports(tmp_path: Path) -> None
     assert "Grafana ready." in out
     assert "localhost:3000/api/health" in calls.read_text(encoding="utf-8")
     assert out.index("Grafana ready.") < out.index("HealthSave Observatory ready.")
+
+
+def test_setup_and_doctor_warn_without_printing_inline_llm_key(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o644)
+    config = checkout / "config.yaml"
+    original = config.read_text().replace('api_key: ""', 'api_key: "example#private"')
+    config.write_text(original)
+    for args in (("doctor",), ("doctor", "--json"), ("setup", "basic", "--no-input")):
+        proc = subprocess.run(
+            [str(checkout / "healthsave"), *args],
+            cwd=checkout,
+            env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+            text=True,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert "example#private" not in proc.stdout + proc.stderr
+        assert "config.yaml" in proc.stderr and "LLM_API_KEY in .env" in proc.stderr
+        if "--json" in args:
+            assert json.loads(proc.stdout)["ok"] is True
+        assert config.read_text() == original
+
+
+def test_doctor_avoids_advising_public_read_on_a_key(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o600)
+    (checkout / "config.yaml").write_text("llm:\n  api_key: example-value # optional\n")
+    proc = _doctor(checkout, bin_dir)
+    assert "LLM_API_KEY in .env" in proc.stderr
+    assert "chmod 644" not in proc.stderr
+    assert "example-value" not in proc.stdout + proc.stderr
+
+
+def test_doctor_ignores_empty_and_commented_keys(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o644)
+    (checkout / "config.yaml").write_text("llm:\n  # api_key: example\n  api_key: ''  # unused\n")
+    proc = _doctor(checkout, bin_dir)
+    assert proc.returncode == 0
+    assert "LLM_API_KEY" not in proc.stderr
+
+
+def test_doctor_warns_on_inline_yaml_mapping(tmp_path: Path) -> None:
+    checkout, bin_dir = _healthy_checkout(tmp_path, 0o644)
+    (checkout / "config.yaml").write_text('llm: {provider: ollama, "api_key": "example-value"}\n')
+    proc = _doctor(checkout, bin_dir)
+    assert "LLM_API_KEY in .env" in proc.stderr
+    assert "example-value" not in proc.stdout + proc.stderr
