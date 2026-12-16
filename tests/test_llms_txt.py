@@ -28,3 +28,9 @@ def test_llms_txt_lists_every_public_docs_page():
     docs = {path.relative_to(ROOT).as_posix() for path in (ROOT / "docs").rglob("*.md")}
     unlisted = sorted(docs - _linked_paths())
     assert not unlisted, f"add these docs pages to llms.txt: {unlisted}"
+
+
+def test_install_summary_includes_clone_command():
+    summary = (ROOT / "llms.txt").read_text()
+    assert "`healthsave doctor`" in summary
+    assert "`./healthsave doctor`" in summary
