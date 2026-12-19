@@ -7,6 +7,30 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.10] - 2026-12-19
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.10`. You do not need a migration or any
+  settings change.
+- On the TrueNAS app, update the app when the catalogue offers 1.6.10.
+
+### Fixed
+
+- **Activity, Today and the body dial** now group the digits of large numbers.
+  The Steps card shows "6,137", the same way as the "7d avg 6,480" line under
+  it. Before, it showed "6137".
+- **Setup and `healthsave doctor`** warn when `config.yaml` holds an AI
+  provider key, because other users on the host may be able to read that
+  file. Keep the key in `LLM_API_KEY` in `.env` and leave `api_key` empty in
+  `config.yaml`. New `.env` files made by setup include an empty
+  `LLM_API_KEY` line.
+
+### Compatible
+
+- No API, database or setting changes. Phones and connectors that work with
+  1.6.9 work with 1.6.10.
+
 ## [1.6.9] - 2026-12-16
 
 ### Upgrade
