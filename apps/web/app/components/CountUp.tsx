@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from "react";
 // Animated number: SSR (and no-JS, and reduced-motion) renders the final
 // value; with JS the first mount eases up from zero over the chart-draw
 // duration so the hero score and metric values land with the traces.
+// Digits are grouped ("6,137") like the labels around it. The locale is fixed
+// so the server render and the browser's first frame print the same text.
+const grouped = new Intl.NumberFormat("en-US");
+
 export function CountUp({ value, duration = 900 }: { value: number; duration?: number }) {
   const [display, setDisplay] = useState(value);
   const animated = useRef(false);
@@ -31,5 +35,5 @@ export function CountUp({ value, duration = 900 }: { value: number; duration?: n
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
 
-  return <>{display}</>;
+  return <>{grouped.format(display)}</>;
 }
