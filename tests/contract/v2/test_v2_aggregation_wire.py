@@ -16,6 +16,7 @@ DB-free: every test asserts on a 422 or on getting PAST validation.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -152,6 +153,35 @@ def test_day_total_local_date_is_a_calendar_date(client: TestClient) -> None:
 def test_day_total_must_declare_its_unit(client: TestClient) -> None:
     sample = {k: v for k, v in DAY_TOTAL.items() if k != "unit"}
     _rejects(client, sample, "unit")
+
+
+def test_day_total_may_not_be_negative(client: TestClient) -> None:
+    """A day total stores by (metric, localDate) and replaces the stored one.
+    A negative sum is impossible for HKStatistics and would overwrite the
+    day's real total (seen on v1.6.10: steps 6000 became -5)."""
+    _rejects(client, {**DAY_TOTAL, "qty": -5}, "never negative")
+
+
+@pytest.mark.parametrize("raw", ["NaN", "Infinity", "-Infinity", "1e400"])
+def test_day_total_must_be_finite(client: TestClient, raw: str) -> None:
+    """Python's JSON reader accepts NaN and Infinity, and 1e400 reads as inf."""
+    text = json.dumps(_batch({**DAY_TOTAL, "qty": 0.0})).replace('"qty": 0.0', f'"qty": {raw}')
+    resp = client.post(
+        "/api/v2/apple/batch",
+        content=text,
+        headers={"content-type": "application/json"},
+    )
+    assert resp.status_code == 422, resp.text
+    assert "never negative or non-finite" in resp.text.lower(), resp.text
+
+
+def test_day_total_of_zero_still_ingests() -> None:
+    _passes_validation({**DAY_TOTAL, "qty": 0})
+
+
+def test_day_total_without_qty_still_ingests() -> None:
+    """Activity summaries travel as day totals with no single qty."""
+    _passes_validation({k: v for k, v in DAY_TOTAL.items() if k != "qty"})
 
 
 # ─── component shape ──────────────────────────────────────────────────
