@@ -14,6 +14,23 @@ re-export shim.
 
 from normalization.parsers import normalize_blood_oxygen, to_float, to_int
 
+
+def to_day_total_float(value) -> float | None:
+    """A day total as a float, or None when it cannot be one.
+
+    A day total is a sum of HealthKit samples, so it is never negative or
+    non-finite. Such a value is unusable, and storing it would overwrite the
+    day's real total (L-233, 2026-12-21: steps went from 6000 to -5).
+    """
+    numeric = to_float(value)
+    return numeric if numeric is not None and numeric >= 0 else None
+
+
+def to_day_total_int(value) -> int | None:
+    numeric = to_day_total_float(value)
+    return int(numeric) if numeric is not None else None
+
+
 # Metrics that map to dedicated tables with specific column mappings
 DEDICATED_TABLES = {
     "heart_rate": {
@@ -72,10 +89,10 @@ ACTIVITY_FIELDS = {
 # HealthSave sends many activity totals as quantity batches rather than as
 # `activity_summaries`; keep Grafana-facing daily totals populated.
 DAILY_ACTIVITY_QUANTITY_FIELDS = {
-    "step_count": ("steps", to_int),
-    "distance_walking_running": ("distance_m", to_float),
-    "flights_climbed": ("floors_climbed", to_int),
-    "active_energy_burned": ("active_calories", to_float),
-    "basal_energy_burned": ("total_calories", to_float),
-    "apple_exercise_time": ("active_minutes", to_int),
+    "step_count": ("steps", to_day_total_int),
+    "distance_walking_running": ("distance_m", to_day_total_float),
+    "flights_climbed": ("floors_climbed", to_day_total_int),
+    "active_energy_burned": ("active_calories", to_day_total_float),
+    "basal_energy_burned": ("total_calories", to_day_total_float),
+    "apple_exercise_time": ("active_minutes", to_day_total_int),
 }

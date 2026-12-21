@@ -155,24 +155,30 @@ def test_day_total_must_declare_its_unit(client: TestClient) -> None:
     _rejects(client, sample, "unit")
 
 
-def test_day_total_may_not_be_negative(client: TestClient) -> None:
-    """A day total stores by (metric, localDate) and replaces the stored one.
-    A negative sum is impossible for HKStatistics and would overwrite the
-    day's real total (seen on v1.6.10: steps 6000 became -5)."""
-    _rejects(client, {**DAY_TOTAL, "qty": -5}, "never negative")
+@pytest.mark.parametrize("qty", [-5, -(10**400)])
+def test_impossible_day_total_clears_the_gate_and_is_judged_by_the_writer(qty: int) -> None:
+    """The gate checks shape only. Whether a day total's number can be stored
+    is decided where it becomes a row (tests/test_day_total_never_negative.py),
+    so every route and wire field is covered by one rule."""
+    _passes_validation({**DAY_TOTAL, "qty": qty})
 
 
 @pytest.mark.parametrize("raw", ["NaN", "Infinity", "-Infinity", "1e400"])
-def test_day_total_must_be_finite(client: TestClient, raw: str) -> None:
-    """Python's JSON reader accepts NaN and Infinity, and 1e400 reads as inf."""
-    text = json.dumps(_batch({**DAY_TOTAL, "qty": 0.0})).replace('"qty": 0.0', f'"qty": {raw}')
+def test_refusal_of_a_batch_holding_a_non_finite_number_is_a_422(
+    client: TestClient, raw: str
+) -> None:
+    """Python's JSON reader accepts NaN and Infinity. If the 422 echoed the
+    batch back, NaN would make the reply itself unwritable: a 500 the sender
+    retries forever."""
+    sample = {k: v for k, v in DAY_TOTAL.items() if k != "localDate"} | {"qty": 0.0}
+    text = json.dumps(_batch(sample)).replace('"qty": 0.0', f'"qty": {raw}')
     resp = client.post(
         "/api/v2/apple/batch",
         content=text,
         headers={"content-type": "application/json"},
     )
     assert resp.status_code == 422, resp.text
-    assert "never negative or non-finite" in resp.text.lower(), resp.text
+    assert "localdate" in resp.text.lower(), resp.text
 
 
 def test_day_total_of_zero_still_ingests() -> None:

@@ -8,6 +8,7 @@ source mappings, and the metric's value_type decides how each sample is shaped.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -146,7 +147,7 @@ class NormalizeResult:
 def _to_float(value: Any) -> float | None:
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -217,6 +218,12 @@ def _build_value(
         qty = _to_float(_first(sample, *_VALUE_KEYS))
         if qty is None:
             return None, "missing_value"
+        if not math.isfinite(qty):
+            return None, "non_finite_value"
+        if metric.aggregation.kind == "daily_total" and qty < 0:
+            # A day total is a sum of HealthKit samples, so it is never
+            # negative; storing one would overwrite the day's real total.
+            return None, "negative_day_total"
         declared_unit = _first(sample, "unit")
         unit = str(declared_unit or metric.canonical_unit)
         if declared_unit is None and metric.canonical_unit == "%" and 0 <= qty <= 1:

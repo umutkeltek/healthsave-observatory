@@ -920,6 +920,22 @@ async def _ingest_medication_dose_events(
     return result.with_counts(rejected=rejected_count, deduped_in_batch=dedup_count)
 
 
+def _activity_summary_field(raw):
+    """An activity summary field as stored, or None when it is unusable.
+
+    Every summary field is a day total, so a negative or non-finite value is
+    impossible. It becomes None and the COALESCE update keeps the stored
+    value; the rest of the summary is kept, as a bad workout field is.
+    A value that is not a number passes through unchanged, as it did before.
+    """
+    if isinstance(raw, bool) or raw is None:
+        return raw
+    numeric = to_float(raw)
+    if numeric is None:
+        return None if isinstance(raw, int | float) else raw
+    return raw if numeric >= 0 else None
+
+
 async def _ingest_activity(
     session: AsyncSession,
     device_id: int,
@@ -941,7 +957,7 @@ async def _ingest_activity(
         row: dict = {"date": d, "device_id": device_id, "owner_id": str(owner_id)}
         for src_key, dst_col in ACTIVITY_FIELDS.items():
             if src_key in s:
-                row[dst_col] = s[src_key]
+                row[dst_col] = _activity_summary_field(s[src_key])
                 all_metric_cols.add(dst_col)
         source_id = _sample_source(s)
         if source_id is not None:

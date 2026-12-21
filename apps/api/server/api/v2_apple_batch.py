@@ -69,7 +69,6 @@ the iOS client change ships in Slice 3).
 from __future__ import annotations
 
 import logging
-import math
 import os
 import re
 from datetime import UTC, datetime, timedelta
@@ -434,13 +433,6 @@ class V2AppleBatchPayload(BaseModel):
                         "endDate (the local-midnight bounds of the day it covers)"
                     )
                 _require_local_date_agrees(idx, sample)
-                if sample.qty is not None and (not math.isfinite(sample.qty) or sample.qty < 0):
-                    raise ValueError(
-                        f"samples[{idx}].qty {sample.qty!r} on a day_total: a "
-                        "day total is a sum of HealthKit samples, so it is never "
-                        "negative or non-finite; storing it would overwrite the "
-                        "day's real total"
-                    )
             elif sample.aggregation == "component" and not anchored:
                 raise ValueError(
                     f"samples[{idx}].startDate missing: a component is one raw "
