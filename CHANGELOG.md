@@ -7,6 +7,37 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.11] - 2026-12-21
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.11`. You do not need a migration or any
+  settings change.
+- On the TrueNAS app, update the app when the catalogue offers 1.6.11.
+
+### Fixed
+
+- **A day total that cannot be true no longer replaces the real one.** A
+  day's steps, distance, flights, energy or exercise minutes is a sum, so it
+  is never negative. Before, one negative value (for example -5 steps) sent
+  for a day replaced that day's stored total, and Activity and Today showed
+  it, while the reply said nothing was rejected. Now the server refuses such
+  a value and counts it in `records_rejected`; the stored total stays. This
+  holds on both batch routes, for `qty` and `value`, and for activity
+  summaries, where only the impossible field is dropped and the rest is
+  stored.
+- A day total sent as `NaN`, `Infinity` or an integer too large for a number
+  is refused the same way instead of failing the batch.
+- A 422 reply from `POST /api/v2/apple/batch` no longer repeats the batch
+  back in `detail[].input`. A `NaN` in a refused batch made that reply fail
+  with a 500.
+
+### Compatible
+
+- No database or setting changes. Requests and replies keep their shape.
+  Phones and connectors that work with 1.6.10 work with 1.6.11; HealthKit
+  never sends a negative day total.
+
 ## [1.6.10] - 2026-12-19
 
 ### Upgrade
