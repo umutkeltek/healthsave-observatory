@@ -67,11 +67,18 @@ export default async function LoginPage({
             type="password"
             name="password"
             autoComplete="current-password"
+            aria-describedby="signin-help"
             required
             autoFocus
           />
-          <span className="field-hint">{dict.signIn.hint}</span>
         </label>
+        {/* The same lines for everyone: the server cannot tell how it was
+            installed, and a visitor must not learn where this password was set. */}
+        <ul className="signin-help" id="signin-help">
+          <li>{dict.signIn.hintCommand}</li>
+          <li>{dict.signIn.hintCatalog}</li>
+          <li>{dict.signIn.hintChanged}</li>
+        </ul>
         <SignInSubmit>{dict.signIn.submit}</SignInSubmit>
       </form>
     </main>
