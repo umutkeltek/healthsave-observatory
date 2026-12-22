@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -8,7 +9,10 @@ import {
 } from "../components/sections/RelationshipsSections";
 import { LeadSkeleton } from "../components/Skeletons";
 
-export const metadata: Metadata = { title: "Relationships · HealthSave" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Relationships · HealthSave") };
+}
 export const revalidate = 30;
 
 const ID_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;

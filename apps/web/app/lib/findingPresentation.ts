@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { CardEffectSize, Finding, FindingCard } from "./api";
 import { pValueLabel } from "./format";
 
@@ -86,16 +87,16 @@ function titleFromId(id: string): string {
   return (text[0]?.toUpperCase() ?? "") + text.slice(1);
 }
 
-export function userFindingTitle(finding: Finding): string {
-  if (finding.finding_type === "recovery_score") return "Recovery score";
+export function userFindingTitle(finding: Finding, tr = english): string {
+  if (finding.finding_type === "recovery_score") return tr("Recovery score");
   const metric = finding.metric;
-  if (!metric) return "Health signal";
+  if (!metric) return tr("Health signal");
   // A relationship is stored as "a~b": name both sides.
   if (metric.includes("~")) {
     const [a, b] = metric.split("~");
-    return `${metricTitle(a)} and ${metricTitle(b).toLowerCase()}`;
+    return tr("{0} and {1}", tr.label(metricTitle(a)), tr.label(metricTitle(b)).toLowerCase());
   }
-  return metricTitle(metric);
+  return tr.label(metricTitle(metric));
 }
 
 export type RecoveryEvidence = {
@@ -154,64 +155,64 @@ export function findingGroupId(finding: Finding): FindingGroupId {
   return "background";
 }
 
-export function userFindingSummary(finding: Finding): string {
+export function userFindingSummary(finding: Finding, tr = english): string {
   const data = finding.structured_data ?? {};
   const type = finding.finding_type ?? "";
 
   if (type === "anomaly") {
     const direction = textValue(data.direction) === "down" ? "below" : "above";
     const magnitude = numberValue(data.magnitude);
-    return `Outside your usual range${magnitude !== null ? ` by ${Math.abs(magnitude).toFixed(1)} z` : ""}, ${direction} baseline.`;
+    return tr("Outside your usual range{0}, {1} baseline.", magnitude !== null ? tr(" by {0} z", tr.decimal(Math.abs(magnitude).toFixed(1))) : "", tr.label(direction));
   }
 
   if (type === "trend") {
     const direction = textValue(data.direction);
     const days = numberValue(data.period_days);
-    return `${direction === "down" ? "Downward" : "Upward"} movement${days ? ` over ${Math.round(days)} days` : ""}.`;
+    return tr("{0} movement{1}.", direction === "down" ? tr("Downward") : tr("Upward"), days ? tr(" over {0} days", Math.round(days)) : "");
   }
 
   if (type === "correlation") {
     const coefficient = numberValue(data.coefficient);
-    return `Moves with another signal${coefficient !== null ? `, r=${coefficient.toFixed(2)}` : ""}.`;
+    return tr("Moves with another signal{0}.", coefficient !== null ? `, r=${tr.decimal(coefficient.toFixed(2))}` : "");
   }
 
   if (type === "recovery_score") {
     const score = numberValue(data.score);
-    return score !== null ? `Current recovery score ${Math.round(score)}.` : "Recovery context from recent signals.";
+    return score !== null ? tr("Current recovery score {0}.", Math.round(score)) : tr("Recovery context from recent signals.");
   }
 
   const avg = numberValue(data.avg);
   const delta = numberValue(data.delta_pct_vs_baseline);
   if (avg !== null || delta !== null) {
     return [
-      avg !== null ? `Average ${avg.toFixed(1)}` : null,
-      delta !== null ? `${percentChangePhrase(delta)} vs baseline` : null,
+      avg !== null ? tr("Average {0}", tr.decimal(avg.toFixed(1))) : null,
+      delta !== null ? tr("{0} vs baseline", percentChangePhrase(delta, undefined, tr)) : null,
     ]
       .filter(Boolean)
       .join(", ");
   }
 
-  return "Computed from local observations.";
+  return tr("Computed from local observations.");
 }
 
-export function findingProofLine(finding: Finding): string {
+export function findingProofLine(finding: Finding, tr = english): string {
   const type = finding.finding_type ?? "";
   const data = finding.structured_data ?? {};
 
-  if (type === "anomaly") return `${finding.severity ?? "Flagged"} severity, deviated from baseline.`;
+  if (type === "anomaly") return tr("{0} severity, deviated from baseline.", tr.label(finding.severity ?? tr("Flagged")));
 
   if (type === "trend") {
     const p = numberValue(data.p_value);
-    return p !== null ? `Statistically meaningful trend, ${pValueLabel(p)}.` : "Sustained multi-day direction.";
+    return p !== null ? tr("Statistically meaningful trend, {0}.", pValueLabel(p, tr)) : tr("Sustained multi-day direction.");
   }
 
   if (type === "correlation") {
     const p = numberValue(data.p_value);
-    return p !== null ? `Cross-signal relationship, ${pValueLabel(p)}.` : "Cross-signal relationship.";
+    return p !== null ? tr("Cross-signal relationship, {0}.", pValueLabel(p, tr)) : tr("Cross-signal relationship.");
   }
 
-  if (type === "recovery_score") return "Derived from the recovery scoring engine.";
-  return "Period rollup against baseline.";
+  if (type === "recovery_score") return tr("Derived from the recovery scoring engine.");
+  return tr("Period rollup against baseline.");
 }
 
 function dateValue(finding: Finding): number {
@@ -232,7 +233,7 @@ function scoreRange(findings: Finding[]): { latest: number | null; min: number |
   };
 }
 
-export function displayItemsForFindings(findings: Finding[]): FindingDisplayItem[] {
+export function displayItemsForFindings(findings: Finding[], tr = english): FindingDisplayItem[] {
   const recovery = findings.filter((finding) => finding.finding_type === "recovery_score");
 
   if (recovery.length < 5) {
@@ -248,18 +249,18 @@ export function displayItemsForFindings(findings: Finding[]): FindingDisplayItem
   const { latest, min, max } = scoreRange(recovery);
   const range =
     min !== null && max !== null
-      ? `Range ${Math.round(min)}-${Math.round(max)}.`
-      : "Individual snapshots retained.";
+      ? tr("Range {0}-{1}.", Math.round(min), Math.round(max))
+      : tr("Individual snapshots retained.");
   const summary =
     latest !== null
-      ? `${recovery.length} recovery checks. Latest score ${Math.round(latest)}. ${range}`
-      : `${recovery.length} recovery checks. ${range}`;
+      ? tr("{0} recovery checks. Latest score {1}. {2}", recovery.length, Math.round(latest), range)
+      : tr("{0} recovery checks. {1}", recovery.length, range);
   const cluster: FindingDisplayItem = {
     kind: "cluster",
     key: "cluster-recovery-score",
-    title: "Recovery score history",
+    title: tr("Recovery score history"),
     summary,
-    proof: "Derived from the recovery scoring engine. Open details to inspect each snapshot.",
+    proof: tr("Derived from the recovery scoring engine. Open details to inspect each snapshot."),
     count: recovery.length,
     findings: recovery,
   };
@@ -321,11 +322,11 @@ function fmtNum(value: number, digits = 1): string {
 
 // Direction word (or arrow) plus an absolute magnitude. A signed percent is
 // only used when no direction is shown ("changed by -1.7%", not "↓ -1.7%").
-export function percentChangePhrase(delta: number, digits = 1): string {
+export function percentChangePhrase(delta: number, digits = 1, tr = english): string {
   const rendered = Math.abs(delta).toFixed(digits);
-  if (Number(rendered) === 0) return `unchanged (${rendered}%)`;
-  if (delta > 0) return `increased by ${rendered}%`;
-  return `decreased by ${rendered}%`;
+  if (Number(rendered) === 0) return tr("unchanged ({0}%)", tr.decimal(rendered));
+  if (delta > 0) return tr("increased by {0}%", tr.decimal(rendered));
+  return tr("decreased by {0}%", tr.decimal(rendered));
 }
 
 function formatDeltaNumber(value: number, digits: number, direction: string | null): string {
@@ -337,13 +338,13 @@ function formatDeltaNumber(value: number, digits: number, direction: string | nu
 
 // "z = 2.1", "ρ = 0.62", "slope 0.34/day" - method-tagged so a coefficient is
 // never mistaken for a standardized difference.
-export function effectSizeText(effect: CardEffectSize): string | null {
+export function effectSizeText(effect: CardEffectSize, tr = english): string | null {
   if (effect.value == null) return null;
   const kind = effect.kind ?? "";
   const symbol = EFFECT_SYMBOL[kind];
-  if (kind === "slope_per_day") return `slope ${fmtNum(effect.value, 2)}/day`;
-  if (symbol) return `${symbol} = ${fmtNum(effect.value, 2)}`;
-  return fmtNum(effect.value, 2);
+  if (kind === "slope_per_day") return tr("slope {0}/day", tr.decimal(fmtNum(effect.value, 2)));
+  if (symbol) return `${symbol} = ${tr.decimal(fmtNum(effect.value, 2))}`;
+  return tr.decimal(fmtNum(effect.value, 2));
 }
 
 export function confidenceTone(confidence: FindingCard["confidence"]): CardChipTone {
@@ -354,7 +355,7 @@ export function confidenceTone(confidence: FindingCard["confidence"]): CardChipT
 
 // The chip row: delta, effect size, coverage, confidence, window-n - each only
 // when the computed card carries it (a thin card renders fewer chips honestly).
-export function findingCardChips(card: FindingCard): CardChip[] {
+export function findingCardChips(card: FindingCard, tr = english): CardChip[] {
   const chips: CardChip[] = [];
 
   const delta = card.delta;
@@ -367,22 +368,22 @@ export function findingCardChips(card: FindingCard): CardChip[] {
       value = `${formatDeltaNumber(delta.pct, 1, delta.direction)}%`;
     } else if (delta.absolute != null) {
       const number = formatDeltaNumber(delta.absolute, 2, delta.direction);
-      value = `${number}${delta.unit ? ` ${delta.unit}` : ""}`;
+      value = `${number}${delta.unit ? ` ${tr.label(delta.unit)}` : ""}`;
     }
-    if (value != null) chips.push({ key: "delta", label: "vs baseline", value, tone: "neutral" });
+    if (value != null) chips.push({ key: "delta", label: tr("vs baseline"), value: tr.decimal(value), tone: "neutral" });
   }
 
   if (card.effect_size) {
-    const text = effectSizeText(card.effect_size);
+    const text = effectSizeText(card.effect_size, tr);
     if (text) {
-      const label = card.effect_size.label ? `${card.effect_size.label} effect` : "effect size";
+      const label = card.effect_size.label ? tr("{0} effect", tr.label(card.effect_size.label)) : tr("effect size");
       chips.push({ key: "effect", label, value: text, tone: "neutral" });
     }
     if (card.effect_size.p_value != null) {
       chips.push({
         key: "p",
         label: "significance",
-        value: pValueLabel(card.effect_size.p_value),
+        value: pValueLabel(card.effect_size.p_value, tr),
         tone: "neutral",
       });
     }
@@ -401,10 +402,10 @@ export function findingCardChips(card: FindingCard): CardChip[] {
   if (coverage && (coverage.is_sufficient != null || coverage.observation_count != null)) {
     const value =
       coverage.observation_count != null
-        ? `${coverage.observation_count} obs`
+        ? tr("{0} obs", coverage.observation_count)
         : coverage.is_sufficient
-          ? "sufficient"
-          : "thin";
+          ? tr("sufficient")
+          : tr("thin");
     chips.push({
       key: "coverage",
       label: "coverage",
@@ -417,7 +418,7 @@ export function findingCardChips(card: FindingCard): CardChip[] {
     chips.push({
       key: "confidence",
       label: "confidence",
-      value: card.confidence,
+      value: tr.label(card.confidence),
       tone: confidenceTone(card.confidence),
     });
   }

@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -7,11 +8,15 @@ import { CardSkeleton } from "../components/Skeletons";
 import { safeFindings, safeMoments } from "../lib/load";
 
 export const revalidate = 30;
-export const metadata: Metadata = { title: "Timeline · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Timeline · HealthSave Observatory") };
+}
 
 async function TimelineSection() {
+  const tr = await getPageText();
   const [moments, findings] = await Promise.all([safeMoments(), safeFindings()]);
-  return <TimelineView moments={moments ?? []} findings={findings ?? []} />;
+  return <TimelineView tr={tr} moments={moments ?? []} findings={findings ?? []} />;
 }
 
 export default function TimelinePage() {

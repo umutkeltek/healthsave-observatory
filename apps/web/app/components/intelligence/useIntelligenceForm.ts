@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -29,6 +30,7 @@ export type StatusMsg = { ok: boolean; text: string };
 // original monolith disabled all buttons together while anything ran, and
 // the split must not change that.
 export function useIntelligenceForm(view: IntelligenceView) {
+  const tr = usePageText();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -92,10 +94,10 @@ export function useIntelligenceForm(view: IntelligenceView) {
       if (result.ok) {
         setApiKey("");
         setFallbacks((prev) => prev.map((f) => ({ ...f, apiKey: "" })));
-        setSaveMsg({ ok: true, text: "Saved. The narrator picks this up on its next run." });
+        setSaveMsg({ ok: true, text: tr("Saved. The narrator picks this up on its next run.") });
         router.refresh();
       } else {
-        setSaveMsg({ ok: false, text: result.error ?? "Save failed." });
+        setSaveMsg({ ok: false, text: result.error ?? tr("Save failed.") });
       }
     });
   }
@@ -105,14 +107,14 @@ export function useIntelligenceForm(view: IntelligenceView) {
     startTransition(async () => {
       const result = await runAction(() => detectLocalAction());
       if (!result.ok) {
-        setDetectMsg({ ok: false, text: result.error ?? "Detection failed." });
+        setDetectMsg({ ok: false, text: result.error ?? tr("Detection failed.") });
         return;
       }
       const found = (result.candidates ?? []).find((c) => c.reachable);
       if (!found) {
         setDetectMsg({
           ok: false,
-          text: "No local model found. Run deploy/local-ai/setup-local-ai.sh to install one.",
+          text: tr("No local model found. Run deploy/local-ai/setup-local-ai.sh to install one."),
         });
         return;
       }
@@ -122,9 +124,7 @@ export function useIntelligenceForm(view: IntelligenceView) {
       });
       setDetectMsg({
         ok: true,
-        text: `Found Ollama at ${found.url}${
-          found.models.length ? ` · ${found.models.length} model(s)` : " (no models yet - pull one)"
-        }.`,
+        text: tr("Found Ollama at {0}{1}.", found.url, found.models.length ? tr(" · {0} model(s)", found.models.length) : tr(" (no models yet - pull one)")),
       });
     });
   }
@@ -141,7 +141,7 @@ export function useIntelligenceForm(view: IntelligenceView) {
         setConsentChecked(false);
         router.refresh();
       } else {
-        setSaveMsg({ ok: false, text: result.error ?? "Consent update failed." });
+        setSaveMsg({ ok: false, text: result.error ?? tr("Consent update failed.") });
       }
     });
   }

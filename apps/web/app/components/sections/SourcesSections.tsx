@@ -1,3 +1,5 @@
+import { english } from "../../lib/pageText";
+import { getPageText } from "../../lib/i18n.server";
 // Sources page section - provenance table, divergence log, and coverage share
 // the same identity reads, so they stream behind one boundary. An UNREACHABLE
 // backend says so: demo provenance never stands in for the person's own
@@ -9,19 +11,19 @@ import { ProvenanceTable } from "../ProvenanceTable";
 import { buildCoverage, buildProvenanceRows } from "../../lib/provenance";
 import { safeSources, safeStreams } from "../../lib/load";
 
-function VaultNote() {
+function VaultNote({ tr = english }: { tr?: typeof english } = {}) {
   return (
     <article className="card vault-note">
-      <h2>Local Vault</h2>
+      <h2>{tr("Local Vault")}</h2>
       <p className="empty">
-        Raw telemetry is stored on this host. Egress to external analysis requires explicit opt-in and
-        passes automated redaction first.
+        {tr("Raw telemetry is stored on this host. Egress to external analysis requires explicit opt-in and passes automated redaction first.")}
       </p>
     </article>
   );
 }
 
 export async function ProvenanceSection() {
+  const tr = await getPageText();
   const [streams, sources] = await Promise.all([safeStreams(), safeSources()]);
 
   if (streams === null) {
@@ -31,39 +33,39 @@ export async function ProvenanceSection() {
           <div className="col-8 prov-main">
             <article className="card">
               <p className="empty">
-                The Observatory API did not answer, so sources and their freshness cannot be shown right now.
+                {tr("The Observatory API did not answer, so sources and their freshness cannot be shown right now.")}
               </p>
             </article>
           </div>
           <div className="col-4 prov-aside">
-            <VaultNote />
+            <VaultNote tr={tr} />
           </div>
         </div>
-        <footer className="foot">provenance unavailable · nothing left this host</footer>
+        <footer className="foot">{tr("provenance unavailable · nothing left this host")}</footer>
       </>
     );
   }
 
-  const rows = buildProvenanceRows(streams, sources ?? []);
+  const rows = buildProvenanceRows(streams, sources ?? [], tr);
   const coverage = buildCoverage(rows);
 
   return (
     <>
       <div className="today-grid prov-grid">
         <div className="col-8 prov-main">
-          <ProvenanceTable rows={rows} />
-          <div className="section-label">Divergence Logs</div>
-          <DivergenceLog divergences={[]} live />
+          <ProvenanceTable tr={tr} rows={rows} />
+          <div className="section-label">{tr("Divergence Logs")}</div>
+          <DivergenceLog tr={tr} divergences={[]} live />
         </div>
 
         <div className="col-4 prov-aside">
-          <CoverageCard {...coverage} />
-          <VaultNote />
+          <CoverageCard tr={tr} {...coverage} />
+          <VaultNote tr={tr} />
         </div>
       </div>
 
       <footer className="foot">
-        {`${coverage.total} stream${coverage.total === 1 ? "" : "s"} · provenance from the v2 identity registry · nothing left this host`}
+        {tr("{0} stream{1} · provenance from the v2 identity registry · nothing left this host", coverage.total, coverage.total === 1 ? "" : "s")}
       </footer>
     </>
   );

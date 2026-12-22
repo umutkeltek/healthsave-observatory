@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
 import { BaselineRibbon } from "../components/BaselineRibbon";
@@ -20,7 +21,10 @@ import {
 // alive before any real data is synced. Pure fixtures; no API required.
 
 export const revalidate = 30;
-export const metadata: Metadata = { title: "Today · demo · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Today · demo · HealthSave Observatory") };
+}
 
 // HRV (ms) over 30 days - steady, then a clear multi-day decline at the end.
 const HRV_30D = [
@@ -140,6 +144,7 @@ const DEMO_WALK_HR = 92; // walking HR avg (bpm)
 const DEMO_STRAIN = Math.round(((DEMO_WALK_HR - DEMO_RHR) / DEMO_RHR) * 100); // ~58%
 
 export default async function DemoToday() {
+  const tr = await getPageText();
   // If the live backend already has data, the demo should be a courtesy, not
   // a trap: paint a thin banner at the top so the user can return to live.
   const live = await hasAnyData();
@@ -165,34 +170,33 @@ export default async function DemoToday() {
     <>
       {live && (
         <div className="route-note demo-return" role="status">
-          <span>Live data is available.</span>
+          <span>{tr("Live data is available.")}</span>
           <a className="btn btn-ghost" href="/">
-            Return to Today
+            {tr("Return to Today")}
           </a>
         </div>
       )}
       <div className="today-grid">
         <section className="hero col-8">
-          <div className="hero-eyebrow">Today · this morning</div>
+          <div className="hero-eyebrow">{tr("Today · this morning")}</div>
           <div className="recovery">
             <div className="recovery-score">63</div>
-            <div className="recovery-state state-caution">Caution</div>
+            <div className="recovery-state state-caution">{tr("Caution")}</div>
           </div>
           <p className="recovery-line">
-            Below your baseline. <strong>Three independent signals agree</strong> - HRV is down,
-            resting heart rate is up, and deep sleep fell.
+            {tr("Below your baseline.")} <strong>{tr("Three independent signals agree")}</strong> {tr("- HRV is down, resting heart rate is up, and deep sleep fell.")}
           </p>
-          <BaselineRibbon
+          <BaselineRibbon tr={tr}
             values={HRV_30D}
             band={HRV_BAND}
             anomalies={HRV_ANOMALIES}
-            axis={["30 days ago", "today"]}
+            axis={[tr("30 days ago"), tr("today")]}
             live
           />
           <ul className="contribs">
             {CONTRIBUTORS.map((c) => (
               <li className="contrib" key={c.name}>
-                <span className="contrib-name">{c.name}</span>
+                <span className="contrib-name">{tr.label(c.name)}</span>
                 <span className="contrib-track">
                   <span className={`contrib-fill ${c.dir}`} style={{ width: `${c.pct}%` }} />
                 </span>
@@ -203,22 +207,22 @@ export default async function DemoToday() {
         </section>
 
         <div className="col-4">
-          <LocalVaultReceipt steps={VAULT} />
+          <LocalVaultReceipt tr={tr} steps={VAULT} />
         </div>
 
         <section className="card col-12">
-          <div className="card-title">Evidence</div>
+          <div className="card-title">{tr("Evidence")}</div>
           <p className="empty" style={{ margin: "0 0 6px" }}>
-            Every finding traces to a calculation - computed, not guessed.
+            {tr("Every finding traces to a calculation - computed, not guessed.")}
           </p>
           <div>
             {EVIDENCE.map((e) => (
               <div className="ev-pin" key={e.title}>
                 <span className="ev-dot" />
                 <div className="ev-body">
-                  <div className="ev-title">{e.title}</div>
-                  <div className="ev-calc">{e.calc}</div>
-                  <div className="ev-conf">{e.conf}</div>
+                  <div className="ev-title">{tr.label(e.title)}</div>
+                  <div className="ev-calc">{tr.label(e.calc)}</div>
+                  <div className="ev-conf">{tr.label(e.conf)}</div>
                 </div>
               </div>
             ))}
@@ -230,64 +234,64 @@ export default async function DemoToday() {
       <div className="today-grid">
         <section className="card col-7">
           <div className="card-title">
-            <span>Sleep · this week</span>
+            <span>{tr("Sleep · this week")}</span>
             <a href="/sleep" className="btn btn-ghost" style={{ marginLeft: "auto", fontSize: "0.85rem" }}>
-              See your sleep →
+              {tr("See your sleep →")}
             </a>
           </div>
           <div className="sleep-hero-main">
             <div className="sleep-hero-lede">
-              <h1>{durationLabel(lastNight.durationMin)}</h1>
+              <h1>{durationLabel(lastNight.durationMin, tr)}</h1>
               <p className="sleep-hero-meta">
-                {bedtimeLabel(lastNight.bedtime)} → {bedtimeLabel(lastNight.wakeTime)}
+                {bedtimeLabel(lastNight.bedtime, tr)} → {bedtimeLabel(lastNight.wakeTime, tr)}
                 {(bedDelta != null || wakeDelta != null) && (
                   <span className="sleep-delta">
                     {" · "}
-                    {bedDelta != null && `${bedDelta > 0 ? "+" : ""}${bedDelta} min bed`}
+                    {bedDelta != null && tr("{0}{1} min bed", bedDelta > 0 ? "+" : "", bedDelta)}
                     {bedDelta != null && wakeDelta != null && ", "}
-                    {wakeDelta != null && `${wakeDelta > 0 ? "+" : ""}${wakeDelta} min wake`}
-                    {" vs usual"}
+                    {wakeDelta != null && tr("{0}{1} min wake", wakeDelta > 0 ? "+" : "", wakeDelta)}
+                    {tr(" vs usual")}
                   </span>
                 )}
               </p>
-              <Hypnogram segments={lastNight.segments} />
+              <Hypnogram tr={tr} segments={lastNight.segments} />
             </div>
             <div className="sleep-hero-side">
-              <StageBreakdown night={lastNight} />
+              <StageBreakdown tr={tr} night={lastNight} />
             </div>
           </div>
           <div className="sleep-stats-row">
             <div className="sleep-stat-card">
-              <span className="sleep-stat-label">Consistency</span>
-              <ConsistencyGauge score={consistency} />
+              <span className="sleep-stat-label">{tr("Consistency")}</span>
+              <ConsistencyGauge tr={tr} score={consistency} />
             </div>
             <div className="sleep-stat-card">
-              <span className="sleep-stat-label">Sleep debt{hasShortNight ? " ⚠" : ""}</span>
+              <span className="sleep-stat-label">{tr("Sleep debt")}{hasShortNight ? " ⚠" : ""}</span>
               {debt !== null ? (
                 <div className={`sleep-debt ${debt > 0 ? "warn" : "good"}`}>
                   <strong>{debt > 0 ? `+${debt}h` : "0h"}</strong>
-                  <span>{debt > 0 ? "behind 8h target" : "on track"}</span>
+                  <span>{debt > 0 ? tr("behind 8h target") : tr("on track")}</span>
                 </div>
               ) : (
-                <p className="empty">Need more data.</p>
+                <p className="empty">{tr("Need more data.")}</p>
               )}
             </div>
             <div className="sleep-stat-card">
-              <span className="sleep-stat-label">Efficiency</span>
+              <span className="sleep-stat-label">{tr("Efficiency")}</span>
               {lastEfficiency !== null ? (
                 <div className="sleep-debt good">
                   <strong>{Math.round(lastEfficiency)}%</strong>
-                  <span>last night</span>
+                  <span>{tr("last night")}</span>
                 </div>
               ) : (
-                <p className="empty">No data.</p>
+                <p className="empty">{tr("No data.")}</p>
               )}
             </div>
             <div className="sleep-stat-card">
-              <span className="sleep-stat-label">Avg duration</span>
+              <span className="sleep-stat-label">{tr("Avg duration")}</span>
               <div className="sleep-debt">
-                <strong>{durationLabel(avgDuration)}</strong>
-                <span>{sleepTrend.dates.length} nights</span>
+                <strong>{durationLabel(avgDuration, tr)}</strong>
+                <span>{sleepTrend.dates.length} {tr("nights")}</span>
               </div>
             </div>
           </div>
@@ -296,9 +300,9 @@ export default async function DemoToday() {
         {/* ─── Activity demo ──────────────────────────────────────────── */}
         <section className="card col-5">
           <div className="card-title">
-            <span>Activity · today</span>
+            <span>{tr("Activity · today")}</span>
             <a href="/activity" className="btn btn-ghost" style={{ marginLeft: "auto", fontSize: "0.85rem" }}>
-              See your activity →
+              {tr("See your activity →")}
             </a>
           </div>
           <div className="activity-grid" style={{ gridTemplateColumns: "1fr", gap: "10px" }}>
@@ -308,15 +312,15 @@ export default async function DemoToday() {
                   <span className="activity-card-icon" aria-hidden>
                     {card.icon}
                   </span>
-                  <h2>{card.title}</h2>
+                  <h2>{tr.label(card.title)}</h2>
                 </div>
                 <div className="activity-card-value">
-                  <span className="activity-big">{card.value.toLocaleString()}</span>
-                  <span className="activity-unit">{card.unit}</span>
+                  <span className="activity-big">{card.value.toLocaleString(tr.locale)}</span>
+                  <span className="activity-unit">{tr.label(card.unit)}</span>
                 </div>
                 <div className="activity-card-foot mono">
                   <span>
-                    7d avg <strong>{card.avg.toLocaleString()}</strong> {card.unit}
+                    {tr("7d avg")} <strong>{card.avg.toLocaleString(tr.locale)}</strong> {tr.label(card.unit)}
                   </span>
                 </div>
               </article>
@@ -325,17 +329,17 @@ export default async function DemoToday() {
           <div className="activity-strain-card" style={{ marginTop: "10px", padding: "10px 0 0", borderTop: "1px solid var(--border)" }}>
             <div className={`activity-strain-value ${DEMO_STRAIN > 25 ? "up" : ""}`}>
               <strong>+{DEMO_STRAIN}%</strong>
-              <span>walking HR above resting</span>
+              <span>{tr("walking HR above resting")}</span>
             </div>
             <div className="activity-strain-meta mono" style={{ marginTop: 4 }}>
-              <span>Resting: {DEMO_RHR} bpm</span>
-              <span>Walking: {DEMO_WALK_HR} bpm</span>
+              <span>{tr("Resting:")} {DEMO_RHR} bpm</span>
+              <span>{tr("Walking:")} {DEMO_WALK_HR} bpm</span>
             </div>
           </div>
         </section>
       </div>
 
-      <footer className="foot">demo data · a believable 30-day story · nothing left this host</footer>
+      <footer className="foot">{tr("demo data · a believable 30-day story · nothing left this host")}</footer>
     </>
   );
 }

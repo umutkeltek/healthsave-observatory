@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useEffect, useState } from "react";
 
@@ -7,6 +8,7 @@ type Theme = "dark" | "light";
 // Toggles the data-theme on <html> and persists it. The no-flash inline script
 // in layout.tsx applies the saved theme before paint; this just flips it.
 export function ThemeToggle() {
+  const tr = usePageText();
  const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
@@ -30,8 +32,8 @@ export function ThemeToggle() {
       type="button"
       className="theme-toggle"
       onClick={toggle}
-      aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-      title="Toggle theme"
+      aria-label={tr("Switch to {0} mode", theme === "dark" ? tr("light") : tr("dark"))}
+      title={tr("Toggle theme")}
     >
       {/* Both icons render; CSS picks one from <html data-theme>, which the
           no-flash script sets before paint. Picking from state showed the

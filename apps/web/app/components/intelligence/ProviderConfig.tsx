@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import type { IntelligenceView } from "../../lib/api";
 import { CLOUD_PROVIDERS, OLLAMA_DEFAULT_BASE } from "./constants";
@@ -17,14 +18,15 @@ export function ProviderConfig({
   test: ConnectionTest;
   view: IntelligenceView;
 }) {
+  const tr = usePageText();
   const { mode } = form;
   return (
     <section className="intel-card">
-      <h3 className="intel-h">{mode === "local" ? "Local model" : "Cloud provider"}</h3>
+      <h3 className="intel-h">{mode === "local" ? tr("Local model") : tr("Cloud provider")}</h3>
 
       {mode === "cloud" && (
         <label className="field">
-          <span className="field-label">Provider</span>
+          <span className="field-label">{tr("Provider")}</span>
           <select
             className="field-input"
             value={form.provider}
@@ -32,7 +34,7 @@ export function ProviderConfig({
           >
             {CLOUD_PROVIDERS.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.label}
+                {tr.label(p.label)}
               </option>
             ))}
           </select>
@@ -40,7 +42,7 @@ export function ProviderConfig({
       )}
 
       <label className="field">
-        <span className="field-label">Model</span>
+        <span className="field-label">{tr("Model")}</span>
         <input
           className="field-input"
           value={form.model}
@@ -53,7 +55,7 @@ export function ProviderConfig({
       {mode === "local" && (
         <>
           <label className="field">
-            <span className="field-label">Base URL</span>
+            <span className="field-label">{tr("Base URL")}</span>
             <input
               className="field-input"
               value={form.baseUrl}
@@ -62,16 +64,16 @@ export function ProviderConfig({
               spellCheck={false}
             />
             <span className="field-hint">
-              Point at a model on your own machine. New here?{" "}
+              {tr("Point at a model on your own machine. New here?")}{" "}
               <button
                 type="button"
                 className="intel-link"
                 disabled={form.pending}
                 onClick={form.detect}
               >
-                Detect a local model
+                {tr("Detect a local model")}
               </button>{" "}
-              or run <code>deploy/local-ai/setup-local-ai.sh</code> to install one.
+              {tr("or run")} <code>deploy/local-ai/setup-local-ai.sh</code> {tr("to install one.")}
             </span>
           </label>
           {form.detectMsg && (
@@ -85,7 +87,7 @@ export function ProviderConfig({
 
       {mode === "cloud" && (
         <label className="field">
-          <span className="field-label">API key</span>
+          <span className="field-label">{tr("API key")}</span>
           <input
             className="field-input"
             type="password"
@@ -93,14 +95,14 @@ export function ProviderConfig({
             onChange={(e) => form.setApiKey(e.target.value)}
             placeholder={
               view.primary?.key_last4
-                ? `saved ${view.primary.key_last4} - leave blank to keep`
+                ? tr("saved {0} - leave blank to keep", view.primary.key_last4)
                 : "sk-…"
             }
             autoComplete="off"
             spellCheck={false}
           />
           <span className="field-hint">
-            Stored encrypted on your host. It is never shown again and never returned by the API.
+            {tr("Stored encrypted on your host. It is never shown again and never returned by the API.")}
           </span>
         </label>
       )}
@@ -112,12 +114,12 @@ export function ProviderConfig({
             className="intel-link"
             onClick={() => form.setAdvanced((v) => !v)}
           >
-            {form.advanced ? "Hide" : "Show"} advanced (temperature, max tokens, redaction)
+            {form.advanced ? tr("Hide") : tr("Show")} {tr("advanced (temperature, max tokens, redaction)")}
           </button>
           {form.advanced && (
             <div className="adv-grid">
               <label className="field">
-                <span className="field-label">Temperature</span>
+                <span className="field-label">{tr("Temperature")}</span>
                 <input
                   className="field-input"
                   value={form.temperature}
@@ -127,7 +129,7 @@ export function ProviderConfig({
                 />
               </label>
               <label className="field">
-                <span className="field-label">Max tokens</span>
+                <span className="field-label">{tr("Max tokens")}</span>
                 <input
                   className="field-input"
                   value={form.maxTokens}
@@ -142,7 +144,7 @@ export function ProviderConfig({
                   checked={form.redact}
                   onChange={(e) => form.setRedact(e.target.checked)}
                 />
-                <span>Redact identifiers from prompts before they leave (recommended)</span>
+                <span>{tr("Redact identifiers from prompts before they leave (recommended)")}</span>
               </label>
             </div>
           )}

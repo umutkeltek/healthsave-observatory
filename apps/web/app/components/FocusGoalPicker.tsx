@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useState, useTransition } from "react";
 
@@ -38,6 +39,7 @@ export const GOAL_PRESETS: FocusGoal[] = [
 ];
 
 export function FocusGoalPicker({ active }: { active: FocusGoal | null }) {
+  const tr = usePageText();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +49,7 @@ export function FocusGoalPicker({ active }: { active: FocusGoal | null }) {
       const result = await runAction(() =>
         active?.title === goal.title ? clearFocusGoalAction() : setFocusGoalAction(goal),
       );
-      if (!result.ok) setError(result.error ?? "Could not update the focus goal.");
+      if (!result.ok) setError(result.error ?? tr("Could not update the focus goal."));
     });
   };
 

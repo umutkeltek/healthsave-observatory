@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import type { FallbackDraft } from "./constants";
 import type { IntelligenceForm } from "./useIntelligenceForm";
@@ -12,13 +13,13 @@ function updateFallback(
 }
 
 export function FallbackChainEditor({ form }: { form: IntelligenceForm }) {
+  const tr = usePageText();
   const { fallbacks, setFallbacks } = form;
   return (
     <section className="intel-card">
-      <h3 className="intel-h">Fallbacks</h3>
+      <h3 className="intel-h">{tr("Fallbacks")}</h3>
       <p className="intel-sub">
-        Tried in order if the primary fails. Free OpenRouter models are flaky individually, so a
-        short chain is what makes them reliable.
+        {tr("Tried in order if the primary fails. Free OpenRouter models are flaky individually, so a short chain is what makes them reliable.")}
       </p>
       {fallbacks.map((fb, i) => (
         // biome-ignore lint: positional rows; drafts have no stable identity
@@ -27,14 +28,14 @@ export function FallbackChainEditor({ form }: { form: IntelligenceForm }) {
             className="field-input"
             value={fb.provider}
             onChange={(e) => updateFallback(setFallbacks, i, { provider: e.target.value })}
-            placeholder="provider"
+            placeholder={tr("provider")}
             spellCheck={false}
           />
           <input
             className="field-input fb-model"
             value={fb.model}
             onChange={(e) => updateFallback(setFallbacks, i, { model: e.target.value })}
-            placeholder="provider/model"
+            placeholder={tr("provider/model")}
             spellCheck={false}
           />
           <input
@@ -42,14 +43,14 @@ export function FallbackChainEditor({ form }: { form: IntelligenceForm }) {
             type="password"
             value={fb.apiKey}
             onChange={(e) => updateFallback(setFallbacks, i, { apiKey: e.target.value })}
-            placeholder="key (optional)"
+            placeholder={tr("key (optional)")}
             autoComplete="off"
           />
           <button
             type="button"
             className="fb-del"
             onClick={() => setFallbacks((p) => p.filter((_, j) => j !== i))}
-            aria-label="Remove fallback"
+            aria-label={tr("Remove fallback")}
           >
             ×
           </button>
@@ -60,7 +61,7 @@ export function FallbackChainEditor({ form }: { form: IntelligenceForm }) {
         className="intel-link"
         onClick={() => setFallbacks((p) => [...p, { provider: "openrouter", model: "", apiKey: "" }])}
       >
-        + Add fallback
+        {tr("+ Add fallback")}
       </button>
     </section>
   );

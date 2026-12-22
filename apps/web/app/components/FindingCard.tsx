@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // The FindingCard - the ONE card grammar the product speaks: a plain-language
 // claim as the headline, PROOF IN PLACE (the finding's metric drawn against its
 // own baseline via BaselineRibbon), the computed delta/effect/coverage/
@@ -26,16 +27,16 @@ import { BaselineRibbon } from "./BaselineRibbon";
 // below) instead of one uncached fetch per card.
 export const PROOF_RANGE = "30d";
 
-function fmtDate(iso: string | null): string {
+function fmtDate(iso: string | null, tr = english): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(tr.locale, { month: "short", day: "numeric" });
 }
 
 // A per-card label so N proof ribbons are distinguishable to assistive tech
 // (the ribbon's default label is identical for every figure on the page).
-function proofAriaLabel(card: FindingCardModel): string {
-  const claim = card.claim.length > 90 ? `${card.claim.slice(0, 89).trimEnd()}…` : card.claim;
-  return `${card.metric} — proof for: ${claim}`;
+function proofAriaLabel(card: FindingCardModel, tr = english): string {
+  const claim = tr.report(card.claim);
+  return tr("{0} — proof for: {1}", card.metric, claim);
 }
 
 type ViewProps = {
@@ -52,7 +53,7 @@ type ViewProps = {
   figure?: ReactNode;
 };
 
-export function FindingCardView({
+export function FindingCardView({ tr = english,
   card,
   values,
   hoverLabels,
@@ -61,8 +62,8 @@ export function FindingCardView({
   createdAt,
   title,
   figure,
-}: ViewProps) {
-  const chips = findingCardChips(card);
+}: ViewProps & { tr?: typeof english }) {
+  const chips = findingCardChips(card, tr);
   const plottable = values && values.length >= 2 && cardMetricIsPlottable(card.metric);
   const nq = card.next_question;
   const href = experimentHref(nq?.experiment_candidate ?? null);
@@ -72,32 +73,32 @@ export function FindingCardView({
     <article className="card fc">
       <header className="fc-head">
         <span className="fc-metric">
-          {title ?? userFindingTitle({ ...FALLBACK_FINDING, metric: card.metric, finding_type: card.finding_type })}
+          {title ?? userFindingTitle({ ...FALLBACK_FINDING, metric: card.metric, finding_type: card.finding_type }, tr)}
         </span>
-        {createdAt && <span className="fc-when mono">{fmtDate(createdAt)}</span>}
+        {createdAt && <span className="fc-when mono">{fmtDate(createdAt, tr)}</span>}
       </header>
 
-      <h3 className="fc-claim">{card.claim}</h3>
+      <h3 className="fc-claim">{tr.report(card.claim)}</h3>
 
       {figure ? (
         <div className="fc-fig">{figure}</div>
       ) : plottable ? (
         <div className="fc-fig">
-          <BaselineRibbon
+          <BaselineRibbon tr={tr}
             values={values as number[]}
             anomalies={[]}
-            axis={[card.baseline_window?.label ?? "baseline", card.current_window?.label ?? "now"]}
+            axis={[tr.report(card.baseline_window?.label ?? "baseline"), tr.report(card.current_window?.label ?? "now")]}
             hoverLabels={hoverLabels}
             unit={unit}
             live={live}
-            ariaLabel={proofAriaLabel(card)}
+            ariaLabel={proofAriaLabel(card, tr)}
           />
         </div>
       ) : (
         <p className="fc-nofig">
           {cardMetricIsPlottable(card.metric)
-            ? "Proof series not available for this window."
-            : "A relationship between two signals — see the pair on Relationships."}
+            ? tr("Proof series not available for this window.")
+            : tr("A relationship between two signals — see the pair on Relationships.")}
         </p>
       )}
 
@@ -105,7 +106,7 @@ export function FindingCardView({
         <ul className="fc-chips">
           {chips.map((chip) => (
             <li key={chip.key} className={`fc-chip fc-chip-${chip.tone}`}>
-              <span className="fc-chip-k">{chip.label}</span>
+              <span className="fc-chip-k">{tr.label(chip.label)}</span>
               <span className="fc-chip-v mono">{chip.value}</span>
             </li>
           ))}
@@ -114,13 +115,13 @@ export function FindingCardView({
 
       {drilldown && (
         <details className="fc-drill">
-          <summary>Limitations &amp; confounders</summary>
+          <summary>{tr("Limitations & confounders")}</summary>
           {card.confounders.length > 0 && (
             <ul className="fc-confounders">
               {card.confounders.map((c) => (
                 <li key={`${c.kind}-${c.description}`}>
-                  <span className="fc-confounder-kind">{c.kind.replace(/_/g, " ")}</span>
-                  <span>{c.description}</span>
+                  <span className="fc-confounder-kind">{tr.label(c.kind.replace(/_/g, " "))}</span>
+                  <span>{tr.report(c.description)}</span>
                 </li>
               ))}
             </ul>
@@ -128,7 +129,7 @@ export function FindingCardView({
           {card.limitations.length > 0 && (
             <ul className="fc-limitations">
               {card.limitations.map((l) => (
-                <li key={l}>{l}</li>
+                <li key={l}>{tr.report(l)}</li>
               ))}
             </ul>
           )}
@@ -137,11 +138,11 @@ export function FindingCardView({
 
       {nq && (
         <div className="fc-next">
-          <span className="fc-next-label">Next question</span>
-          <p className="fc-next-prose">{nq.prose}</p>
+          <span className="fc-next-label">{tr("Next question")}</span>
+          <p className="fc-next-prose">{tr.report(nq.prose)}</p>
           {href && (
             <a className="btn fc-next-cta" href={href}>
-              Propose an experiment →
+              {tr("Propose an experiment →")}
             </a>
           )}
         </div>
@@ -168,7 +169,7 @@ const FALLBACK_FINDING = {
 // component no longer does its own fetch, so a page of cards costs one series
 // request, not N. A missing series (unreachable backend, correlation-pair
 // metric, or thin window) drops the figure only; the card still renders.
-function proofFigureProps(card: FindingCardModel, series: MetricSeries | null) {
+function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, tr = english) {
   if (!series || !cardMetricIsPlottable(card.metric)) {
     return { values: null as number[] | null, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
   }
@@ -176,21 +177,21 @@ function proofFigureProps(card: FindingCardModel, series: MetricSeries | null) {
   const last = points.at(-1);
   return {
     values: points.map((p) => p.value as number),
-    hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString()),
+    hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString(tr.locale)),
     unit: series.metric.canonical_unit ?? points.find((p) => p.unit)?.unit ?? null,
     live: last ? Date.now() - new Date(last.t).getTime() < 24 * 3_600_000 : false,
   };
 }
 
 // Pure card: the caller resolves the proof series (batched) and passes it in.
-export function FindingCard({ finding, series }: { finding: Finding; series: MetricSeries | null }) {
+export function FindingCard({ tr = english, finding, series }: { finding: Finding; series: MetricSeries | null } & { tr?: typeof english }) {
   const card = finding.card;
   if (!card) return null; // legacy findings render via EvidenceCard
 
-  const { values, hoverLabels, unit, live } = proofFigureProps(card, series);
+  const { values, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
 
   return (
-    <FindingCardView
+    <FindingCardView tr={tr}
       card={card}
       values={values}
       hoverLabels={hoverLabels}

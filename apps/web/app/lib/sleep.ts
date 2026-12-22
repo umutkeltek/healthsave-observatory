@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { SeriesPoint } from "./api";
 
 // A single sleep night, derived from raw sleep.stage samples.
@@ -299,7 +300,7 @@ export function sleepTrends(nights: SleepNight[]): SleepTrend {
 // than one sleep session (a nap and the night, or a split night), the longest
 // is shown and the day says so; durations are never averaged or summed here.
 export function nightlyDurations(
-  nights: Pick<SleepNight, "date" | "durationMin">[],
+  nights: Pick<SleepNight, "date" | "durationMin">[], tr = english,
 ): { date: string; value: number; note?: string }[] {
   const byDate = new Map<string, number[]>();
   for (const night of nights) {
@@ -312,34 +313,34 @@ export function nightlyDurations(
     .map(([date, durations]) => ({
       date,
       value: Math.max(...durations),
-      ...(durations.length > 1 ? { note: `longest of ${durations.length} sleep sessions` } : {}),
+      ...(durations.length > 1 ? { note: tr("longest of {0} sleep sessions", durations.length) } : {}),
     }));
 }
 
 // "Last night" only when the night actually ended within the last 36 hours;
 // an older one (the all-time fallback, or a gap in syncing) says when it was.
-export function nightLabel(night: Pick<SleepNight, "wakeTime">, now: number): string {
+export function nightLabel(night: Pick<SleepNight, "wakeTime">, now: number, tr = english): string {
   const ended = Date.parse(night.wakeTime);
-  if (Number.isFinite(ended) && now - ended <= 36 * 3_600_000) return "Last night";
+  if (Number.isFinite(ended) && now - ended <= 36 * 3_600_000) return tr("Last night");
   const date = Number.isFinite(ended)
-    ? new Date(ended).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    ? new Date(ended).toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
     : night.wakeTime;
-  return `Latest night · ${date}`;
+  return tr("Latest night · {0}", date);
 }
 
-export function bedtimeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, {
+export function bedtimeLabel(iso: string, tr = english): string {
+  return new Date(iso).toLocaleTimeString(tr.locale, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   });
 }
 
-export function durationLabel(minutes: number): string {
+export function durationLabel(minutes: number, tr = english): string {
   const rounded = Math.max(0, Math.round(minutes));
   const h = Math.floor(rounded / 60);
   const m = rounded % 60;
-  return `${h}h ${m}m`;
+  return tr("{0}h {1}m", h, m);
 }
 
 export const STAGE_COLOR: Record<string, string> = {

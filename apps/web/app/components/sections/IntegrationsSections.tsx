@@ -1,3 +1,5 @@
+import { english } from "../../lib/pageText";
+import { getPageText } from "../../lib/i18n.server";
 // Integrations page section: live source/destination posture from v2 reads.
 import Link from "next/link";
 
@@ -30,7 +32,7 @@ const KNOWN_SOURCES: Record<string, { name: string; kind: string }> = {
 
 type ReadinessSource = NonNullable<Readiness["sources"]>[number];
 
-export function sourceCard(source: SourceView, ingest: ReadinessSource | undefined): IntegrationCard {
+export function sourceCard(source: SourceView, ingest: ReadinessSource | undefined, tr = english): IntegrationCard {
   const known = KNOWN_SOURCES[source.plugin_id];
   return {
     key: source.plugin_id,
@@ -38,13 +40,14 @@ export function sourceCard(source: SourceView, ingest: ReadinessSource | undefin
     kind: known?.kind ?? "source",
     state: freshness(source.last_seen_at).stale ? "stale" : "connected",
     detail: ingest
-      ? `${ingest.observation_count.toLocaleString()} observations received.`
-      : "Source identity exists; no readiness aggregate yet.",
-    meta: `last seen ${agoLabel(source.last_seen_at)}`,
+      ? tr("{0} observations received.", ingest.observation_count.toLocaleString(tr.locale))
+      : tr("Source identity exists; no readiness aggregate yet."),
+    meta: tr("last seen {0}", agoLabel(source.last_seen_at, tr)),
   };
 }
 
 export async function IntegrationsSection() {
+  const tr = await getPageText();
   const [sources, readiness, privacy] = await Promise.all([
     safeSources(),
     safeReadiness(),
@@ -53,7 +56,7 @@ export async function IntegrationsSection() {
   const ingestBySource = new Map((readiness?.sources ?? []).map((s) => [s.source_plugin_id ?? "", s]));
 
   const connected: IntegrationCard[] = (sources ?? []).map((source) =>
-    sourceCard(source, ingestBySource.get(source.plugin_id)),
+    sourceCard(source, ingestBySource.get(source.plugin_id), tr),
   );
 
   // A failed privacy read is "unknown", not "off" (Settings does the same).
@@ -61,123 +64,121 @@ export async function IntegrationsSection() {
   const routes: IntegrationCard[] = [
     {
       key: "narrator",
-      name: "Narrator",
+      name: tr("Narrator"),
       kind: "destination · briefs",
       state: "narrator",
       detail:
         !privacy || narrator === "unknown"
-          ? "Narrator state unknown: the privacy settings could not be read."
+          ? tr("Narrator state unknown: the privacy settings could not be read.")
           : narrator === "off"
-            ? "Off. Findings remain computed evidence only."
-            : `${privacy.provider} (${privacy.is_local ? "local" : "cloud"}). Cloud egress ${
-                privacy.cloud_active ? "active" : "blocked"
-              }.`,
+            ? tr("Off. Findings remain computed evidence only.")
+            : tr("{0} ({1}). Cloud egress {2}.", privacy.provider, tr.label(privacy.is_local ? "local" : "cloud"), tr.label(privacy.cloud_active ? "active" : "blocked")),
       href: "/intelligence",
-      hrefLabel: "Manage",
+      hrefLabel: tr("Manage"),
     },
     {
       key: "ha-mqtt",
       name: "Home Assistant",
       kind: "destination · MQTT",
       state: "host",
-      detail: "Publishes canonical streams to your broker from the host bridge.",
-      meta: "configured in compose",
+      detail: tr("Publishes canonical streams to your broker from the host bridge."),
+      meta: tr("configured in compose"),
     },
     {
       key: "grafana",
       name: "Grafana",
       kind: "destination · dashboards",
       state: "host",
-      detail: "Optional power-user dashboards over the same canonical store.",
-      meta: "bundled service · port 3300",
+      detail: tr("Optional power-user dashboards over the same canonical store."),
+      meta: tr("bundled service · port 3300"),
     },
     {
       key: "export",
-      name: "CSV and JSON",
+      name: tr("CSV and JSON"),
       kind: "destination · export",
       state: "connected",
-      detail: "Export every metric through /api/v2/export. Your data remains portable.",
+      detail: tr("Export every metric through /api/v2/export. Your data remains portable."),
     },
   ];
 
   const availableAll: IntegrationCard[] = [
     {
       key: "health-connect",
-      name: "Android Health Connect",
+      name: tr("Android Health Connect"),
       kind: "source · Android app",
       state: "available",
-      detail: "In development. Same HealthSave wire contract as iOS.",
+      detail: tr("In development. Same HealthSave wire contract as iOS."),
     },
     {
       key: "webhook",
-      name: "Generic webhook",
+      name: tr("Generic webhook"),
       kind: "source · custom ingest",
       state: "available",
-      detail: "Planned ingest for scales, cuffs, CSV imports, and scripts.",
+      detail: tr("Planned ingest for scales, cuffs, CSV imports, and scripts."),
     },
   ];
   const available = availableAll.filter((card) => !connected.some((c) => c.key === card.key));
 
   return (
     <>
-      <div className="section-label">Sources, data in</div>
+      <div className="section-label">{tr("Sources, data in")}</div>
       <section className="grid intg-grid">
         {connected.length === 0 && (
           <article className="card">
-            <h2>No sources yet</h2>
+            <h2>{tr("No sources yet")}</h2>
             <p className="empty">
               {sources === null
-                ? "Backend unreachable. Source state is unknown."
-                : "Point the HealthSave app at this server to connect your first source."}
+                ? tr("Backend unreachable. Source state is unknown.")
+                : tr("Point the HealthSave app at this server to connect your first source.")}
             </p>
           </article>
         )}
 
         {connected.map((card) => (
-          <IntegrationTile key={card.key} card={card} />
+          <IntegrationTile tr={tr} key={card.key} card={card} />
         ))}
 
         {available.map((card) => (
-          <IntegrationTile key={card.key} card={card} />
+          <IntegrationTile tr={tr} key={card.key} card={card} />
         ))}
       </section>
 
-      <div className="section-label">Destinations, data out</div>
+      <div className="section-label">{tr("Destinations, data out")}</div>
       <section className="grid intg-grid">
         {routes.map((card) => (
-          <IntegrationTile key={card.key} card={card} />
+          <IntegrationTile tr={tr} key={card.key} card={card} />
         ))}
       </section>
 
       <section className="lead">
         <p className="meta">
-          Per-device provenance lives in <Link href="/sources">Sources</Link>. Egress policy lives in{" "}
-          <Link href="/privacy">Privacy</Link>.
+          {tr("Per-device provenance lives in")} <Link href="/sources">{tr("Sources")}</Link>{tr(". Egress policy lives in")}{" "}
+          <Link href="/privacy">{tr("Privacy")}</Link>.
         </p>
       </section>
     </>
   );
 }
 
-function IntegrationTile({ card }: { card: IntegrationCard }) {
+function IntegrationTile({ tr = english, card }: { card: IntegrationCard } & { tr?: typeof english }) {
   const badge =
     card.state === "connected"
       ? { label: "connected", cls: "intg-on" }
       : card.state === "stale"
-        ? { label: "not syncing", cls: "intg-stale" }
+        ? { label: tr("not syncing"), cls: "intg-stale" }
       : card.state === "narrator"
         ? { label: "manageable", cls: "intg-manage" }
         : card.state === "host"
-          ? { label: "on host", cls: "intg-host" }
+          ? { label: tr("on host"), cls: "intg-host" }
           : { label: "coming", cls: "intg-soon" };
 
   return (
     <article className="card intg-card">
       <div className="intg-head">
-        <h2>{card.name}</h2>
-        <span className={`intg-badge ${badge.cls}`}>{badge.label}</span>
+        <h2>{tr.label(card.name)}</h2>
+        <span className={`intg-badge ${badge.cls}`}>{tr.label(badge.label)}</span>
       </div>
-      <div className="intg-kind mono">{card.kind}</div>
+      <div className="intg-kind mono">{tr.label(card.kind)}</div>
       <p className="intg-detail">{card.detail}</p>
 
       {card.meta && <div className="meta">{card.meta}</div>}
@@ -185,7 +186,7 @@ function IntegrationTile({ card }: { card: IntegrationCard }) {
       {card.href && (
         <div className="exp-action">
           <Link className="btn btn-ghost" href={card.href}>
-            {card.hrefLabel ?? "Open"}
+            {card.hrefLabel ?? tr("Open")}
           </Link>
         </div>
       )}

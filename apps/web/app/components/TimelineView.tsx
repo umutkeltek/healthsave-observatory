@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { ReactNode } from "react";
 
 import type { Finding, Moment } from "../lib/api";
@@ -150,20 +151,20 @@ function findingTitle(finding: Finding): string {
   return legacyClaim ?? `${finding.finding_type ?? "finding"} · ${finding.metric ?? ""}`;
 }
 
-export function TimelineView({
+export function TimelineView({ tr = english,
   moments,
   findings,
 }: {
   moments: Moment[];
   findings: Finding[];
-}) {
+} & { tr?: typeof english }) {
   const events = eventsFrom(moments, findings);
 
   return (
     <article className="card">
       {events.length === 0 ? (
         <p className="empty">
-          No moments or findings yet. Add a moment to build your personal timeline.
+          {tr("No moments or findings yet. Add a moment to build your personal timeline.")}
         </p>
       ) : (
         <div className="timeline-scroll">
@@ -182,7 +183,7 @@ export function TimelineView({
                         <p className="meta">{moment.note}</p>
                       )}
                       {moment.created_at && (
-                        <span className="mono timeline-date">{agoLabel(moment.created_at)}</span>
+                        <span className="mono timeline-date">{agoLabel(moment.created_at, tr)}</span>
                       )}
                     </div>
                   </li>
@@ -194,7 +195,7 @@ export function TimelineView({
                   <FindingIcon />
                   <div>
                     <strong>{findingTitle(finding)}</strong>
-                    <span className="mono timeline-date">{agoLabel(finding.created_at!)}</span>
+                    <span className="mono timeline-date">{agoLabel(finding.created_at!, tr)}</span>
                   </div>
                 </li>
               );

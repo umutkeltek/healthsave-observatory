@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
@@ -39,6 +40,7 @@ export function ParticipantSelect({
   notice?: ParticipantNotice;
   clearCookie?: boolean;
 }) {
+  const tr = usePageText();
   const { dict } = useI18n();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -93,7 +95,7 @@ export function ParticipantSelect({
   return (
     <div className="participant-switcher">
       <label className="filter-label" htmlFor={`${noteId}-select`}>
-        {dict.participants.label}
+        {tr.label(dict.participants.label)}
       </label>
       <select
         id={`${noteId}-select`}

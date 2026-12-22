@@ -1,3 +1,4 @@
+import { getPageText } from "../../lib/i18n.server";
 // The Data explorer, split into independently-streamed async sections (same
 // pattern as TodaySections). The explorer grid is the heavy read; readiness
 // and export ride their own boundaries so a slow coverage aggregate never
@@ -96,6 +97,7 @@ export function sortCards(cards: Card[], sort: string): Card[] {
 }
 
 export async function ExplorerSection({ filters }: { filters: DataFilters }) {
+  const tr = await getPageText();
   const { metricSel, categorySel, sourceSel, deviceSel, sortSel, range } = filters;
 
   const [metrics, streams, analyticalTime] = await Promise.all([
@@ -247,20 +249,20 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
         }}
       />
 
-      <SourceDistribution dist={dist} sourceLabels={sourceLabels} />
+      <SourceDistribution tr={tr} dist={dist} sourceLabels={sourceLabels} />
 
       {unknownMetric ? (
-        <p className="empty">No signal called “{metricSel}”. Pick one from the filter above.</p>
+        <p className="empty">{tr("No signal called “")}{metricSel}{tr("”. Pick one from the filter above.")}</p>
       ) : (
         <div className="section-label">
           {metrics === null
-            ? "Metrics"
-            : `${visible.length} metric${visible.length === 1 ? "" : "s"} · ${rangeLabel(range)}${sourceSel ? ` · ${sourceSel}` : ""}${deviceSel ? ` · ${streamLabels.get(deviceSel) ?? deviceSel}` : ""}`}
+            ? tr("Metrics")
+            : tr("{0} metric{1} · {2}{3}{4}", visible.length, visible.length === 1 ? "" : tr.pt ? "es" : "s", tr.label(rangeLabel(range)), sourceSel ? ` · ${sourceSel}` : "", deviceSel ? ` · ${streamLabels.get(deviceSel) ?? deviceSel}` : "")}
         </div>
       )}
       <section className="grid">
         {cards.map(({ metric, series }) => (
-          <MetricCard
+          <MetricCard tr={tr}
             key={metric.id}
             series={series}
             fallbackTitle={metric.display_name}
@@ -268,17 +270,17 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
             sourceLabels={deviceLabels}
           />
         ))}
-        {isDefault && <SleepCard series={sleep} />}
+        {isDefault && <SleepCard tr={tr} series={sleep} />}
       </section>
 
       {patternsUnavailable && !unknownMetric && (
         <>
-          <div className="section-label">Patterns · {patternsUnavailable.metric.display_name}</div>
+          <div className="section-label">{tr("Patterns ·")} {tr.label(patternsUnavailable.metric.display_name)}</div>
           <article className="card">
             <p className="empty">
               {patternsUnavailable.reason === "not-found"
-                ? `No signal called “${patternsUnavailable.metric.id}” on this Observatory. Pick one from the filter above.`
-                : "The Observatory API did not answer, so patterns for this signal cannot be shown right now."}
+                ? tr("No signal called “{0}” on this Observatory. Pick one from the filter above.", patternsUnavailable.metric.id)
+                : tr("The Observatory API did not answer, so patterns for this signal cannot be shown right now.")}
             </p>
           </article>
         </>
@@ -286,17 +288,17 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
 
       {patterns && !unknownMetric && (
         <>
-          <div className="section-label">Patterns · {patterns.metric.display_name}</div>
+          <div className="section-label">{tr("Patterns ·")} {tr.label(patterns.metric.display_name)}</div>
           <div className="today-grid prov-grid">
             <article className="card col-8">
-              <div className="card-title">When in the week</div>
-              <p className="meta">{timeBasisLabel(timeBasis)}</p>
-              <HeatmapChart cells={weekHourPivot(patterns.points, "mean", timeBasis)} unit={patterns.unit} />
+              <div className="card-title">{tr("When in the week")}</div>
+              <p className="meta">{timeBasisLabel(timeBasis, tr)}</p>
+              <HeatmapChart tr={tr} cells={weekHourPivot(patterns.points, "mean", timeBasis)} unit={patterns.unit} />
             </article>
             <article className="card col-4">
-              <div className="card-title">By weekday</div>
-              <p className="meta">{timeBasisLabel(timeBasis)}</p>
-              <DayOfWeekChart
+              <div className="card-title">{tr("By weekday")}</div>
+              <p className="meta">{timeBasisLabel(timeBasis, tr)}</p>
+              <DayOfWeekChart tr={tr}
                 cells={dayOfWeekPivot(patterns.points, "mean", timeBasis)}
                 unit={patterns.unit}
                 todayDow={currentAnalyticalDayOfWeek(timeBasis)}
@@ -304,12 +306,12 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
             </article>
             {patterns.isHr && (
               <article className="card col-12">
-                <div className="card-title">Heart-rate zones</div>
-                <ZoneBar zones={hrZoneHistogram(patterns.points)} />
+                <div className="card-title">{tr("Heart-rate zones")}</div>
+                <ZoneBar tr={tr} zones={hrZoneHistogram(patterns.points)} />
               </article>
             )}
             <article className="card col-12">
-              <div className="card-title">Recent readings</div>
+              <div className="card-title">{tr("Recent readings")}</div>
               <DataTable points={patterns.points} unit={patterns.unit} sourceLabels={sourceLabels} />
             </article>
           </div>
@@ -320,26 +322,28 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
 }
 
 export async function DataReadinessSection() {
+  const tr = await getPageText();
   const readiness = await safeReadiness();
   const sparklines = await loadReadinessSparklines(readiness);
   return (
     <>
       <div className="section-label" style={{ marginTop: 36 }}>
-        Data readiness
+        {tr("Data readiness")}
       </div>
       <section className="lead">
-        <ReadinessCard readiness={readiness} sparklines={sparklines} />
+        <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} />
       </section>
     </>
   );
 }
 
 export async function DataExportSection() {
+  const tr = await getPageText();
   const exportMetrics = await safeExportMetrics();
   return (
     <>
       <div className="section-label" style={{ marginTop: 36 }}>
-        Take it with you
+        {tr("Take it with you")}
       </div>
       <section className="lead">
         <ExportCard metrics={exportMetrics} />

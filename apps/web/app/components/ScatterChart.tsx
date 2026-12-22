@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // Day-aligned scatter for the Relationships explorer: one dot per shared UTC
 // day, x = metric A's day mean, y = metric B's. Pure presentational - the page
 // computes the pairs (lib/analytics alignDaily); this only draws them. Now on a
@@ -18,7 +19,7 @@ const M = { l: 46, r: 16, t: 14, b: 34 };
 const PLOT_W = W - M.l - M.r;
 const PLOT_H = H - M.t - M.b;
 
-export function ScatterChart({
+export function ScatterChart({ tr = english,
   pairs,
   xLabel,
   yLabel,
@@ -26,9 +27,9 @@ export function ScatterChart({
   pairs: AlignedPair[];
   xLabel: string;
   yLabel: string;
-}) {
+} & { tr?: typeof english }) {
   if (pairs.length < 2) {
-    return <p className="empty">Not enough shared days to draw a scatter.</p>;
+    return <p className="empty">{tr("Not enough shared days to draw a scatter.")}</p>;
   }
   const xs = pairs.map((p) => p.a);
   const ys = pairs.map((p) => p.b);
@@ -55,7 +56,7 @@ export function ScatterChart({
         className="scatter-svg"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`Scatter: ${xLabel} vs ${yLabel}, ${pairs.length} shared days`}
+        aria-label={tr("Scatter: {0} vs {1}, {2} shared days", xLabel, yLabel, pairs.length)}
       >
         {/* horizontal gridlines + y tick labels */}
         {yt.map((t) => (

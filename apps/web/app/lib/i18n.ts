@@ -402,7 +402,7 @@ export const dictionaries = {
         "mostra no menu as páginas de uso diário. O modo {observatory} mostra todas as páginas. Nos dois modos, você pode abrir qualquer página pelo endereço.",
       languageTitle: "Idioma",
       languageHint:
-        "Escolha o idioma dos menus, dos títulos das páginas e dos controles compartilhados. Parte do conteúdo ainda está em inglês.",
+        "Escolha o idioma do painel. Alterar o idioma mantém seu fuso horário e seus dados.",
       pinnedSignals: "Indicadores fixados",
       noPinned:
         "Sem indicadores fixados, Hoje mostra a seleção padrão. Marque a estrela de um indicador na {library} para personalizar a página.",

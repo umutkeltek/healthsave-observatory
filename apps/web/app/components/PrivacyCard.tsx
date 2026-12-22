@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import { isNarratorOff, type EgressClass, type Privacy } from "../lib/api";
 
 const CLASS_LABELS: Record<string, string> = {
@@ -22,11 +23,11 @@ function label(payloadClass: string): string {
   return CLASS_LABELS[payloadClass] ?? payloadClass.replace(/_/g, " ");
 }
 
-function description(payloadClass: string): string {
-  return CLASS_COPY[payloadClass] ?? "Classified by the Observatory egress policy.";
+function description(payloadClass: string, tr = english): string {
+  return CLASS_COPY[payloadClass] ?? tr("Classified by the Observatory egress policy.");
 }
 
-function normalizeRows(privacy: Privacy): EgressClass[] {
+function normalizeRows(privacy: Privacy, tr = english): EgressClass[] {
   const byClass = new Map<string, EgressClass>();
   for (const row of privacy.egress) byClass.set(row.payload_class, row);
 
@@ -34,7 +35,7 @@ function normalizeRows(privacy: Privacy): EgressClass[] {
     payload_class: "raw_observations",
     allowed: false,
     leaves_host: Boolean(privacy.raw_observations_leave_host),
-    reason: "Raw observations are categorically blocked from cloud egress.",
+    reason: tr("Raw observations are categorically blocked from cloud egress."),
   });
 
   return [
@@ -43,120 +44,120 @@ function normalizeRows(privacy: Privacy): EgressClass[] {
   ];
 }
 
-function rowStatus(row: EgressClass, privacy: Privacy): { label: string; tone: string } {
-  if (row.leaves_host) return { label: `Leaves to ${privacy.provider}`, tone: "leaves" };
-  if (row.allowed && privacy.is_local) return { label: "Allowed locally", tone: "onhost" };
-  if (row.allowed) return { label: "Eligible, blocked now", tone: "blocked" };
-  return { label: "Blocked", tone: "blocked" };
+function rowStatus(row: EgressClass, privacy: Privacy, tr = english): { label: string; tone: string } {
+  if (row.leaves_host) return { label: tr("Leaves to {0}", privacy.provider), tone: "leaves" };
+  if (row.allowed && privacy.is_local) return { label: tr("Allowed locally"), tone: "onhost" };
+  if (row.allowed) return { label: tr("Eligible, blocked now"), tone: "blocked" };
+  return { label: tr("Blocked"), tone: "blocked" };
 }
 
-function policyReason(row: EgressClass, privacy: Privacy): string {
+function policyReason(row: EgressClass, privacy: Privacy, tr = english): string {
   if (row.payload_class === "raw_observations") {
-    return "Raw readings are never eligible for cloud narration.";
+    return tr("Raw readings are never eligible for cloud narration.");
   }
   if (row.leaves_host && row.payload_class === "prompt") {
     return privacy.cloud_prompt_redaction === false
-      ? "Built from derived findings after consent. Prompt redaction is off."
-      : "Built from redacted derived findings after consent.";
+      ? tr("Built from derived findings after consent. Prompt redaction is off.")
+      : tr("Built from redacted derived findings after consent.");
   }
   if (row.leaves_host) {
-    return "Allowed because cloud narration is active and consented.";
+    return tr("Allowed because cloud narration is active and consented.");
   }
   if (row.allowed && privacy.is_local) {
-    return "Allowed only inside the local route.";
+    return tr("Allowed only inside the local route.");
   }
   if (row.allowed) {
-    return "Eligible by class, but no bytes leave while cloud egress is off.";
+    return tr("Eligible by class, but no bytes leave while cloud egress is off.");
   }
-  return "Denied by the default-deny egress policy.";
+  return tr("Denied by the default-deny egress policy.");
 }
 
-function postureTitle(privacy: Privacy): string {
-  if (isNarratorOff(privacy.provider)) return "On-host only";
-  if (privacy.is_local) return "Local narration";
-  if (privacy.cloud_active) return "Cloud narration active";
-  return "Cloud provider configured, egress off";
+function postureTitle(privacy: Privacy, tr = english): string {
+  if (isNarratorOff(privacy.provider)) return tr("On-host only");
+  if (privacy.is_local) return tr("Local narration");
+  if (privacy.cloud_active) return tr("Cloud narration active");
+  return tr("Cloud provider configured, egress off");
 }
 
-export function PrivacyCard({ privacy }: { privacy: Privacy | null }) {
+export function PrivacyCard({ tr = english, privacy }: { privacy: Privacy | null } & { tr?: typeof english }) {
   if (privacy === null) {
     return (
       <article className="card privacy">
-        <h2>What Leaves This Host</h2>
-        <p className="empty">Backend unreachable. Start HealthSave Observatory to see egress posture.</p>
+        <h2>{tr("What Leaves This Host")}</h2>
+        <p className="empty">{tr("Backend unreachable. Start HealthSave Observatory to see egress posture.")}</p>
       </article>
     );
   }
 
   const narratorOff = isNarratorOff(privacy.provider);
   const local = narratorOff || privacy.is_local || !privacy.cloud_active;
-  const rows = normalizeRows(privacy);
-  const leaving = rows.filter((row) => row.leaves_host).map((row) => label(row.payload_class));
+  const rows = normalizeRows(privacy, tr);
+  const leaving = rows.filter((row) => row.leaves_host).map((row) => tr.label(label(row.payload_class)));
   const redaction = privacy.cloud_prompt_redaction ?? true;
   const detail = narratorOff
-    ? "No narrator is configured. Findings are computed locally and no prompt is assembled."
+    ? tr("No narrator is configured. Findings are computed locally and no prompt is assembled.")
     : privacy.is_local
-      ? `Narration runs locally through ${privacy.provider}. No health data leaves this host.`
+      ? tr("Narration runs locally through {0}. No health data leaves this host.", privacy.provider)
       : privacy.cloud_active
-        ? `Only policy-approved, derived classes leave for ${privacy.provider}. Raw observations remain blocked.`
-        : `${privacy.provider} is configured, but cloud egress is off. Nothing currently leaves this host.`;
+        ? tr("Only policy-approved, derived classes leave for {0}. Raw observations remain blocked.", privacy.provider)
+        : tr("{0} is configured, but cloud egress is off. Nothing currently leaves this host.", privacy.provider);
 
   return (
     <article className="card privacy">
       <div className="card-head split">
         <div>
-          <h2>What Leaves This Host</h2>
+          <h2>{tr("What Leaves This Host")}</h2>
           <p className="card-subtitle">{detail}</p>
         </div>
         <span className={`badge ${local ? "ready" : "waiting"}`}>
-          {postureTitle(privacy)}
+          {postureTitle(privacy, tr)}
         </span>
       </div>
 
       <div className="privacy-kpis">
         <div>
-          <span>Raw observations</span>
-          <strong>Blocked</strong>
+          <span>{tr("Raw observations")}</span>
+          <strong>{tr("Blocked")}</strong>
         </div>
         <div>
-          <span>Current destination</span>
-          <strong>{narratorOff ? "none" : privacy.provider}</strong>
+          <span>{tr("Current destination")}</span>
+          <strong>{narratorOff ? tr("none") : privacy.provider}</strong>
         </div>
         <div>
-          <span>Cloud egress</span>
-          <strong>{privacy.cloud_active ? "active" : "off"}</strong>
+          <span>{tr("Cloud egress")}</span>
+          <strong>{tr.label(privacy.cloud_active ? "active" : "off")}</strong>
         </div>
         <div>
-          <span>Prompt redaction</span>
-          <strong>{redaction ? "on" : "off"}</strong>
+          <span>{tr("Prompt redaction")}</span>
+          <strong>{tr.label(redaction ? "on" : "off")}</strong>
         </div>
       </div>
 
-      <div className="policy-list" aria-label="Egress policy by payload class">
+      <div className="policy-list" aria-label={tr("Egress policy by payload class")}>
         {rows.map((row) => {
-          const status = rowStatus(row, privacy);
+          const status = rowStatus(row, privacy, tr);
           return (
             <div className="policy-row" key={row.payload_class}>
               <div>
-                <strong>{label(row.payload_class)}</strong>
-                <span>{description(row.payload_class)}</span>
+                <strong>{tr.label(label(row.payload_class))}</strong>
+                <span>{tr.label(description(row.payload_class, tr))}</span>
               </div>
-              <span className={`policy-status ${status.tone}`}>{status.label}</span>
-              <p>{policyReason(row, privacy)}</p>
+              <span className={`policy-status ${status.tone}`}>{tr.label(status.label)}</span>
+              <p>{policyReason(row, privacy, tr)}</p>
             </div>
           );
         })}
       </div>
 
-      <div className="chips privacy-leaving" aria-label="Classes leaving host now">
+      <div className="chips privacy-leaving" aria-label={tr("Classes leaving host now")}>
         {leaving.length > 0 ? (
           leaving.map((name) => <span className="chip" key={name}>{name}</span>)
         ) : (
-          <span className="chip">No classes leave this host now</span>
+          <span className="chip">{tr("No classes leave this host now")}</span>
         )}
       </div>
 
-      <div className="assurance">Raw observations never leave host.</div>
+      <div className="assurance">{tr("Raw observations never leave host.")}</div>
     </article>
   );
 }

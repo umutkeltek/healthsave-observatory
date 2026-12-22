@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import { type DailyBucket, type MetricDaily, type MetricSeries, SERIES_ROW_LIMIT, type SeriesPoint } from "./api";
 
 // What the Signal chart draws for one range. The raw series route keeps only
@@ -46,11 +47,11 @@ export function dailyPoints(daily: MetricDaily): SeriesPoint[] {
 // A daily point's date as the owner's calendar shows it. `t` is the owner's
 // local midnight with its offset, so its date part is the day; formatting the
 // instant instead would move it to the server's zone (a day early east of UTC).
-export function dailyDateLabel(t: string): string {
+export function dailyDateLabel(t: string, tr = english): string {
   const day = t.slice(0, 10);
   const instant = Date.parse(`${day}T12:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(instant)) return t;
-  return new Date(instant).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return new Date(instant).toLocaleDateString(tr.locale, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 // Lines of a device's own readings. A day-total line is the phone's total over
@@ -92,9 +93,9 @@ const ROLLUP_WORDS: Record<string, string> = {
   count: "the number of readings that day",
 };
 
-export function dailyValueWords(daily: MetricDaily): string {
+export function dailyValueWords(daily: MetricDaily, tr = english): string {
   const rollups = [...new Set(daily.buckets.map((bucket) => bucket.rollup))].filter((r) => r in ROLLUP_WORDS);
-  return rollups.map((r) => ROLLUP_WORDS[r]).join("; ");
+  return rollups.map((r) => tr.label(ROLLUP_WORDS[r])).join("; ");
 }
 
 export type ChartViewLabel = { kind: "daily" | "readings" | "cut"; text: string };
@@ -103,28 +104,28 @@ export type ChartViewLabel = { kind: "daily" | "readings" | "cut"; text: string 
 export function chartViewLabel(
   series: MetricSeries | null,
   daily: MetricDaily | null,
-  dailyFailed: boolean,
+  dailyFailed: boolean, tr = english,
 ): ChartViewLabel | null {
-  const limit = SERIES_ROW_LIMIT.toLocaleString("en-US");
+  const limit = SERIES_ROW_LIMIT.toLocaleString(tr.locale);
   if (daily) {
-    const words = dailyValueWords(daily);
+    const words = dailyValueWords(daily, tr);
     return {
       kind: "daily",
       text:
-        `Daily view: one value per day for each source${words ? ` (${words})` : ""}. ` +
-        `This range holds ${daily.reading_count.toLocaleString("en-US")} readings, ` +
-        `more than the ${limit} that can be drawn one by one.`,
+        tr("Daily view: one value per day for each source{0}. ", words ? ` (${words})` : "") +
+        tr("This range holds {0} readings, ", daily.reading_count.toLocaleString(tr.locale)) +
+        tr("more than the {0} that can be drawn one by one.", limit),
     };
   }
   if (dailyFailed) {
     return {
       kind: "cut",
-      text: `Showing only the newest ${limit} readings. The daily view of the whole range could not be read right now.`,
+      text: tr("Showing only the newest {0} readings. The daily view of the whole range could not be read right now.", limit),
     };
   }
   const count = series?.points.length ?? 0;
   if (count === 0) return null;
-  return { kind: "readings", text: `Every reading: ${count.toLocaleString("en-US")} readings, each drawn as it arrived.` };
+  return { kind: "readings", text: tr("Every reading: {0} readings, each drawn as it arrived.", count.toLocaleString(tr.locale)) };
 }
 
 // One honest note when a long range holds only a few weeks of phone data. It
@@ -138,7 +139,7 @@ export function shortHistoryNote(args: {
   fromPhone: boolean;
   complete: boolean;
   now: Date;
-}): string | null {
+}, tr = english): string | null {
   const { range, earliest, fromPhone, complete, now } = args;
   if (!LONG_RANGES.has(range) || !fromPhone || !complete || !earliest) return null;
   const first = Date.parse(earliest);
@@ -146,9 +147,9 @@ export function shortHistoryNote(args: {
   const days = Math.max(1, Math.ceil((now.getTime() - first) / DAY_MS));
   if (days >= SHORT_HISTORY_DAYS) return null;
   return (
-    `Only ${days} ${days === 1 ? "day is" : "days are"} on this server so far. ` +
-    "The HealthSave iPhone app's first sync sends up to the last 30 days; older readings arrive when Backfill Past Data finishes in the app (it runs while the app is open). " +
-    "Apple Health may also share only part of your history: since iOS 27 it can let HealthSave read data from a chosen date only, and days before that date are not sent to this server. " +
-    "You can see this choice in the iPhone's Health settings, under Data Access & Devices → HealthSave."
+    tr("Only {0} {1} on this server so far. ", days, days === 1 ? tr("day is") : tr("days are")) +
+    tr("The HealthSave iPhone app's first sync sends up to the last 30 days; older readings arrive when Backfill Past Data finishes in the app (it runs while the app is open). ") +
+    tr("Apple Health may also share only part of your history: since iOS 27 it can let HealthSave read data from a chosen date only, and days before that date are not sent to this server. ") +
+    tr("You can see this choice in the iPhone's Health settings, under Data Access & Devices → HealthSave.")
   );
 }

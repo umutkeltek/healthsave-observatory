@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { SeriesPoint } from "./api";
 
 export type NumericSeriesSummary = {
@@ -59,6 +60,6 @@ export function splitBySource(points: SeriesPoint[]): SourceGroup[] {
 
 // A device name for one group: the stream's own label, then the caller's
 // fallback, never a bare id.
-export function sourceGroupLabel(group: SourceGroup, labels: Record<string, string>, index: number): string {
-  return (group.streamId && labels[group.streamId]) || labels[group.sourceId] || `Source ${index + 1}`;
+export function sourceGroupLabel(group: SourceGroup, labels: Record<string, string>, index: number, tr = english): string {
+  return (group.streamId && labels[group.streamId]) || labels[group.sourceId] || tr("Source {0}", index + 1);
 }

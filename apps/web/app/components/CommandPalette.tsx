@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -53,6 +54,7 @@ export function CommandPalette({ catalog }: { catalog?: ReactNode }) {
 }
 
 function PaletteDialog({ metrics }: { metrics: PaletteMetric[] }) {
+  const tr = usePageText();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const { dict } = useI18n();
@@ -102,7 +104,7 @@ function PaletteDialog({ metrics }: { metrics: PaletteMetric[] }) {
     if (!query) return pages.slice(0, MAX_RESULTS);
     const ranked = (list: Item[], idHaystack: (i: Item) => string) =>
       list
-        .map((item) => ({ item, s: Math.max(score(item.label, query), score(idHaystack(item), query)) }))
+        .map((item) => ({ item, s: Math.max(score(tr.label(item.label), query), score(idHaystack(item), query)) }))
         .filter((x) => x.s > 0)
         .sort((a, b) => b.s - a.s);
     return [...ranked(pages, (i) => i.href), ...ranked(signals, (i) => i.key)]
@@ -149,14 +151,14 @@ function PaletteDialog({ metrics }: { metrics: PaletteMetric[] }) {
         if (e.target === e.currentTarget) setOpen(false);
       }}
     >
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Jump to a signal or page">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={tr("Jump to a signal or page")}>
         <input
           className="palette-input"
           // eslint-disable-next-line jsx-a11y/no-autofocus -- a freshly opened palette IS the focus target
           autoFocus
           value={q}
-          placeholder="Jump to a signal or page…"
-          aria-label="Search signals and pages"
+          placeholder={tr("Jump to a signal or page…")}
+          aria-label={tr("Search signals and pages")}
           role="combobox"
           aria-expanded="true"
           aria-controls="palette-results"
@@ -165,7 +167,7 @@ function PaletteDialog({ metrics }: { metrics: PaletteMetric[] }) {
           onKeyDown={onInputKey}
         />
         {items.length === 0 ? (
-          <p className="palette-empty">Nothing matches “{q}”.</p>
+          <p className="palette-empty">{tr("Nothing matches “")}{q}”.</p>
         ) : (
           <ul className="palette-list" id="palette-results" role="listbox" ref={listRef}>
             {items.map((item, i) => (
@@ -181,8 +183,8 @@ function PaletteDialog({ metrics }: { metrics: PaletteMetric[] }) {
                   go(item.href);
                 }}
               >
-                <span>{item.label}</span>
-                <span className="palette-hint">{item.hint}</span>
+                <span>{tr.label(item.label)}</span>
+                <span className="palette-hint">{tr.label(item.hint)}</span>
               </li>
             ))}
           </ul>

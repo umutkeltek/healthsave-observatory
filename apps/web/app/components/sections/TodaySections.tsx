@@ -1,3 +1,5 @@
+import { english } from "../../lib/pageText";
+import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
 import { type Finding, isNarratorOff, type Privacy, type Readiness } from "../../lib/api";
@@ -44,9 +46,9 @@ function recoveryScore(findings: Finding[] | null): number | null {
   return recoveryEvidence(recoveryFinding(findings))?.score ?? null;
 }
 
-function recoveryCompleteness(findings: Finding[] | null): string | null {
+function recoveryCompleteness(findings: Finding[] | null, tr = english): string | null {
   const evidence = recoveryEvidence(recoveryFinding(findings));
-  return evidence ? `${evidence.inputCount} of ${evidence.inputTotal} signals` : null;
+  return evidence ? tr("{0} of {1} signals", evidence.inputCount, evidence.inputTotal) : null;
 }
 
 const CONTRIBUTOR_DEFS = [
@@ -84,28 +86,27 @@ function readyMetricCount(readiness: Readiness | null): number {
   );
 }
 
-
 function changeCount(findings: Finding[] | null): number {
   return findings?.filter((finding) => finding.finding_type !== "recovery_score").length ?? 0;
 }
 
-function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null): string {
+function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null, tr = english): string {
   const ready = readyMetricCount(readiness);
   const changes = changeCount(findings);
-  const readyLine = ready > 0 ? `${ready} signals have enough history.` : "Your baseline is still building.";
+  const readyLine = ready > 0 ? tr("{0} signals have enough history.", ready) : tr("Your baseline is still building.");
 
   if (score === null) {
-    return `Recovery is still building. ${readyLine}`;
+    return tr("Recovery is still building. {0}", readyLine);
   }
   if (score >= 60) {
     return changes > 0
-      ? `You look steady. The findings below show what changed. ${readyLine}`
-      : `You look steady. No major changes need attention. ${readyLine}`;
+      ? tr("You look steady. The findings below show what changed. {0}", readyLine)
+      : tr("You look steady. No major changes need attention. {0}", readyLine);
   }
   if (score >= 45) {
-    return `Some signals are worth watching today. Start with the first change below. ${readyLine}`;
+    return tr("Some signals are worth watching today. Start with the first change below. {0}", readyLine);
   }
-  return `Recovery is low today. Focus on rest, sleep, and heart-rate signals first. ${readyLine}`;
+  return tr("Recovery is low today. Focus on rest, sleep, and heart-rate signals first. {0}", readyLine);
 }
 
 // The Today vault's posture. A privacy read that failed is "unknown": it never
@@ -117,50 +118,50 @@ export type VaultReceipt = {
   variant: "local" | "egress" | "unknown";
 };
 
-export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | null): VaultReceipt {
+export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | null, tr = english): VaultReceipt {
   const sourceCount = readiness?.sources?.length ?? 0;
   const totalRows = (readiness?.sources ?? []).reduce((n, s) => n + (s.observation_count ?? 0), 0);
   const head: VaultStep[] = [
-    { label: "HealthSave sync", meta: sourceCount > 1 ? `${sourceCount} sources` : agoLabel(readiness?.last_ingested_at) },
-    { label: "Local store", meta: totalRows ? `${totalRows.toLocaleString()} rows` : "ready" },
-    { label: "Pattern checks", meta: "on this server" },
+    { label: tr("HealthSave sync"), meta: sourceCount > 1 ? tr("{0} sources", sourceCount) : agoLabel(readiness?.last_ingested_at, tr) },
+    { label: tr("Local store"), meta: totalRows ? tr("{0} rows", totalRows.toLocaleString(tr.locale)) : "ready" },
+    { label: tr("Pattern checks"), meta: tr("on this server") },
   ];
   if (privacy === null) {
     return {
-      steps: [...head, { label: "Briefs", meta: "unknown" }, { label: "Cloud sharing", meta: "unknown" }],
-      title: "Data privacy",
-      seal: "Privacy status unknown",
+      steps: [...head, { label: tr("Briefs"), meta: "unknown" }, { label: tr("Cloud sharing"), meta: "unknown" }],
+      title: tr("Data privacy"),
+      seal: tr("Privacy status unknown"),
       variant: "unknown",
     };
   }
   const cloudActive = privacy.cloud_active;
   const briefs: VaultStep = isNarratorOff(privacy.provider)
-    ? { label: "Briefs", meta: "off" }
-    : { label: privacy.is_local ? "Private briefs" : "Cloud briefs", meta: privacy.is_local ? "local" : privacy.provider };
+    ? { label: tr("Briefs"), meta: tr("off") }
+    : { label: privacy.is_local ? tr("Private briefs") : tr("Cloud briefs"), meta: privacy.is_local ? "local" : privacy.provider };
   return {
-    steps: [...head, briefs, { label: "Cloud sharing", meta: cloudActive ? "on" : "off", blocked: !cloudActive }],
-    title: cloudActive ? "Data sharing" : "Data privacy",
-    seal: cloudActive ? "Cloud briefs on" : "Stays local",
+    steps: [...head, briefs, { label: tr("Cloud sharing"), meta: cloudActive ? "on" : "off", blocked: !cloudActive }],
+    title: cloudActive ? tr("Data sharing") : tr("Data privacy"),
+    seal: cloudActive ? tr("Cloud briefs on") : tr("Stays local"),
     variant: cloudActive ? "egress" : "local",
   };
 }
 
 export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) {
+  const tr = await getPageText();
   if (state === "unreachable") {
     return (
       <section className="lead">
         <article className="hero today-hero">
-          <div className="hero-eyebrow">Today</div>
-          <h2>Today could not load</h2>
+          <div className="hero-eyebrow">{tr("Today")}</div>
+          <h2>{tr("Today could not load")}</h2>
           <p className="recovery-line" style={{ marginTop: 8 }}>
-            Today loaded, but your Observatory data did not answer. Check the sync service or use the demo while
-            it reconnects.
+            {tr("Today loaded, but your Observatory data did not answer. Check the sync service or use the demo while it reconnects.")}
           </p>
           <div className="exp-action">
             <a className="btn" href="/demo">
-              Explore demo
+              {tr("Explore demo")}
             </a>
-          <span className="empty">The demo uses local sample data while your connection recovers.</span>
+          <span className="empty">{tr("The demo uses local sample data while your connection recovers.")}</span>
           </div>
         </article>
       </section>
@@ -171,50 +172,50 @@ export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) 
   return (
     <section className="lead">
       <article className="hero today-hero firstrun">
-        <div className="hero-eyebrow">Welcome</div>
-        <h2>Your private observatory is ready</h2>
+        <div className="hero-eyebrow">{tr("Welcome")}</div>
+        <h2>{tr("Your private observatory is ready")}</h2>
         <p className="recovery-line">
-          Your Apple Health data will appear here after your first sync.
+          {tr("Your Apple Health data will appear here after your first sync.")}
         </p>
         <ol className="firstrun-steps">
           <li className="firstrun-step">
             <span className="firstrun-n">1</span>
             <div>
-              <a className="btn firstrun-pair" href="/settings/pair">Pair an iPhone</a>
+              <a className="btn firstrun-pair" href="/settings/pair">{tr("Pair an iPhone")}</a>
               <span className="firstrun-hint">
-                Use the QR code or link to send the last 7 days from HealthSave for free.
+                {tr("Use the QR code or link to send the last 7 days from HealthSave for free.")}
               </span>
-              <span className="firstrun-hint">Pro adds automatic sync and your full history.</span>
+              <span className="firstrun-hint">{tr("Pro adds automatic sync and your full history.")}</span>
             </div>
           </li>
           <li className="firstrun-step">
             <span className="firstrun-n">2</span>
             <div>
-              <strong>Explore your data.</strong>
+              <strong>{tr("Explore your data.")}</strong>
               <span className="firstrun-hint">
-                <a href="/">Today</a> tracks recovery.{" "}
-                <a href="/sleep">Sleep</a> shows your nights.{" "}
-                <a href="/activity">Activity</a> measures daily strain.
+                <a href="/">{tr("Today")}</a> {tr("tracks recovery.")}{" "}
+                <a href="/sleep">{tr("Sleep")}</a> {tr("shows your nights.")}{" "}
+                <a href="/activity">{tr("Activity")}</a> {tr("measures daily strain.")}
               </span>
             </div>
           </li>
           <li className="firstrun-step">
             <span className="firstrun-n">3</span>
             <div>
-              <strong>Try the demo.</strong>
+              <strong>{tr("Try the demo.")}</strong>
               <span className="firstrun-hint">
-                <a href="/demo">Explore demo</a> — a 30-day recovery story with real-looking data.
+                <a href="/demo">{tr("Explore demo")}</a> {tr("— a 30-day recovery story with real-looking data.")}
               </span>
             </div>
           </li>
           <li className="firstrun-step">
             <span className="firstrun-n">4</span>
             <div>
-              <strong>Set your focus.</strong>
+              <strong>{tr("Set your focus.")}</strong>
               <span className="firstrun-hint">
                 {goal
-                  ? `Working toward: ${goal.title}. Tap again to change or clear it.`
-                  : "Pick what you are working toward. Today will orient around it."}
+                  ? tr("Working toward: {0}. Tap again to change or clear it.", goal.title)
+                  : tr("Pick what you are working toward. Today will orient around it.")}
               </span>
               <FocusGoalPicker active={goal} />
             </div>
@@ -252,14 +253,16 @@ async function todaySeries7d() {
 }
 
 export async function GoalSection() {
+  const tr = await getPageText();
   if (!(await hasAnyData())) return null;
   const goal = await getFocusGoal();
   if (!goal) return null;
   const seriesById = await todaySeries7d();
-  return <GoalRibbon goal={goal} seriesById={seriesById} />;
+  return <GoalRibbon tr={tr} goal={goal} seriesById={seriesById} />;
 }
 
 export async function HeroSection({ showSignals = true }: { showSignals?: boolean }) {
+  const tr = await getPageText();
   const state = await dataState();
   if (state !== "data") return <EmptyToday state={state} />;
 
@@ -270,20 +273,20 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
   const lastObs = readiness?.last_observation_at;
   const live = Boolean(lastObs && Date.now() - new Date(lastObs).getTime() < 24 * 3600_000);
   const score = recoveryScore(findings);
-  const freshness = agoLabel(readiness?.last_observation_at);
+  const freshness = agoLabel(readiness?.last_observation_at, tr);
   const finding = recoveryFinding(findings);
   const recency = recoveryRecency(finding?.created_at);
   const summary = findings === null
-    ? "Recovery could not load. You can still explore your recorded readings."
+    ? tr("Recovery could not load. You can still explore your recorded readings.")
     : score !== null && recency !== "current"
       ? recency === "older"
-        ? "Your last recovery estimate. This calculation is over 24 hours old. Explore your latest readings below."
-        : "Recovery date unavailable. The date of this estimate could not be verified. Explore your latest readings below."
-      : todaySummary(score, findings, readiness);
+        ? tr("Your last recovery estimate. This calculation is over 24 hours old. Explore your latest readings below.")
+        : tr("Recovery date unavailable. The date of this estimate could not be verified. Explore your latest readings below.")
+      : todaySummary(score, findings, readiness, tr);
 
   return (
     <div className={`today-overview${showSignals ? "" : " today-overview-solo"}`}>
-      <RecoveryHero
+      <RecoveryHero tr={tr}
         freshness={freshness}
         live={live}
         score={score}
@@ -293,9 +296,9 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
         computedAt={finding?.created_at}
         evidenceHref={finding ? findingEvidenceHref(finding.id) : undefined}
         unavailable={findings === null}
-        byline={[{ lead: "Compared with ", strong: "your baseline" }]}
+        byline={[{ lead: tr("Compared with "), strong: tr("your baseline") }]}
         deltaPct={recoveryDelta(findings)}
-        evidenceLabel={recoveryCompleteness(findings)}
+        evidenceLabel={recoveryCompleteness(findings, tr)}
         ribbon={null}
       />
       {showSignals && <SignalsSection />}
@@ -304,18 +307,19 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
 }
 
 export async function VaultSection() {
+  const tr = await getPageText();
   if (!(await hasAnyData())) return null;
   const [privacy, readiness, receipts] = await Promise.all([safePrivacy(), safeReadiness(), safeReceipts()]);
-  const receipt = vaultReceipt(privacy, readiness);
+  const receipt = vaultReceipt(privacy, readiness, tr);
   const lastEvent = receipts?.events?.[0];
   const auditNote = lastEvent
-    ? `Privacy setting changed - ${agoLabel(lastEvent.created_at)}`
+    ? tr("Privacy setting changed - {0}", agoLabel(lastEvent.created_at, tr))
     : receipts?.events_unavailable
-      ? "Privacy history is still being prepared"
+      ? tr("Privacy history is still being prepared")
       : null;
 
   return (
-    <LocalVaultReceipt
+    <LocalVaultReceipt tr={tr}
       steps={receipt.steps}
       title={receipt.title}
       seal={receipt.seal}
@@ -342,6 +346,7 @@ const todaySeries30d = cache(async () => {
 });
 
 async function trendOptions(): Promise<TodayTrendOption[]> {
+  const tr = await getPageText();
   const [{ defs, displayMap }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
   return defs.map(({ id, title }) => {
     const data = displayMap.get(id) ?? null;
@@ -354,17 +359,18 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
       id, title, unit: id === "activity.steps" ? "steps" : data?.metric.canonical_unit ?? null,
       days: dailyReadings(readings), latestAt: latest?.t ?? null,
       kind: dailyTotal ? "daily-total" : reconciled ? "nightly" : "daily-median",
-      source: dailyTotal ? "Daily totals across sources" : reconciled ? "Reconciled sleep stages" :
-        stream ? stream.device_label ?? friendlyName(stream.source_plugin_id) : latest ? "One source selected · see full history for provenance" : "No source readings available",
+      source: dailyTotal ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
+        stream ? stream.device_label ?? friendlyName(stream.source_plugin_id) : latest ? tr("One source selected · see full history for provenance") : tr("No source readings available"),
     };
   });
 }
 
-export function briefSummaryLabel(state: NarratorState): string {
-  return state === "off" ? "Briefs are off" : state === "unknown" ? "Status unknown" : "Not available yet";
+export function briefSummaryLabel(state: NarratorState, tr = english): string {
+  return state === "off" ? tr("Briefs are off") : state === "unknown" ? tr("Status unknown") : tr("Not available yet");
 }
 
 export async function TodayStorySection() {
+  const tr = await getPageText();
   if (!(await hasAnyData())) return null;
   const [latest, findings, privacy, narratives, candidates, experiments, trends] =
     await Promise.all([
@@ -383,14 +389,14 @@ export async function TodayStorySection() {
     <>
       <section
         className="today-story-grid"
-        aria-label="Trends and recent changes"
+        aria-label={tr("Trends and recent changes")}
       >
         <TodayTrend options={trends} now={new Date().toISOString()} />
-        <TodayFindings findings={findings} />
+        <TodayFindings tr={tr} findings={findings} />
       </section>
       <div className="today-secondary">
         {hasBrief ? (
-          <WeeklyBriefCard
+          <WeeklyBriefCard tr={tr}
             latest={latest}
             narratorOff={narrator === "off"}
             history={narratives ?? []}
@@ -398,12 +404,12 @@ export async function TodayStorySection() {
         ) : (
           <details className="today-disclosure">
             <summary>
-              Weekly brief
+              {tr("Weekly brief")}
               <span>
-                {briefSummaryLabel(narrator)}
+                {briefSummaryLabel(narrator, tr)}
               </span>
             </summary>
-            <WeeklyBriefCard
+            <WeeklyBriefCard tr={tr}
               latest={latest}
               narratorOff={narrator === "off"}
               history={narratives ?? []}
@@ -412,9 +418,9 @@ export async function TodayStorySection() {
         )}
         <details className="today-disclosure">
           <summary>
-            Experiments<span>Ideas & progress</span>
+            {tr("Experiments")}<span>{tr("Ideas & progress")}</span>
           </summary>
-          <ExperimentsCard experiments={experiments} candidates={candidates} />
+          <ExperimentsCard tr={tr} experiments={experiments} candidates={candidates} />
         </details>
       </div>
     </>
@@ -422,6 +428,7 @@ export async function TodayStorySection() {
 }
 
 export async function SignalsSection() {
+  const tr = await getPageText();
   if (!(await hasAnyData())) return null;
   const [{ defs: baseDefs, pinned, displayMap }, goal, streams] = await Promise.all([
     todaySeries30d(),
@@ -445,17 +452,17 @@ export async function SignalsSection() {
   return (
     <section
       className="today-signals"
-      aria-label={pinned ? "Pinned readings" : "Your latest readings"}
+      aria-label={pinned ? tr("Pinned readings") : tr("Your latest readings")}
     >
       <div className="today-section-heading">
-        <h2>{pinned ? "Your pinned readings" : "Your latest readings"}</h2>
+        <h2>{pinned ? tr("Your pinned readings") : tr("Your latest readings")}</h2>
         <Link href="/library">
-          All signals <span aria-hidden>↗</span>
+          {tr("All signals")} <span aria-hidden>↗</span>
         </Link>
       </div>
       <div className="today-signal-grid">
         {defs.slice(0, shown).map((metric) => (
-          <TodayMetricCard
+          <TodayMetricCard tr={tr}
             key={metric.id}
             id={metric.id}
             title={metric.title}
@@ -466,10 +473,10 @@ export async function SignalsSection() {
       </div>
       {defs.length > shown && (
         <details className="today-more-signals">
-          <summary>{defs.length - shown} more pinned readings</summary>
+          <summary>{defs.length - shown} {tr("more pinned readings")}</summary>
           <div className="today-signal-grid">
             {defs.slice(shown).map((metric) => (
-              <TodayMetricCard
+              <TodayMetricCard tr={tr}
                 key={metric.id}
                 id={metric.id}
                 title={metric.title}
@@ -485,10 +492,11 @@ export async function SignalsSection() {
 }
 
 export async function ReadinessSection() {
+  const tr = await getPageText();
   if (!(await hasAnyData())) return null;
   const readiness = await safeReadiness();
   const sparklines = await loadReadinessSparklines(readiness);
   return (
-    <ReadinessCard readiness={readiness} sparklines={sparklines} compact />
+    <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} compact />
   );
 }

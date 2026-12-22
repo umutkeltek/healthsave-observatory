@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -5,7 +6,10 @@ import { ExperimentsListSection } from "../components/sections/ExperimentsSectio
 import { LeadSkeleton } from "../components/Skeletons";
 import { parseExperimentPrefill } from "../lib/experimentPrefill";
 
-export const metadata: Metadata = { title: "Experiments · HealthSave" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Experiments · HealthSave") };
+}
 export const revalidate = 30;
 
 export default async function ExperimentsPage({

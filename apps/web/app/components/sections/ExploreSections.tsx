@@ -1,3 +1,5 @@
+import { english } from "../../lib/pageText";
+import { getPageText } from "../../lib/i18n.server";
 // The Explore dashboard body (server component). Reads the parsed dashboard
 // state, fetches each panel's metric series once (deduped), and renders each
 // panel with the shared grain/stat applied via the pure analytics engine. The
@@ -55,22 +57,22 @@ function computeDensity(
   return { totalPoints: total, metricsWithData, metricsTotal, earliest, latest };
 }
 
-function DataDensityHint({ density, range }: { density: Density; range: string }) {
+function DataDensityHint({ tr = english, density, range }: { density: Density; range: string } & { tr?: typeof english }) {
   const fmt = (iso: string): string => {
     const d = new Date(iso);
     return Number.isFinite(d.getTime())
-      ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+      ? d.toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
       : iso;
   };
   return (
     <p className="explore-density mono">
-      {density.totalPoints.toLocaleString()} samples across{" "}
-      {density.metricsWithData}/{density.metricsTotal} signals
+      {density.totalPoints.toLocaleString(tr.locale)} {tr("samples across")}{" "}
+      {density.metricsWithData}/{density.metricsTotal} {tr("signals")}
       {density.earliest && density.latest && (
         <>
           {" · "}
           {fmt(density.earliest)} → {fmt(density.latest)}
-          {range === "all" ? " (entire history)" : ""}
+          {range === "all" ? tr(" (entire history)") : ""}
         </>
       )}
     </p>
@@ -93,7 +95,7 @@ function metricPoints(
   return bucketBy(points, grain, stat, timeBasis).map((bucket) => ({ t: bucket.t, value: bucket.value }));
 }
 
-function PanelChart({
+function PanelChart({ tr = english,
   panel,
   state,
   pointsById,
@@ -107,7 +109,7 @@ function PanelChart({
   nameById: Map<string, string>;
   unitById: Map<string, string>;
   timeBasis: typeof UTC_TIME_BASIS;
-}) {
+} & { tr?: typeof english }) {
   const { grain, stat } = state;
 
   if (panel.chart === "line") {
@@ -126,8 +128,8 @@ function PanelChart({
     const unit = overlay ? null : unitById.get(panel.metrics[0]) || null;
     return (
       <>
-        <MultiSeriesChart series={series} unit={unit} />
-        {overlay && <p className="panel-note">Overlaid signals are normalized to their own 0–1 range.</p>}
+        <MultiSeriesChart tr={tr} series={series} unit={unit} />
+        {overlay && <p className="panel-note">{tr("Overlaid signals are normalized to their own 0–1 range.")}</p>}
       </>
     );
   }
@@ -135,12 +137,13 @@ function PanelChart({
   const primary = panel.metrics[0];
   const pts = pointsById.get(primary) ?? [];
   const unit = unitById.get(primary) ?? "";
-  if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(timeBasis)}</p><HeatmapChart cells={weekHourPivot(pts, stat, timeBasis)} unit={unit} /></>;
-  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(timeBasis)}</p><DayOfWeekChart cells={dayOfWeekPivot(pts, stat, timeBasis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(timeBasis)} /></>;
-  return <ZoneBar zones={hrZoneHistogram(pts)} />;
+  if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(timeBasis, tr)}</p><HeatmapChart tr={tr} cells={weekHourPivot(pts, stat, timeBasis)} unit={unit} /></>;
+  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(timeBasis, tr)}</p><DayOfWeekChart tr={tr} cells={dayOfWeekPivot(pts, stat, timeBasis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(timeBasis)} /></>;
+  return <ZoneBar tr={tr} zones={hrZoneHistogram(pts)} />;
 }
 
 export async function ExploreSections({ state }: { state: ExploreState }) {
+  const tr = await getPageText();
   const [loadedMetrics, analyticalTime] = await Promise.all([safeMetrics(), safeAnalyticalTime()]);
   const metrics = loadedMetrics ?? [];
   const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
@@ -149,7 +152,7 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
     display_name: m.display_name,
     category: m.category,
   }));
-  const nameById = new Map(metrics.map((m) => [m.id, m.display_name] as const));
+  const nameById = new Map(metrics.map((m) => [m.id, tr.label(m.display_name)] as const));
   const unitById = new Map(metrics.map((m) => [m.id, m.canonical_unit ?? ""] as const));
 
   const range = fetchRange(state);
@@ -172,15 +175,15 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
   return (
     <>
       <ExploreControls state={state} metrics={metricOpts} />
-      {density && <DataDensityHint density={density} range={range} />}
+      {density && <DataDensityHint tr={tr} density={density} range={range} />}
       {state.panels.length === 0 ? (
-        <p className="empty">No panels yet — add a signal above to start building your view.</p>
+        <p className="empty">{tr("No panels yet — add a signal above to start building your view.")}</p>
       ) : (
         <div className="explore-grid">
           {state.panels.map((panel, i) => (
             <article className="card explore-panel" key={`${i}-${panel.chart}-${panel.metrics.join(",")}`}>
               <PanelToolbar state={state} index={i} metrics={metricOpts} />
-              <PanelChart
+              <PanelChart tr={tr}
                 panel={panel}
                 state={state}
                 pointsById={pointsById}

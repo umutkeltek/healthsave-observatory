@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 // Renders a saved Explore panel as a compact card on the Today dashboard.
 // Fetches the series data server-side and draws a mini sparkline for each
 // metric. Used by Today's saved-panels section (app/page.tsx).
@@ -22,6 +23,7 @@ async function removePanel(id: string) {
 }
 
 export async function ExplorePanelCard({ id, label, encodedState, dict }: Props) {
+  const tr = await getPageText();
   const state = deserializeExploreState(encodedState);
   // Collect all unique metrics across all panels
   const metricIds = state ? [...new Set(state.panels.flatMap((p) => p.metrics))] : [];
@@ -56,7 +58,7 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
             const values = points.filter((p): p is typeof p & { value: number } => p.value !== null);
             const numeric = values.map((p) => p.value);
             const hoverLabels = values.map((p) =>
-              new Date(p.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+              new Date(p.t).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
             );
 
             return (
@@ -65,7 +67,7 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
                   {series?.metric?.display_name ?? metricId}
                 </span>
                 {numeric.length >= 3 ? (
-                  <BaselineRibbon
+                  <BaselineRibbon tr={tr}
                     values={numeric}
                     height={64}
                     hoverLabels={hoverLabels}

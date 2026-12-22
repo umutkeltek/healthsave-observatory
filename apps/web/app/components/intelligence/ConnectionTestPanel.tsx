@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import { useState } from "react";
 import type { ConnectionTest } from "./useConnectionTest";
@@ -12,6 +13,7 @@ export function ConnectionTestPanel({
   form: IntelligenceForm;
   test: ConnectionTest;
 }) {
+  const tr = usePageText();
   // Test, save, detect and consent share the form's one pending flag; only the
   // button that started the request says so ("Testing…" must not read "Saving…").
   const [started, setStarted] = useState<"test" | "save" | null>(null);
@@ -28,7 +30,7 @@ export function ConnectionTestPanel({
             test.runTest(form.buildConnectionInput());
           }}
         >
-          {form.pending && started === "test" ? "Testing…" : "Test connection"}
+          {form.pending && started === "test" ? tr("Testing…") : tr("Test connection")}
         </button>
         <button
           type="button"
@@ -39,17 +41,15 @@ export function ConnectionTestPanel({
             form.save();
           }}
         >
-          {form.pending && started === "save" ? "Saving…" : "Save"}
+          {form.pending && started === "save" ? tr("Saving…") : tr("Save")}
         </button>
       </div>
 
       {test.testResult && (
         <div className={`test-result ${test.testResult.ok ? "ok" : "bad"}`}>
           {test.testResult.ok
-            ? `✓ Reached ${test.testResult.model} (${test.testResult.destination})${
-                test.testResult.latency_ms != null ? ` · ${test.testResult.latency_ms}ms` : ""
-              }`
-            : `✗ ${test.testResult.error ?? "no response"}`}
+            ? tr("✓ Reached {0} ({1}){2}", test.testResult.model, test.testResult.destination, test.testResult.latency_ms != null ? ` · ${test.testResult.latency_ms}ms` : "")
+            : `✗ ${test.testResult.error ?? tr("no response")}`}
         </div>
       )}
       {test.testErr && <div className="test-result bad">✗ {test.testErr}</div>}

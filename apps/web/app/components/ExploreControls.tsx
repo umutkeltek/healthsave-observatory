@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
@@ -57,6 +58,7 @@ function MetricSelect({
   placeholder: string;
   onPick: (id: string) => void;
 }) {
+  const tr = usePageText();
   const options = metrics.filter((m) => !exclude?.includes(m.id));
   return (
     <select
@@ -70,7 +72,7 @@ function MetricSelect({
       <option value="">{placeholder}</option>
       {options.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.display_name}
+          {tr.label(m.display_name)}
         </option>
       ))}
     </select>
@@ -229,6 +231,7 @@ export function SaveToToday({ current, empty }: { current: string; empty: boolea
 
 // Global dashboard controls + add-panel.
 export function ExploreControls({ state: serverState, metrics }: { state: ExploreState; metrics: MetricOpt[] }) {
+  const tr = usePageText();
   const { shown: state, pending, nav } = useExploreNav(serverState);
   const set = (patch: Partial<ExploreState>) => nav({ ...state, ...patch });
   const addPanel = (metricId: string) => {
@@ -239,23 +242,23 @@ export function ExploreControls({ state: serverState, metrics }: { state: Explor
   return (
     <div className="explore-controls card" aria-busy={pending} data-pending={pending || undefined}>
       <div className="explore-control">
-        <label>Range</label>
+        <label>{tr("Range")}</label>
         <select
           className="filter-select"
           value={state.range}
           disabled={Boolean(state.from || state.to)}
-          title={state.from || state.to ? "Clear the custom dates to use a preset" : undefined}
+          title={state.from || state.to ? tr("Clear the custom dates to use a preset") : undefined}
           onChange={(e) => set({ range: e.target.value })}
         >
           {EXPLORE_RANGES.map((r) => (
             <option key={r} value={r}>
-              {EXPLORE_RANGE_LABELS[r]}
+              {tr.label(EXPLORE_RANGE_LABELS[r])}
             </option>
           ))}
         </select>
       </div>
       <div className="explore-control">
-        <label>From</label>
+        <label>{tr("From")}</label>
         <input
           type="date"
           className="filter-select"
@@ -265,7 +268,7 @@ export function ExploreControls({ state: serverState, metrics }: { state: Explor
         />
       </div>
       <div className="explore-control">
-        <label>To</label>
+        <label>{tr("To")}</label>
         <input
           type="date"
           className="filter-select"
@@ -275,7 +278,7 @@ export function ExploreControls({ state: serverState, metrics }: { state: Explor
         />
       </div>
       <div className="explore-control">
-        <label>Bucket</label>
+        <label>{tr("Bucket")}</label>
         <select
           className="filter-select"
           value={state.grain}
@@ -283,13 +286,13 @@ export function ExploreControls({ state: serverState, metrics }: { state: Explor
         >
           {EXPLORE_GRAINS.map((g) => (
             <option key={g.id} value={g.id}>
-              {g.label}
+              {tr.label(g.label)}
             </option>
           ))}
         </select>
       </div>
       <div className="explore-control">
-        <label>Aggregate</label>
+        <label>{tr("Aggregate")}</label>
         <select
           className="filter-select"
           value={state.stat}
@@ -298,17 +301,17 @@ export function ExploreControls({ state: serverState, metrics }: { state: Explor
         >
           {EXPLORE_STATS.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {tr.label(s.label)}
             </option>
           ))}
         </select>
       </div>
       <div className="explore-control explore-control-grow">
-        <label>Add panel</label>
+        <label>{tr("Add panel")}</label>
         {state.panels.length < MAX_EXPLORE_PANELS ? (
-          <MetricSelect metrics={metrics} placeholder="Pick a signal…" onPick={addPanel} />
+          <MetricSelect metrics={metrics} placeholder={tr("Pick a signal…")} onPick={addPanel} />
         ) : (
-          <span className="meta">Maximum {MAX_EXPLORE_PANELS} panels</span>
+          <span className="meta">{tr("Maximum")} {MAX_EXPLORE_PANELS} {tr("panels")}</span>
         )}
       </div>
       <SavedViews current={encodeExploreState(state)} />
@@ -329,11 +332,12 @@ export function PanelToolbar({
   index: number;
   metrics: MetricOpt[];
 }) {
+  const tr = usePageText();
   // Only the busy state is used here: an optimistic move or removal would
   // redraw this toolbar for a different panel than the chart under it.
   const { pending, nav } = useExploreNav(state);
   const panel = state.panels[index];
-  const nameById = new Map(metrics.map((m) => [m.id, m.display_name] as const));
+  const nameById = new Map(metrics.map((m) => [m.id, tr.label(m.display_name)] as const));
 
   const update = (p: ExplorePanel) => {
     const panels = [...state.panels];
@@ -369,7 +373,7 @@ export function PanelToolbar({
               <button
                 type="button"
                 className="panel-chip-x"
-                aria-label={`Remove ${nameById.get(id) ?? id}`}
+                aria-label={tr("Remove {0}", nameById.get(id) ?? id)}
                 onClick={() => removeMetric(id)}
               >
                 ×
@@ -381,7 +385,7 @@ export function PanelToolbar({
           <MetricSelect
             metrics={metrics}
             exclude={panel.metrics}
-            placeholder="+ overlay"
+            placeholder={tr("+ overlay")}
             onPick={addMetric}
           />
         )}
@@ -392,7 +396,7 @@ export function PanelToolbar({
           className="btn-ghost panel-move"
           onClick={() => move(-1)}
           disabled={index === 0}
-          aria-label="Move panel earlier"
+          aria-label={tr("Move panel earlier")}
         >
           ←
         </button>
@@ -401,7 +405,7 @@ export function PanelToolbar({
           className="btn-ghost panel-move"
           onClick={() => move(1)}
           disabled={index === state.panels.length - 1}
-          aria-label="Move panel later"
+          aria-label={tr("Move panel later")}
         >
           →
         </button>
@@ -409,16 +413,16 @@ export function PanelToolbar({
           className="filter-select"
           value={panel.chart}
           onChange={(e) => setChart(e.target.value as ChartKind)}
-          aria-label="Chart type"
+          aria-label={tr("Chart type")}
         >
           {CHART_KINDS.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.label}
+              {tr.label(c.label)}
             </option>
           ))}
         </select>
-        <button type="button" className="btn-ghost panel-remove-btn" onClick={removePanel} aria-label="Remove panel">
-          Remove
+        <button type="button" className="btn-ghost panel-remove-btn" onClick={removePanel} aria-label={tr("Remove panel")}>
+          {tr("Remove")}
         </button>
       </div>
     </div>

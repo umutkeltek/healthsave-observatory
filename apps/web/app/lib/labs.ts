@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // Labs presentation - pure helpers for the Labs page. Every number here was
 // computed by the server's statistical engine (band, change, gaps); this file
 // only words and places it. Copy rule: "outside the lab's range", never a
@@ -7,28 +8,28 @@ import type { LabAssessment, LabBand, LabGap, LabMarker, LabResult } from "./api
 
 const MONTH_DAY_YEAR: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
-export function labDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { ...MONTH_DAY_YEAR, timeZone: "UTC" });
+export function labDate(iso: string, tr = english): string {
+  return new Date(iso).toLocaleDateString(tr.locale, { ...MONTH_DAY_YEAR, timeZone: "UTC" });
 }
 
-export function labNumber(value: number): string {
+export function labNumber(value: number, tr = english): string {
   const abs = Math.abs(value);
-  if (abs >= 1e12 || (abs > 0 && abs < 0.001)) return value.toExponential(3);
-  if (abs >= 100) return String(Math.round(value * 10) / 10);
-  if (abs >= 10) return String(Math.round(value * 100) / 100);
-  return String(Math.round(value * 1000) / 1000);
+  if (abs >= 1e12 || (abs > 0 && abs < 0.001)) return tr.decimal(value.toExponential(3));
+  if (abs >= 100) return tr.decimal(String(Math.round(value * 10) / 10));
+  if (abs >= 10) return tr.decimal(String(Math.round(value * 100) / 100));
+  return tr.decimal(String(Math.round(value * 1000) / 1000));
 }
 
-export function labValue(result: Pick<LabResult, "value" | "comparator" | "display_unit">): string {
-  return `${result.comparator ?? ""}${labNumber(result.value)} ${result.display_unit}`.trim();
+export function labValue(result: Pick<LabResult, "value" | "comparator" | "display_unit">, tr = english): string {
+  return `${result.comparator ?? ""}${labNumber(result.value, tr)} ${result.display_unit}`.trim();
 }
 
-export function labRange(result: Pick<LabResult, "reference_low" | "reference_high" | "display_unit">): string {
+export function labRange(result: Pick<LabResult, "reference_low" | "reference_high" | "display_unit">, tr = english): string {
   const { reference_low: low, reference_high: high } = result;
-  if (low != null && high != null) return `${labNumber(low)}–${labNumber(high)} ${result.display_unit}`;
-  if (high != null) return `up to ${labNumber(high)} ${result.display_unit}`;
-  if (low != null) return `from ${labNumber(low)} ${result.display_unit}`;
-  return "no range printed";
+  if (low != null && high != null) return `${labNumber(low, tr)}–${labNumber(high, tr)} ${result.display_unit}`;
+  if (high != null) return tr("up to {0} {1}", labNumber(high, tr), result.display_unit);
+  if (low != null) return tr("from {0} {1}", labNumber(low, tr), result.display_unit);
+  return tr("no range printed");
 }
 
 export const BAND_LABEL: Record<LabBand, string> = {
@@ -58,47 +59,45 @@ export function bandTone(band: LabBand): BandTone {
   return "none";
 }
 
-function signed(value: number): string {
-  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${labNumber(Math.abs(value))}`;
+function signed(value: number, tr = english): string {
+  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${labNumber(Math.abs(value), tr)}`;
 }
 
 // "Down 5 ng/mL (−20.8%) since Sep 8, 2026" plus the cross-lab caveat.
-export function changeSentence(assessment: LabAssessment, unit: string): string {
+export function changeSentence(assessment: LabAssessment, unit: string, tr = english): string {
   if (assessment.change == null || assessment.direction == null) {
-    if (assessment.change_withheld === "first result") return "First result for this marker.";
-    return `No change shown: ${assessment.change_withheld ?? "not comparable"}.`;
+    if (assessment.change_withheld === "first result") return tr("First result for this marker.");
+    return tr("No change shown: {0}.", tr.label(assessment.change_withheld ?? tr("not comparable")));
   }
-  const verb = assessment.direction === "up" ? "Up" : assessment.direction === "down" ? "Down" : "No change";
-  const since = assessment.previous_specimen_at ? ` since ${labDate(assessment.previous_specimen_at)}` : "";
-  const pct = assessment.change_pct != null ? ` (${signed(assessment.change_pct)}%)` : "";
-  const amount = assessment.direction === "flat" ? "" : ` ${labNumber(Math.abs(assessment.change))} ${unit}${pct}`;
-  const otherLab = assessment.previous_from_other_lab ? "; the earlier result is from another lab" : "";
+  const verb = assessment.direction === "up" ? tr("Up") : assessment.direction === "down" ? tr("Down") : tr("No change");
+  const since = assessment.previous_specimen_at ? tr(" since {0}", labDate(assessment.previous_specimen_at, tr)) : "";
+  const pct = assessment.change_pct != null ? ` (${signed(assessment.change_pct, tr)}%)` : "";
+  const amount = assessment.direction === "flat" ? "" : ` ${labNumber(Math.abs(assessment.change), tr)} ${unit}${pct}`;
+  const otherLab = assessment.previous_from_other_lab ? tr("; the earlier result is from another lab") : "";
   return `${verb}${amount}${since}${otherLab}.`;
 }
 
-export function historySentence(assessment: LabAssessment, unit: string): string | null {
+export function historySentence(assessment: LabAssessment, unit: string, tr = english): string | null {
   const { versus_history: position, prior_min: lo, prior_max: hi } = assessment;
   if (position == null || lo == null || hi == null) return null;
-  const range = `${labNumber(lo)}–${labNumber(hi)} ${unit}`;
-  if (position === "below_prior_range") return `Lower than every earlier result (${range}).`;
-  if (position === "above_prior_range") return `Higher than every earlier result (${range}).`;
-  return `Within your earlier results (${range}).`;
+  const range = `${labNumber(lo, tr)}–${labNumber(hi, tr)} ${unit}`;
+  if (position === "below_prior_range") return tr("Lower than every earlier result ({0}).", range);
+  if (position === "above_prior_range") return tr("Higher than every earlier result ({0}).", range);
+  return tr("Within your earlier results ({0}).", range);
 }
 
-export function streakSentence(assessment: LabAssessment): string | null {
+export function streakSentence(assessment: LabAssessment, tr = english): string | null {
   if (assessment.outside_streak < 2) return null;
-  return `Outside the lab's range on the last ${assessment.outside_streak} results.`;
+  return tr("Outside the lab's range on the last {0} results.", assessment.outside_streak);
 }
 
-export function gapSentence(gap: LabGap, unit: string): string {
+export function gapSentence(gap: LabGap, unit: string, tr = english): string {
   const days = Math.round(gap.days_apart);
-  const apart = `${days} day${days === 1 ? "" : "s"} apart`;
+  const apart = tr("{0} day{1} apart", days, days === 1 ? "" : "s");
   const diff =
     gap.difference == null
-      ? "not compared (a limit or a different unit)"
-      : `${labNumber(Math.abs(gap.difference))} ${unit} apart${
-          gap.difference_pct != null ? ` (${signed(gap.difference_pct)}%)` : ""
-        }`;
+      ? tr("not compared (a limit or a different unit)")
+      : tr("{0} {1} apart{2}", labNumber(Math.abs(gap.difference), tr), unit, gap.difference_pct != null ? ` (${signed(gap.difference_pct, tr)}%)` : "");
   return `${apart}, ${diff}.`;
 }
 

@@ -1,4 +1,6 @@
 "use client";
+import { pageText } from "./lib/pageText";
+
 
 import "./globals.css";
 
@@ -32,15 +34,16 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const tr = pageText(typeof document !== "undefined" && document.documentElement.lang === "pt-BR" ? "pt-BR" : "en");
   return (
-    <html lang="en" data-theme={savedTheme(browserStorage())} suppressHydrationWarning>
+    <html lang={tr.locale} data-theme={savedTheme(browserStorage())} suppressHydrationWarning>
       <body>
         <main className="signin">
           <div className="card">
-            <h2>HealthSave Observatory hit a UI error</h2>
-            <p className="empty">Your data is untouched.{error.digest ? ` Ref ${error.digest}.` : ""}</p>
+            <h2>{tr("HealthSave Observatory hit a UI error")}</h2>
+            <p className="empty">{tr("Your data is untouched.")}{error.digest ? tr(" Ref {0}.", error.digest) : ""}</p>
             <button type="button" className="btn" onClick={() => reset()}>
-              Reload
+              {tr("Reload")}
             </button>
           </div>
         </main>

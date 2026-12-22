@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +21,7 @@ export function TodayTrend({
   options: TodayTrendOption[];
   now: string;
 }) {
+  const tr = usePageText();
   const exploration = useTodayExploration();
   const [tableOpen, setTableOpen] = useState(false);
   const range = exploration?.range ?? 30;
@@ -31,16 +33,16 @@ export function TodayTrend({
   const sleepMinutes = option.id === "sleep.duration" && option.unit === "min";
   const displayValue = (value: number) =>
     sleepMinutes
-      ? `${Math.floor(Math.round(value) / 60)}h ${Math.round(value) % 60}m`
-      : formatValue(value, option.unit);
+      ? tr("{0}h {1}m", Math.floor(Math.round(value) / 60), Math.round(value) % 60)
+      : formatValue(value, option.unit, undefined, tr);
   // The same number without its unit, for the handle and the lens.
   const bareValue = (value: number) =>
-    sleepMinutes ? displayValue(value) : formatValue(value);
+    sleepMinutes ? displayValue(value) : formatValue(value, undefined, undefined, tr);
   const description = dailyTotal
-    ? "Daily totals"
+    ? tr("Daily totals")
     : option.kind === "nightly"
-      ? "Time asleep per night"
-      : "Daily medians";
+      ? tr("Time asleep per night")
+      : tr("Daily medians");
   const href =
     option.id === "sleep.duration"
       ? "/sleep"
@@ -51,12 +53,12 @@ export function TodayTrend({
           dates: calendarDays(now, range),
           readings: days,
           band: usualBand(days.map((day) => day.value)),
-          unit: sleepMinutes ? "" : option.unit,
+          unit: sleepMinutes ? "" : tr.label(option.unit ?? ""),
           format: bareValue,
           incompleteLatest: dailyTotal,
-        })
+        }, tr)
       : null;
-  const lastReading = option.latestAt ? readingDate(option.latestAt) : null;
+  const lastReading = option.latestAt ? readingDate(option.latestAt, tr) : null;
   const tableId = "today-trend-values";
 
   const card = (
@@ -64,8 +66,8 @@ export function TodayTrend({
       <div className="today-trend-field">
         <header className="today-trend-head scrub-soft">
           <div className="today-trend-top">
-            <span className="today-eyebrow">Explore a reading</span>
-            <div className="today-range" role="group" aria-label="Chart time range">
+            <span className="today-eyebrow">{tr("Explore a reading")}</span>
+            <div className="today-range" role="group" aria-label={tr("Chart time range")}>
               {([7, 30] as const).map((count) => (
                 <button
                   key={count}
@@ -73,58 +75,58 @@ export function TodayTrend({
                   aria-pressed={range === count}
                   onClick={() => exploration?.setRange(count)}
                 >
-                  {count} days
+                  {count} {tr("days")}
                 </button>
               ))}
             </div>
           </div>
           <h2>
             <label className="today-trend-pick">
-              <span id="today-trend-title">{option.title}</span>
+              <span id="today-trend-title">{tr.label(option.title)}</span>
               <svg viewBox="0 0 12 12" aria-hidden>
                 <path d="M2.5 4.5 6 8l3.5-3.5" />
               </svg>
               <select
-                aria-label="Reading"
+                aria-label={tr("Reading")}
                 value={option.id}
                 onChange={(event) => exploration?.select(event.target.value)}
               >
                 {options.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.title}
+                    {tr.label(item.title)}
                   </option>
                 ))}
               </select>
             </label>
           </h2>
           <p className="today-trend-help" aria-live="polite" aria-atomic="true">
-            {description} · {days.length} of {range} days recorded
+            {description} · {days.length} {tr("of")} {range} {tr("days recorded")}
           </p>
         </header>
         {series ? (
           <div className="today-trend-chart">
-            <BaselineRibbon
+            <BaselineRibbon tr={tr}
               values={[]}
               scrub={series}
               height={150}
-              ariaLabel={`${option.title}: ${description.toLowerCase()} over ${range} days, with your usual range as a band`}
+              ariaLabel={tr("{0}: {1} over {2} days, with your usual range as a band", tr.label(option.title), description.toLowerCase(), range)}
             />
           </div>
         ) : (
           <div className="today-trend-empty">
             <strong>
               {days.length === 1
-                ? "One day recorded in this window"
-                : "No readings in this window"}
+                ? tr("One day recorded in this window")
+                : tr("No readings in this window")}
             </strong>
             <p>
               {range === 7 && option.days.length > days.length
-                ? "Choose 30 days to see earlier readings."
-                : "A trend will appear after at least two recorded days."}
-              {lastReading ? ` Last reading ${lastReading}.` : ""}
+                ? tr("Choose 30 days to see earlier readings.")
+                : tr("A trend will appear after at least two recorded days.")}
+              {lastReading ? tr(" Last reading {0}.", lastReading) : ""}
             </p>
             <Link href="/sources">
-              Check your sources <span aria-hidden>→</span>
+              {tr("Check your sources")} <span aria-hidden>→</span>
             </Link>
           </div>
         )}
@@ -132,18 +134,18 @@ export function TodayTrend({
       <div className="today-trend-body">
         {series && (
           <>
-            <DayRuler label={`${option.title}, day`} />
+            <DayRuler label={tr("{0}, day", tr.label(option.title))} />
             <ScrubAnswer />
           </>
         )}
         <div className="today-trend-meta scrub-soft">
-          <span>{option.source} · dates in UTC</span>
+          <span>{tr.label(option.source)} {tr("· dates in UTC")}</span>
           <span className="today-trend-links">
             <Link href={href}>
-              Full history <span aria-hidden>↗</span>
+              {tr("Full history")} <span aria-hidden>↗</span>
             </Link>
             <Link href="/compare">
-              Compare <span aria-hidden>↗</span>
+              {tr("Compare")} <span aria-hidden>↗</span>
             </Link>
             {days.length > 0 && (
               <button
@@ -152,7 +154,7 @@ export function TodayTrend({
                 aria-controls={tableId}
                 onClick={() => setTableOpen((open) => !open)}
               >
-                Daily values <span aria-hidden>{tableOpen ? "▴" : "▾"}</span>
+                {tr("Daily values")} <span aria-hidden>{tableOpen ? "▴" : "▾"}</span>
               </button>
             )}
           </span>
@@ -164,27 +166,25 @@ export function TodayTrend({
             hidden={!tableOpen}
             tabIndex={0}
             role="region"
-            aria-label={`${option.title} daily values`}
+            aria-label={tr("{0} daily values", tr.label(option.title))}
           >
             <table>
               <caption>
-                {option.title} · {description.toLowerCase()} · UTC.
+                {tr.label(option.title)} · {description.toLowerCase()} {tr("· UTC.")}
                 {series?.usual
-                  ? ` Your usual range, ${series.usual[0]} to ${series.usual[1]}${
-                      series.unit ? ` ${series.unit}` : ""
-                    }, is the middle half of these days.`
+                  ? tr(" Your usual range, {0} to {1}{2}, is the middle half of these days.", series.usual[0], series.usual[1], series.unit ? ` ${series.unit}` : "")
                   : ""}
-                {dailyTotal ? " The latest day may be incomplete." : ""}
+                {dailyTotal ? tr(" The latest day may be incomplete.") : ""}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
+                  <th scope="col">{tr("Date")}</th>
                   <th scope="col">
                     {dailyTotal
-                      ? "Total"
+                      ? tr("Total")
                       : option.kind === "nightly"
-                        ? "Time asleep"
-                        : "Median"}
+                        ? tr("Time asleep")
+                        : tr("Median")}
                   </th>
                 </tr>
               </thead>
@@ -192,7 +192,7 @@ export function TodayTrend({
                 {[...days].reverse().map((day) => (
                   <tr key={day.date}>
                     <th scope="row">
-                      <time dateTime={day.date}>{readingDate(day.date)}</time>
+                      <time dateTime={day.date}>{readingDate(day.date, tr)}</time>
                     </th>
                     <td>{displayValue(day.value)}</td>
                   </tr>

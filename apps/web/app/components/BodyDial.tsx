@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // The Body Dial — the hero's calibrated recovery instrument. A 240deg SVG arc
 // gauge with engraved threshold ticks (every 5, majors every 25, labels at
 // 0/50/100), a tertiary track, an optional grey "your recent normal" band
@@ -16,7 +17,7 @@ export type DialTone = "good" | "warn" | "muted";
 
 const FILL_D = arcPath(0, 1, R_ARC);
 
-export function BodyDial({
+export function BodyDial({ tr = english,
   score,
   tone,
   caption = "Recovery",
@@ -28,7 +29,7 @@ export function BodyDial({
   // Optional "recent normal" range in score units (0-100). Omitted honestly
   // when the hero has no baseline range for the score itself.
   baselineBand?: [number, number];
-}) {
+} & { tr?: typeof english }) {
   const band = bandArc(baselineBand, R_ARC);
 
   return (
@@ -37,7 +38,7 @@ export function BodyDial({
         <svg
           viewBox="0 0 260 232"
           role="img"
-          aria-label={score !== null ? `Recovery ${Math.round(score)} of 100` : "Recovery score building"}
+          aria-label={score !== null ? tr("Recovery {0} of 100", Math.round(score)) : tr("Recovery score building")}
         >
           {TICKS.map((tk) => (
             <line

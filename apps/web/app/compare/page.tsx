@@ -1,10 +1,14 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { COMPARE_RANGES, CompareSection } from "../components/sections/CompareSections";
 import { CardSkeleton, LeadSkeleton } from "../components/Skeletons";
 
-export const metadata: Metadata = { title: "Compare · HealthSave" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Compare · HealthSave") };
+}
 export const revalidate = 30;
 
 type SearchParams = { [key: string]: string | string[] | undefined };

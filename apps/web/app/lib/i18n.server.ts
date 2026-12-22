@@ -2,6 +2,8 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { pageText } from "./pageText";
+
 import {
   availableLocales,
   LOCALE_COOKIE,
@@ -20,4 +22,8 @@ export function getAvailableLocales(): readonly Locale[] {
 export async function getLocale(): Promise<Locale> {
   const jar = await cookies();
   return resolveAvailableLocale(jar.get(LOCALE_COOKIE)?.value, previewLocalesEnabled());
+}
+
+export async function getPageText() {
+  return pageText(previewLocalesEnabled() ? await getLocale() : "en");
 }

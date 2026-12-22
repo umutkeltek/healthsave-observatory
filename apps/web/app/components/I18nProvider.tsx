@@ -1,4 +1,5 @@
 "use client";
+import { pageText } from "../lib/pageText";
 
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -61,7 +62,7 @@ export function I18nProvider({
 
   const setLocale = async (next: Locale): Promise<string | null> => {
     if (inFlight.current || next === localLocale) return null;
-    if (!availableLocales.includes(next)) return "That language is not available in this build.";
+    if (!availableLocales.includes(next)) return pageText(localLocale)("That language is not available in this build.");
     inFlight.current = true;
     setLocalePending(true);
 
@@ -99,4 +100,8 @@ export function useI18n(): I18nContextValue {
   const ctx = useContext(I18nContext);
   if (!ctx) throw new Error("useI18n must be used within I18nProvider");
   return ctx;
+}
+
+export function usePageText() {
+  return pageText(useContext(I18nContext)?.locale ?? "en");
 }

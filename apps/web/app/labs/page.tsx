@@ -1,3 +1,5 @@
+import { getPageText } from "../lib/i18n.server";
+import { english } from "../lib/pageText";
 import type { Metadata } from "next";
 
 import { FindingCardView } from "../components/FindingCard";
@@ -19,20 +21,23 @@ import {
 } from "../lib/labs";
 import { safeLabMarker, safeLabs } from "../lib/load";
 
-export const metadata: Metadata = { title: "Labs · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Labs · HealthSave Observatory") };
+}
 export const revalidate = 30;
 
 type SearchParams = { marker?: string | string[] };
 
-function LabLegend({ labs, streamOrder }: { labs: LabSource[]; streamOrder: string[] }) {
+function LabLegend({ tr = english, labs, streamOrder }: { labs: LabSource[]; streamOrder: string[] } & { tr?: typeof english }) {
   return (
-    <ul className="labs-legend" aria-label="Labs">
+    <ul className="labs-legend" aria-label={tr("Labs")}>
       {labs.map((lab) => (
         <li key={lab.stream_id} className="labs-legend-item">
           <span className={`labs-swatch labs-s${labSeriesIndex(streamOrder, lab.stream_id)}`} aria-hidden />
           <span>{lab.lab}</span>
           <span className="labs-legend-count mono">
-            {lab.result_count} result{lab.result_count === 1 ? "" : "s"}
+            {lab.result_count} {tr("result")}{lab.result_count === 1 ? "" : "s"}
           </span>
         </li>
       ))}
@@ -40,7 +45,7 @@ function LabLegend({ labs, streamOrder }: { labs: LabSource[]; streamOrder: stri
   );
 }
 
-function MarkerRow({
+function MarkerRow({ tr = english,
   marker,
   selected,
   streamOrder,
@@ -48,7 +53,7 @@ function MarkerRow({
   marker: LabMarker;
   selected: boolean;
   streamOrder: string[];
-}) {
+} & { tr?: typeof english }) {
   const latest = latestResult(marker);
   if (!latest) return null;
   return (
@@ -59,20 +64,20 @@ function MarkerRow({
         aria-current={selected ? "true" : undefined}
       >
         <span className="labs-row-name">
-          <span className="labs-row-title">{marker.name}</span>
+          <span className="labs-row-title">{tr.label(marker.name)}</span>
           <span className="labs-row-sub">
-            {latest.lab} · {labDate(latest.specimen_at)}
+            {latest.lab} · {labDate(latest.specimen_at, tr)}
           </span>
         </span>
-        <span className="labs-row-value mono">{labValue(latest)}</span>
-        <span className={`labs-verdict labs-verdict-${bandTone(latest.band)}`}>{BAND_SHORT[latest.band]}</span>
+        <span className="labs-row-value mono">{labValue(latest, tr)}</span>
+        <span className={`labs-verdict labs-verdict-${bandTone(latest.band)}`}>{tr.label(BAND_SHORT[latest.band])}</span>
         <span className="labs-row-spark">
-          <LabChart
+          <LabChart tr={tr}
             results={marker.results}
             streamOrder={streamOrder}
             height={34}
             compact
-            ariaLabel={`${marker.name}: ${marker.result_count} result${marker.result_count === 1 ? "" : "s"} against each lab's range`}
+            ariaLabel={tr("{0}: {1} result{2} against each lab's range", tr.label(marker.name), marker.result_count, marker.result_count === 1 ? "" : "s")}
           />
         </span>
       </a>
@@ -80,7 +85,7 @@ function MarkerRow({
   );
 }
 
-function MarkerDetail({
+function MarkerDetail({ tr = english,
   detail,
   labs,
   streamOrder,
@@ -88,15 +93,15 @@ function MarkerDetail({
   detail: LabMarkerDetail;
   labs: LabSource[];
   streamOrder: string[];
-}) {
+} & { tr?: typeof english }) {
   const latest = latestResult(detail);
   if (!latest) return null;
   const assessment = detail.assessment;
   const notes = assessment
     ? [
-        changeSentence(assessment, detail.display_unit),
-        historySentence(assessment, detail.display_unit),
-        streakSentence(assessment),
+        changeSentence(assessment, detail.display_unit, tr),
+        historySentence(assessment, detail.display_unit, tr),
+        streakSentence(assessment, tr),
       ].filter((line): line is string => Boolean(line))
     : [];
   const markerLabs = labs.filter((lab) => detail.results.some((r) => r.stream_id === lab.stream_id));
@@ -108,14 +113,14 @@ function MarkerDetail({
         <header className="labs-detail-head">
           <div>
             <h3 id="labs-detail-title" className="labs-detail-title">
-              {detail.name}
+              {tr.label(detail.name)}
             </h3>
             <p className="labs-detail-latest">
-              <span className="labs-detail-value mono">{labValue(latest)}</span>
-              <span className={`labs-verdict labs-verdict-${bandTone(latest.band)}`}>{BAND_LABEL[latest.band]}</span>
+              <span className="labs-detail-value mono">{labValue(latest, tr)}</span>
+              <span className={`labs-verdict labs-verdict-${bandTone(latest.band)}`}>{tr.label(BAND_LABEL[latest.band])}</span>
             </p>
             <p className="labs-detail-meta">
-              {latest.lab} · {labDate(latest.specimen_at)} · lab range {labRange(latest)}
+              {latest.lab} · {labDate(latest.specimen_at, tr)} {tr("· lab range")} {labRange(latest, tr)}
             </p>
           </div>
         </header>
@@ -128,18 +133,18 @@ function MarkerDetail({
           </ul>
         )}
 
-        <LabChart
+        <LabChart tr={tr}
           results={detail.results}
           streamOrder={streamOrder}
-          ariaLabel={`${detail.name} over time, each result against its own lab's range`}
+          ariaLabel={tr("{0} over time, each result against its own lab's range", tr.label(detail.name))}
         />
-        <LabLegend labs={markerLabs} streamOrder={streamOrder} />
+        <LabLegend tr={tr} labs={markerLabs} streamOrder={streamOrder} />
 
         {detail.gaps.length > 0 && (
           <div className="labs-gaps">
-            <h4 className="labs-subhead">Two labs, close together</h4>
+            <h4 className="labs-subhead">{tr("Two labs, close together")}</h4>
             <p className="labs-gaps-intro">
-              Each value is read against its own lab&apos;s range. They are shown side by side, not averaged.
+              {tr("Each value is read against its own lab's range. They are shown side by side, not averaged.")}
             </p>
             <ul className="labs-gap-list">
               {detail.gaps.map((gap) => (
@@ -148,23 +153,23 @@ function MarkerDetail({
                     <span>
                       <span className="labs-gap-lab">{gap.earlier_lab}</span>{" "}
                       <span className="mono">
-                        {labValue({ value: gap.earlier_value, comparator: null, display_unit: detail.display_unit })}
+                        {labValue({ value: gap.earlier_value, comparator: null, display_unit: detail.display_unit }, tr)}
                       </span>{" "}
                       <span className={`labs-verdict labs-verdict-${bandTone(gap.earlier_band)}`}>
-                        {BAND_SHORT[gap.earlier_band]}
+                        {tr.label(BAND_SHORT[gap.earlier_band])}
                       </span>
                     </span>
                     <span>
                       <span className="labs-gap-lab">{gap.later_lab}</span>{" "}
                       <span className="mono">
-                        {labValue({ value: gap.later_value, comparator: null, display_unit: detail.display_unit })}
+                        {labValue({ value: gap.later_value, comparator: null, display_unit: detail.display_unit }, tr)}
                       </span>{" "}
                       <span className={`labs-verdict labs-verdict-${bandTone(gap.later_band)}`}>
-                        {BAND_SHORT[gap.later_band]}
+                        {tr.label(BAND_SHORT[gap.later_band])}
                       </span>
                     </span>
                   </div>
-                  <p className="labs-gap-note">{gapSentence(gap, detail.display_unit)}</p>
+                  <p className="labs-gap-note">{gapSentence(gap, detail.display_unit, tr)}</p>
                 </li>
               ))}
             </ul>
@@ -172,33 +177,33 @@ function MarkerDetail({
         )}
 
         <details className="labs-table-drill">
-          <summary>All {detail.result_count} results</summary>
+          <summary>{tr("All")} {detail.result_count} {tr("results")}</summary>
           <div className="labs-table-scroll">
             <table className="labs-table">
               <thead>
                 <tr>
-                  <th scope="col">Sample taken</th>
-                  <th scope="col">Value</th>
-                  <th scope="col">Lab range</th>
-                  <th scope="col">Lab</th>
-                  <th scope="col">Against its range</th>
+                  <th scope="col">{tr("Sample taken")}</th>
+                  <th scope="col">{tr("Value")}</th>
+                  <th scope="col">{tr("Lab range")}</th>
+                  <th scope="col">{tr("Lab")}</th>
+                  <th scope="col">{tr("Against its range")}</th>
                 </tr>
               </thead>
               <tbody>
                 {[...detail.results].reverse().map((result) => (
                   <tr key={result.id}>
-                    <td className="mono">{labDate(result.specimen_at)}</td>
-                    <td className="mono">{labValue(result)}</td>
-                    <td className="mono">{labRange(result)}</td>
+                    <td className="mono">{labDate(result.specimen_at, tr)}</td>
+                    <td className="mono">{labValue(result, tr)}</td>
+                    <td className="mono">{labRange(result, tr)}</td>
                     <td>{result.lab}</td>
-                    <td>{BAND_SHORT[result.band]}</td>
+                    <td>{tr.label(BAND_SHORT[result.band])}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="labs-code mono">
-            LOINC {detail.loinc} · stored as {detail.metric_id}
+            LOINC {detail.loinc} {tr("· stored as")} {detail.metric_id}
           </p>
         </details>
       </article>
@@ -206,19 +211,19 @@ function MarkerDetail({
       {match && (
         <div className="labs-cross">
           <h4 className="labs-subhead">
-            {detail.name} and your {match.related_label}
+            {tr.label(detail.name)} {tr("and your")} {tr.label(match.related_label)}
           </h4>
           {match.card ? (
-            <FindingCardView
+            <FindingCardView tr={tr}
               card={match.card}
-              title={`Read together, ${match.stream_label ?? "one wearable source"}`}
+              title={tr("Read together, {0}", match.stream_label ?? tr("one wearable source"))}
               figure={
-                <LabChart
+                <LabChart tr={tr}
                   results={detail.results}
                   streamOrder={streamOrder}
                   height={64}
                   compact
-                  ariaLabel={`${detail.name} draws compared with your ${match.related_label}`}
+                  ariaLabel={tr("{0} draws compared with your {1}", tr.label(detail.name), tr.label(match.related_label))}
                 />
               }
             />
@@ -232,18 +237,18 @@ function MarkerDetail({
 }
 
 export default async function LabsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const tr = await getPageText();
   const sp = await searchParams;
   const requested = Array.isArray(sp.marker) ? sp.marker[0] : sp.marker;
   const overview = await safeLabs();
 
   const intro = (
     <div className="prov-intro labs-intro">
-      <h2>Blood tests</h2>
+      <h2>{tr("Blood tests")}</h2>
       <p>
-        Each marker against the range your lab printed and against your own earlier results. Results from
-        different labs stay separate and are never averaged. This is a record, not a diagnosis.
+        {tr("Each marker against the range your lab printed and against your own earlier results. Results from different labs stay separate and are never averaged. This is a record, not a diagnosis.")}
       </p>
-      <a className="btn" href="/labs/import">Import a lab report</a>
+      <a className="btn" href="/labs/import">{tr("Import a lab report")}</a>
     </div>
   );
 
@@ -251,7 +256,7 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
     return (
       <>
         {intro}
-        <p className="card labs-empty">The Observatory API did not answer, so lab results cannot be shown right now.</p>
+        <p className="card labs-empty">{tr("The Observatory API did not answer, so lab results cannot be shown right now.")}</p>
       </>
     );
   }
@@ -261,9 +266,9 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
       <>
         {intro}
         <div className="card labs-empty">
-          <h3>No lab results yet</h3>
+          <h3>{tr("No lab results yet")}</h3>
           <p>
-            Bring a CSV or PDF from your lab. Review the values before saving them to your private record.
+            {tr("Bring a CSV or PDF from your lab. Review the values before saving them to your private record.")}
           </p>
         </div>
       </>
@@ -279,16 +284,16 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
     <>
       {intro}
       <div className="labs-layout">
-        <section className="labs-index" aria-label="Markers">
+        <section className="labs-index" aria-label={tr("Markers")}>
           <div className="labs-index-head">
             <span>
-              {overview.count} marker{overview.count === 1 ? "" : "s"} · {overview.result_count} results
+              {overview.count} {overview.count === 1 ? tr("marker") : tr("markers")} · {overview.result_count} {tr("results")}
             </span>
-            <LabLegend labs={overview.labs} streamOrder={streamOrder} />
+            <LabLegend tr={tr} labs={overview.labs} streamOrder={streamOrder} />
           </div>
           <ul className="labs-list">
             {overview.markers.map((marker) => (
-              <MarkerRow
+              <MarkerRow tr={tr}
                 key={marker.loinc}
                 marker={marker}
                 selected={marker.loinc === selected.loinc}
@@ -298,9 +303,9 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
           </ul>
         </section>
         {detail ? (
-          <MarkerDetail detail={detail} labs={overview.labs} streamOrder={streamOrder} />
+          <MarkerDetail tr={tr} detail={detail} labs={overview.labs} streamOrder={streamOrder} />
         ) : (
-          <p className="card labs-empty">This marker could not be loaded right now.</p>
+          <p className="card labs-empty">{tr("This marker could not be loaded right now.")}</p>
         )}
       </div>
     </>

@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { MetricSeries, SeriesPoint } from "../lib/api";
 import { formatValue } from "../lib/format";
 
@@ -11,11 +12,11 @@ function latest(points: SeriesPoint[]): SeriesPoint | null {
   return [...points].sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0))[0];
 }
 
-function fmt(value: number | null, unit: string | null): string {
-  return formatValue(value, unit);
+function fmt(value: number | null, unit: string | null, tr = english): string {
+  return formatValue(value, unit, undefined, tr);
 }
 
-function Stat({ name, unit, series }: NamedSeries) {
+function Stat({ tr = english, name, unit, series }: NamedSeries & { tr?: typeof english }) {
   const last = latest(series?.points ?? []);
   const value = last && last.value !== null ? last.value : null;
   const ago = last ? last.t : null;
@@ -25,15 +26,15 @@ function Stat({ name, unit, series }: NamedSeries) {
   return (
     <div className="mobility-stat">
       <span className="mobility-stat-label">{name}</span>
-      <span className="mobility-stat-value big mono">{fmt(value, unitFromSeries)}</span>
+      <span className="mobility-stat-value big mono">{fmt(value, unitFromSeries, tr)}</span>
       <span className="mobility-stat-meta meta">
-        {ago ? new Date(ago).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "no data yet"}
+        {ago ? new Date(ago).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }) : tr("no data yet")}
       </span>
     </div>
   );
 }
 
-export function MobilityCard({ seriesByMetric }: { seriesByMetric: Record<string, MetricSeries | null> }) {
+export function MobilityCard({ tr = english, seriesByMetric }: { seriesByMetric: Record<string, MetricSeries | null> } & { tr?: typeof english }) {
   const totalPoints = Object.values(seriesByMetric).reduce(
     (n, s) => n + (s?.points.filter((p) => p.value !== null).length ?? 0),
     0,
@@ -41,10 +42,9 @@ export function MobilityCard({ seriesByMetric }: { seriesByMetric: Record<string
   if (totalPoints === 0) {
     return (
       <article className="card">
-        <h2>Walking</h2>
+        <h2>{tr("Walking")}</h2>
         <p className="empty">
-          No walking data yet. Apple Watch Full Export and supported devices can stream speed, step length,
-          asymmetry, and walking heart rate into this card.
+          {tr("No walking data yet. Apple Watch Full Export and supported devices can stream speed, step length, asymmetry, and walking heart rate into this card.")}
         </p>
       </article>
     );
@@ -52,12 +52,12 @@ export function MobilityCard({ seriesByMetric }: { seriesByMetric: Record<string
 
   return (
     <article className="card">
-      <h2>Walking</h2>
+      <h2>{tr("Walking")}</h2>
       <div className="mobility-stats">
-        <Stat name="Walking HR" unit="bpm" series={seriesByMetric["vital.walking_heart_rate_average"] ?? null} />
-        <Stat name="Speed" unit="m/s" series={seriesByMetric["mobility.walking_speed"] ?? null} />
-        <Stat name="Step length" unit="cm" series={seriesByMetric["mobility.walking_step_length"] ?? null} />
-        <Stat name="Asymmetry" unit="%" series={seriesByMetric["mobility.walking_asymmetry"] ?? null} />
+        <Stat tr={tr} name="Walking HR" unit="bpm" series={seriesByMetric["vital.walking_heart_rate_average"] ?? null} />
+        <Stat tr={tr} name="Speed" unit="m/s" series={seriesByMetric["mobility.walking_speed"] ?? null} />
+        <Stat tr={tr} name="Step length" unit="cm" series={seriesByMetric["mobility.walking_step_length"] ?? null} />
+        <Stat tr={tr} name="Asymmetry" unit="%" series={seriesByMetric["mobility.walking_asymmetry"] ?? null} />
       </div>
     </article>
   );

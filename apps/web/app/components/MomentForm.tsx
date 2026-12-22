@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useEffect, useRef, useState, useTransition } from "react";
 
@@ -33,10 +34,11 @@ function kindLabel(kind: string): string {
 export type MomentStatus = { kind: "saved" } | { kind: "error"; message: string };
 
 export function MomentStatusLine({ status }: { status: MomentStatus | null }) {
+  const tr = usePageText();
   if (!status) return null;
   return status.kind === "saved" ? (
     <span className="meta" role="status">
-      Moment added.
+      {tr("Moment added.")}
     </span>
   ) : (
     <span className="exp-error" role="status">
@@ -46,6 +48,7 @@ export function MomentStatusLine({ status }: { status: MomentStatus | null }) {
 }
 
 export function MomentForm() {
+  const tr = usePageText();
   const [kind, setKind] = useState("custom");
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -69,29 +72,29 @@ export function MomentForm() {
 
   return (
     <article className="card">
-      <h2>Add a moment</h2>
+      <h2>{tr("Add a moment")}</h2>
       <div className="field-grid">
         <label className="field-label">
-          Kind
+          {tr("Kind")}
           <select ref={kindRef} className="field-input" value={kind} onChange={(event) => setKind(event.target.value)}>
             {KINDS.map((k) => (
-              <option value={k.key} key={k.key}>{k.label}</option>
+              <option value={k.key} key={k.key}>{tr.label(k.label)}</option>
             ))}
           </select>
         </label>
         <label className="field-label">
-          Title
+          {tr("Title")}
           <input
             ref={titleRef}
             className="field-input"
             type="text"
-            placeholder={`E.g. "Late flight home" for ${kindLabel(kind)}`}
+            placeholder={tr("E.g. \"Late flight home\" for {0}", tr.label(kindLabel(kind)))}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
         <label className="field-label">
-          Severity (optional)
+          {tr("Severity (optional)")}
           <select ref={gradeRef} className="field-input" value={grade} onChange={(event) => setGrade(event.target.value)}>
             <option value="">—</option>
             {GRADES.map((g) => (
@@ -101,12 +104,12 @@ export function MomentForm() {
         </label>
       </div>
       <label className="field-label" style={{ marginTop: 12 }}>
-        Note (optional)
+        {tr("Note (optional)")}
         <input
           ref={noteRef}
           className="field-input"
           type="text"
-          placeholder="Any detail that helps explain the timing..."
+          placeholder={tr("Any detail that helps explain the timing...")}
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
@@ -133,12 +136,12 @@ export function MomentForm() {
                 setGrade("");
                 setStatus({ kind: "saved" });
               } else {
-                setStatus({ kind: "error", message: result.error ?? "Could not add this moment." });
+                setStatus({ kind: "error", message: result.error ?? tr("Could not add this moment.") });
               }
             })
           }
         >
-          {pending ? "Adding…" : "Add moment"}
+          {pending ? tr("Adding…") : tr("Add moment")}
         </button>
         <MomentStatusLine status={status} />
       </div>

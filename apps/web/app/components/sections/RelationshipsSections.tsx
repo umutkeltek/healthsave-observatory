@@ -1,3 +1,5 @@
+import { english } from "../../lib/pageText";
+import { getPageText } from "../../lib/i18n.server";
 // Relationships page sections - the computed-correlations table and the
 // pair explorer stream independently. Shared reads (metrics catalog,
 // correlations) are cache()-deduped in lib/load.ts, so both sections asking
@@ -51,7 +53,7 @@ function ownScale(values: number[]): number[] {
   return values.map((v) => Number(((v - min) / span).toFixed(4)));
 }
 
-function CorrelationRow({
+function CorrelationRow({ tr = english,
   row,
   catalog,
   range,
@@ -59,7 +61,7 @@ function CorrelationRow({
   row: Correlation;
   catalog: MetricSummary[];
   range: string;
-}) {
+} & { tr?: typeof english }) {
   const a = row.metric_a ?? "";
   const b = row.metric_b ?? "";
   const r = row.coefficient;
@@ -72,22 +74,22 @@ function CorrelationRow({
           className="rel-pair"
           href={`/relationships?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&range=${range}`}
         >
-          {prettyName(catalog, a)} <span className="rel-x" aria-hidden>×</span> {prettyName(catalog, b)}
+          {tr.label(prettyName(catalog, a))} <span className="rel-x" aria-hidden>×</span> {tr.label(prettyName(catalog, b))}
         </Link>
       </td>
       <td className="rel-r mono">
         <span className={`rel-bar ${r !== null && r < 0 ? "neg" : ""}`} aria-hidden>
           <span style={{ width: `${width}%` }} />
         </span>
-        {r === null ? "-" : r.toFixed(2)}
+        {r === null ? "-" : tr.decimal(r.toFixed(2))}
       </td>
       <td className="mono">{row.method ?? "-"}</td>
       <td className="mono">
-        {row.p_value === null ? "-" : `p=${row.p_value.toFixed(3)}`}
-        {row.p_value !== null && !significant && <span className="rel-weak"> · weak</span>}
+        {row.p_value === null ? "-" : `p=${tr.decimal(row.p_value.toFixed(3))}`}
+        {row.p_value !== null && !significant && <span className="rel-weak"> {tr("· weak")}</span>}
       </td>
       <td className="mono">{row.period_days ? `${row.period_days}d` : "-"}</td>
-      <td className="mono">{agoLabel(row.created_at)}</td>
+      <td className="mono">{agoLabel(row.created_at, tr)}</td>
     </tr>
   );
 }
@@ -121,47 +123,46 @@ export function correlationsState(
 }
 
 export async function ComputedRelationshipsSection({ range }: { range: string }) {
+  const tr = await getPageText();
   const { rows, rowsState, catalog } = await loadCatalog();
   return (
     <section className="lead">
       <article className="card">
         <div className="rel-head">
-          <h2>Computed relationships</h2>
+          <h2>{tr("Computed relationships")}</h2>
           <RunCorrelationButton />
         </div>
         <p className="rel-sub">
-          Cross-metric correlations the statistical engine computed and persisted - with method,
-          p-value, and window. Click a pair to explore it below.
+          {tr("Cross-metric correlations the statistical engine computed and persisted - with method, p-value, and window. Click a pair to explore it below.")}
         </p>
         {rows === null ? (
           <p className="empty">
             {rowsState === "not-for-person"
-              ? "Computed relationships cover the primary person only."
-              : "The Observatory API did not answer, so computed relationships cannot be shown right now."}
+              ? tr("Computed relationships cover the primary person only.")
+              : tr("The Observatory API did not answer, so computed relationships cannot be shown right now.")}
           </p>
         ) : rows.length === 0 ? (
           <p className="empty">
-            No correlations computed yet - they appear once the engine runs over enough paired
-            days. Use “Compute now”, or pick a pair below to explore directly.
+            {tr("No correlations computed yet - they appear once the engine runs over enough paired days. Use “Compute now”, or pick a pair below to explore directly.")}
           </p>
         ) : (
           <div className="prov-scroll">
             <table className="prov datatable rel-table">
               <thead>
                 <tr>
-                  <th>Pair</th>
+                  <th>{tr("Pair")}</th>
                   <th>r</th>
-                  <th>Method</th>
-                  <th>Significance</th>
-                  <th>Window</th>
-                  <th>Computed</th>
+                  <th>{tr("Method")}</th>
+                  <th>{tr("Significance")}</th>
+                  <th>{tr("Window")}</th>
+                  <th>{tr("Computed")}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows
                   .filter((row) => row.metric_a && row.metric_b)
                   .map((row, i) => (
-                    <CorrelationRow
+                    <CorrelationRow tr={tr}
                       key={`${row.metric_a}-${row.metric_b}-${i}`}
                       row={row}
                       catalog={catalog}
@@ -186,6 +187,7 @@ export async function ExplorePairSection({
   bId: string;
   range: string;
 }) {
+  const tr = await getPageText();
   const [{ unreachable, catalog }, analyticalTime] = await Promise.all([loadCatalog(), safeAnalyticalTime()]);
   const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
 
@@ -200,8 +202,8 @@ export async function ExplorePairSection({
 
   const pairs: AlignedPair[] = seriesA && seriesB ? alignDaily(seriesA.points, seriesB.points, timeBasis) : [];
   const stat = pearson(pairs);
-  const nameA = aId ? prettyName(catalog, aId) : "";
-  const nameB = bId ? prettyName(catalog, bId) : "";
+  const nameA = aId ? tr.label(prettyName(catalog, aId)) : "";
+  const nameB = bId ? tr.label(prettyName(catalog, bId)) : "";
   const overlay: ChartSeries[] =
     pairs.length >= 2
       ? [
@@ -227,42 +229,40 @@ export async function ExplorePairSection({
     <>
       <section className="lead">
         <article className="card">
-          <h2>Explore a pair</h2>
+          <h2>{tr("Explore a pair")}</h2>
           <p className="rel-sub">
-            Day means over shared days - both signals kept verbatim, each on its own scale.
+            {tr("Day means over shared days - both signals kept verbatim, each on its own scale.")}
           </p>
-          <p className="meta">{timeBasisLabel(timeBasis)}</p>
+          <p className="meta">{timeBasisLabel(timeBasis, tr)}</p>
           <RelateControls metrics={options} ranges={REL_RANGES} selected={{ a: aId, b: bId, range }} />
 
           {!pairChosen && aId && aId === bId && (
-            <p className="empty">Pick two different signals.</p>
+            <p className="empty">{tr("Pick two different signals.")}</p>
           )}
           {!pairChosen && !(aId && aId === bId) && (
-            <p className="empty">Pick two signals - or click a computed pair above.</p>
+            <p className="empty">{tr("Pick two signals - or click a computed pair above.")}</p>
           )}
           {pairChosen && unreachable && (
-            <p className="empty">The Observatory API did not answer, so this pair cannot be explored right now.</p>
+            <p className="empty">{tr("The Observatory API did not answer, so this pair cannot be explored right now.")}</p>
           )}
           {pairChosen && !unreachable && (!seriesA || !seriesB) && (
-            <p className="empty">Couldn’t load one of the series - try another pair or range.</p>
+            <p className="empty">{tr("Couldn’t load one of the series - try another pair or range.")}</p>
           )}
           {pairChosen && seriesA && seriesB && pairs.length < CORRELATION_MIN_DAYS && (
             <p className="empty">
-              Only {pairs.length} shared day{pairs.length === 1 ? "" : "s"} in this range - at
-              least {CORRELATION_MIN_DAYS} are needed before a coefficient means anything.
+              {tr("Only")} {pairs.length} {pairs.length === 1 ? tr("shared day") : tr("shared days")} {tr("in this range - at least")} {CORRELATION_MIN_DAYS} {tr("are needed before a coefficient means anything.")}
             </p>
           )}
           {pairChosen && seriesA && seriesB && pairs.length >= CORRELATION_MIN_DAYS && (
             <>
               <div className="rel-stat mono">
-                r = {stat ? stat.r.toFixed(2) : "-"} · n = {pairs.length} shared days · exploratory
-                (no p-value)
+                r = {stat ? tr.decimal(stat.r.toFixed(2)) : "-"} · n = {pairs.length} {tr("shared days · exploratory (no p-value)")}
               </div>
-              <MultiSeriesChart series={overlay} dateDomain={overlayDomain} />
+              <MultiSeriesChart tr={tr} series={overlay} dateDomain={overlayDomain} />
               <p className="rel-note">
-                Each curve is scaled to its own range - compare shape and timing, not magnitude.
+                {tr("Each curve is scaled to its own range - compare shape and timing, not magnitude.")}
               </p>
-              <ScatterChart
+              <ScatterChart tr={tr}
                 pairs={pairs}
                 xLabel={`${nameA}${unitOf(catalog, aId, seriesA)}`}
                 yLabel={`${nameB}${unitOf(catalog, bId, seriesB)}`}
@@ -274,8 +274,8 @@ export async function ExplorePairSection({
 
       <footer className="foot">
         {unreachable
-          ? "relationships unavailable · nothing left this host"
-          : "correlation ≠ causation · computed on this host · nothing left this host"}
+          ? tr("relationships unavailable · nothing left this host")
+          : tr("correlation ≠ causation · computed on this host · nothing left this host")}
       </footer>
     </>
   );

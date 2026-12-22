@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { MetricSeries, SeriesPoint } from "./api";
 
 export const RANGE_OPTIONS = ["24h", "7d", "30d", "90d", "1y", "all"] as const;
@@ -45,10 +46,10 @@ export function seriesCoverage(points: SeriesPoint[]): SeriesCoverage | null {
   return { first: valid[0].t, last: valid[valid.length - 1].t, count: valid.length };
 }
 
-export function shortDate(iso: string): string {
+export function shortDate(iso: string, tr = english): string {
   const date = new Date(iso);
   return Number.isFinite(date.getTime())
-    ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    ? date.toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
     : iso;
 }
 
@@ -73,18 +74,18 @@ export type RangeSeriesView = {
   note: string | null;
 };
 
-export function rangeSeriesView(read: RangeSeries, range: string): RangeSeriesView {
-  const requested = rangeLabel(range);
+export function rangeSeriesView(read: RangeSeries, range: string, tr = english): RangeSeriesView {
+  const requested = tr.label(rangeLabel(range));
   switch (read.kind) {
     case "requested":
       return { series: read.series, windowLabel: requested, note: null };
     case "fallback": {
       const coverage = seriesCoverage(read.series.points);
-      const span = coverage ? ` (${shortDate(coverage.first)} → ${shortDate(coverage.last)})` : "";
+      const span = coverage ? ` (${shortDate(coverage.first, tr)} → ${shortDate(coverage.last, tr)})` : "";
       return {
         series: read.series,
-        windowLabel: RANGE_LABELS.all,
-        note: `No readings in the ${requested} range. Showing all ${coverage?.count ?? 0} available readings${span} instead.`,
+        windowLabel: tr.label(RANGE_LABELS.all),
+        note: tr("No readings in the {0} range. Showing all {1} available readings{2} instead.", requested, coverage?.count ?? 0, span),
       };
     }
     case "empty":
@@ -93,14 +94,14 @@ export function rangeSeriesView(read: RangeSeries, range: string): RangeSeriesVi
         windowLabel: requested,
         note:
           read.olderData === "unknown"
-            ? `No readings in the ${requested} range. Older readings could not be checked right now.`
+            ? tr("No readings in the {0} range. Older readings could not be checked right now.", requested)
             : null,
       };
     case "unreachable":
       return {
         series: null,
         windowLabel: requested,
-        note: `The Observatory API did not answer for the ${requested} range, so no readings can be shown right now.`,
+        note: tr("The Observatory API did not answer for the {0} range, so no readings can be shown right now.", requested),
       };
   }
 }

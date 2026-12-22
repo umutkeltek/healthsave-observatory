@@ -1,4 +1,6 @@
 "use client";
+import { english } from "../lib/pageText";
+import { usePageText } from "./I18nProvider";
 
 import { useState } from "react";
 
@@ -16,10 +18,10 @@ const CAP = 60;
 // ISO; slicing it raw (the old behaviour) printed UTC as if it were local and
 // mislabelled every reading by the offset. This is a client component, so
 // toLocaleString resolves in the browser tz.
-function formatReadingTime(iso: string): string {
+function formatReadingTime(iso: string, tr = english): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString(tr.locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function DataTable({
@@ -31,6 +33,7 @@ export function DataTable({
   unit?: string;
   sourceLabels: Record<string, string>;
 }) {
+  const tr = usePageText();
   const [col, setCol] = useState<Col>("t");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
 
@@ -65,17 +68,17 @@ export function DataTable({
           <tr>
             <th scope="col">
               <button type="button" className="dt-sort" onClick={() => toggle("t")}>
-                Time{arrow("t")}
+                {tr("Time")}{arrow("t")}
               </button>
             </th>
             <th scope="col">
               <button type="button" className="dt-sort" onClick={() => toggle("value")}>
-                Value{arrow("value")}
+                {tr("Value")}{arrow("value")}
               </button>
             </th>
             <th scope="col">
               <button type="button" className="dt-sort" onClick={() => toggle("source_id")}>
-                Source{arrow("source_id")}
+                {tr("Source")}{arrow("source_id")}
               </button>
             </th>
           </tr>
@@ -83,9 +86,9 @@ export function DataTable({
         <tbody>
           {rows.map((p, i) => (
             <tr key={`${p.t}-${p.source_id}-${i}`}>
-              <td className="prov-sync">{formatReadingTime(p.t)}</td>
+              <td className="prov-sync">{formatReadingTime(p.t, tr)}</td>
               <td className="dt-val">
-                {formatValue(p.value, unit, { nullLabel: "-" })}
+                {formatValue(p.value, unit, { nullLabel: "-" }, tr)}
               </td>
               <td className="prov-hw">{sourceLabels[p.source_id] ?? p.source_id}</td>
             </tr>

@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // The Observatory's point of view - opinionated, grounded, never diagnostic.
 //
 // Grounded in docs/healthResearch/ (sensor epistemics + multi-source
@@ -101,7 +102,7 @@ export type Comparability = { comparable: boolean; warn: boolean; caveat: string
 // science says about each device. The canonical incomparable case is HRV across
 // vendors (Apple SDNN vs Whoop/Oura RMSSD). We never hard-block - we warn loudly
 // and still render both readings verbatim.
-export function comparability(metricId: string, sources: string[]): Comparability {
+export function comparability(metricId: string, sources: string[], tr = english): Comparability {
   const families = [...new Set(sources.map(family))];
   const crossVendor = families.length > 1;
   if (!crossVendor) {
@@ -112,14 +113,14 @@ export function comparability(metricId: string, sources: string[]): Comparabilit
       comparable: false,
       warn: true,
       caveat:
-        "Apple reports HRV as SDNN; Whoop and Oura report RMSSD. Different definitions, not directly comparable. Shown side by side, never merged.",
+        tr("Apple reports HRV as SDNN; Whoop and Oura report RMSSD. Different definitions, not directly comparable. Shown side by side, never merged."),
     };
   }
   return {
     comparable: true,
     warn: false,
     caveat:
-      "Cross-source comparison: these devices measure differently (wrist PPG vs ring/strap/ECG). Read the gap as provenance, not a verdict: both kept, never averaged.",
+      tr("Cross-source comparison: these devices measure differently (wrist PPG vs ring/strap/ECG). Read the gap as provenance, not a verdict: both kept, never averaged."),
   };
 }
 
@@ -134,29 +135,29 @@ export type Verdict = {
 // tells you what to do, grounded in the research's baseline rule: a usable
 // baseline needs ~5 of the last 7 valid nights, so a source going dark gaps your
 // overnight signals first.
-export function coverageVerdict(domains: CoverageDomain[]): Verdict {
+export function coverageVerdict(domains: CoverageDomain[], tr = english): Verdict {
   if (domains.length === 0) {
     return {
       state: "caution",
-      label: "No sources",
-      line: "Connect a source to start building the baselines every finding is measured against (≈5 of 7 valid nights).",
+      label: tr("No sources"),
+      line: tr("Connect a source to start building the baselines every finding is measured against (≈5 of 7 valid nights)."),
     };
   }
   const stale = domains.filter((d) => d.tone === "warn");
   if (stale.length === 0) {
     return {
       state: "steady",
-      label: "Solid",
-      line: "Every source is syncing. Your 5-of-7-night baselines hold, so findings stay trustworthy.",
+      label: tr("Solid"),
+      line: tr("Every source is syncing. Your 5-of-7-night baselines hold, so findings stay trustworthy."),
     };
   }
   const lead = stale[0];
   const gaps = reliabilityFor(lead.label).best;
-  const more = stale.length > 1 ? ` (+${stale.length - 1} more)` : "";
+  const more = stale.length > 1 ? tr(" (+{0} more)", stale.length - 1) : "";
   const degraded = stale.length >= 2;
   return {
     state: degraded ? "suppressed" : "caution",
-    label: degraded ? "Degraded" : "Watch",
-    line: `${lead.label}${more} has gone stale. ${gaps} gaps first. Reconnect before it slips below the 5-of-7 valid nights your baselines need.`,
+    label: degraded ? tr("Degraded") : tr("Watch"),
+    line: tr("{0}{1} has gone stale. {2} gaps first. Reconnect before it slips below the 5-of-7 valid nights your baselines need.", lead.label, more, gaps),
   };
 }

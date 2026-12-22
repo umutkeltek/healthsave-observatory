@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import Link from "next/link";
 import type { RecoveryRecency } from "../lib/todayPresentation";
 import { BaselineRibbon } from "./BaselineRibbon";
@@ -44,7 +45,7 @@ export type BylineItem = {
   trail?: string;
 };
 
-export function RecoveryHero({
+export function RecoveryHero({ tr = english,
   freshness,
   score,
   summary,
@@ -72,7 +73,7 @@ export function RecoveryHero({
   computedAt?: string | null;
   evidenceHref?: string;
   unavailable?: boolean;
-}) {
+} & { tr?: typeof english }) {
   const state =
     score !== null && recency === "current" ? stateFor(score) : null;
   const tone: DialTone = state ? state.tone : "muted";
@@ -89,10 +90,10 @@ export function RecoveryHero({
       <div className="today-hero-main">
         <div className="hero-lede">
           <div className="hero-eyebrow today-recovery-heading">
-            <span>Your recovery</span>
+            <span>{tr("Your recovery")}</span>
             {evidenceHref && (
               <Link className="today-recovery-evidence" href={evidenceHref}>
-                View evidence <span aria-hidden>↗</span>
+                {tr("View evidence")} <span aria-hidden>↗</span>
               </Link>
             )}
           </div>
@@ -102,8 +103,8 @@ export function RecoveryHero({
               <div className="today-estimate-date">
                 {dated ? (
                   <time dateTime={computedAt}>
-                    Computed{" "}
-                    {new Date(computedAt).toLocaleString("en", {
+                    {tr("Computed")}{" "}
+                    {new Date(computedAt).toLocaleString(tr.locale, {
                       month: "short",
                       day: "numeric",
                       hour: "2-digit",
@@ -114,7 +115,7 @@ export function RecoveryHero({
                     UTC
                   </time>
                 ) : (
-                  "Calculation date unavailable"
+                  tr("Calculation date unavailable")
                 )}
               </div>
             )}
@@ -132,38 +133,38 @@ export function RecoveryHero({
         </div>
 
         <div className={`hero-instrument dial-tone-${tone}`}>
-          <BodyDial
+          <BodyDial tr={tr}
             score={score}
             tone={tone}
             caption={
               score !== null && recency !== "current"
-                ? "Last estimate"
-                : "Recovery"
+                ? tr("Last estimate")
+                : tr("Recovery")
             }
           />
           <div className="hero-instrument-meta">
             {state ? (
-              <span className="hero-chip">{state.label}</span>
+              <span className="hero-chip">{tr.label(state.label)}</span>
             ) : (
               <span className="hero-chip">
                 {score !== null
                   ? recency === "older"
-                    ? "Older estimate"
-                    : "Date unavailable"
+                    ? tr("Older estimate")
+                    : tr("Date unavailable")
                   : unavailable
-                    ? "Unavailable"
-                    : "Building"}
+                    ? tr("Unavailable")
+                    : tr("Building")}
               </span>
             )}
             {finiteDeltaPct !== null && recency === "current" && (
               <span className="hero-delta mono">
                 {finiteDeltaPct >= 0 ? "+" : "−"}
-                {Math.abs(finiteDeltaPct).toFixed(0)}% vs baseline
+                {Math.abs(finiteDeltaPct).toFixed(0)}{tr("% vs baseline")}
               </span>
             )}
           </div>
           {evidenceLabel && (
-            <span className="hero-evidence">Based on {evidenceLabel}</span>
+            <span className="hero-evidence">{tr("Based on")} {evidenceLabel}</span>
           )}
         </div>
       </div>
@@ -171,10 +172,10 @@ export function RecoveryHero({
       {ribbon && ribbon.values.length >= 2 && (
         <div className="today-ribbon">
           <div className="today-ribbon-head">
-            <span>HRV baseline</span>
-            <em>last reading {freshness}</em>
+            <span>{tr("HRV baseline")}</span>
+            <em>{tr("last reading")} {freshness}</em>
           </div>
-          <BaselineRibbon
+          <BaselineRibbon tr={tr}
             values={ribbon.values}
             band={ribbon.band}
             axis={ribbon.axis}
@@ -185,12 +186,12 @@ export function RecoveryHero({
 
       {contributors.length > 0 && (
         <div className="today-contributors">
-          <ContributorStack contributors={contributors} />
+          <ContributorStack tr={tr} contributors={contributors} />
         </div>
       )}
       {dek && (
         <details className="today-recovery-context">
-          <summary>About this reading</summary>
+          <summary>{tr("About this reading")}</summary>
           <p className="hero-lede-dek">{dek}</p>
         </details>
       )}

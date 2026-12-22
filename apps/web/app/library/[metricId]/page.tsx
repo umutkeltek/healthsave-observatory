@@ -1,3 +1,5 @@
+import { getPageText } from "../../lib/i18n.server";
+import { english } from "../../lib/pageText";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -26,7 +28,10 @@ import { MultiSeriesChart } from "../../components/MultiSeriesChart";
 import { PinButton } from "../../components/PinButton";
 
 export const revalidate = 30;
-export const metadata: Metadata = { title: "Signal · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Signal · HealthSave Observatory") };
+}
 
 const RANGES = ["7d", "30d", "90d", "1y", "all"] as const;
 type Range = (typeof RANGES)[number];
@@ -39,13 +44,13 @@ const RANGE_CHIPS: Record<Range, string> = {
   all: "All time",
 };
 
-function numberLabel(value: number | null | undefined): string {
-  return formatValue(value, undefined, { nullLabel: "-" });
+function numberLabel(value: number | null | undefined, tr = english): string {
+  return formatValue(value, undefined, { nullLabel: "-" }, tr);
 }
 
-function latestLabel(points: { t: string; value: number | null }[]): string {
+function latestLabel(points: { t: string; value: number | null }[], tr = english): string {
   const latest = [...points].sort((a, b) => new Date(b.t).getTime() - new Date(a.t).getTime())[0];
-  return latest ? agoLabel(latest.t) : "no recent reading";
+  return latest ? agoLabel(latest.t, tr) : tr("no recent reading");
 }
 
 export default async function MetricDetailPage({
@@ -55,6 +60,7 @@ export default async function MetricDetailPage({
   params: Promise<{ metricId: string }>;
   searchParams: Promise<{ range?: string }>;
 }) {
+  const tr = await getPageText();
   const { metricId: rawId } = await params;
   const metricId = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(rawId) ? rawId : "";
   const sp = await searchParams;
@@ -73,7 +79,7 @@ export default async function MetricDetailPage({
   // One state for what the chart shows: the requested range, the all-time
   // fallback (labelled as all time, always disclosed), empty, or unreachable.
   const { read, daily, dailyFailed } = chart;
-  const view = rangeSeriesView(read, range);
+  const view = rangeSeriesView(read, range, tr);
   const effective = view.series;
   const metric = metrics?.find((m) => m.id === metricId) ?? effective?.metric;
   const stat = readiness?.metrics.find((m) => m.metric_id === metricId);
@@ -84,10 +90,10 @@ export default async function MetricDetailPage({
     return (
       <section className="lead">
         <article className="card lib-unknown">
-          <h2>Signal unavailable</h2>
-          <p className="empty">The Observatory API did not answer, so this signal cannot be shown right now.</p>
+          <h2>{tr("Signal unavailable")}</h2>
+          <p className="empty">{tr("The Observatory API did not answer, so this signal cannot be shown right now.")}</p>
           <Link href="/library" className="btn">
-            Back to Library
+            {tr("Back to Library")}
           </Link>
         </article>
       </section>
@@ -98,10 +104,10 @@ export default async function MetricDetailPage({
     return (
       <section className="lead">
         <article className="card lib-unknown">
-          <h2>Unknown signal</h2>
-          <p className="empty">That signal is not in the metric registry.</p>
+          <h2>{tr("Unknown signal")}</h2>
+          <p className="empty">{tr("That signal is not in the metric registry.")}</p>
           <Link href="/library" className="btn">
-            Back to Library
+            {tr("Back to Library")}
           </Link>
         </article>
       </section>
@@ -112,7 +118,7 @@ export default async function MetricDetailPage({
   // newest reading still comes from the raw read, which keeps the newest rows.
   const rawPoints = effective?.points ?? [];
   const points = daily ? dailyPoints(daily) : rawPoints;
-  const viewLabel = chartViewLabel(effective, daily, dailyFailed);
+  const viewLabel = chartViewLabel(effective, daily, dailyFailed, tr);
   const numericPoints = points.filter((p): p is typeof p & { value: number } => p.value !== null);
   const values = numericPoints.map((p) => p.value);
   const bySource = groupBySource(points);
@@ -134,17 +140,17 @@ export default async function MetricDetailPage({
     if (mapped) return mapped;
     const friendly = friendlyName(id);
     if (friendly !== id) return friendly;
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? `Stream ${shortId(id)}` : id;
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? tr("Stream {0}", shortId(id)) : id;
   };
   const sourceLabel = (key: string): string => {
     if (!daily) return streamLabelFor(key);
     const { id, dayTotal } = splitDailyGroupKey(key);
-    return dayTotal ? `${streamLabelFor(id)} (day total)` : streamLabelFor(id);
+    return dayTotal ? tr("{0} (day total)", streamLabelFor(id)) : streamLabelFor(id);
   };
   const pluginByStream = new Map((streams ?? []).map((s) => [s.id, s.source_plugin_id] as const));
   const comp = comparability(
     metricId,
-    daily ? sourceIds.map((key) => pluginByStream.get(splitDailyGroupKey(key).id) ?? key) : sourceIds,
+    daily ? sourceIds.map((key) => pluginByStream.get(splitDailyGroupKey(key).id) ?? key) : sourceIds, tr,
   );
   const fromPhone = points.some((p) => /apple|healthkit/i.test(pluginByStream.get(p.stream_id ?? "") ?? ""));
   const historyNote = shortHistoryNote({
@@ -153,7 +159,7 @@ export default async function MetricDetailPage({
     fromPhone,
     complete: !dailyFailed,
     now: new Date(),
-  });
+  }, tr);
   const readingSources = daily ? readingLineKeys(sourceIds) : sourceIds;
   const dayTotalLines = sourceIds.length - readingSources.length;
   const sourceCount = readingSources.length || sourceIds.length;
@@ -192,14 +198,14 @@ export default async function MetricDetailPage({
           label: sourceLabel(group.key),
           count: group.readings,
           numericCount: group.numericReadings,
-          last: agoLabel(group.lastAt),
+          last: agoLabel(group.lastAt, tr),
         }))
       : [...bySource.entries()].map(([sourceId, pts]) => ({
           id: sourceId,
           label: sourceLabel(sourceId),
           count: pts.length,
           numericCount: pts.filter((p) => p.value !== null).length,
-          last: latestLabel(pts),
+          last: latestLabel(pts, tr),
         }))
   )
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -217,21 +223,21 @@ export default async function MetricDetailPage({
           <div className="lib-detail-head">
             <div>
               <div className="hero-eyebrow">
-                {metric.category} / {metric.value_type}
-                {metric.canonical_unit ? ` / ${metric.canonical_unit}` : ""}
+                {tr.label(metric.category)} / {tr.label(metric.value_type)}
+                {metric.canonical_unit ? ` / ${tr.label(metric.canonical_unit)}` : ""}
               </div>
-              <h1 className="lib-detail-title">{metric.display_name}</h1>
+              <h1 className="lib-detail-title">{tr.label(metric.display_name)}</h1>
             </div>
             <div className="lib-detail-actions">
               <PinButton metricId={metricId} pinned={pinned.includes(metricId)} />
-              <nav className="lib-ranges" aria-label="Range">
+              <nav className="lib-ranges" aria-label={tr("Range")}>
                 {RANGES.map((r) => (
                   <Link
                     key={r}
                     href={`/library/${encodeURIComponent(metricId)}?range=${r}`}
                     className={`chip ${r === range ? "chip-active" : ""}`}
                   >
-                    {RANGE_CHIPS[r]}
+                    {tr.label(RANGE_CHIPS[r])}
                   </Link>
                 ))}
               </nav>
@@ -240,43 +246,43 @@ export default async function MetricDetailPage({
 
           <div className="lib-detail-summary">
             <div className="lib-focus-number">
-              <span>Latest</span>
+              <span>{tr("Latest")}</span>
               <strong>
-                {numberLabel(last)}
-                {metric.canonical_unit && <em>{metric.canonical_unit}</em>}
+                {numberLabel(last, tr)}
+                {metric.canonical_unit && <em>{tr.label(metric.canonical_unit)}</em>}
               </strong>
-              <small>{stat ? `last ${agoLabel(stat.last_observation_at)}` : "no readiness stats"}</small>
+              <small>{stat ? tr("last {0}", agoLabel(stat.last_observation_at, tr)) : tr("no readiness stats")}</small>
             </div>
             <div className="lib-summary-tile">
-              <span>Observations</span>
-              <strong>{(stat?.observation_count ?? daily?.reading_count ?? values.length).toLocaleString()}</strong>
+              <span>{tr("Observations")}</span>
+              <strong>{(stat?.observation_count ?? daily?.reading_count ?? values.length).toLocaleString(tr.locale)}</strong>
               <small>
                 {stat
-                  ? `${stat.days_with_data} days covered`
-                  : `${(daily?.reading_count ?? values.length).toLocaleString()} in ${view.windowLabel.toLowerCase()}`}
+                  ? tr("{0} days covered", stat.days_with_data)
+                  : tr("{0} in {1}", (daily?.reading_count ?? values.length).toLocaleString(tr.locale), view.windowLabel.toLowerCase())}
               </small>
             </div>
             <div className="lib-summary-tile">
-              <span>Sources</span>
+              <span>{tr("Sources")}</span>
               <strong>{sourceIds.length || "-"}</strong>
-              <small>{sourceIds.length === 0 ? "none shown" : multiSource ? "kept separate" : "single stream"}</small>
+              <small>{sourceIds.length === 0 ? tr("none shown") : multiSource ? tr("kept separate") : tr("single stream")}</small>
             </div>
             <div className="lib-summary-tile">
-              <span>Trend status</span>
-              <strong>{Object.values(stat?.analyzable ?? {}).some((g) => g.is_sufficient) ? "Ready" : "Building"}</strong>
-              <small>{read.kind === "fallback" ? `${view.windowLabel} shown` : `${rangeLabel(range)} range selected`}</small>
+              <span>{tr("Trend status")}</span>
+              <strong>{Object.values(stat?.analyzable ?? {}).some((g) => g.is_sufficient) ? tr("Ready") : tr("Building")}</strong>
+              <small>{read.kind === "fallback" ? tr("{0} shown", view.windowLabel) : tr("{0} range selected", tr.label(rangeLabel(range)))}</small>
             </div>
           </div>
 
           <div className="lib-chart-panel">
             <div className="lib-chart-head">
-              <h2>{isOwnerDailyTotal ? "Daily total trace" : multiSource ? "Source traces" : "Baseline trace"}</h2>
+              <h2>{isOwnerDailyTotal ? tr("Daily total trace") : multiSource ? tr("Source traces") : tr("Baseline trace")}</h2>
               <p>
                 {isOwnerDailyTotal
-                  ? "One all-source total per local calendar day. Its API timestamp is that day's local midnight expressed in UTC."
+                  ? tr("One all-source total per local calendar day. Its API timestamp is that day's local midnight expressed in UTC.")
                   : multiSource
-                    ? "Each source remains independent."
-                    : "The band shows your own P25-P75 range."}
+                    ? tr("Each source remains independent.")
+                    : tr("The band shows your own P25-P75 range.")}
               </p>
             </div>
             {view.note && (
@@ -289,21 +295,21 @@ export default async function MetricDetailPage({
             )}
             {historyNote && <p className="meta lib-history-note">{historyNote}</p>}
             {values.length >= 2 && !multiSource && (
-              <BaselineRibbon
+              <BaselineRibbon tr={tr}
                 values={values}
                 anomalies={anomalies}
                 height={132}
-                axis={[view.windowLabel, read.kind === "fallback" ? "latest" : "today"]}
+                axis={[view.windowLabel, read.kind === "fallback" ? tr("latest") : tr("today")]}
                 hoverLabels={numericPoints.map((p) =>
                   daily
-                    ? dailyDateLabel(p.t)
-                    : new Date(p.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                    ? dailyDateLabel(p.t, tr)
+                    : new Date(p.t).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
                 )}
                 unit={metric.canonical_unit}
               />
             )}
             {multiSource && perSourceSeries.length >= 1 && (
-              <MultiSeriesChart
+              <MultiSeriesChart tr={tr}
                 series={perSourceSeries}
                 unit={metric.canonical_unit}
                 dateDomain={
@@ -316,8 +322,8 @@ export default async function MetricDetailPage({
             {values.length < 2 && !view.note && (
               <p className="empty lib-fallback-note">
                 {stat?.observation_count
-                  ? `No numeric readings in the ${rangeLabel(range)} range. Try a longer range.`
-                  : "No data for this signal yet. It appears here when a source streams it."}
+                  ? tr("No numeric readings in the {0} range. Try a longer range.", tr.label(rangeLabel(range)))
+                  : tr("No data for this signal yet. It appears here when a source streams it.")}
               </p>
             )}
           </div>
@@ -326,7 +332,7 @@ export default async function MetricDetailPage({
             <div className="lib-stats-strip mono">
               {stats.map((s) => (
                 <span key={s.label}>
-                  <span className="lib-stat-label">{s.label}</span> {numberLabel(s.value)}
+                  <span className="lib-stat-label">{tr.label(s.label)}</span> {numberLabel(s.value, tr)}
                 </span>
               ))}
             </div>
@@ -336,12 +342,12 @@ export default async function MetricDetailPage({
 
       <section className="lead lib-detail-grid">
         <article className="card">
-          <h2>Sources</h2>
+          <h2>{tr("Sources")}</h2>
           {sourceSummaries.length === 0 ? (
             <p className="empty">
               {read.kind === "unreachable"
-                ? "Sources cannot be shown while the Observatory API is not answering."
-                : "No sources contributed points in this range."}
+                ? tr("Sources cannot be shown while the Observatory API is not answering.")
+                : tr("No sources contributed points in this range.")}
             </p>
           ) : (
             <div className="lib-source-list">
@@ -352,7 +358,7 @@ export default async function MetricDetailPage({
                     <span>{source.last}</span>
                   </div>
                   <p>
-                    {source.numericCount.toLocaleString()} numeric / {source.count.toLocaleString()} total
+                    {source.numericCount.toLocaleString(tr.locale)} {tr("numeric /")} {source.count.toLocaleString(tr.locale)} {tr("total")}
                   </p>
                 </div>
               ))}
@@ -361,26 +367,25 @@ export default async function MetricDetailPage({
         </article>
 
         <article className="card">
-          <h2>Interpretation</h2>
+          <h2>{tr("Interpretation")}</h2>
           {multiSource ? (
             <p className="lib-divergence">
               <strong>
-                {sourceCount} {sourceCount === 1 ? "source streams" : "sources stream"} this
-                signal.
+                {sourceCount} {sourceCount === 1 ? tr("source streams") : tr("sources stream")} {tr("this signal.")}
               </strong>{" "}
-              Disagreeing sources stay separate.
+              {tr("Disagreeing sources stay separate.")}
               {dayTotalLines > 0
-                ? " The day total the phone sent is its own line; it is never added to or compared with one source."
+                ? tr(" The day total the phone sent is its own line; it is never added to or compared with one source.")
                 : ""}
               {readingSources.length > 1 && divergence.diverged && divergence.gapPct !== null
-                ? ` Current gap is about ${Math.round(divergence.gapPct)}%.`
+                ? tr(" Current gap is about {0}%.", Math.round(divergence.gapPct))
                 : ""}
               {comp.caveat ? ` ${comp.caveat}` : ""}
             </p>
           ) : read.kind === "unreachable" ? (
-            <p className="empty">Nothing to interpret while the Observatory API is not answering.</p>
+            <p className="empty">{tr("Nothing to interpret while the Observatory API is not answering.")}</p>
           ) : (
-            <p className="empty">Single-source signal. Compare source behavior when another stream contributes data.</p>
+            <p className="empty">{tr("Single-source signal. Compare source behavior when another stream contributes data.")}</p>
           )}
         </article>
       </section>
@@ -388,7 +393,7 @@ export default async function MetricDetailPage({
       {notes.length > 0 && (
         <section className="lead">
           <div className="card">
-            <h2>How to read this</h2>
+            <h2>{tr("How to read this")}</h2>
             <ul className="lib-notes">
               {notes.map((note) => (
                 <li key={note}>{note}</li>
@@ -400,7 +405,7 @@ export default async function MetricDetailPage({
 
       <section className="lead">
         <p className="meta">
-          <Link href="/library">Back to all signals</Link>
+          <Link href="/library">{tr("Back to all signals")}</Link>
         </p>
       </section>
     </>

@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
 import { YearView } from "../components/YearView";
@@ -8,7 +9,10 @@ import { parseCardOptions } from "../lib/yearCard";
 // ahead of the person's day (New Year in another time zone, or before the
 // 04:00 day start), so a year that has not started falls back to the one
 // before instead of looking like an outage.
-export const metadata: Metadata = { title: "Year in Health · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Year in Health · HealthSave Observatory") };
+}
 export const dynamic = "force-dynamic";
 
 export default async function YearIndex({
@@ -16,6 +20,7 @@ export default async function YearIndex({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const tr = await getPageText();
   const sp = await searchParams;
   let year = new Date().getUTCFullYear();
   let loaded = await loadYear(year);
@@ -28,5 +33,5 @@ export default async function YearIndex({
     const first = Array.isArray(value) ? value[0] : value;
     if (first !== undefined) params.set(key, first);
   }
-  return <YearView year={year} summary={loaded.summary} notStarted={loaded.notStarted} options={parseCardOptions(params)} />;
+  return <YearView tr={tr} year={year} summary={loaded.summary} notStarted={loaded.notStarted} options={parseCardOptions(params)} />;
 }

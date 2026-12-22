@@ -8900,3 +8900,29 @@ font-size: 17px;
     justify-content: flex-start;
   }
 }
+
+html:lang(pt-BR) :is(.yr-month-changes li, .cov-rel, .cov-name, .multi-legend-item, .panel-chip, .lib-name, .lib-unit, .today-metric h2, .metric-name, .chain-label, .chain-meta, .template-short, .template-card strong, .prov-source-main h3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  overflow: visible;
+}
+html:lang(pt-BR) .multi-legend {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+html:lang(pt-BR) .cov-row {
+  min-height: max-content;
+  height: auto;
+}
+html:lang(pt-BR) :is(button, .btn, .btn-ghost) {
+  white-space: normal;
+  min-height: max-content;
+  overflow-wrap: break-word;
+}
+@media (max-width: 760px) {
+  html:lang(pt-BR) .filter-field {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}

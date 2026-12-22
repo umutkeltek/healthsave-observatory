@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { MetricReadiness, Readiness } from "../lib/api";
 import { formatAgo } from "../lib/format";
 
@@ -16,12 +17,12 @@ function isStale(iso: string | null): boolean {
   return Date.now() - new Date(iso).getTime() > STALE_AFTER_MS;
 }
 
-function GateBadge({ label, verdict }: { label: string; verdict: MetricReadiness["analyzable"][string] }) {
+function GateBadge({ tr = english, label, verdict }: { label: string; verdict: MetricReadiness["analyzable"][string] } & { tr?: typeof english }) {
   if (verdict.is_sufficient) {
     return <span className="badge ready">{label} ✓</span>;
   }
   const more =
-    verdict.days_until_sufficient != null ? `${verdict.days_until_sufficient}d` : "more data";
+    verdict.days_until_sufficient != null ? `${verdict.days_until_sufficient}d` : tr("more data");
   return <span className="badge waiting">{`${label} · ${more}`}</span>;
 }
 
@@ -53,27 +54,27 @@ function MiniSparkline({ values }: { values: number[] }) {
   );
 }
 
-function MetricRow({ metric, values }: { metric: MetricReadiness; values?: number[] }) {
+function MetricRow({ tr = english, metric, values }: { metric: MetricReadiness; values?: number[] } & { tr?: typeof english }) {
   return (
     <li className="metric-row">
       <div className="metric-id">
-        <span className="metric-name">{metric.display_name}</span>
+        <span className="metric-name">{tr.label(metric.display_name)}</span>
         <span className="metric-cov">
-          {metric.observation_count.toLocaleString()} readings · {metric.days_with_data} days
+          {metric.observation_count.toLocaleString(tr.locale)} {tr("readings ·")} {metric.days_with_data} {tr("days")}
         </span>
       </div>
       {values && values.length >= 2 && <MiniSparkline values={values} />}
       <div className="badges">
         {Object.entries(GATE_LABELS).map(([key, label]) => {
           const verdict = metric.analyzable[key];
-          return verdict ? <GateBadge key={key} label={label} verdict={verdict} /> : null;
+          return verdict ? <GateBadge tr={tr} key={key} label={tr.label(label)} verdict={verdict} /> : null;
         })}
       </div>
     </li>
   );
 }
 
-export function ReadinessCard({
+export function ReadinessCard({ tr = english,
   readiness,
   sparklines,
   compact = false,
@@ -81,12 +82,12 @@ export function ReadinessCard({
   readiness: Readiness | null;
   sparklines?: Record<string, number[]>;
   compact?: boolean;
-}) {
+} & { tr?: typeof english }) {
   if (!readiness) {
     return (
       <article className="card readiness">
-        <h2>Data Readiness</h2>
-        <p className="empty">Backend unreachable. Start HealthSave Observatory and sync from the app.</p>
+        <h2>{tr("Data Readiness")}</h2>
+        <p className="empty">{tr("Backend unreachable. Start HealthSave Observatory and sync from the app.")}</p>
       </article>
     );
   }
@@ -94,8 +95,8 @@ export function ReadinessCard({
   if (readiness.metrics.length === 0) {
     return (
       <article className="card readiness">
-        <h2>Data Readiness</h2>
-        <p className="empty">No data yet. Sync from HealthSave to populate your hub.</p>
+        <h2>{tr("Data Readiness")}</h2>
+        <p className="empty">{tr("No data yet. Sync from HealthSave to populate your hub.")}</p>
       </article>
     );
   }
@@ -107,22 +108,21 @@ export function ReadinessCard({
 
   return (
     <article className={`card readiness ${compact ? "readiness-compact" : ""}`}>
-      <h2>{compact ? "Data Health" : "Data Readiness"}</h2>
+      <h2>{compact ? tr("Data Health") : tr("Data Readiness")}</h2>
 
       <div className="readiness-head">
         <div className="big">
           {readiness.summary.metrics_with_data}
-          <span className="unit">metrics with data</span>
+          <span className="unit">{tr("metrics with data")}</span>
         </div>
         <div className={`freshness ${stale ? "down" : "up"}`}>
-          {stale ? "▼" : "▲"} last reading {formatAgo(readiness.last_observation_at)}
+          {stale ? "▼" : "▲"} {tr("last reading")} {formatAgo(readiness.last_observation_at, tr)}
         </div>
       </div>
 
       {stale && (
         <p className="note">
-          Data may be behind. HealthKit only syncs while your iPhone is unlocked. Open HealthSave
-          to catch up.
+          {tr("Data may be behind. HealthKit only syncs while your iPhone is unlocked. Open HealthSave to catch up.")}
         </p>
       )}
 
@@ -130,15 +130,15 @@ export function ReadinessCard({
         <div className="chips">
           {readiness.sources.map((source) => (
             <span className="chip" key={source.source_plugin_id ?? "unknown"}>
-              {source.source_plugin_id ?? "unknown"} · {source.observation_count.toLocaleString()}
+              {source.source_plugin_id ?? tr("unknown")} · {source.observation_count.toLocaleString(tr.locale)}
             </span>
           ))}
         </div>
       )}
 
       <ul className="metric-rows">
-{visibleMetrics.map((metric) => (
-          <MetricRow
+        {visibleMetrics.map((metric) => (
+          <MetricRow tr={tr}
             key={metric.metric_id}
             metric={metric}
             values={sparklines?.[metric.metric_id]}
@@ -148,13 +148,13 @@ export function ReadinessCard({
 
       <div className="meta">
         {compact
-          ? `${visibleMetrics.length} important metrics shown`
-          : `${readiness.metrics.length} metrics · ✓ = ready to analyze now`}
-        {hiddenCount > 0 && !compact ? ` · ${hiddenCount} more in Observatory mode` : ""}
+          ? tr("{0} important metrics shown", visibleMetrics.length)
+          : tr("{0} metrics · ✓ = ready to analyze now", readiness.metrics.length)}
+        {hiddenCount > 0 && !compact ? tr(" · {0} more in Observatory mode", hiddenCount) : ""}
         {compact ? (
           <>
             {" · "}
-            <a href="/data">Review all metrics</a>
+            <a href="/data">{tr("Review all metrics")}</a>
           </>
         ) : null}
       </div>

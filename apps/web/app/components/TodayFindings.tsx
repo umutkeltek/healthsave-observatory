@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import Link from "next/link";
 import type { Finding } from "../lib/api";
 import {
@@ -8,14 +9,14 @@ import {
 import { formatAgo } from "../lib/format";
 import { findingEvidenceHref, todayFindings } from "../lib/todayPresentation";
 
-export function TodayFindings({ findings }: { findings: Finding[] | null }) {
+export function TodayFindings({ tr = english, findings }: { findings: Finding[] | null } & { tr?: typeof english }) {
   const selected = todayFindings(findings ?? []);
   return (
     <article className="card today-findings">
       <div className="today-section-heading">
-        <h2>Worth a closer look</h2>
+        <h2>{tr("Worth a closer look")}</h2>
         <Link href="/findings">
-          All findings <span aria-hidden>↗</span>
+          {tr("All findings")} <span aria-hidden>↗</span>
         </Link>
       </div>
       {selected.length > 0 ? (
@@ -31,17 +32,17 @@ export function TodayFindings({ findings }: { findings: Finding[] | null }) {
                   aria-hidden
                 />
                 <div>
-                  <h3>{userFindingTitle(finding)}</h3>
-                  <p>{userFindingSummary(finding)}</p>
+                  <h3>{userFindingTitle(finding, tr)}</h3>
+                  <p>{userFindingSummary(finding, tr)}</p>
                   <span className="today-finding-time">
                     {finding.finding_type === "anomaly"
-                      ? "Attention"
+                      ? tr("Attention")
                       : finding.finding_type === "trend"
-                        ? "Trend"
+                        ? tr("Trend")
                         : finding.finding_type === "correlation"
-                          ? "Relationship"
-                          : "Finding"}{" "}
-                    · {formatAgo(finding.created_at)} · View evidence
+                          ? tr("Relationship")
+                          : tr("Finding")}{" "}
+                    · {formatAgo(finding.created_at, tr)} {tr("· View evidence")}
                   </span>
                 </div>
                 <span className="today-finding-arrow" aria-hidden>
@@ -54,8 +55,8 @@ export function TodayFindings({ findings }: { findings: Finding[] | null }) {
       ) : (
         <p className="empty">
           {findings === null
-            ? "Findings could not load. Try again shortly."
-            : "No new changes to highlight. Your readings will help build a clearer picture."}
+            ? tr("Findings could not load. Try again shortly.")
+            : tr("No new changes to highlight. Your readings will help build a clearer picture.")}
         </p>
       )}
     </article>

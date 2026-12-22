@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -15,6 +16,7 @@ export type HoverPoint = {
 };
 
 export function HoverOverlay({ points }: { points: HoverPoint[] }) {
+  const tr = usePageText();
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<HoverPoint | null>(null);
 
@@ -74,7 +76,7 @@ export function HoverOverlay({ points }: { points: HoverPoint[] }) {
             }}
           >
             <span className="hover-tip-value">{active.value}</span>
-            <span className="hover-tip-label">{active.label}</span>
+            <span className="hover-tip-label">{tr.label(active.label)}</span>
             {active.source && <span className="hover-tip-source">{active.source}</span>}
           </div>
         </>

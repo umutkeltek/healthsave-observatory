@@ -1,3 +1,4 @@
+import { pageText } from "./pageText";
 import type { Locale } from "./i18n";
 
 type LocaleWriteResult = { ok: boolean; error?: string };
@@ -8,13 +9,14 @@ export async function commitLocalePreference(
   requestedLocale: Locale,
   write: LocaleWriter,
 ): Promise<{ locale: Locale; error: string | null }> {
+  const tr = pageText(committedLocale);
   try {
     const result = await write(requestedLocale);
     return result.ok
       ? { locale: requestedLocale, error: null }
-      : { locale: committedLocale, error: result.error ?? "Could not switch the language." };
+      : { locale: committedLocale, error: result.error ?? tr("Could not switch the language.") };
   } catch {
-    return { locale: committedLocale, error: "Could not switch the language." };
+    return { locale: committedLocale, error: tr("Could not switch the language.") };
   }
 }
 

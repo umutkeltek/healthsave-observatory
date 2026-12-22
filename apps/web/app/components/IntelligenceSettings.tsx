@@ -1,4 +1,6 @@
 "use client";
+import { english } from "../lib/pageText";
+import { usePageText } from "./I18nProvider";
 
 import { useMemo } from "react";
 
@@ -38,24 +40,24 @@ function effectiveMode(view: IntelligenceView, privacy: Privacy | null): IntelMo
   return view.mode;
 }
 
-function runtimeLabel(mode: IntelMode, privacy: Privacy | null): string {
-  if (mode === "off") return "Narration off";
-  if (mode === "local") return `Local narration${privacy?.provider ? ` · ${privacy.provider}` : ""}`;
-  if (privacy?.cloud_active) return `Cloud narration active · ${privacy.provider}`;
-  return `Cloud provider configured${privacy?.provider ? ` · ${privacy.provider}` : ""}`;
+function runtimeLabel(mode: IntelMode, privacy: Privacy | null, tr = english): string {
+  if (mode === "off") return tr("Narration off");
+  if (mode === "local") return tr("Local narration{0}", privacy?.provider ? ` · ${privacy.provider}` : "");
+  if (privacy?.cloud_active) return tr("Cloud narration active · {0}", privacy.provider);
+  return tr("Cloud provider configured{0}", privacy?.provider ? ` · ${privacy.provider}` : "");
 }
 
 function runtimeDetail(
   mode: IntelMode,
   view: IntelligenceView,
-  privacy: Privacy | null,
+  privacy: Privacy | null, tr = english,
 ): string {
   const source = view.managed_by_env
-    ? "Running from deploy-time environment. Saving below creates a database override and becomes the source of truth."
-    : "Running from saved Intelligence settings.";
+    ? tr("Running from deploy-time environment. Saving below creates a database override and becomes the source of truth.")
+    : tr("Running from saved Intelligence settings.");
 
   if (mode === "cloud" && privacy && !privacy.cloud_active) {
-    return `${source} Cloud egress is currently blocked until consent and policy allow it.`;
+    return tr("{0} Cloud egress is currently blocked until consent and policy allow it.", source);
   }
 
   return source;
@@ -72,6 +74,7 @@ export function IntelligenceSettings({
   initial: IntelligenceView | null;
   privacy: Privacy | null;
 }) {
+  const tr = usePageText();
   const view = initial ?? EMPTY_VIEW;
   const runtimeMode = effectiveMode(view, privacy);
   const editableView =
@@ -82,19 +85,19 @@ export function IntelligenceSettings({
   const form = useIntelligenceForm(editableView);
   const test = useConnectionTest(form.startTransition);
   const savedCloud = editableView.mode === "cloud" && editableView.primary !== null;
-  const whatLeaves = useMemo(() => leavesCopy(form.mode, form.redact), [form.mode, form.redact]);
+  const whatLeaves = useMemo(() => leavesCopy(form.mode, form.redact, tr), [form.mode, form.redact]);
   const runtimeTone = runtimeMode === "cloud" && privacy?.cloud_active ? "waiting" : "ready";
 
   return (
     <div className="intel">
       <section className="intel-card intel-runtime">
         <div>
-          <h3 className="intel-h">Current runtime</h3>
-          <p className="brief-body">{runtimeLabel(runtimeMode, privacy)}</p>
-          <p className="intel-muted">{runtimeDetail(runtimeMode, view, privacy)}</p>
+          <h3 className="intel-h">{tr("Current runtime")}</h3>
+          <p className="brief-body">{runtimeLabel(runtimeMode, privacy, tr)}</p>
+          <p className="intel-muted">{runtimeDetail(runtimeMode, view, privacy, tr)}</p>
         </div>
         <span className={`badge ${runtimeTone}`}>
-          {view.managed_by_env ? "env managed" : `rev ${view.revision}`}
+          {view.managed_by_env ? tr("env managed") : tr("rev {0}", view.revision)}
         </span>
       </section>
 
@@ -105,9 +108,9 @@ export function IntelligenceSettings({
       {form.mode === "cloud" && <FallbackChainEditor form={form} />}
 
       <section className="intel-card intel-leaves">
-        <h3 className="intel-h">What would leave host</h3>
+        <h3 className="intel-h">{tr("What would leave host")}</h3>
         <p className="brief-body">{whatLeaves}</p>
-        <div className="assurance">Raw observations never leave host in any mode.</div>
+        <div className="assurance">{tr("Raw observations never leave host in any mode.")}</div>
       </section>
 
       {savedCloud && <ConsentPanel form={form} view={editableView} />}
@@ -115,8 +118,8 @@ export function IntelligenceSettings({
       {form.mode === "cloud" && !savedCloud && (
         <div className="intel-note">
           {view.managed_by_env
-            ? "Save a cloud provider to take over from the deploy environment. Database consent appears after that."
-            : "Save your cloud provider above, then grant consent here."}
+            ? tr("Save a cloud provider to take over from the deploy environment. Database consent appears after that.")
+            : tr("Save your cloud provider above, then grant consent here.")}
         </div>
       )}
 

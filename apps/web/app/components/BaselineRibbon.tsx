@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // The signature primitive: a recent trace drawn against the user's own baseline
 // band, with anomaly pins where the value left the expected range. Reused in the
 // hero, metric cards, and the README screenshot. SVG (band + median + trace) is
@@ -30,7 +31,7 @@ type Props = {
   scrub?: ScrubSeries;
 };
 
-export function BaselineRibbon({
+export function BaselineRibbon({ tr = english,
   values,
   band,
   anomalies = [],
@@ -40,9 +41,9 @@ export function BaselineRibbon({
   hoverLabels,
   timestamps,
   unit,
-  ariaLabel = "Recent trace against your personal baseline range",
+  ariaLabel = tr("Recent trace against your personal baseline range"),
   scrub,
-}: Props) {
+}: Props & { tr?: typeof english }) {
   if (scrub) return <DailyRibbon series={scrub} height={height} ariaLabel={ariaLabel} />;
   if (values.length < 2) return null;
 
@@ -79,7 +80,7 @@ export function BaselineRibbon({
       <div className="ribbon-frame">
         <div className="ribbon-yaxis" style={{ height }} aria-hidden>
           {unit ? (
-            <span className="chart-tick-label ribbon-unit">{unit}</span>
+            <span className="chart-tick-label ribbon-unit">{tr.label(unit)}</span>
           ) : null}
           {yTicks.map((t) => (
             <span
@@ -87,7 +88,7 @@ export function BaselineRibbon({
               className="chart-tick-label ribbon-y-label"
               style={{ top: `${(y(t.value) / H) * 100}%` }}
             >
-              {formatTick(t.value)}
+              {formatTick(t.value, tr)}
             </span>
           ))}
         </div>
@@ -125,7 +126,7 @@ export function BaselineRibbon({
               xPct: x(i) / W * 100,
               yPct: (y(v) / H) * 100,
               label: hoverLabels[i],
-              value: `${Number(v.toFixed(1))}${unit ? ` ${unit}` : ""}`,
+              value: `${tr.decimal(String(Number(v.toFixed(1))))}${unit ? ` ${tr.label(unit)}` : ""}`,
             }))}
           />
         )}

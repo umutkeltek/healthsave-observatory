@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { ZoneCount } from "../lib/analytics";
 
 // HR-zone distribution (Grafana zones pie) as a stacked bar + legend. Pure
@@ -6,10 +7,10 @@ import type { ZoneCount } from "../lib/analytics";
 // blue,blue pair rendered two zones identically).
 const ZONE_COLORS = ["var(--up)", "var(--series-6)", "var(--accent)", "var(--warn)", "var(--down)"];
 
-export function ZoneBar({ zones }: { zones: ZoneCount[] }) {
+export function ZoneBar({ tr = english, zones }: { zones: ZoneCount[] } & { tr?: typeof english }) {
   const total = zones.reduce((sum, z) => sum + z.count, 0);
   if (total === 0) {
-    return <p className="empty">No heart-rate samples in range.</p>;
+    return <p className="empty">{tr("No heart-rate samples in range.")}</p>;
   }
   return (
     <div className="zonebar">
@@ -29,7 +30,7 @@ export function ZoneBar({ zones }: { zones: ZoneCount[] }) {
         {zones.map((z, i) => (
           <li className="zone-legend-item" key={z.zone}>
             <span className="zone-dot" style={{ background: ZONE_COLORS[i % ZONE_COLORS.length] }} />
-            {z.zone} {z.label}
+            {z.zone} {tr.label(z.label)}
             <span className="zone-pct">{Math.round((z.count / total) * 100)}%</span>
           </li>
         ))}

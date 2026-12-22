@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { Divergence } from "../lib/provenance";
 
 // The signature honesty primitive: when sources disagree, every reading is kept
@@ -9,16 +10,13 @@ import type { Divergence } from "../lib/provenance";
 // section exists to refuse. For the same reason it never claims "no conflict":
 // it points at Compare, where the gap can be seen. The non-live path renders
 // whatever divergences it is given.
-export function DivergenceLog({ divergences, live }: { divergences: Divergence[]; live?: boolean }) {
+export function DivergenceLog({ tr = english, divergences, live }: { divergences: Divergence[]; live?: boolean } & { tr?: typeof english }) {
   if (live) {
     return (
       <article className="card div-empty">
         <p className="empty">
-          Source conflicts are not detected automatically yet, so an empty log does not mean the
-          sources agree. When two sources disagree, both readings stay in the Local Vault. The
-          Observatory can prefer a higher-confidence stream for narration, but it keeps the gap
-          inspectable instead of blending it into a synthetic number.{" "}
-          <a href="/compare?mode=source">Compare a signal&apos;s sources side by side</a>.
+          {tr("Source conflicts are not detected automatically yet, so an empty log does not mean the sources agree. When two sources disagree, both readings stay in the Local Vault. The Observatory can prefer a higher-confidence stream for narration, but it keeps the gap inspectable instead of blending it into a synthetic number.")}{" "}
+          <a href="/compare?mode=source">{tr("Compare a signal's sources side by side")}</a>.
         </p>
       </article>
     );

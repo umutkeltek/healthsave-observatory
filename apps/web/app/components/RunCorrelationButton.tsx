@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useState, useTransition } from "react";
 
@@ -9,6 +10,7 @@ import { runAction } from "../lib/session";
 // RefreshInsightsButton's calm pending caption; a disabled analysis block
 // (409) gets a quiet pointer to /intelligence instead of an error tone.
 export function RunCorrelationButton() {
+  const tr = usePageText();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
 
@@ -20,8 +22,8 @@ export function RunCorrelationButton() {
         const detail = result.error ?? "";
         setNote(
           detail.includes("disabled")
-            ? "Analysis is off - enable it under Intelligence."
-            : detail || "Could not run the analysis.",
+            ? tr("Analysis is off - enable it under Intelligence.")
+            : detail || tr("Could not run the analysis."),
         );
       }
     });
@@ -31,14 +33,14 @@ export function RunCorrelationButton() {
       {pending && (
         <span className="brief-narrating mono" aria-live="polite">
           <span className="live-dot" aria-hidden />
-          computing…
+          {tr("computing…")}
         </span>
       )}
       {!pending && note && (
         <span className="brief-note mono">
           {note.includes("Intelligence") ? (
             <>
-              Analysis is off - <a href="/intelligence">enable it</a>.
+              {tr("Analysis is off -")} <a href="/intelligence">{tr("enable it")}</a>.
             </>
           ) : (
             note
@@ -46,7 +48,7 @@ export function RunCorrelationButton() {
         </span>
       )}
       <button type="button" className="btn btn-ghost" disabled={pending} onClick={run}>
-        Compute now
+        {tr("Compute now")}
       </button>
     </span>
   );

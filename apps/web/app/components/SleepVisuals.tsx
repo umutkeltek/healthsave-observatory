@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // Shared sleep visualization components used by /sleep and /demo.
 // Extracted to avoid duplicating the hypnogram, stage breakdown, and consistency gauge.
 
@@ -10,19 +11,19 @@ import {
   type SleepSegment,
 } from "../lib/sleep";
 
-export function Hypnogram({ segments }: { segments: SleepSegment[] }) {
-  if (segments.length === 0) return <p className="empty">No stage data for this night.</p>;
+export function Hypnogram({ tr = english, segments }: { segments: SleepSegment[] } & { tr?: typeof english }) {
+  if (segments.length === 0) return <p className="empty">{tr("No stage data for this night.")}</p>;
   const segmentLabels = segments.map(
     (segment) =>
-      `${STAGE_LABEL[segment.stage] ?? segment.stage} · ${bedtimeLabel(segment.t)}${
-        segment.end ? ` → ${bedtimeLabel(segment.end)}` : ""
+      `${tr.label(STAGE_LABEL[segment.stage] ?? segment.stage)} · ${bedtimeLabel(segment.t, tr)}${
+        segment.end ? ` → ${bedtimeLabel(segment.end, tr)}` : ""
       }`,
   );
   return (
     <div
       className="sleep-hypno"
       role="img"
-      aria-label={`Sleep stage sequence: ${segmentLabels.join("; ")}`}
+      aria-label={tr("Sleep stage sequence: {0}", segmentLabels.join("; "))}
     >
       {segments.map((seg, i) => (
         <span
@@ -40,7 +41,7 @@ export function Hypnogram({ segments }: { segments: SleepSegment[] }) {
   );
 }
 
-export function StageBreakdown({ night }: { night: SleepNight }) {
+export function StageBreakdown({ tr = english, night }: { night: SleepNight } & { tr?: typeof english }) {
   const stages = ["deep", "core", "light", "rem", "asleep", "awake", "conflict"].filter(
     (stage) => (night.stageMinutes[stage] || 0) > 0,
   );
@@ -58,7 +59,7 @@ export function StageBreakdown({ night }: { night: SleepNight }) {
         return (
           <div key={stage} className="sleep-breakdown-row">
             <span className="sleep-breakdown-dot" style={{ background: STAGE_COLOR[stage] }} />
-            <span className="sleep-breakdown-label">{STAGE_LABEL[stage]}</span>
+            <span className="sleep-breakdown-label">{tr.label(STAGE_LABEL[stage])}</span>
             <span className="sleep-breakdown-bar-wrap">
               <span
                 className="sleep-breakdown-bar"
@@ -66,7 +67,7 @@ export function StageBreakdown({ night }: { night: SleepNight }) {
               />
             </span>
             <span className="sleep-breakdown-val mono">
-              {Math.round(mins)}m <span className="sleep-breakdown-pct">{pct}%</span>
+              {Math.round(mins)}{tr("m")} <span className="sleep-breakdown-pct">{pct}%</span>
             </span>
           </div>
         );
@@ -74,30 +75,30 @@ export function StageBreakdown({ night }: { night: SleepNight }) {
       {context.length > 0 && (
         <p className="meta">
           {context
-            .map((stage) => `${STAGE_LABEL[stage]} ${Math.round(night.stageMinutes[stage])}m`)
-            .join(" · ")} — contextual states excluded from sleep duration.
+            .map((stage) => `${tr.label(STAGE_LABEL[stage])} ${Math.round(night.stageMinutes[stage])}m`)
+            .join(" · ")} {tr("— contextual states excluded from sleep duration.")}
         </p>
       )}
       {(night.streamCount ?? 1) > 1 && (
         <p className="meta">
-          {night.streamCount} source streams contributed; overlapping clock time is counted once.
+          {night.streamCount} {tr("source streams contributed; overlapping clock time is counted once.")}
         </p>
       )}
       {(night.stageMinutes.conflict || 0) > 0 && (
         <p className="meta">
-          {Math.round(night.stageMinutes.conflict)}m had conflicting stage labels and is shown separately.
+          {Math.round(night.stageMinutes.conflict)}{tr("m had conflicting stage labels and is shown separately.")}
         </p>
       )}
     </div>
   );
 }
 
-export function ConsistencyGauge({ score }: { score: number | null }) {
-  if (score === null) return <p className="empty">Need at least 3 nights to measure consistency.</p>;
+export function ConsistencyGauge({ tr = english, score }: { score: number | null } & { tr?: typeof english }) {
+  if (score === null) return <p className="empty">{tr("Need at least 3 nights to measure consistency.")}</p>;
   const tone = score >= 80 ? "good" : score >= 50 ? "warn" : "down";
   return (
     <div className={`sleep-gauge sleep-gauge-${tone}`}>
-      <svg viewBox="0 0 120 120" className="sleep-gauge-ring" role="img" aria-label={`Sleep consistency ${score} of 100`}>
+      <svg viewBox="0 0 120 120" className="sleep-gauge-ring" role="img" aria-label={tr("Sleep consistency {0} of 100", score)}>
         <circle cx="60" cy="60" r="52" className="sleep-gauge-track" />
         <circle
           cx="60"
@@ -111,7 +112,7 @@ export function ConsistencyGauge({ score }: { score: number | null }) {
       </svg>
       <div className="sleep-gauge-readout">
         <span className="sleep-gauge-num">{score}</span>
-        <span className="sleep-gauge-cap">consistency</span>
+        <span className="sleep-gauge-cap">{tr("consistency")}</span>
       </div>
     </div>
   );
@@ -119,7 +120,7 @@ export function ConsistencyGauge({ score }: { score: number | null }) {
 
 // Compact sleep stat box reused by demo page — renders bedtime/wake times,
 // duration label, and an optional delta vs baseline.
-export function SleepStatBox({
+export function SleepStatBox({ tr = english,
   bedtime,
   wakeTime,
   durationMin,
@@ -131,19 +132,19 @@ export function SleepStatBox({
   durationMin: number;
   bedDelta?: number | null;
   wakeDelta?: number | null;
-}) {
+} & { tr?: typeof english }) {
   return (
     <div className="sleep-hero-lede">
-      <h1>{durationLabel(durationMin)}</h1>
+      <h1>{durationLabel(durationMin, tr)}</h1>
       <p className="sleep-hero-meta">
-        {bedtimeLabel(bedtime)} → {bedtimeLabel(wakeTime)}
+        {bedtimeLabel(bedtime, tr)} → {bedtimeLabel(wakeTime, tr)}
         {(bedDelta != null || wakeDelta != null) && (
           <span className="sleep-delta">
             {" · "}
-            {bedDelta != null && `${bedDelta > 0 ? "+" : ""}${bedDelta} min bed`}
+            {bedDelta != null && tr("{0}{1} min bed", bedDelta > 0 ? "+" : "", bedDelta)}
             {bedDelta != null && wakeDelta != null && ", "}
-            {wakeDelta != null && `${wakeDelta > 0 ? "+" : ""}${wakeDelta} min wake`}
-            {" vs usual"}
+            {wakeDelta != null && tr("{0}{1} min wake", wakeDelta > 0 ? "+" : "", wakeDelta)}
+            {tr(" vs usual")}
           </span>
         )}
       </p>

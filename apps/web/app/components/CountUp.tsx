@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -8,8 +9,10 @@ import { useEffect, useRef, useState } from "react";
 // Digits are grouped ("6,137") like the labels around it. The locale is fixed
 // so the server render and the browser's first frame print the same text.
 const grouped = new Intl.NumberFormat("en-US");
+const groupedBR = new Intl.NumberFormat("pt-BR");
 
 export function CountUp({ value, duration = 900 }: { value: number; duration?: number }) {
+  const tr = usePageText();
   const [display, setDisplay] = useState(value);
   const animated = useRef(false);
 
@@ -35,5 +38,5 @@ export function CountUp({ value, duration = 900 }: { value: number; duration?: n
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
 
-  return <>{grouped.format(display)}</>;
+  return <>{(tr.pt ? groupedBR : grouped).format(display)}</>;
 }

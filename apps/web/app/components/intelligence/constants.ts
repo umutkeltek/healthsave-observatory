@@ -1,3 +1,4 @@
+import { english } from "../../lib/pageText";
 import type { IntelMode } from "../../lib/api";
 
 // Known cloud providers plus sensible default models. Users can still type a
@@ -32,16 +33,16 @@ export const MODE_CARDS: { id: IntelMode; title: string; blurb: string }[] = [
   },
 ];
 
-export function leavesCopy(mode: IntelMode, redact: boolean): string {
+export function leavesCopy(mode: IntelMode, redact: boolean, tr = english): string {
   if (mode === "off") {
-    return "Nothing. With the narrator off, findings are computed locally and no prompt is assembled.";
+    return tr("Nothing. With the narrator off, findings are computed locally and no prompt is assembled.");
   }
 
   if (mode === "local") {
-    return "Nothing. A local model runs on your host, so prompts and findings stay inside the trust boundary.";
+    return tr("Nothing. A local model runs on your host, so prompts and findings stay inside the trust boundary.");
   }
 
   return redact
-    ? "Only a redacted prompt built from derived findings is sent to your provider after consent."
-    : "A prompt built from derived findings is sent to your provider after consent. Redaction is off, so identifiers are not scrubbed.";
+    ? tr("Only a redacted prompt built from derived findings is sent to your provider after consent.")
+    : tr("A prompt built from derived findings is sent to your provider after consent. Redaction is off, so identifiers are not scrubbed.");
 }

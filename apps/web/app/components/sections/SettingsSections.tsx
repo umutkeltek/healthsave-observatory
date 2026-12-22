@@ -1,3 +1,5 @@
+import { getPageText } from "../../lib/i18n.server";
+import { english } from "../../lib/pageText";
 // Settings page sections - preferences (cookie reads), the service cards
 // (network reads), and the system versions each stream behind their own
 // boundary so a slow backend never delays the inline-manageable prefs.
@@ -49,6 +51,7 @@ export async function AnalyticalTimeSection() {
 }
 
 export async function PreferencesSection() {
+  const tr = await getPageText();
   const [density, pinned, catalog, locale] = await Promise.all([
     getDensity(),
     getPinnedMetrics(),
@@ -105,7 +108,7 @@ export async function PreferencesSection() {
                 <li key={row.id} className="set-pin-row">
                   <PinButton metricId={row.id} pinned />
                   <Link href={`/library/${encodeURIComponent(row.id)}`} className="lib-name">
-                    {row.name}
+                    {tr.label(row.name)}
                   </Link>
                   <span className="mono set-pin-id">{row.id}</span>
                 </li>
@@ -119,6 +122,7 @@ export async function PreferencesSection() {
 }
 
 export async function ServicesSection() {
+  const tr = await getPageText();
   const [intelligence, privacy, sources] = await Promise.all([
     safeIntelligence(),
     safePrivacy(),
@@ -128,33 +132,31 @@ export async function ServicesSection() {
   return (
     <div className="row-2">
       <article className="card">
-        <h2>Intelligence</h2>
+        <h2>{tr("Intelligence")}</h2>
         <p className="set-hint">
           {privacy
-            ? `Narrator ${
-                narratorOff
-                  ? "off"
-                  : `${privacy.is_local ? "local" : "cloud"} · ${privacy.provider}`
-              }${intelligence?.managed_by_env ? " (set by deploy env)" : ""} - provider, fallback chain, redaction and consent are managed end-to-end on the Intelligence page.`
-            : "Narrator settings unavailable (backend unreachable)."}
+            ? tr("Narrator {0}{1} - provider, fallback chain, redaction and consent are managed end-to-end on the Intelligence page.", narratorOff
+                  ? tr("off")
+                  : `${tr.label(privacy.is_local ? "local" : "cloud")} · ${privacy.provider}`, intelligence?.managed_by_env ? tr(" (set by deploy env)") : "")
+            : tr("Narrator settings unavailable (backend unreachable).")}
         </p>
         <div className="exp-action">
           <Link className="btn btn-ghost" href="/intelligence">
-            Manage narrator
+            {tr("Manage narrator")}
           </Link>
         </div>
       </article>
 
       <article className="card">
-        <h2>Integrations</h2>
+        <h2>{tr("Integrations")}</h2>
         <p className="set-hint">
           {sources
-            ? `${sources.length} source${sources.length === 1 ? "" : "s"} connected. Sources, destinations and what each one can do live on the Integrations page.`
-            : "Source state unavailable (backend unreachable)."}
+            ? tr("{0} source{1} connected. Sources, destinations and what each one can do live on the Integrations page.", sources.length, sources.length === 1 ? "" : "s")
+            : tr("Source state unavailable (backend unreachable).")}
         </p>
         <div className="exp-action">
           <Link className="btn btn-ghost" href="/integrations">
-            Manage integrations
+            {tr("Manage integrations")}
           </Link>
         </div>
       </article>
@@ -163,13 +165,14 @@ export async function ServicesSection() {
 }
 
 export async function WebSignInSection() {
+  const tr = await getPageText();
   const auth = await resolveWebAuth();
   if (auth.mode === "unreadable") {
     return (
       <section className="lead">
         <article className="card">
-          <h2>Web sign-in</h2>
-          <p className="empty">The sign-in setting file is damaged. Run healthsave web-password reset on the server.</p>
+          <h2>{tr("Web sign-in")}</h2>
+          <p className="empty">{tr("The sign-in setting file is damaged. Run healthsave web-password reset on the server.")}</p>
         </article>
       </section>
     );
@@ -188,20 +191,19 @@ export const CARE_URL = "https://healthsave.app/pricing/?utm_source=observatory_
 
 // Backups are run on the server, so this card only says how: the free commands
 // first, then one quiet line on the optional Care licence.
-export function BackupsSection() {
+export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
   return (
     <section className="lead">
       <div className="card">
-        <h2>Backups</h2>
+        <h2>{tr("Backups")}</h2>
         <p>
-          On the server, <code>healthsave backup</code> writes one file with the database, <code>.env</code> and{" "}
-          <code>config.yaml</code>. <code>healthsave restore FILE</code> brings it back. Both are free.
+          {tr("On the server,")} <code>healthsave backup</code> {tr("writes one file with the database,")} <code>.env</code> {tr("and")}{" "}
+          <code>config.yaml</code>. <code>healthsave restore FILE</code> {tr("brings it back. Both are free.")}
         </p>
         <p className="meta" style={{ marginTop: 10 }}>
-          Want them looked after? Observatory Care ($99 a year) adds encrypted backups on a schedule, copied to
-          storage you choose, and restore drills.{" "}
+          {tr("Want them looked after? Observatory Care ($99 a year) adds encrypted backups on a schedule, copied to storage you choose, and restore drills.")}{" "}
           <a href={CARE_URL} target="_blank" rel="noreferrer">
-            About Care ↗
+            {tr("About Care ↗")}
           </a>
         </p>
       </div>
@@ -210,39 +212,40 @@ export function BackupsSection() {
 }
 
 export async function SystemSection() {
+  const tr = await getPageText();
   const meta = await safeMeta();
   return (
     <section className="lead">
       <div className="card">
-        <h2>System</h2>
+        <h2>{tr("System")}</h2>
         {meta ? (
           <div className="set-system mono">
             <span>
-              <span className="lib-stat-label">api</span> {meta.versions.api_contract}
+              <span className="lib-stat-label">{tr("api")}</span> {tr.label(meta.versions.api_contract)}
             </span>
             <span>
-              <span className="lib-stat-label">ontology</span> {meta.versions.ontology}
+              <span className="lib-stat-label">{tr("ontology")}</span> {tr.label(meta.versions.ontology)}
             </span>
             <span>
-              <span className="lib-stat-label">normalizer</span> {meta.versions.normalizer}
+              <span className="lib-stat-label">{tr("normalizer")}</span> {tr.label(meta.versions.normalizer)}
             </span>
             <span>
-              <span className="lib-stat-label">fusion</span> {meta.versions.fusion_policy}
+              <span className="lib-stat-label">{tr("fusion")}</span> {tr.label(meta.versions.fusion_policy)}
             </span>
             <span>
               <span className="lib-stat-label">v2</span> {meta.v2_status}
             </span>
           </div>
         ) : (
-          <p className="empty">Version info unavailable (backend unreachable).</p>
+          <p className="empty">{tr("Version info unavailable (backend unreachable).")}</p>
         )}
         <p className="meta" style={{ marginTop: 10 }}>
-          Egress posture and the chain of custody live under <Link href="/privacy">Privacy</Link>.
+          {tr("Egress posture and the chain of custody live under")} <Link href="/privacy">{tr("Privacy")}</Link>.
         </p>
         {(await resolveWebAuth()).mode === "password" ? (
           <form method="post" action="/auth/logout" className="exp-action">
             <button className="btn btn-ghost" type="submit">
-              Sign out of this browser
+              {tr("Sign out of this browser")}
             </button>
           </form>
         ) : null}

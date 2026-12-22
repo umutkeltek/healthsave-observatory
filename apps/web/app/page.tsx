@@ -1,3 +1,4 @@
+import { getPageText } from "./lib/i18n.server";
 import { Suspense } from "react";
 import { DEFAULT_TODAY_METRICS } from "./lib/todayPresentation";
 import { TodayExploration } from "./components/TodayExploration";
@@ -33,6 +34,7 @@ export const revalidate = 30;
 // else is optional, so a user who only wants recovery + sleep can hide the
 // signal grid, findings panel, and vault entirely.
 export default async function Home() {
+  const tr = await getPageText();
   const sections = await getDashboardSections();
   const savedPanels = await getSavedPanels();
   const pinnedMetrics = await getPinnedMetrics();
@@ -88,7 +90,7 @@ export default async function Home() {
               <Suspense fallback={<CardSkeleton />}>
                 <details className="today-disclosure">
                   <summary>
-                    Data privacy & sharing<span>View details</span>
+                    {tr("Data privacy & sharing")}<span>{tr("View details")}</span>
                   </summary>
                   <VaultSection />
                 </details>
@@ -98,7 +100,7 @@ export default async function Home() {
               <Suspense fallback={<LeadSkeleton />}>
                 <details className="today-disclosure">
                   <summary>
-                    Data coverage<span>View details</span>
+                    {tr("Data coverage")}<span>{tr("View details")}</span>
                   </summary>
                   <ReadinessSection />
                 </details>

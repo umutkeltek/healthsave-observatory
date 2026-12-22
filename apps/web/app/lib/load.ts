@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // Shared server-side loaders for the dashboard views. Each wraps a fetcher in a
 // graceful null so a card can render its own "backend unreachable" state instead
 // of crashing the page. Reused across the Overview and the per-view routes.
@@ -473,18 +474,18 @@ export async function loadReadinessSparklines(
 // when data *actually* leaves (a cloud provider with the opt-in active).
 export type PostureChip = { text: string; ok: boolean };
 
-export function postureChip(privacy: Privacy | null): PostureChip {
+export function postureChip(privacy: Privacy | null, tr = english): PostureChip {
   // The privacy read failed: the posture is unknown. Never show the safe
   // (green) state for something that could not be checked.
-  if (!privacy) return { text: "posture unknown", ok: false };
-  if (isNarratorOff(privacy.provider)) return { text: "on-host · no egress", ok: true };
-  if (privacy.is_local) return { text: `local · ${privacy.provider}`, ok: true };
-  if (privacy.cloud_active) return { text: `cloud · ${privacy.provider}`, ok: false };
-  return { text: `cloud (off) · ${privacy.provider}`, ok: true };
+  if (!privacy) return { text: tr("posture unknown"), ok: false };
+  if (isNarratorOff(privacy.provider)) return { text: tr("on-host · no egress"), ok: true };
+  if (privacy.is_local) return { text: tr("local · {0}", privacy.provider), ok: true };
+  if (privacy.cloud_active) return { text: tr("cloud · {0}", privacy.provider), ok: false };
+  return { text: tr("cloud (off) · {0}", privacy.provider), ok: true };
 }
 
 // "2h ago" style relative label for the shell's sync status. Server-side only.
 // Delegates to the shared formatter so there's one definition of relative time.
-export function agoLabel(iso: string | null | undefined): string {
-  return formatAgo(iso);
+export function agoLabel(iso: string | null | undefined, tr = english): string {
+  return formatAgo(iso, tr);
 }

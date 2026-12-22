@@ -1,4 +1,6 @@
 "use client";
+import { english } from "../lib/pageText";
+import { usePageText } from "./I18nProvider";
 
 import { useState, useTransition } from "react";
 
@@ -23,18 +25,18 @@ export function needsDailyFallback(weekly: TriggerAnalysisResult): boolean {
 export function refreshNote(
   recovery: TriggerAnalysisResult,
   correlation: TriggerAnalysisResult,
-  briefing: TriggerAnalysisResult,
+  briefing: TriggerAnalysisResult, tr = english,
 ): RefreshNote {
   switch (outcomeOf(briefing)) {
     case "disabled":
       return { kind: "briefs-off" };
     case "failed":
-      return { kind: "message", text: `Brief did not refresh${briefing.error ? `: ${briefing.error}` : "."}` };
+      return { kind: "message", text: tr("Brief did not refresh{0}", briefing.error ? `: ${briefing.error}` : ".") };
     case "skipped":
-      return { kind: "message", text: "No new brief yet - there was nothing new to write." };
+      return { kind: "message", text: tr("No new brief yet - there was nothing new to write.") };
     case "completed":
       return [recovery, correlation].some((result) => outcomeOf(result) === "failed")
-        ? { kind: "message", text: "Some checks did not finish. Try refreshing again." }
+        ? { kind: "message", text: tr("Some checks did not finish. Try refreshing again.") }
         : null;
   }
 }
@@ -42,6 +44,7 @@ export function refreshNote(
 // Refresh the visible brief plus its supporting checks. The UI calls this the
 // brief, not narration, because users do not need to know internal job names.
 export function RefreshInsightsButton() {
+  const tr = usePageText();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<RefreshNote>(null);
 
@@ -62,7 +65,7 @@ export function RefreshInsightsButton() {
         trigger("correlation_analysis"),
         runBriefing(),
       ]);
-      setNote(refreshNote(recovery, correlation, briefing));
+      setNote(refreshNote(recovery, correlation, briefing, tr));
     });
 
   return (
@@ -70,14 +73,14 @@ export function RefreshInsightsButton() {
       {pending && (
         <span className="brief-narrating mono" aria-live="polite">
           <span className="live-dot" aria-hidden />
-          analyzing...
+          {tr("analyzing...")}
         </span>
       )}
       {!pending && note && (
         <span className="brief-note mono">
           {note.kind === "briefs-off" ? (
             <>
-              Briefs are off. <a href="/intelligence">Enable them</a>.
+              {tr("Briefs are off.")} <a href="/intelligence">{tr("Enable them")}</a>.
             </>
           ) : (
             note.text
@@ -85,7 +88,7 @@ export function RefreshInsightsButton() {
         </span>
       )}
       <button type="button" className="btn btn-ghost" disabled={pending} onClick={run}>
-        Refresh
+        {tr("Refresh")}
       </button>
     </span>
   );

@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // Provenance view-model - the join + derivations behind the Sources page.
 //
 // Pure (no I/O): the page fetches sources + streams from the v2 identity API
@@ -80,7 +81,7 @@ export function friendlyName(name: string): string {
 
 // Join streams → sources on plugin_id, newest sync first. The display_name is
 // the human label for the integration; the plugin id is the honest fallback.
-export function buildProvenanceRows(streams: StreamView[], sources: SourceView[]): ProvenanceRow[] {
+export function buildProvenanceRows(streams: StreamView[], sources: SourceView[], tr = english): ProvenanceRow[] {
   const nameByPlugin = new Map(sources.map((s) => [s.plugin_id, s.display_name ?? s.plugin_id]));
   return [...streams]
     .sort((a, b) => new Date(b.last_seen_at).getTime() - new Date(a.last_seen_at).getTime())
@@ -92,7 +93,7 @@ export function buildProvenanceRows(streams: StreamView[], sources: SourceView[]
         sourceName: friendlyName(nameByPlugin.get(s.source_plugin_id) ?? s.source_plugin_id),
         origin: s.source_plugin_id,
         hardware: s.device_label ?? "-",
-        lastSync: agoLabel(s.last_seen_at),
+        lastSync: agoLabel(s.last_seen_at, tr),
         freshness: f.value,
         stale: f.stale,
       };

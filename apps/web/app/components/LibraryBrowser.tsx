@@ -1,4 +1,6 @@
 "use client";
+import { english } from "../lib/pageText";
+import { usePageText } from "./I18nProvider";
 
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -40,10 +42,10 @@ function coverageStyle(row: LibraryRow): CSSProperties {
   return { "--lib-fill": `${pct}%` } as CSSProperties;
 }
 
-function statusLabel(row: LibraryRow): string {
-  if (row.analyzable) return "Ready";
-  if (row.count > 0) return "Collecting";
-  return "No data yet";
+function statusLabel(row: LibraryRow, tr = english): string {
+  if (row.analyzable) return tr("Ready");
+  if (row.count > 0) return tr("Collecting");
+  return tr("No data yet");
 }
 
 export type LibraryRow = {
@@ -69,6 +71,7 @@ export function LibraryBrowser({
   categories: string[];
   defaultWithData?: boolean;
 }) {
+  const tr = usePageText();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [withDataOnly, setWithDataOnly] = useState(defaultWithData);
@@ -80,12 +83,12 @@ export function LibraryBrowser({
       if (category !== "all" && row.category !== category) return false;
       if (!q) return true;
       return (
-        row.name.toLowerCase().includes(q) ||
+        tr.label(row.name).toLowerCase().includes(q) ||
         row.id.toLowerCase().includes(q) ||
-        row.category.toLowerCase().includes(q)
+        tr.label(row.category).toLowerCase().includes(q)
       );
     });
-  }, [rows, query, category, withDataOnly]);
+  }, [rows, query, category, withDataOnly, tr]);
 
   const grouped = useMemo(() => {
     const byCat = new Map<string, LibraryRow[]>();
@@ -112,24 +115,24 @@ export function LibraryBrowser({
     <>
       <div className="lib-overview-grid">
         <article className="card lib-overview-card">
-          <span>With data</span>
+          <span>{tr("With data")}</span>
           <strong>{withData.length}</strong>
-          <em>of {rows.length} canonical signals</em>
+          <em>{tr("of")} {rows.length} {tr("canonical signals")}</em>
         </article>
         <article className="card lib-overview-card">
-          <span>Analysis ready</span>
+          <span>{tr("Analysis ready")}</span>
           <strong>{analyzable.length}</strong>
-          <em>enough history for trends</em>
+          <em>{tr("enough history for trends")}</em>
         </article>
         <article className="card lib-overview-card">
-          <span>Pinned today</span>
+          <span>{tr("Pinned today")}</span>
           <strong>{pinned.length}</strong>
-          <em>{pinned.length ? "driving Today grid" : "use stars to focus"}</em>
+          <em>{pinned.length ? tr("driving Today grid") : tr("use stars to focus")}</em>
         </article>
         <article className="card lib-overview-card">
-          <span>Freshest signal</span>
-          <strong>{freshest ? freshest.lastLabel : "none"}</strong>
-          <em>{freshest?.name ?? "waiting for first sync"}</em>
+          <span>{tr("Freshest signal")}</span>
+          <strong>{freshest ? freshest.lastLabel : tr("none")}</strong>
+          <em>{freshest ? tr.label(freshest.name) : tr("waiting for first sync")}</em>
         </article>
       </div>
 
@@ -137,44 +140,44 @@ export function LibraryBrowser({
         <input
           type="search"
           className="lib-search"
-          placeholder="Search signals..."
+          placeholder={tr("Search signals...")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search metrics"
+          aria-label={tr("Search metrics")}
         />
         <select
           className="lib-select"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          aria-label="Filter by category"
+          aria-label={tr("Filter by category")}
         >
-          <option value="all">All categories</option>
+          <option value="all">{tr("All categories")}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
-              {c}
+              {tr.label(c)}
             </option>
           ))}
         </select>
         <label className="lib-toggle">
           <input type="checkbox" checked={withDataOnly} onChange={(e) => setWithDataOnly(e.target.checked)} />
-          With data only
+          {tr("With data only")}
         </label>
         <span className="lib-count mono">
-          {filtered.length} of {rows.length}
+          {filtered.length} {tr("of")} {rows.length}
         </span>
       </div>
 
       {grouped.length === 0 && (
         <p className="empty" style={{ marginTop: 16 }}>
-          Nothing matches. Clear search or include signals without data yet.
+          {tr("Nothing matches. Clear search or include signals without data yet.")}
         </p>
       )}
 
       {grouped.map(([cat, list]) => (
-        <section key={cat} className="lib-group">
+        <section key={tr.label(cat)} className="lib-group">
           <div className="section-label lib-group-label">
             <span className="cat-dot" style={{ background: categoryColor(cat) }} aria-hidden />
-            <span>{cat}</span>
+            <span>{tr.label(cat)}</span>
             <span className="lib-group-count">{list.length}</span>
           </div>
           <div className="card lib-card">
@@ -184,26 +187,26 @@ export function LibraryBrowser({
                 <div className="lib-row-body">
                   <div className="lib-row-titleline">
                     <Link href={`/library/${encodeURIComponent(row.id)}`} className="lib-name">
-                      {row.name}
-                      {row.unit && <span className="lib-unit mono">{row.unit}</span>}
+                      {tr.label(row.name)}
+                      {row.unit && <span className="lib-unit mono">{tr.label(row.unit)}</span>}
                     </Link>
-                    <span className={`lib-status ${row.analyzable ? "ready" : ""}`}>{statusLabel(row)}</span>
+                    <span className={`lib-status ${row.analyzable ? "ready" : ""}`}>{tr.label(statusLabel(row, tr))}</span>
                   </div>
                   <div className="lib-row-meta">
-                    <span>{row.valueType}</span>
-                    <span>{row.count > 0 ? `last ${row.lastLabel}` : "not observed yet"}</span>
-                    <span>{row.days} days covered</span>
+                    <span>{tr.label(row.valueType)}</span>
+                    <span>{row.count > 0 ? tr("last {0}", row.lastLabel) : tr("not observed yet")}</span>
+                    <span>{row.days} {tr("days covered")}</span>
                   </div>
                   <div className="lib-row-track" style={coverageStyle(row)} aria-hidden>
                     <span />
                   </div>
                 </div>
                 <div className="lib-row-stats">
-                  <strong>{row.count.toLocaleString()}</strong>
-                  <span>observations</span>
+                  <strong>{row.count.toLocaleString(tr.locale)}</strong>
+                  <span>{tr("observations")}</span>
                 </div>
                 <Link href={`/library/${encodeURIComponent(row.id)}`} className="lib-open">
-                  Open
+                  {tr("Open")}
                 </Link>
               </div>
             ))}

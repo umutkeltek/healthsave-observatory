@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -15,6 +16,7 @@ type Props = {
 // Settings -> Web sign-in: set or change the dashboard password, or turn sign-in
 // off. The server does every check; this only collects the fields.
 export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
+  const tr = usePageText();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -26,7 +28,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
   const run = (action: () => Promise<{ ok: boolean; error?: string }>, success: string) =>
     startTransition(async () => {
       const result = await runAction(action);
-      setStatus(result.ok ? { ok: true, text: success } : { ok: false, text: result.error ?? "Could not save." });
+      setStatus(result.ok ? { ok: true, text: success } : { ok: false, text: result.error ?? tr("Could not save.") });
       if (result.ok) {
         setCurrent("");
         setNext("");
@@ -37,19 +39,17 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
 
   return (
     <article className="card">
-      <h2>Web sign-in</h2>
+      <h2>{tr("Web sign-in")}</h2>
       {hasPassword ? (
         <p className="set-hint">
-          This dashboard asks for a password.{" "}
+          {tr("This dashboard asks for a password.")}{" "}
           {source === "env"
-            ? "It is WEB_PASSWORD from the .env file. Saving a new one here replaces it."
-            : "It was set here in Settings."}
+            ? tr("It is WEB_PASSWORD from the .env file. Saving a new one here replaces it.")
+            : tr("It was set here in Settings.")}
         </p>
       ) : (
         <p className="set-hint">
-          Sign-in is off: anyone who can open this page sees your health data. That is fine when the
-          dashboard only listens on this machine (WEB_BIND=127.0.0.1). Set a password before you open it
-          to your network.
+          {tr("Sign-in is off: anyone who can open this page sees your health data. That is fine when the dashboard only listens on this machine (WEB_BIND=127.0.0.1). Set a password before you open it to your network.")}
         </p>
       )}
 
@@ -58,13 +58,13 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           event.preventDefault();
           run(
             () => setWebPasswordAction({ current, next, confirm }),
-            hasPassword ? "Password changed. Other browsers are signed out." : "Sign-in is on.",
+            hasPassword ? tr("Password changed. Other browsers are signed out.") : tr("Sign-in is on."),
           );
         }}
       >
         {hasPassword && (
           <label className="field">
-            <span className="field-label">Current password</span>
+            <span className="field-label">{tr("Current password")}</span>
             <input
               className="field-input"
               type="password"
@@ -76,7 +76,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           </label>
         )}
         <label className="field">
-          <span className="field-label">{hasPassword ? "New password" : "Password"}</span>
+          <span className="field-label">{hasPassword ? tr("New password") : tr("Password")}</span>
           <input
             className="field-input"
             type="password"
@@ -86,10 +86,10 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
             onChange={(event) => setNext(event.target.value)}
             required
           />
-          <span className="field-hint">At least {minLength} characters.</span>
+          <span className="field-hint">{tr("At least")} {minLength} {tr("characters.")}</span>
         </label>
         <label className="field">
-          <span className="field-label">Repeat password</span>
+          <span className="field-label">{tr("Repeat password")}</span>
           <input
             className="field-input"
             type="password"
@@ -101,16 +101,16 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
         </label>
         <div className="exp-action">
           <button className="btn" type="submit" disabled={pending}>
-            {pending ? "Saving…" : hasPassword ? "Change password" : "Turn on sign-in"}
+            {pending ? tr("Saving…") : hasPassword ? tr("Change password") : tr("Turn on sign-in")}
           </button>
           {hasPassword && (
             <button
               className="btn btn-ghost"
               type="button"
               disabled={pending || !current}
-              onClick={() => run(() => turnOffWebSignInAction({ current }), "Sign-in is off.")}
+              onClick={() => run(() => turnOffWebSignInAction({ current }), tr("Sign-in is off."))}
             >
-              Turn off sign-in
+              {tr("Turn off sign-in")}
             </button>
           )}
           {status && (
@@ -120,7 +120,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           )}
         </div>
       </form>
-      <p className="meta">Forgot it? Run healthsave web-password reset on the server.</p>
+      <p className="meta">{tr("Forgot it? Run healthsave web-password reset on the server.")}</p>
     </article>
   );
 }

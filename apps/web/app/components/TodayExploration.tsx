@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -118,12 +119,13 @@ export function TodayReadingTile({
   children: ReactNode;
   readingLabel?: string;
 }) {
+  const tr = usePageText();
   const exploration = useTodayExploration();
   return exploration ? (
     <button
       type="button"
       className={className}
-      aria-label={`Explore ${title}${readingLabel ? `: ${readingLabel}` : ""}`}
+      aria-label={tr("Explore {0}{1}", title, readingLabel ? `: ${readingLabel}` : "")}
       aria-pressed={exploration.selectedId === id}
       aria-controls="today-reading-detail"
       onClick={() => exploration.select(id, true)}

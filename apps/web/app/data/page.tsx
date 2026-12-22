@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -11,7 +12,10 @@ import {
 } from "../components/sections/DataSections";
 import { CardSkeleton, GridSkeleton, LeadSkeleton } from "../components/Skeletons";
 
-export const metadata: Metadata = { title: "Data · HealthSave" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Data · HealthSave") };
+}
 export const revalidate = 30;
 
 type SearchParams = { [key: string]: string | string[] | undefined };

@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
@@ -50,6 +51,7 @@ export function FilterBar({
   defaultRange: string;
   selected: FilterSelection;
 }) {
+  const tr = usePageText();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -97,41 +99,41 @@ export function FilterBar({
     <div
       className="filter-bar"
       role="search"
-      aria-label="Filter metrics"
+      aria-label={tr("Filter metrics")}
       aria-busy={pending}
       data-pending={pending || undefined}
     >
       <label className="filter-field">
-        <span className="filter-label">Category</span>
+        <span className="filter-label">{tr("Category")}</span>
         <select className="filter-select" value={category} onChange={(e) => set("category", e.target.value)}>
-          <option value="">All categories</option>
+          <option value="">{tr("All categories")}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
-              {c}
+              {tr.label(c)}
             </option>
           ))}
         </select>
       </label>
 
       <label className="filter-field">
-        <span className="filter-label">Metric</span>
+        <span className="filter-label">{tr("Metric")}</span>
         <select className="filter-select" value={metric} onChange={(e) => set("metric", e.target.value)}>
-          <option value="">All metrics</option>
+          <option value="">{tr("All metrics")}</option>
           {metricOptions.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.display_name}
+              {tr.label(m.display_name)}
             </option>
           ))}
         </select>
       </label>
 
       <label className="filter-field">
-        <span className="filter-label">Source</span>
+        <span className="filter-label">{tr("Source")}</span>
         <select className="filter-select" value={source} onChange={(e) => set("source", e.target.value)}>
-          <option value="">All sources</option>
+          <option value="">{tr("All sources")}</option>
           {sources.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {tr.label(s.label)}
             </option>
           ))}
         </select>
@@ -139,12 +141,12 @@ export function FilterBar({
 
       {devices.length > 0 && (
         <label className="filter-field">
-          <span className="filter-label">Device</span>
+          <span className="filter-label">{tr("Device")}</span>
           <select className="filter-select" value={device} onChange={(e) => set("device", e.target.value)}>
-            <option value="">All devices</option>
+            <option value="">{tr("All devices")}</option>
             {devices.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.label}
+                {tr.label(d.label)}
               </option>
             ))}
           </select>
@@ -152,22 +154,22 @@ export function FilterBar({
       )}
 
       <label className="filter-field">
-        <span className="filter-label">Range</span>
+        <span className="filter-label">{tr("Range")}</span>
         <select className="filter-select" value={range} onChange={(e) => set("range", e.target.value)}>
           {ranges.map((r) => (
             <option key={r} value={r}>
-              {r}
+              {tr.label(r)}
             </option>
           ))}
         </select>
       </label>
 
       <label className="filter-field">
-        <span className="filter-label">Sort</span>
+        <span className="filter-label">{tr("Sort")}</span>
         <select className="filter-select" value={sort} onChange={(e) => set("sort", e.target.value)}>
           {SORTS.map((s) => (
             <option key={s.value} value={s.value}>
-              {s.label}
+              {tr.label(s.label)}
             </option>
           ))}
         </select>
@@ -181,7 +183,7 @@ export function FilterBar({
             navigate(pathname, { range: defaultRange, category: "", metric: "", source: "", device: "", sort: "" })
           }
         >
-          Clear
+          {tr("Clear")}
         </button>
       )}
     </div>

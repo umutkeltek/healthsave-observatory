@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useState, useTransition } from "react";
 
@@ -11,13 +12,14 @@ import { runAction } from "../lib/session";
 // controlled ABAB result now (and auto-completes once the window has elapsed);
 // Stop abandons a still-collecting experiment.
 export function ExperimentActions({ id, status }: { id: string; status: string }) {
+  const tr = usePageText();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const run = (action: () => Promise<ActionResult>) =>
     startTransition(async () => {
       const result = await runAction(action);
-      setError(result.ok ? null : (result.error ?? "Action failed."));
+      setError(result.ok ? null : (result.error ?? tr("Action failed.")));
     });
 
   const phase = experimentStatus(status);
@@ -31,7 +33,7 @@ export function ExperimentActions({ id, status }: { id: string; status: string }
         disabled={pending}
         onClick={() => run(() => analyzeExperimentAction(id))}
       >
-        {pending ? "Working…" : "Analyze now"}
+        {pending ? tr("Working…") : tr("Analyze now")}
       </button>
       {phase === "collecting" && (
         <button
@@ -40,7 +42,7 @@ export function ExperimentActions({ id, status }: { id: string; status: string }
           disabled={pending}
           onClick={() => run(() => abandonExperimentAction(id))}
         >
-          Stop
+          {tr("Stop")}
         </button>
       )}
       {error && <span className="exp-error">{error}</span>}

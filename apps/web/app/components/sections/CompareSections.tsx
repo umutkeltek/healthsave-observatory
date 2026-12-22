@@ -1,3 +1,4 @@
+import { getPageText } from "../../lib/i18n.server";
 // Compare page section - controls, chart, and comparison card are one coupled
 // unit (they all derive from the same catalog + series reads), so they stream
 // behind a single boundary while the intro paints immediately.
@@ -50,6 +51,7 @@ export async function CompareSection({
   mode: "period" | "source" | "device";
   range: string;
 }) {
+  const tr = await getPageText();
   const [metrics, streams] = await Promise.all([safeMetrics(), safeStreams()]);
   const all = metrics ?? [];
   const metricId = metricSel || all[0]?.id || null;
@@ -75,14 +77,14 @@ export async function CompareSection({
           <article className="card">
             <p className="empty">
               {notFound
-                ? `No signal called “${metricId}” on this Observatory. Pick one from the list above.`
+                ? tr("No signal called “{0}” on this Observatory. Pick one from the list above.", metricId)
                 : unreachable
-                  ? "The Observatory API did not answer, so this comparison cannot be shown right now."
-                  : "No signals yet. Sync data from HealthSave, then compare."}
+                  ? tr("The Observatory API did not answer, so this comparison cannot be shown right now.")
+                  : tr("No signals yet. Sync data from HealthSave, then compare.")}
             </p>
           </article>
         </section>
-        <footer className="foot">compare · nothing left this host</footer>
+        <footer className="foot">{tr("compare · nothing left this host")}</footer>
       </>
     );
   }
@@ -99,17 +101,17 @@ export async function CompareSection({
       .sort((a, b) => b.pts.length - a.pts.length);
     chart = groups.slice(0, 4).map((g) => ({ label: g.label, points: timed(g.pts) }));
     if (groups.length < 2) {
-      note = "Only one device stream for this metric. Connect another device to compare.";
+      note = tr("Only one device stream for this metric. Connect another device to compare.");
     } else {
       const [A, B] = groups;
       const ma = mean(vals(A.pts));
       const mb = mean(vals(B.pts));
       const abs = round1(mb - ma);
       const pct = ma !== 0 ? Number(((abs / Math.abs(ma)) * 100).toFixed(1)) : null;
-      const cmp = comparability(metricId, [A.label, B.label]);
+      const cmp = comparability(metricId, [A.label, B.label], tr);
       card = {
-        a: { label: A.label, value: round1(ma), meta: `${vals(A.pts).length} readings` },
-        b: { label: B.label, value: round1(mb), meta: `${vals(B.pts).length} readings` },
+        a: { label: A.label, value: round1(ma), meta: tr("{0} readings", vals(A.pts).length) },
+        b: { label: B.label, value: round1(mb), meta: tr("{0} readings", vals(B.pts).length) },
         delta: { abs, pct, direction: abs > 0 ? "up" : abs < 0 ? "down" : "flat" },
         caveat: cmp.caveat,
         warn: cmp.warn,
@@ -121,17 +123,17 @@ export async function CompareSection({
       .sort((a, b) => b.pts.length - a.pts.length);
     chart = groups.slice(0, 4).map((g) => ({ label: g.source, points: timed(g.pts) }));
     if (groups.length < 2) {
-      note = "Only one source for this metric. Connect another source to compare.";
+      note = tr("Only one source for this metric. Connect another source to compare.");
     } else {
       const [A, B] = groups;
       const ma = mean(vals(A.pts));
       const mb = mean(vals(B.pts));
       const abs = round1(mb - ma);
       const pct = ma !== 0 ? Number(((abs / Math.abs(ma)) * 100).toFixed(1)) : null;
-      const cmp = comparability(metricId, [A.source, B.source]);
+      const cmp = comparability(metricId, [A.source, B.source], tr);
       card = {
-        a: { label: A.source, value: round1(ma), meta: `${vals(A.pts).length} readings` },
-        b: { label: B.source, value: round1(mb), meta: `${vals(B.pts).length} readings` },
+        a: { label: A.source, value: round1(ma), meta: tr("{0} readings", vals(A.pts).length) },
+        b: { label: B.source, value: round1(mb), meta: tr("{0} readings", vals(B.pts).length) },
         delta: { abs, pct, direction: abs > 0 ? "up" : abs < 0 ? "down" : "flat" },
         caveat: cmp.caveat,
         warn: cmp.warn,
@@ -141,19 +143,19 @@ export async function CompareSection({
     const sorted = [...series.points].filter((p) => p.value !== null).sort(byTime);
     const mid = Math.floor(sorted.length / 2);
     chart = [
-      { label: "Earlier", points: timed(sorted.slice(0, mid)) },
-      { label: "Later", points: timed(sorted.slice(mid)) },
+      { label: tr("Earlier"), points: timed(sorted.slice(0, mid)) },
+      { label: tr("Later"), points: timed(sorted.slice(mid)) },
     ];
     const ps = periodSplit(series.points);
     // Don't render a 0-vs-0 card when neither half has data — it reads as broken,
     // not as "no signal yet". Surface a single honest note instead.
     if (ps.a.n === 0 && ps.b.n === 0) {
-      note = "No readings in this range. Sync a few days of data, then compare.";
+      note = tr("No readings in this range. Sync a few days of data, then compare.");
     } else {
-      const cmp = comparability(metricId, [...new Set(series.points.map((p) => p.source_id))]);
+      const cmp = comparability(metricId, [...new Set(series.points.map((p) => p.source_id))], tr);
       card = {
-        a: { label: "Earlier", value: round1(ps.a.mean), meta: `${ps.a.n} readings` },
-        b: { label: "Later", value: round1(ps.b.mean), meta: `${ps.b.n} readings` },
+        a: { label: tr("Earlier"), value: round1(ps.a.mean), meta: tr("{0} readings", ps.a.n) },
+        b: { label: tr("Later"), value: round1(ps.b.mean), meta: tr("{0} readings", ps.b.n) },
         delta: { abs: round1(ps.delta.abs), pct: ps.delta.pct, direction: ps.delta.direction },
         caveat: cmp.warn ? cmp.caveat : null,
         warn: cmp.warn,
@@ -176,22 +178,22 @@ export async function CompareSection({
       <section className="lead">
         <article className="card">
           <div className="card-title">
-            {series.metric.display_name}
-            {` · ${rangeLabel(range)}`}
+            {tr.label(series.metric.display_name)}
+            {` · ${tr.label(rangeLabel(range))}`}
           </div>
-          <MultiSeriesChart series={chart} unit={unit || null} dateDomain={dateDomain} />
+          <MultiSeriesChart tr={tr} series={chart} unit={unit || null} dateDomain={dateDomain} />
         </article>
       </section>
 
       {card && (
         <section className="lead">
-          <ComparisonCard
+          <ComparisonCard tr={tr}
             title={
               mode === "device"
-                ? "Device vs device"
+                ? tr("Device vs device")
                 : mode === "source"
-                  ? "Source vs source"
-                  : "Period vs previous"
+                  ? tr("Source vs source")
+                  : tr("Period vs previous")
             }
             unit={unit}
             a={card.a}
@@ -211,7 +213,7 @@ export async function CompareSection({
       )}
 
       <footer className="foot">
-        {`${series.metric.id} · ${rangeLabel(range)} · nothing left this host`}
+        {tr("{0} · {1} · nothing left this host", tr.label(series.metric.display_name), tr.label(rangeLabel(range)))}
       </footer>
     </>
   );

@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // The focus ribbon - the user's stated goal, framing Today. Presentation-only
 // (v0): it names the goal, shows its target signals as 7-day sparkline chips,
 // and links the picker. It never scores progress - that's a later, deterministic
@@ -30,17 +31,17 @@ function Spark({ series }: { series: MetricSeries | null }) {
   );
 }
 
-export function GoalRibbon({
+export function GoalRibbon({ tr = english,
   goal,
   seriesById,
 }: {
   goal: FocusGoal;
   seriesById: Map<string, MetricSeries>;
-}) {
+} & { tr?: typeof english }) {
   return (
-    <section className="goal-ribbon" aria-label={`Focus: ${goal.title}`}>
+    <section className="goal-ribbon" aria-label={tr("Focus: {0}", goal.title)}>
       <div className="goal-ribbon-head">
-        <span className="goal-eyebrow">Focus</span>
+        <span className="goal-eyebrow">{tr("Focus")}</span>
         <span className="goal-title">{goal.title}</span>
         <span className="goal-dir mono">{DIRECTION_LABEL[goal.direction]}</span>
       </div>

@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // One blood marker over time, each result drawn against ITS OWN lab's printed
 // range (a band, not a line). Labs keep their own colour and their own line;
 // nothing is averaged or joined across labs. Points are HTML overlays so they
@@ -24,9 +25,9 @@ type Props = {
   ariaLabel: string;
 };
 
-export function LabChart({ results, streamOrder, height = 180, compact = false, ariaLabel }: Props) {
+export function LabChart({ tr = english, results, streamOrder, height = 180, compact = false, ariaLabel }: Props & { tr?: typeof english }) {
   const geometry = labChartGeometry(results, streamOrder);
-  if (!geometry) return results.length ? <p className="muted">These results cannot be plotted on a comparable numeric axis. Read the recorded values below.</p> : null;
+  if (!geometry) return results.length ? <p className="muted">{tr("These results cannot be plotted on a comparable numeric axis. Read the recorded values below.")}</p> : null;
   const { points, bands, lines, min, max } = geometry;
   const toPct = (v: number) => ((CHART_H - 10 - (CHART_H - 20) * ((v - min) / (max - min))) / CHART_H) * 100;
   const ticks = compact ? [] : valueTicks(min, max, 4);
@@ -36,10 +37,10 @@ export function LabChart({ results, streamOrder, height = 180, compact = false, 
     <div className={`labs-chart${compact ? " is-compact" : ""}`}>
       {!compact && (
         <div className="labs-chart-yaxis" style={{ height }} aria-hidden>
-          <span className="chart-tick-label labs-chart-unit">{unit}</span>
+          <span className="chart-tick-label labs-chart-unit">{tr.label(unit)}</span>
           {ticks.map((t) => (
             <span key={t.value} className="chart-tick-label labs-chart-tick" style={{ top: `${toPct(t.value)}%` }}>
-              {formatTick(t.value)}
+              {formatTick(t.value, tr)}
             </span>
           ))}
         </div>
@@ -86,17 +87,17 @@ export function LabChart({ results, streamOrder, height = 180, compact = false, 
             key={point.result.id}
             className={`labs-dot labs-s${point.series}${bandTone(point.result.band) === "out" ? " is-out" : ""}`}
             style={{ left: `${(point.x / CHART_W) * 100}%`, top: `${(point.y / CHART_H) * 100}%` }}
-            title={`${labDate(point.result.specimen_at)} · ${labValue(point.result)} · ${point.result.lab} (${BAND_SHORT[point.result.band]})`}
+            title={`${labDate(point.result.specimen_at, tr)} · ${labValue(point.result, tr)} · ${point.result.lab} (${tr.label(BAND_SHORT[point.result.band])})`}
           />
         ))}
       </div>
       {!compact && results.length > 0 && (
         <div className="labs-chart-xaxis" aria-hidden>
-          <span>{labDate(points[0].result.specimen_at)}</span>
-          {points.length > 1 && <span>{labDate(points.at(-1)!.result.specimen_at)}</span>}
+          <span>{labDate(points[0].result.specimen_at, tr)}</span>
+          {points.length > 1 && <span>{labDate(points.at(-1)!.result.specimen_at, tr)}</span>}
         </div>
       )}
-      {geometry.omitted > 0 && <p className="labs-chart-note">{geometry.omitted} result{geometry.omitted === 1 ? " is" : "s are"} omitted from the chart: limits, unverified units, or different units. Recorded values remain in the table.</p>}
+      {geometry.omitted > 0 && <p className="labs-chart-note">{geometry.omitted} {tr("result")}{tr.pt ? (geometry.omitted === 1 ? "" : "s") : (geometry.omitted === 1 ? " is" : "s are")} {tr("omitted from the chart: limits, unverified units, or different units. Recorded values remain in the table.")}</p>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 // The day ruler: one client piece that reads a per-day chart. The chart stays
 // server-rendered (BaselineRibbon does the math and hands ScrubCursor its
@@ -140,6 +141,7 @@ function useScrubPointer(xs: number[]) {
 }
 
 export function DayRuler({ label }: { label: string }) {
+  const tr = usePageText();
   const scrub = useContext(ScrubContext);
   const count = scrub?.series.days.length ?? 0;
   const pointer = useScrubPointer(Array.from({ length: count }, (_, i) => frac(i, count)));
@@ -223,7 +225,7 @@ export function DayRuler({ label }: { label: string }) {
         aria-valuemin={0}
         aria-valuemax={count - 1}
         aria-valuenow={index}
-        aria-valuetext={scrubValueText(day, series.unit)}
+        aria-valuetext={scrubValueText(day, series.unit, tr)}
         style={{ "--f": frac(index, count) } as CSSProperties}
         {...pointer}
         onKeyDown={onKeyDown}
@@ -247,8 +249,8 @@ export function DayRuler({ label }: { label: string }) {
         >
           <div className="day-ruler-lens-face">
             <span className="day-ruler-lens-value">
-              <b>{day.exact ?? "No reading"}</b>
-              {day.exact !== null && series.unit ? <span>{series.unit}</span> : null}
+              <b>{day.exact ?? tr("No reading")}</b>
+              {day.exact !== null && series.unit ? <span>{tr.label(series.unit)}</span> : null}
             </span>
             {/* Sharp magnified ticks in the middle; at the lens's edges the
                 same ticks with a warm and a cool fringe, as glass bends them. */}
@@ -285,14 +287,15 @@ export function DayRuler({ label }: { label: string }) {
 // so the line keeps the height of its longest answer. A gap day reads shorter
 // and a note longer; moving the ruler never moves what is under the line.
 export function ScrubAnswer({ className }: { className?: string }) {
+  const tr = usePageText();
   const scrub = useContext(ScrubContext);
   const series = scrub?.series;
   const sizes = useMemo(
-    () => (series ? series.days.map((day) => scrubAnswer(day, series)) : []),
+    () => (series ? series.days.map((day) => scrubAnswer(day, series, tr)) : []),
     [series],
   );
   if (!scrub || scrub.series.days.length === 0) return null;
-  const answer = scrubAnswer(scrub.series.days[scrub.index], scrub.series);
+  const answer = scrubAnswer(scrub.series.days[scrub.index], scrub.series, tr);
   const name = className ? `scrub-answer ${className}` : "scrub-answer";
   return (
     <div className="scrub-answer-slot">

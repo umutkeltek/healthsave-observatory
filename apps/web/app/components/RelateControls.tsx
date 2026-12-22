@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
@@ -19,6 +20,7 @@ export function RelateControls({
   ranges: string[];
   selected: { a: string; b: string; range: string };
 }) {
+  const tr = usePageText();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -46,10 +48,10 @@ export function RelateControls({
     <label className="filter-field">
       <span className="filter-label">{label}</span>
       <select className="filter-select" value={value} onChange={(e) => set(key, e.target.value)}>
-        <option value="">Choose a signal</option>
+        <option value="">{tr("Choose a signal")}</option>
         {metrics.map((m) => (
           <option key={m.id} value={m.id}>
-            {m.display_name}
+            {tr.label(m.display_name)}
           </option>
         ))}
       </select>
@@ -60,18 +62,18 @@ export function RelateControls({
     <div
       className="filter-bar"
       role="search"
-      aria-label="Relationship controls"
+      aria-label={tr("Relationship controls")}
       aria-busy={pending}
       data-pending={pending || undefined}
     >
-      {picker("Signal A", "a", a)}
-      {picker("Signal B", "b", b)}
+      {picker(tr("Signal A"), "a", a)}
+      {picker(tr("Signal B"), "b", b)}
       <label className="filter-field">
-        <span className="filter-label">Range</span>
+        <span className="filter-label">{tr("Range")}</span>
         <select className="filter-select" value={range} onChange={(e) => set("range", e.target.value)}>
           {ranges.map((r) => (
             <option key={r} value={r}>
-              {r}
+              {tr.label(r)}
             </option>
           ))}
         </select>

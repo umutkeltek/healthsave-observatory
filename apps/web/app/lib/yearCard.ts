@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // Year in Health share card: a server-rendered SVG (1080 x 1350, the 4:5 size
 // phone feeds show whole). One typeface (the system stack the web app uses),
 // the dark tokens from DESIGN.md, one accent.
@@ -105,7 +106,7 @@ function text(
   return `<text ${parts.join(" ")}>${esc(content)}</text>`;
 }
 
-function dial(summary: YearInHealth, cy: number): string[] {
+function dial(summary: YearInHealth, cy: number, tr = english): string[] {
   const total = daysInYear(summary.year);
   const maxCount = Math.max(1, ...summary.day_family_counts);
   const out: string[] = [];
@@ -178,7 +179,7 @@ function dial(summary: YearInHealth, cy: number): string[] {
     text(CX, cy + 40, String(summary.year), { size: 150, weight: 700, anchor: "middle", tracking: -5, className: "year" }),
   );
   out.push(
-    text(CX, cy + 100, "YEAR IN HEALTH", { size: 24, weight: 600, fill: C.muted, anchor: "middle", tracking: 4.5 }),
+    text(CX, cy + 100, tr("YEAR IN HEALTH"), { size: 24, weight: 600, fill: C.muted, anchor: "middle", tracking: 4.5 }),
   );
   return out;
 }
@@ -190,27 +191,27 @@ function stat(x: number, value: string, label: string): string[] {
   ];
 }
 
-function legend(y: number, summary: YearInHealth): string[] {
+function legend(y: number, summary: YearInHealth, tr = english): string[] {
   const out: string[] = [];
   const items: Array<{ mark: string; label: string; width: number }> = [
     {
       mark: `<line x1="0" y1="7" x2="0" y2="-11" stroke="${C.accent}" stroke-width="3" stroke-linecap="round"/>`,
-      label: "data that day",
+      label: tr("data that day"),
       width: 150,
     },
     {
       mark: `<line x1="0" y1="7" x2="0" y2="-3" stroke="${C.ghost}" stroke-width="3" stroke-linecap="round"/>`,
-      label: "nothing recorded",
+      label: tr("nothing recorded"),
       width: 186,
     },
   ];
   if (summary.device_changes.some((c) => c.kind === "first_seen")) {
-    items.push({ mark: `<circle cx="0" cy="-2" r="7" fill="${C.warn}"/>`, label: "new device", width: 136 });
+    items.push({ mark: `<circle cx="0" cy="-2" r="7" fill="${C.warn}"/>`, label: tr("new device"), width: 136 });
   }
   if (summary.device_changes.some((c) => c.kind === "last_seen")) {
     items.push({
       mark: `<circle cx="0" cy="-2" r="6" fill="none" stroke="${C.warn}" stroke-width="2.5"/>`,
-      label: "device stopped",
+      label: tr("device stopped"),
       width: 170,
     });
   }
@@ -219,7 +220,7 @@ function legend(y: number, summary: YearInHealth): string[] {
   let x = CX - total / 2;
   for (const item of items) {
     out.push(`<g transform="translate(${num(x + 6)} ${y})">${item.mark}</g>`);
-    out.push(text(x + 24, y + 6, item.label, { size: 22, weight: 500, fill: C.muted }));
+    out.push(text(x + 24, y + 6, item.label, { size: tr.pt ? 17 : 22, weight: 500, fill: C.muted }));
     x += item.width + gap;
   }
   return out;
@@ -228,11 +229,11 @@ function legend(y: number, summary: YearInHealth): string[] {
 const DEVICE_LINE_CHARS = 58;
 
 /** Device changes by month, wrapped into at most two lines; the rest counted. */
-export function deviceLines(summary: YearInHealth): string[] {
+export function deviceLines(summary: YearInHealth, tr = english): string[] {
   const parts = summary.device_changes.map((change) => {
-    const month = MONTH_NAMES[Number(change.day.slice(5, 7)) - 1];
+    const month = tr.label(MONTH_NAMES[Number(change.day.slice(5, 7)) - 1]);
     const label = change.label.length > 28 ? `${change.label.slice(0, 27)}…` : change.label;
-    return change.kind === "first_seen" ? `${label} from ${month}` : `${label} until ${month}`;
+    return change.kind === "first_seen" ? tr("{0} from {1}", label, month) : tr("{0} until {1}", label, month);
   });
   const lines: string[] = [];
   let used = 0;
@@ -248,12 +249,12 @@ export function deviceLines(summary: YearInHealth): string[] {
     used++;
   }
   const rest = parts.length - used;
-  if (rest > 0) lines[lines.length - 1] += ` · and ${rest === 1 ? "one more" : "more"}`;
+  if (rest > 0) lines[lines.length - 1] += tr(" · and {0}", rest === 1 ? tr("one more") : tr("more"));
   return lines;
 }
 
 /** The card as an SVG document. */
-export function renderYearCard(summary: YearInHealth, options: CardOptions = DEFAULT_CARD_OPTIONS): string {
+export function renderYearCard(summary: YearInHealth, options: CardOptions = DEFAULT_CARD_OPTIONS, tr = english): string {
   const body: string[] = [];
   body.push(`<rect width="${CARD_WIDTH}" height="${CARD_HEIGHT}" fill="${C.canvas}"/>`);
   body.push(text(72, 104, "HealthSave Observatory", { size: 26, weight: 600, fill: C.muted, tracking: 0.4 }));
@@ -264,7 +265,7 @@ export function renderYearCard(summary: YearInHealth, options: CardOptions = DEF
       `<rect x="${CARD_WIDTH - 72 - 476}" y="70" width="476" height="50" rx="25" fill="none" stroke="${C.warn}" stroke-width="2"/>`,
     );
     body.push(
-      text(CARD_WIDTH - 72 - 238, 104, "SYNTHETIC DATA · NOT A REAL PERSON", {
+      text(CARD_WIDTH - 72 - 238, 104, tr("SYNTHETIC DATA · NOT A REAL PERSON"), {
         size: 20,
         weight: 700,
         fill: C.warn,
@@ -275,36 +276,36 @@ export function renderYearCard(summary: YearInHealth, options: CardOptions = DEF
     );
   }
 
-  body.push(...dial(summary, options.numbers ? CY_WITH_STATS : CY_PLAIN));
+  body.push(...dial(summary, options.numbers ? CY_WITH_STATS : CY_PLAIN, tr));
 
   if (options.numbers) {
     const days = summary.headlines.find((h) => h.id === "days_recorded");
     const sources = summary.headlines.find((h) => h.id === "sources");
-    body.push(...stat(220, String(days?.value ?? summary.days_with_data), "days with data"));
-    body.push(...stat(540, String(sources?.value ?? summary.sources.length), sources?.value === 1 ? "source" : "sources"));
-    body.push(...stat(860, String(summary.longest_inside_gap), "longest gap, days"));
+    body.push(...stat(220, String(days?.value ?? summary.days_with_data), tr("days with data")));
+    body.push(...stat(540, String(sources?.value ?? summary.sources.length), sources?.value === 1 ? tr("source") : tr("sources")));
+    body.push(...stat(860, String(summary.longest_inside_gap), tr("longest gap, days")));
   }
-  const devices = options.devices ? deviceLines(summary) : [];
+  const devices = options.devices ? deviceLines(summary, tr) : [];
   const deviceTop = options.numbers ? 1242 : 1196;
   devices.forEach((line, i) => {
     body.push(text(CX, deviceTop + i * 32, line, { size: 24, weight: 500, fill: C.ink, anchor: "middle", className: "devices" }));
   });
   const legendY = devices.length ? deviceTop + devices.length * 32 + 18 : options.numbers ? 1262 : 1270;
-  body.push(...legend(Math.min(legendY, 1314), summary));
+  body.push(...legend(Math.min(legendY, 1314), summary, tr));
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}" font-family="${FONT}" role="img" aria-label="${esc(cardLabel(summary, options))}">`,
-    `<title>${esc(cardLabel(summary, options))}</title>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}" font-family="${FONT}" role="img" aria-label="${esc(cardLabel(summary, options, tr))}">`,
+    `<title>${esc(cardLabel(summary, options, tr))}</title>`,
     ...body,
     `</svg>`,
   ].join("\n");
 }
 
 /** Accessible description; follows the same opt-ins as the picture. */
-export function cardLabel(summary: YearInHealth, options: CardOptions): string {
-  const base = `${summary.year} in health: one mark per day, longer where more kinds of data were recorded, a short grey mark where nothing was`;
+export function cardLabel(summary: YearInHealth, options: CardOptions, tr = english): string {
+  const base = tr("{0} in health: one mark per day, longer where more kinds of data were recorded, a short grey mark where nothing was", summary.year);
   if (!options.numbers) return `${base}.`;
-  return `${base}. ${summary.days_with_data} days with data, longest gap ${summary.longest_inside_gap} days.`;
+  return tr("{0}. {1} days with data, longest gap {2} days.", base, summary.days_with_data, summary.longest_inside_gap);
 }
 
 /** Every piece of text the card will print (the test reads this too). */

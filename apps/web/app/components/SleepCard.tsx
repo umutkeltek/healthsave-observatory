@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { MetricSeries } from "../lib/api";
 import { STAGE_COLOR, STAGE_LABEL } from "../lib/sleep";
 
@@ -14,12 +15,12 @@ function stageColor(code: string | null): string {
   return (code && STAGE_COLOR[code]) || STAGE_NEUTRAL;
 }
 
-export function SleepCard({ series }: { series: MetricSeries | null }) {
+export function SleepCard({ tr = english, series }: { series: MetricSeries | null } & { tr?: typeof english }) {
   if (!series) {
     return (
       <article className="card">
-        <h2>Sleep</h2>
-        <p className="empty">Backend unreachable - start HealthSave Observatory and sync from the app.</p>
+        <h2>{tr("Sleep")}</h2>
+        <p className="empty">{tr("Backend unreachable - start HealthSave Observatory and sync from the app.")}</p>
       </article>
     );
   }
@@ -28,8 +29,8 @@ export function SleepCard({ series }: { series: MetricSeries | null }) {
   if (stages.length === 0) {
     return (
       <article className="card">
-        <h2>Sleep Stages</h2>
-        <p className="empty">No sleep data yet - sync from HealthSave to see your night.</p>
+        <h2>{tr("Sleep Stages")}</h2>
+        <p className="empty">{tr("No sleep data yet - sync from HealthSave to see your night.")}</p>
       </article>
     );
   }
@@ -40,14 +41,14 @@ export function SleepCard({ series }: { series: MetricSeries | null }) {
 
   return (
     <article className="card">
-      <h2>Sleep Stages</h2>
-      <div className="hypnogram" role="img" aria-label="Sleep stage timeline">
+      <h2>{tr("Sleep Stages")}</h2>
+      <div className="hypnogram" role="img" aria-label={tr("Sleep stage timeline")}>
         {stages.map((s, i) => (
           <span
             key={i}
             className="seg"
             style={{ background: stageColor(s.code) }}
-            title={`${stageLabel(s.code)} · ${new Date(s.t).toLocaleString()}`}
+            title={`${tr.label(stageLabel(s.code))} · ${new Date(s.t).toLocaleString(tr.locale)}`}
           />
         ))}
       </div>
@@ -55,12 +56,12 @@ export function SleepCard({ series }: { series: MetricSeries | null }) {
         {present.map((code) => (
           <span key={code} className="legend-item">
             <span className="dot" style={{ background: stageColor(code) }} />
-            {stageLabel(code)}
+            {tr.label(stageLabel(code))}
           </span>
         ))}
       </div>
       <div className="meta">
-        {stages.length} stage segments · last {series.range}
+        {stages.length} {tr("stage segments · last")} {series.range}
       </div>
     </article>
   );

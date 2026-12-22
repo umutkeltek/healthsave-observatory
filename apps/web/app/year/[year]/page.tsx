@@ -1,3 +1,4 @@
+import { getPageText } from "../../lib/i18n.server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -6,7 +7,10 @@ import { loadYear } from "../../lib/load";
 import { parseYearParam } from "../../lib/year";
 import { parseCardOptions } from "../../lib/yearCard";
 
-export const metadata: Metadata = { title: "Year in Health · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Year in Health · HealthSave Observatory") };
+}
 export const dynamic = "force-dynamic";
 
 type Params = { year: string };
@@ -28,12 +32,13 @@ export default async function YearPage({
   params: Promise<Params>;
   searchParams: Promise<SearchParams>;
 }) {
+  const tr = await getPageText();
   const { year: raw } = await params;
   const year = parseYearParam(raw);
   if (year === null) notFound();
   const [loaded, sp] = await Promise.all([loadYear(year), searchParams]);
   return (
-    <YearView
+    <YearView tr={tr}
       year={year}
       summary={loaded.summary}
       notStarted={loaded.notStarted}

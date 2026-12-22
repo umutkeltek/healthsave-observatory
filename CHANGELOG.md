@@ -7,6 +7,26 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.12] - 2026-12-22
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.12`. On TrueNAS, update the app when
+  the catalogue offers 1.6.12.
+- To use the Brazilian Portuguese preview, keep
+  `HEALTHSAVE_EXPERIMENTAL_LOCALES=1` on the web service and choose
+  **Settings → Language → Português (Brasil)**. See the
+  [setup instructions](docs/surfaces/observatory-web.md#brazilian-portuguese-preview).
+
+### Fixed
+
+- **Brazilian Portuguese throughout the dashboard.** Charts, empty states,
+  settings, and reports now follow the language you select. Dates and numbers
+  use Brazilian formatting. Long labels wrap on smaller screens.
+- The language setting only affects how the dashboard displays your data.
+  Measurements, calculations, imports and the API stay compatible. There is
+  no database migration.
+
 ## [1.6.11] - 2026-12-21
 
 ### Upgrade

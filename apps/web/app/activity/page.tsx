@@ -1,3 +1,5 @@
+import { getPageText } from "../lib/i18n.server";
+import { english } from "../lib/pageText";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -12,13 +14,16 @@ import { summarizeNumericSeries } from "../lib/series";
 import { dailyReadings, todayReadings, trendWindow } from "../lib/todayPresentation";
 
 export const revalidate = 30;
-export const metadata: Metadata = { title: "Activity · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Activity · HealthSave Observatory") };
+}
 
-function numberLabel(value: number): string {
+function numberLabel(value: number, tr = english): string {
   const abs = Math.abs(value);
-  if (abs >= 10000) return (value / 1000).toFixed(1) + "k";
-  if (abs >= 1000) return Math.round(value).toLocaleString();
-  return abs < 10 && !Number.isInteger(value) ? value.toFixed(1) : Math.round(value).toLocaleString();
+  if (abs >= 10000) return tr.decimal((value / 1000).toFixed(1)) + (tr.pt ? " mil" : "k");
+  if (abs >= 1000) return Math.round(value).toLocaleString(tr.locale);
+  return abs < 10 && !Number.isInteger(value) ? tr.decimal(value.toFixed(1)) : Math.round(value).toLocaleString(tr.locale);
 }
 
 type StrainCard = {
@@ -52,6 +57,7 @@ function StrainSectionFallback() {
 }
 
 async function StrainCards() {
+  const tr = await getPageText();
   const ids = STRAIN_CARDS.map((c) => c.metricId);
   const seriesMap = await safeSeriesMany(ids, "7d");
 
@@ -61,13 +67,13 @@ async function StrainCards() {
         const series = seriesMap.get(card.metricId) ?? null;
         const points = series?.points ?? [];
         const { latest: lastObs, average: avg } = summarizeNumericSeries(points);
-        const fresh = lastObs ? agoLabel(lastObs.t) : "no data";
+        const fresh = lastObs ? agoLabel(lastObs.t, tr) : tr("no data");
 
         return (
           <article key={card.metricId} className={`card activity-card${card.tone === "warn" ? " activity-tone-warn" : ""}`}>
             <div className="activity-card-head">
               <span className="activity-card-icon" aria-hidden>{card.icon}</span>
-              <h2>{card.title}</h2>
+              <h2>{tr.label(card.title)}</h2>
             </div>
             <div className="activity-card-value">
               {lastObs ? (
@@ -75,7 +81,7 @@ async function StrainCards() {
                   <span className="activity-big">
                     <CountUp value={Math.round(lastObs.value)} />
                   </span>
-                  <span className="activity-unit">{card.unit}</span>
+                  <span className="activity-unit">{tr.label(card.unit)}</span>
                 </>
               ) : (
                 <span className="activity-big muted">—</span>
@@ -84,10 +90,10 @@ async function StrainCards() {
             <div className="activity-card-foot mono">
               {avg !== null ? (
                 <span>
-                  7d avg <strong>{numberLabel(avg)}</strong> {card.unit}
+                  {tr("7d avg")} <strong>{numberLabel(avg, tr)}</strong> {tr.label(card.unit)}
                 </span>
               ) : (
-                <span>no readings in 7d</span>
+                <span>{tr("no readings in 7d")}</span>
               )}
               <span className="activity-fresh">{fresh}</span>
             </div>
@@ -99,6 +105,7 @@ async function StrainCards() {
 }
 
 async function StepsTimeline() {
+  const tr = await getPageText();
   // Fetch steps at 30d directly. StrainCards requests steps at 7d via
   // safeSeriesMany — that's a separate purpose (grid card) and different
   // cache key. The process-level SWR cache means the upstream API only
@@ -115,24 +122,24 @@ async function StepsTimeline() {
     readings: days,
     band: usualBand(days.map((day) => day.value)),
     unit: "steps",
-    format: (value) => formatValue(value),
+    format: (value) => formatValue(value, undefined, undefined, tr),
     incompleteLatest: true,
-  });
+  }, tr);
 
   return (
     <section className="lead">
       <article className="card">
         <DayScrub series={steps}>
-          <h2 className="scrub-soft">30-day steps</h2>
-          <BaselineRibbon
+          <h2 className="scrub-soft">{tr("30-day steps")}</h2>
+          <BaselineRibbon tr={tr}
             values={[]}
             scrub={steps}
             height={132}
-            ariaLabel="Steps for each of the last 30 days, with your usual range as a band"
+            ariaLabel={tr("Steps for each of the last 30 days, with your usual range as a band")}
           />
-          <DayRuler label="Steps, day" />
+          <DayRuler label={tr("Steps, day")} />
           <ScrubAnswer />
-          <p className="scrub-caption scrub-soft">Daily totals, dates in UTC.</p>
+          <p className="scrub-caption scrub-soft">{tr("Daily totals, dates in UTC.")}</p>
         </DayScrub>
       </article>
     </section>
@@ -140,6 +147,7 @@ async function StepsTimeline() {
 }
 
 async function WeeklyStrain() {
+  const tr = await getPageText();
   const [rhrSeries, walkHrSeries] = await Promise.all([
     safeSeries("vital.resting_heart_rate", "30d"),
     safeSeries("vital.walking_heart_rate_average", "30d"),
@@ -177,22 +185,21 @@ async function WeeklyStrain() {
   return (
     <section className="lead">
       <article className="card activity-strain-card">
-        <h2>Cardiovascular load</h2>
+        <h2>{tr("Cardiovascular load")}</h2>
         <p className="activity-strain-desc">
-          The gap between your resting and walking heart rate estimates how hard your
-          cardiovascular system worked this month. A wider gap means higher strain.
+          {tr("The gap between your resting and walking heart rate estimates how hard your cardiovascular system worked this month. A wider gap means higher strain.")}
         </p>
         {strain !== null ? (
           <div className={`activity-strain-value ${strain > 25 ? "up" : ""}`}>
             <strong>+{strain}%</strong>
-            <span>walking HR above resting</span>
+            <span>{tr("walking HR above resting")}</span>
           </div>
         ) : (
-          <p className="empty">Not enough heart rate data for a strain estimate.</p>
+          <p className="empty">{tr("Not enough heart rate data for a strain estimate.")}</p>
         )}
         <div className="activity-strain-meta mono">
-          {rhrAvg ? <span>Resting avg: {Math.round(rhrAvg)} bpm</span> : null}
-          {walkAvg ? <span>Walking avg: {Math.round(walkAvg)} bpm</span> : null}
+          {rhrAvg ? <span>{tr("Resting avg:")} {Math.round(rhrAvg)} bpm</span> : null}
+          {walkAvg ? <span>{tr("Walking avg:")} {Math.round(walkAvg)} bpm</span> : null}
         </div>
       </article>
     </section>
@@ -200,6 +207,7 @@ async function WeeklyStrain() {
 }
 
 async function ActivityIntroNote() {
+  const tr = await getPageText();
   const ids = STRAIN_CARDS.map((c) => c.metricId);
   const seriesMap = await safeSeriesMany(ids, "7d");
   const anyData = [...seriesMap.values()].some(
@@ -209,17 +217,17 @@ async function ActivityIntroNote() {
   return (
     <section className="route-note">
       <p>
-        Steps and exercise minutes come from Apple Health. Sync from the HealthSave app to see your
-        daily strain.{" "}
+        {tr("Steps and exercise minutes come from Apple Health. Sync from the HealthSave app to see your daily strain.")}{" "}
         <a href="/demo" style={{ color: "var(--accent)", fontWeight: 500 }}>
-          Explore demo →
+          {tr("Explore demo →")}
         </a>
       </p>
     </section>
   );
 }
 
-export default function ActivityPage() {
+export default async function ActivityPage() {
+  const tr = await getPageText();
   return (
     <div className="activity-page">
       <Suspense fallback={null}>
@@ -241,22 +249,22 @@ export default function ActivityPage() {
       {/* How to read this */}
       <section className="lead">
         <article className="card">
-          <h2>How to read this</h2>
+          <h2>{tr("How to read this")}</h2>
           <div className="activity-notes">
             <div className="activity-note">
-              <strong>Steps.</strong>{" "}Your daily step count from Apple Health. 7,000–10,000/day is a solid baseline for most adults. The trend ribbon shows whether you&apos;re moving more or less than usual.
+              <strong>{tr("Steps.")}</strong>{" "}{tr("Your daily step count from Apple Health. 7,000–10,000/day is a solid baseline for most adults. The trend ribbon shows whether you're moving more or less than usual.")}
             </div>
             <div className="activity-note">
-              <strong>Exercise minutes.</strong> Apple Watch records this automatically when your heart rate indicates moderate activity. 150 minutes/week is the WHO guideline — the card shows your daily contribution.
+              <strong>{tr("Exercise minutes.")}</strong> {tr("Apple Watch records this automatically when your heart rate indicates moderate activity. 150 minutes/week is the WHO guideline — the card shows your daily contribution.")}
             </div>
             <div className="activity-note">
-              <strong>Resting heart rate.</strong> Lower is generally better (a fit heart pumps more blood per beat). A sustained rise can signal overtraining, stress, or illness — the ribbon catches those shifts.
+              <strong>{tr("Resting heart rate.")}</strong> {tr("Lower is generally better (a fit heart pumps more blood per beat). A sustained rise can signal overtraining, stress, or illness — the ribbon catches those shifts.")}
             </div>
             <div className="activity-note">
-              <strong>Walking heart rate.</strong>{" "}Your heart rate during a typical walk. A drop over time means you&apos;re getting fitter (less effort for the same walk). A sudden rise is worth watching.
+              <strong>{tr("Walking heart rate.")}</strong>{" "}{tr("Your heart rate during a typical walk. A drop over time means you're getting fitter (less effort for the same walk). A sudden rise is worth watching.")}
             </div>
             <div className="activity-note">
-              <strong>Cardiovascular load.</strong> The percentage gap between walking HR and resting HR. A wider gap means your heart works harder during daily activity. Trends show fitness changes — the absolute number matters less than the direction over weeks.
+              <strong>{tr("Cardiovascular load.")}</strong> {tr("The percentage gap between walking HR and resting HR. A wider gap means your heart works harder during daily activity. Trends show fitness changes — the absolute number matters less than the direction over weeks.")}
             </div>
           </div>
         </article>

@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./components/I18nProvider";
 
 import { isSignInRequired, signInPath } from "./lib/session";
 
@@ -14,18 +15,19 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const tr = usePageText();
   if (isSignInRequired(error)) {
     const next = typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
     return (
       <section className="lead">
         <div className="card">
-          <div className="hero-eyebrow">Signed out</div>
+          <div className="hero-eyebrow">{tr("Signed out")}</div>
           <p className="empty" style={{ marginTop: 8 }}>
-            Your session has ended, so this change was not saved. Your data is untouched.
+            {tr("Your session has ended, so this change was not saved. Your data is untouched.")}
           </p>
           <div className="exp-action">
             <a className="btn" href={signInPath(next)}>
-              Sign in again
+              {tr("Sign in again")}
             </a>
           </div>
         </div>
@@ -35,14 +37,13 @@ export default function ErrorBoundary({
   return (
     <section className="lead">
       <div className="card">
-        <div className="hero-eyebrow">Something broke</div>
+        <div className="hero-eyebrow">{tr("Something broke")}</div>
         <p className="empty" style={{ marginTop: 8 }}>
-          This view hit a rendering error. Your data is untouched. This is a UI bug, not a data
-          problem.{error.digest ? ` (ref ${error.digest})` : ""}
+          {tr("This view hit a rendering error. Your data is untouched. This is a UI bug, not a data problem.")}{error.digest ? tr(" (ref {0})", error.digest) : ""}
         </p>
         <div className="exp-action">
           <button type="button" className="btn" onClick={() => reset()}>
-            Try again
+            {tr("Try again")}
           </button>
         </div>
       </div>

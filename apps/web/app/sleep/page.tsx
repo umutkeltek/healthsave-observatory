@@ -1,3 +1,4 @@
+import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
 import { BaselineRibbon } from "../components/BaselineRibbon";
@@ -21,9 +22,13 @@ import {
 } from "../lib/sleep";
 
 export const revalidate = 30;
-export const metadata: Metadata = { title: "Sleep · HealthSave Observatory" };
+export async function generateMetadata(): Promise<Metadata> {
+  const tr = await getPageText();
+  return { title: tr("Sleep · HealthSave Observatory") };
+}
 
 export default async function SleepPage() {
+  const tr = await getPageText();
   // The last 30 days; when they hold nothing, the widest window, so a brand-new
   // sync has a chance to show something before the full 30d fills - labelled
   // as such. A read that failed is unreachable, never "no sleep data yet".
@@ -33,14 +38,14 @@ export default async function SleepPage() {
     return (
       <section className="lead">
         <article className="hero sleep-hero firstrun">
-          <div className="hero-eyebrow">Sleep</div>
-          <h2>Sleep could not load</h2>
+          <div className="hero-eyebrow">{tr("Sleep")}</div>
+          <h2>{tr("Sleep could not load")}</h2>
           <p className="recovery-line">
-            The Observatory API did not answer, so your nights cannot be shown right now.
+            {tr("The Observatory API did not answer, so your nights cannot be shown right now.")}
           </p>
           <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
             <a href="/" className="btn btn-ghost">
-              ← Today
+              {tr("← Today")}
             </a>
           </div>
         </article>
@@ -52,9 +57,9 @@ export default async function SleepPage() {
     return (
       <section className="lead">
         <article className="hero sleep-hero firstrun">
-          <div className="hero-eyebrow">Sleep</div>
-          <h2>No sleep in the last 30 days</h2>
-          <p className="recovery-line">Older nights could not be checked right now.</p>
+          <div className="hero-eyebrow">{tr("Sleep")}</div>
+          <h2>{tr("No sleep in the last 30 days")}</h2>
+          <p className="recovery-line">{tr("Older nights could not be checked right now.")}</p>
         </article>
       </section>
     );
@@ -64,21 +69,20 @@ export default async function SleepPage() {
     return (
       <section className="lead">
         <article className="hero sleep-hero firstrun">
-          <div className="hero-eyebrow">Sleep</div>
-          <h2>No sleep data yet</h2>
+          <div className="hero-eyebrow">{tr("Sleep")}</div>
+          <h2>{tr("No sleep data yet")}</h2>
           <p className="recovery-line">
-            Sync sleep data from HealthSave to see your nightly patterns, stage breakdown, and trends.
+            {tr("Sync sleep data from HealthSave to see your nightly patterns, stage breakdown, and trends.")}
           </p>
           <p className="empty">
-            Apple Watch tracks sleep automatically. Open HealthSave → Settings → Server Sync to stream
-            your nights here.
+            {tr("Apple Watch tracks sleep automatically. Open HealthSave → Settings → Server Sync to stream your nights here.")}
           </p>
           <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
             <a href="/" className="btn btn-ghost">
-              ← Today
+              {tr("← Today")}
             </a>
             <a href="/demo" className="btn btn-ghost">
-              Explore demo →
+              {tr("Explore demo →")}
             </a>
           </div>
         </article>
@@ -114,15 +118,15 @@ export default async function SleepPage() {
     const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
     const end = lastNight && lastNight.date > yesterday ? lastNight.date : yesterday;
     const dates = calendarDays(end, 30);
-    const readings = nightlyDurations(nights).filter((night) => night.date >= dates[0] && night.date <= end);
+    const readings = nightlyDurations(nights, tr).filter((night) => night.date >= dates[0] && night.date <= end);
     if (readings.length < 2) return null;
     return buildScrubSeries({
       dates,
       readings,
       band: usualBand(readings.map((night) => night.value)),
       unit: null,
-      format: durationLabel,
-    });
+      format: (value) => durationLabel(value, tr),
+    }, tr);
   })();
 
   return (
@@ -135,38 +139,38 @@ export default async function SleepPage() {
               const cov = seriesCoverage(series.points);
               return (
                 <p className="meta" style={{ marginBottom: 12 }}>
-                  Only {cov ? `${shortDate(cov.first)} → ${shortDate(cov.last)}` : "limited sleep data"} available. The Sleep page usually shows the last 30 days.
+                  {tr("Only")} {cov ? `${shortDate(cov.first, tr)} → ${shortDate(cov.last, tr)}` : tr("limited sleep data")} {tr("available. The Sleep page usually shows the last 30 days.")}
                 </p>
               );
             })()
           ) : null}
-          <div className="hero-eyebrow">{lastNight ? nightLabel(lastNight, now) : "Last night"}</div>
+          <div className="hero-eyebrow">{lastNight ? nightLabel(lastNight, now, tr) : tr("Last night")}</div>
           {lastNight ? (
             <>
               <div className="sleep-hero-main">
                 <div className="sleep-hero-lede">
-                  <h1>{durationLabel(lastNight.durationMin)}</h1>
+                  <h1>{durationLabel(lastNight.durationMin, tr)}</h1>
                   <p className="sleep-hero-meta">
-                    {bedtimeLabel(lastNight.bedtime)} → {bedtimeLabel(lastNight.wakeTime)}
+                    {bedtimeLabel(lastNight.bedtime, tr)} → {bedtimeLabel(lastNight.wakeTime, tr)}
                     {(bedDelta !== null || wakeDelta !== null) && (
                       <span className="sleep-delta">
                         {" · "}
-                        {bedDelta !== null && `${bedDelta > 0 ? "+" : ""}${bedDelta} min bed`}
+                        {bedDelta !== null && tr("{0}{1} min bed", bedDelta > 0 ? "+" : "", bedDelta)}
                         {bedDelta !== null && wakeDelta !== null && ", "}
-                        {wakeDelta !== null && `${wakeDelta > 0 ? "+" : ""}${wakeDelta} min wake`}
-                        {" vs usual"}
+                        {wakeDelta !== null && tr("{0}{1} min wake", wakeDelta > 0 ? "+" : "", wakeDelta)}
+                        {tr(" vs usual")}
                       </span>
                     )}
                   </p>
-                  <Hypnogram segments={lastNight.segments} />
+                  <Hypnogram tr={tr} segments={lastNight.segments} />
                 </div>
                 <div className="sleep-hero-side">
-                  <StageBreakdown night={lastNight} />
+                  <StageBreakdown tr={tr} night={lastNight} />
                 </div>
               </div>
             </>
           ) : (
-            <p className="empty">Not enough data to identify a complete night.</p>
+            <p className="empty">{tr("Not enough data to identify a complete night.")}</p>
           )}
         </article>
       </section>
@@ -174,40 +178,40 @@ export default async function SleepPage() {
       {/* Stats row */}
       <section className="sleep-stats-row">
         <article className="card sleep-stat-card">
-          <span className="sleep-stat-label">Consistency</span>
-          <ConsistencyGauge score={consistency} />
+          <span className="sleep-stat-label">{tr("Consistency")}</span>
+          <ConsistencyGauge tr={tr} score={consistency} />
         </article>
         <article className="card sleep-stat-card">
-          <span className="sleep-stat-label">Sleep debt</span>
+          <span className="sleep-stat-label">{tr("Sleep debt")}</span>
           {debt !== null ? (
             <div className={`sleep-debt ${debt > 0 ? "warn" : "good"}`}>
               <strong>{debt > 0 ? `+${debt}h` : "0h"}</strong>
-              <span>{debt > 0 ? "behind 8h target" : "on track"}</span>
+              <span>{debt > 0 ? tr("behind 8h target") : tr("on track")}</span>
             </div>
           ) : (
-            <p className="empty">Need more data.</p>
+            <p className="empty">{tr("Need more data.")}</p>
           )}
         </article>
         <article className="card sleep-stat-card">
-          <span className="sleep-stat-label">Efficiency</span>
+          <span className="sleep-stat-label">{tr("Efficiency")}</span>
           {trend.efficiencies.length > 0 ? (
             <div className="sleep-debt good">
               <strong>{Math.round(trend.efficiencies[trend.efficiencies.length - 1])}%</strong>
-              <span>{lastNight && nightLabel(lastNight, now) === "Last night" ? "last night" : "latest night"}</span>
+              <span>{lastNight && nightLabel(lastNight, now, tr) === "Last night" ? tr("last night") : tr("latest night")}</span>
             </div>
           ) : (
-            <p className="empty">No data.</p>
+            <p className="empty">{tr("No data.")}</p>
           )}
         </article>
         <article className="card sleep-stat-card">
-          <span className="sleep-stat-label">Avg duration</span>
+          <span className="sleep-stat-label">{tr("Avg duration")}</span>
           {sortedDurations.length > 0 ? (
             <div className="sleep-debt">
-              <strong>{durationLabel(Math.round(sortedDurations.reduce((a, b) => a + b) / sortedDurations.length))}</strong>
-              <span>{trend.dates.length} nights</span>
+              <strong>{durationLabel(Math.round(sortedDurations.reduce((a, b) => a + b) / sortedDurations.length), tr)}</strong>
+              <span>{trend.dates.length} {tr("nights")}</span>
             </div>
           ) : (
-            <p className="empty">No data.</p>
+            <p className="empty">{tr("No data.")}</p>
           )}
         </article>
       </section>
@@ -217,35 +221,35 @@ export default async function SleepPage() {
         <section className="lead">
           <article className="card">
             <DayScrub series={nightly}>
-              <h2 className="scrub-soft">30-day duration trend</h2>
-              <BaselineRibbon
+              <h2 className="scrub-soft">{tr("30-day duration trend")}</h2>
+              <BaselineRibbon tr={tr}
                 values={[]}
                 scrub={nightly}
                 height={132}
-                ariaLabel="Sleep duration for each of the last 30 nights, with your usual range as a band"
+                ariaLabel={tr("Sleep duration for each of the last 30 nights, with your usual range as a band")}
               />
-              <DayRuler label="Sleep duration, night" />
+              <DayRuler label={tr("Sleep duration, night")} />
               <ScrubAnswer />
-              <p className="scrub-caption scrub-soft">Nights are dated by bedtime, in UTC.</p>
+              <p className="scrub-caption scrub-soft">{tr("Nights are dated by bedtime, in UTC.")}</p>
             </DayScrub>
           </article>
         </section>
       ) : durationValues.length >= 3 && (
         <section className="lead">
           <article className="card">
-            <h2>{usingFallback ? "Duration trend · all time" : "30-day duration trend"}</h2>
-            <BaselineRibbon
+            <h2>{usingFallback ? tr("Duration trend · all time") : tr("30-day duration trend")}</h2>
+            <BaselineRibbon tr={tr}
               values={durationValues}
               height={132}
-              axis={usingFallback ? ["first night", "latest night"] : ["30 days ago", "today"]}
+              axis={usingFallback ? [tr("first night"), tr("latest night")] : [tr("30 days ago"), tr("today")]}
               hoverLabels={trend.dates.map((d) =>
-                new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                new Date(d + "T12:00:00Z").toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
               )}
               unit="min"
               ariaLabel={
                 usingFallback
-                  ? "Sleep duration over all recorded nights against your personal baseline"
-                  : "Sleep duration over the last 30 days against your personal baseline"
+                  ? tr("Sleep duration over all recorded nights against your personal baseline")
+                  : tr("Sleep duration over the last 30 days against your personal baseline")
               }
             />
           </article>
@@ -255,27 +259,27 @@ export default async function SleepPage() {
       {/* How to read this */}
       <section className="lead">
         <article className="card">
-          <h2>How to read this</h2>
+          <h2>{tr("How to read this")}</h2>
           <div className="sleep-notes">
             <div className="sleep-note">
-              <strong>Hypnogram.</strong> Each bar is a recorded interval; its width reflects elapsed time. Colours match common detailed sleep stages:{" "}
-              <span className="sleep-note-deep">deep</span>,{" "}
-              <span style={{ color: "var(--sleep-core)" }}>core</span>,{" "}
-              <span style={{ color: "var(--sleep-rem)" }}>REM</span>, and{" "}
-              <span style={{ color: "var(--sleep-awake)" }}>awake</span>. Light or unspecified sleep from other sources is labeled explicitly. A typical night cycles through detailed stages ~4–6 times.
+              <strong>{tr("Hypnogram.")}</strong> {tr("Each bar is a recorded interval; its width reflects elapsed time. Colours match common detailed sleep stages:")}{" "}
+              <span className="sleep-note-deep">{tr("deep")}</span>,{" "}
+              <span style={{ color: "var(--sleep-core)" }}>{tr("core")}</span>,{" "}
+              <span style={{ color: "var(--sleep-rem)" }}>REM</span>{tr(", and")}{" "}
+              <span style={{ color: "var(--sleep-awake)" }}>{tr("awake")}</span>{tr(". Light or unspecified sleep from other sources is labeled explicitly. A typical night cycles through detailed stages ~4–6 times.")}
             </div>
             <div className="sleep-note">
-              <strong>Consistency.</strong> A score from 0–100 that measures how regular your bedtime and wake time are.{" "}
-              80+ is excellent — you go to bed and wake up within ~30 minutes of the same time each night.{" "}
-              Below 50 means your schedule varies widely and your circadian rhythm may feel the shift.
+              <strong>{tr("Consistency.")}</strong> {tr("A score from 0–100 that measures how regular your bedtime and wake time are.")}{" "}
+              {tr("80+ is excellent — you go to bed and wake up within ~30 minutes of the same time each night.")}{" "}
+              {tr("Below 50 means your schedule varies widely and your circadian rhythm may feel the shift.")}
             </div>
             <div className="sleep-note">
-              <strong>Sleep debt.</strong> The cumulative shortfall against an 8-hour target over the visible window.{" "}
-              Positive hours means you&apos;re behind — a few hours is normal after a short night, a double-digit debt deserves attention.
+              <strong>{tr("Sleep debt.")}</strong> {tr("The cumulative shortfall against an 8-hour target over the visible window.")}{" "}
+              {tr("Positive hours means you're behind — a few hours is normal after a short night, a double-digit debt deserves attention.")}
             </div>
             <div className="sleep-note">
-              <strong>Efficiency.</strong> Time asleep ÷ time in bed. 85%+ is typical for healthy adults.{" "}
-              Fragmented sleep (many awake segments) drives this number down.
+              <strong>{tr("Efficiency.")}</strong> {tr("Time asleep ÷ time in bed. 85%+ is typical for healthy adults.")}{" "}
+              {tr("Fragmented sleep (many awake segments) drives this number down.")}
             </div>
           </div>
         </article>

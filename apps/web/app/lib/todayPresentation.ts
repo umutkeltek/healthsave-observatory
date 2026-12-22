@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import { groupFindingsForDisplay } from "./findingPresentation";
 import { hasOwnerDailyTotalSemantics } from "./series";
@@ -103,8 +104,8 @@ export function trendWindow(
   );
 }
 
-export function readingDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en", {
+export function readingDate(iso: string, tr = english): string {
+  return new Date(iso).toLocaleDateString(tr.locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",

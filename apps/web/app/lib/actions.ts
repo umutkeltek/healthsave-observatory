@@ -1,4 +1,5 @@
 "use server";
+import { getPageText } from "./i18n.server";
 
 // Server actions for the experiment write surface. These run on the Next server
 // (never the browser), so the X-API-Key injected by lib/api.ts stays private.
@@ -70,43 +71,46 @@ async function interfaceDictionary(): Promise<Dictionary> {
   );
 }
 
-function failure(error: unknown, fallback: string): ActionResult {
-  return { ok: false, error: error instanceof Error ? error.message : fallback };
+function failure(error: unknown, fallback: string, pt: boolean): ActionResult {
+  return { ok: false, error: !pt && error instanceof Error ? error.message : fallback };
 }
 
 export async function startExperimentAction(
   leverMetricId: string,
   outcomeMetricId: string,
 ): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await createExperiment({ lever_metric_id: leverMetricId, outcome_metric_id: outcomeMetricId });
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not start the experiment.");
+    return failure(error, tr("Could not start the experiment."), tr.pt);
   }
 }
 
 export async function analyzeExperimentAction(id: string): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await analyzeExperiment(id);
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not analyze the experiment.");
+    return failure(error, tr("Could not analyze the experiment."), tr.pt);
   }
 }
 
 export async function abandonExperimentAction(id: string): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await abandonExperiment(id);
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not stop the experiment.");
+    return failure(error, tr("Could not stop the experiment."), tr.pt);
   }
 }
 
@@ -117,6 +121,7 @@ export async function abandonExperimentAction(id: string): Promise<ActionResult>
 export async function applyIntelligenceAction(
   payload: ApplyIntelligencePayload,
 ): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await applyIntelligence(payload);
@@ -124,11 +129,12 @@ export async function applyIntelligenceAction(
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not save Intelligence settings.");
+    return failure(error, tr("Could not save Intelligence settings."), tr.pt);
   }
 }
 
 export async function consentAction(payload: ConsentPayload): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await postConsent(payload);
@@ -136,7 +142,7 @@ export async function consentAction(payload: ConsentPayload): Promise<ActionResu
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not update consent.");
+    return failure(error, tr("Could not update consent."), tr.pt);
   }
 }
 
@@ -145,30 +151,33 @@ export type TestActionResult = ActionResult & { result?: TestConnectionResult };
 export async function testConnectionAction(
   payload: TestConnectionPayload,
 ): Promise<TestActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const result = await postTestConnection(payload);
     return { ok: true, result };
   } catch (error) {
-    return failure(error, "Could not reach the provider.");
+    return failure(error, tr("Could not reach the provider."), tr.pt);
   }
 }
 
 export type DetectActionResult = ActionResult & { candidates?: DetectCandidate[] };
 
 export async function detectLocalAction(): Promise<DetectActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const { candidates } = await fetchDetectLocal();
     return { ok: true, candidates };
   } catch (error) {
-    return failure(error, "Could not probe for a local model.");
+    return failure(error, tr("Could not probe for a local model."), tr.pt);
   }
 }
 
 export async function updateAnalyticalTimeAction(
   payload: UpdateAnalyticalTimePayload,
 ): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await updateAnalyticalTime(payload);
@@ -178,7 +187,7 @@ export async function updateAnalyticalTimeAction(
     revalidatePath("/relationships");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not save analytical time settings.");
+    return failure(error, tr("Could not save analytical time settings."), tr.pt);
   }
 }
 
@@ -187,6 +196,7 @@ export async function updateAnalyticalTimeAction(
 export async function createMomentAction(
   payload: CreateMomentPayload,
 ): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     await createMoment(payload);
@@ -194,13 +204,14 @@ export async function createMomentAction(
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not add this moment.");
+    return failure(error, tr("Could not add this moment."), tr.pt);
   }
 }
 
 // ── Preference actions (cookie-backed; see lib/prefs.ts) ──────────────
 
 export async function togglePinAction(metricId: string): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
@@ -220,11 +231,12 @@ export async function togglePinAction(metricId: string): Promise<ActionResult> {
     revalidatePath("/library");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not update pinned signals.");
+    return failure(error, tr("Could not update pinned signals."), tr.pt);
   }
 }
 
 export async function setDensityAction(mode: Density): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
@@ -240,7 +252,7 @@ export async function setDensityAction(mode: Density): Promise<ActionResult> {
     // the toggle feel sluggish. The nav itself is optimistic client state.
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not switch the view mode.");
+    return failure(error, tr("Could not switch the view mode."), tr.pt);
   }
 }
 
@@ -273,6 +285,7 @@ export async function setParticipantAction(ownerId: string): Promise<ActionResul
 }
 
 export async function setLocaleAction(locale: Locale): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const selected = resolveAvailableLocale(
@@ -280,7 +293,7 @@ export async function setLocaleAction(locale: Locale): Promise<ActionResult> {
       process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES === "1",
     );
     if (selected !== locale) {
-      return { ok: false, error: "That language is not available in this build." };
+      return { ok: false, error: tr("That language is not available in this build.") };
     }
     const jar = await cookies();
     jar.set(LOCALE_COOKIE, selected, {
@@ -291,16 +304,17 @@ export async function setLocaleAction(locale: Locale): Promise<ActionResult> {
     });
     return { ok: true };
   } catch {
-    return { ok: false, error: "Could not switch the language." };
+    return { ok: false, error: tr("Could not switch the language.") };
   }
 }
 
 export async function setFocusGoalAction(goal: FocusGoal): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     // Round-trip through the parser so only a well-formed goal is ever stored.
     const clean = parseFocusGoal(JSON.stringify(goal));
-    if (!clean) return { ok: false, error: "That goal is missing a title or metrics." };
+    if (!clean) return { ok: false, error: tr("That goal is missing a title or metrics.") };
     const jar = await cookies();
     jar.set(FOCUS_GOAL_COOKIE, JSON.stringify(clean), {
       path: "/",
@@ -311,11 +325,12 @@ export async function setFocusGoalAction(goal: FocusGoal): Promise<ActionResult>
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not set the focus goal.");
+    return failure(error, tr("Could not set the focus goal."), tr.pt);
   }
 }
 
 export async function clearFocusGoalAction(): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
@@ -323,17 +338,18 @@ export async function clearFocusGoalAction(): Promise<ActionResult> {
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not clear the focus goal.");
+    return failure(error, tr("Could not clear the focus goal."), tr.pt);
   }
 }
 
 // ── Dashboard template / section toggle actions ──────────────────────────
 
 export async function applyTemplateAction(templateId: TemplateId): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const template = TEMPLATES.find((t) => t.id === templateId);
-    if (!template) return { ok: false, error: "Unknown template." };
+    if (!template) return { ok: false, error: tr("Unknown template.") };
     const jar = await cookies();
     jar.set(DASHBOARD_COOKIE, JSON.stringify(template.sections), {
       path: "/",
@@ -344,16 +360,17 @@ export async function applyTemplateAction(templateId: TemplateId): Promise<Actio
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not apply the dashboard template.");
+    return failure(error, tr("Could not apply the dashboard template."), tr.pt);
   }
 }
 
 export async function toggleSectionAction(section: string): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
     const current = parseSections(jar.get(DASHBOARD_COOKIE)?.value);
-    if (!(section in current)) return { ok: false, error: `Unknown section: ${section}` };
+    if (!(section in current)) return { ok: false, error: tr("Unknown section: {0}", section) };
     (current as Record<string, boolean>)[section] = !(current as Record<string, boolean>)[section];
     jar.set(DASHBOARD_COOKIE, JSON.stringify(current), {
       path: "/",
@@ -364,11 +381,12 @@ export async function toggleSectionAction(section: string): Promise<ActionResult
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not toggle the dashboard section.");
+    return failure(error, tr("Could not toggle the dashboard section."), tr.pt);
   }
 }
 
 export async function resetSectionsAction(): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
@@ -376,7 +394,7 @@ export async function resetSectionsAction(): Promise<ActionResult> {
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not reset dashboard sections.");
+    return failure(error, tr("Could not reset dashboard sections."), tr.pt);
   }
 }
 
@@ -387,12 +405,13 @@ export async function saveExplorePanelAction(
   state: string,
   label: string,
 ): Promise<ActionResult & { removed?: string[] }> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const cleanLabel = label.trim().slice(0, MAX_SAVED_PANEL_LABEL);
-    if (!cleanLabel) return { ok: false, error: "A label is required." };
+    if (!cleanLabel) return { ok: false, error: tr("A label is required.") };
     if (!state || state.length > MAX_SAVED_PANEL_STATE) {
-      return { ok: false, error: "This Explore view is too large to save to Today." };
+      return { ok: false, error: tr("This Explore view is too large to save to Today.") };
     }
     // An emptied dashboard would draw nothing on Today, with no way to remove it.
     if (!deserializeExploreState(state)?.panels.length) {
@@ -413,11 +432,12 @@ export async function saveExplorePanelAction(
     revalidatePath("/");
     return { ok: true, removed };
   } catch (error) {
-    return failure(error, "Could not save this panel to Today.");
+    return failure(error, tr("Could not save this panel to Today."), tr.pt);
   }
 }
 
 export async function removeSavedPanelAction(id: string): Promise<ActionResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const jar = await cookies();
@@ -435,7 +455,7 @@ export async function removeSavedPanelAction(id: string): Promise<ActionResult> 
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, "Could not remove the saved panel.");
+    return failure(error, tr("Could not remove the saved panel."), tr.pt);
   }
 }
 
@@ -451,6 +471,7 @@ export type TriggerAnalysisResult = ActionResult & { status?: string; outcome?: 
 export async function triggerAnalysisAction(
   type: "correlation_analysis" | "recovery_check" | "daily_briefing" | "weekly_summary",
 ): Promise<TriggerAnalysisResult> {
+  const tr = await getPageText();
   await assertWebSession();
   try {
     const result = await postInsightsTrigger(type);
@@ -460,6 +481,6 @@ export async function triggerAnalysisAction(
     return { ok: true, status: result.status, outcome: result.status === "completed" ? "completed" : "skipped" };
   } catch (error) {
     const outcome: TriggerOutcome = error instanceof ApiError && error.status === 409 ? "disabled" : "failed";
-    return { ...failure(error, "Could not run the analysis."), outcome };
+    return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome };
   }
 }

@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 // Year in Health presentation: pure helpers that turn the engine's facts
 // (server/api/v2_year.py) into words and shapes. Nothing here computes a health
 // number; it only formats what the API returned.
@@ -47,18 +48,19 @@ export function daysBetween(fromIso: string, toIso: string): number {
 }
 
 /** "Aug 3" */
-export function shortDate(iso: string): string {
+export function shortDate(iso: string, tr = english): string {
   const d = utcDate(iso);
+  if (tr.pt) return d.toLocaleDateString("pt-BR", { timeZone: "UTC", month: "short", day: "numeric" }).replace(/\.$/, "");
   return `${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
 /** "Aug 3 – Aug 11", or "Aug 3" for one day. */
-export function dateRange(start: string, end: string): string {
-  return start === end ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`;
+export function dateRange(start: string, end: string, tr = english): string {
+  return start === end ? shortDate(start, tr) : `${shortDate(start, tr)} – ${shortDate(end, tr)}`;
 }
 
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export function plural(n: number, one: string, many = `${one}s`, tr = english): string {
+  return `${n.toLocaleString(tr.locale)} ${tr.label(n === 1 ? one : many)}`;
 }
 
 /** Days in the calendar year (365 or 366). */
@@ -130,17 +132,17 @@ export function maskRuns(mask: string): Array<[number, number, string]> {
   return runs;
 }
 
-export function gapSentence(gap: YearGap): string {
-  const span = dateRange(gap.start, gap.end);
+export function gapSentence(gap: YearGap, tr = english): string {
+  const span = dateRange(gap.start, gap.end, tr);
   switch (gap.kind) {
     case "before_first":
-      return `Nothing yet before ${shortDate(isoAdd(gap.end, 1))}: ${span}, ${plural(gap.days, "day")}.`;
+      return tr("Nothing yet before {0}: {1}, {2}.", shortDate(isoAdd(gap.end, 1), tr), span, plural(gap.days, "day", undefined, tr));
     case "after_last":
-      return `Nothing since ${shortDate(isoAdd(gap.start, -1))}: ${span}, ${plural(gap.days, "day")}.`;
+      return tr("Nothing since {0}: {1}, {2}.", shortDate(isoAdd(gap.start, -1), tr), span, plural(gap.days, "day", undefined, tr));
     case "no_data":
-      return `Nothing recorded: ${span}, ${plural(gap.days, "day")}.`;
+      return tr("Nothing recorded: {0}, {1}.", span, plural(gap.days, "day", undefined, tr));
     default:
-      return `${plural(gap.days, "day")} with nothing recorded: ${span}.`;
+      return tr("{0} with nothing recorded: {1}.", plural(gap.days, "day", undefined, tr), span);
   }
 }
 
@@ -152,14 +154,14 @@ export function longestGap(gaps: YearGap[]): YearGap | null {
   return insideGaps(gaps).reduce<YearGap | null>((best, gap) => (best && best.days >= gap.days ? best : gap), null);
 }
 
-export function gapSummary(gaps: YearGap[]): string {
+export function gapSummary(gaps: YearGap[], tr = english): string {
   const inside = insideGaps(gaps);
   if (inside.length === 0) {
-    return gaps.some((gap) => gap.kind === "no_data") ? "Nothing recorded this year." : "No gaps inside the record.";
+    return gaps.some((gap) => gap.kind === "no_data") ? tr("Nothing recorded this year.") : tr("No gaps inside the record.");
   }
   const longest = longestGap(gaps)!;
-  if (inside.length === 1) return `One gap: ${plural(longest.days, "day")}, ${dateRange(longest.start, longest.end)}.`;
-  return `${inside.length} gaps; the longest is ${plural(longest.days, "day")}, ${dateRange(longest.start, longest.end)}.`;
+  if (inside.length === 1) return tr("One gap: {0}, {1}.", plural(longest.days, "day", undefined, tr), dateRange(longest.start, longest.end, tr));
+  return tr("{0} gaps; the longest is {1}, {2}.", inside.length, plural(longest.days, "day", undefined, tr), dateRange(longest.start, longest.end, tr));
 }
 
 export const CONFIDENCE_LABEL: Record<YearConfidence, string> = {
@@ -169,39 +171,39 @@ export const CONFIDENCE_LABEL: Record<YearConfidence, string> = {
   future: "Not yet",
 };
 
-export function monthCoverage(month: YearMonth): string {
-  if (month.days === 0) return "not yet";
+export function monthCoverage(month: YearMonth, tr = english): string {
+  if (month.days === 0) return tr("not yet");
   return `${month.days_with_data}/${month.days}`;
 }
 
-export function changeSentence(change: YearDeviceChange): string {
+export function changeSentence(change: YearDeviceChange, tr = english): string {
   return change.kind === "first_seen"
-    ? `${change.label}: first reading ${shortDate(change.day)}`
-    : `${change.label}: last reading ${shortDate(change.day)}`;
+    ? tr("{0}: first reading {1}", change.label, shortDate(change.day, tr))
+    : tr("{0}: last reading {1}", change.label, shortDate(change.day, tr));
 }
 
-function formatNumber(value: number, unit: string | null): string {
+function formatNumber(value: number, unit: string | null, tr = english): string {
   const rounded = unit === "steps" ? Math.round(value / 10) * 10 : Math.round(value);
-  return rounded.toLocaleString("en-US");
+  return rounded.toLocaleString(tr.locale);
 }
 
 /** "56 bpm" for a per-source median; "312 of 311 days" style for counts. */
-export function headlineValue(headline: YearHeadline): string {
+export function headlineValue(headline: YearHeadline, tr = english): string {
   switch (headline.id) {
     case "days_recorded":
-      return `${headline.value.toLocaleString("en-US")} of ${(headline.of_days ?? 0).toLocaleString("en-US")} days`;
+      return tr("{0} of {1} days", headline.value.toLocaleString(tr.locale), (headline.of_days ?? 0).toLocaleString(tr.locale));
     case "sources":
-      return plural(headline.value, "source");
+      return plural(headline.value, "source", undefined, tr);
     case "longest_gap":
-      return headline.value === 0 ? "none" : plural(headline.value, "day");
+      return headline.value === 0 ? tr("none") : plural(headline.value, "day", undefined, tr);
     default:
-      return `${formatNumber(headline.value, headline.unit)} ${headline.unit ?? ""}`.trim();
+      return `${formatNumber(headline.value, headline.unit, tr)} ${tr.label(headline.unit ?? "")}`.trim();
   }
 }
 
-export function headlineRange(headline: YearHeadline): string | null {
+export function headlineRange(headline: YearHeadline, tr = english): string | null {
   if (headline.low === null || headline.high === null) return null;
-  return `most days ${formatNumber(headline.low, headline.unit)}–${formatNumber(headline.high, headline.unit)}`;
+  return tr("most days {0}–{1}", formatNumber(headline.low, headline.unit, tr), formatNumber(headline.high, headline.unit, tr));
 }
 
 export function isPerSource(headline: YearHeadline): boolean {
@@ -213,31 +215,31 @@ export function isAllSourcesTotal(headline: YearHeadline): boolean {
   return headline.basis === "median_all_sources_total";
 }
 
-export function withheldSentence(item: YearWithheld): string {
-  const who = item.source_label ?? "One source";
-  return `${item.label}, ${who}: ${plural(item.days, "day")} this year, too few for a number (needs 7).`;
+export function withheldSentence(item: YearWithheld, tr = english): string {
+  const who = item.source_label ?? tr("One source");
+  return tr("{0}, {1}: {2} this year, too few for a number (needs 7).", tr.label(item.label), who, plural(item.days, "day", undefined, tr));
 }
 
-export function limitationSentence(item: YearLimitation, summary: YearInHealth): string {
+export function limitationSentence(item: YearLimitation, summary: YearInHealth, tr = english): string {
   switch (item.code) {
     case "time_basis":
-      return `Days are counted in ${summary.time_zone}, and each day starts at ${summary.day_boundary}. Change this in Settings.`;
+      return tr("Days are counted in {0}, and each day starts at {1}. Change this in Settings.", summary.time_zone, summary.day_boundary);
     case "day_presence_only":
-      return "A day counts as recorded when it holds at least one reading of that kind. It says nothing about how complete the day is.";
+      return tr("A day counts as recorded when it holds at least one reading of that kind. It says nothing about how complete the day is.");
     case "partial_year":
-      return `The year is not over: this view runs to ${item.day ? shortDate(item.day) : "today"}.`;
+      return tr("The year is not over: this view runs to {0}.", item.day ? shortDate(item.day, tr) : tr("today"));
     case "record_starts_late":
-      return `This record starts on ${item.day ? shortDate(item.day) : "a later day"}. Earlier days are shown as "nothing yet", not as gaps.`;
+      return tr("This record starts on {0}. Earlier days are shown as \"nothing yet\", not as gaps.", item.day ? shortDate(item.day, tr) : tr("a later day"));
     case "no_data":
-      return "There is no data for this year on this Observatory.";
+      return tr("There is no data for this year on this Observatory.");
     case "device_labels":
-      return "Devices are told apart by the name the phone reports. A renamed device looks like a new one.";
+      return tr("Devices are told apart by the name the phone reports. A renamed device looks like a new one.");
     case "unattributed":
-      return `${plural(item.count ?? 0, "day")} hold readings with no device attached. They count as data, not as a source.`;
+      return tr("{0} hold readings with no device attached. They count as data, not as a source.", plural(item.count ?? 0, "day", undefined, tr));
     case "derived_excluded":
-      return "Values the Observatory derives from other data (scores, ratios) are not counted as recorded days.";
+      return tr("Values the Observatory derives from other data (scores, ratios) are not counted as recorded days.");
     case "headline_thin":
-      return "Some headline numbers rest on few days. They are marked low confidence, or left out.";
+      return tr("Some headline numbers rest on few days. They are marked low confidence, or left out.");
     default:
       return item.code;
   }

@@ -1,3 +1,5 @@
+import { getPageText } from "../lib/i18n.server";
+import { english } from "../lib/pageText";
 // Async server components for the chrome's posture/sync status. The layout
 // streams these inside Suspense so the shell paints immediately instead of
 // waiting on the privacy + readiness reads (the old first-byte waterfall).
@@ -8,14 +10,16 @@
 import { agoLabel, postureChip, safePrivacy, safeReadiness } from "../lib/load";
 
 async function loadStatus() {
+  const tr = await getPageText();
   const [privacy, readiness] = await Promise.all([safePrivacy(), safeReadiness()]);
   return {
-    posture: postureChip(privacy),
-    synced: agoLabel(readiness?.last_ingested_at ?? readiness?.last_observation_at ?? null),
+    posture: postureChip(privacy, tr),
+    synced: agoLabel(readiness?.last_ingested_at ?? readiness?.last_observation_at ?? null, tr),
   };
 }
 
 export async function SidebarStatus() {
+  const tr = await getPageText();
   const { posture, synced } = await loadStatus();
   return (
     <>
@@ -23,38 +27,39 @@ export async function SidebarStatus() {
         <span className={`status-dot ${posture.ok ? "" : "warn"}`} />
         {posture.text}
       </div>
-      <div className="status-sub">synced {synced}</div>
+      <div className="status-sub">{tr("synced")} {synced}</div>
     </>
   );
 }
 
-export function SidebarStatusFallback() {
+export function SidebarStatusFallback({ tr = english }: { tr?: typeof english } = {}) {
   return (
     <>
       <div className="status-line">
         <span className="status-dot" />
-        on-host
+        {tr("on-host")}
       </div>
-      <div className="status-sub">synced …</div>
+      <div className="status-sub">{tr("synced …")}</div>
     </>
   );
 }
 
 export async function TopbarStatus() {
+  const tr = await getPageText();
   const { posture, synced } = await loadStatus();
   return (
     <>
       <span className="pill mono">{posture.text}</span>
-      <span className="pill mono">synced {synced}</span>
+      <span className="pill mono">{tr("synced")} {synced}</span>
     </>
   );
 }
 
-export function TopbarStatusFallback() {
+export function TopbarStatusFallback({ tr = english }: { tr?: typeof english } = {}) {
   return (
     <>
-      <span className="pill mono">on-host</span>
-      <span className="pill mono">synced …</span>
+      <span className="pill mono">{tr("on-host")}</span>
+      <span className="pill mono">{tr("synced …")}</span>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { MetricSeries } from "../lib/api";
 import { formatAgo, formatValue } from "../lib/format";
 import {
@@ -11,7 +12,7 @@ import { metricOneLiner } from "../lib/metricNotes";
 import { TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { Sparkline } from "./MetricCard";
 
-export function TodayMetricCard({
+export function TodayMetricCard({ tr = english,
   series,
   id,
   title,
@@ -22,7 +23,7 @@ export function TodayMetricCard({
   title: string;
   // Device name per stream id (or source id).
   sourceLabels?: Record<string, string>;
-}) {
+} & { tr?: typeof english }) {
   const readings = todayReadings(series);
   const latest = readings.at(-1);
   const daily = trendWindow(
@@ -39,14 +40,14 @@ export function TodayMetricCard({
   const value = latest
     ? isSleep
       ? Math.floor(sleepMinutes / 60)
-      : formatValue(latest.value)
+      : formatValue(latest.value, undefined, undefined, tr)
     : "—";
   const displayUnit = isSleep
-    ? `h ${sleepMinutes % 60}m`
+    ? tr("h {0}m", sleepMinutes % 60)
     : id === "activity.steps" && unit === "count"
-      ? "steps"
+      ? tr("steps")
       : unit === "breaths/min"
-        ? "br/min"
+        ? tr("br/min")
         : unit;
   const tone = id.startsWith("sleep.")
     ? "sleep"
@@ -64,22 +65,22 @@ export function TodayMetricCard({
   const shownIndex = latest
     ? groups.findIndex((g) => g.sourceId === latest.source_id && g.streamId === (latest.stream_id ?? null))
     : -1;
-  const shownLabel = groups.length > 1 && shownIndex >= 0 ? sourceGroupLabel(groups[shownIndex], sourceLabels, shownIndex) : null;
+  const shownLabel = groups.length > 1 && shownIndex >= 0 ? sourceGroupLabel(groups[shownIndex], sourceLabels, shownIndex, tr) : null;
   const others = groups.length > 1
     ? groups
         .map((group, index) => ({ group, index }))
         .filter(({ index }) => index !== shownIndex)
-        .map(({ group, index }) => `${sourceGroupLabel(group, sourceLabels, index)} ${formatValue(group.latest.value)} ${displayUnit ?? ""}`.trim())
+        .map(({ group, index }) => `${sourceGroupLabel(group, sourceLabels, index, tr)} ${formatValue(group.latest.value, undefined, undefined, tr)} ${displayUnit ?? ""}`.trim())
     : [];
   const contents = (
     <>
       <div className="today-metric-heading">
-        <h2>{title}</h2>
+        <h2>{tr.label(title)}</h2>
         <TodayTileAffordance />
       </div>
       {note && <span className="today-metric-note">{note}</span>}
       {others.length > 0 && (
-        <span className="today-metric-note">Also {others.join(", ")} · kept apart, not averaged</span>
+        <span className="today-metric-note">{tr("Also")} {others.join(", ")} {tr("· kept apart, not averaged")}</span>
       )}
       <div className="today-metric-reading">
         <strong>{value}</strong>
@@ -98,15 +99,15 @@ export function TodayMetricCard({
             ))}
           </div>
         ) : daily.length >= 2 ? (
-          <Sparkline
+          <Sparkline tr={tr}
             values={daily.map((day) => day.value)}
-            label="Daily median (UTC)"
+            label={tr("Daily median (UTC)")}
           />
         ) : (
           <span className="today-metric-empty">
             {latest
-              ? "More recent days will build a trend"
-              : "No readings in the past 30 days"}
+              ? tr("More recent days will build a trend")
+              : tr("No readings in the past 30 days")}
           </span>
         )}
       </div>
@@ -115,15 +116,15 @@ export function TodayMetricCard({
           <>
             <span>
               {isDailyTotal
-                ? `Daily total · ${readingDate(latest.t)}`
+                ? tr("Daily total · {0}", readingDate(latest.t, tr))
                 : shownLabel
-                  ? `Latest · ${shownLabel}`
-                  : "Latest reading"}
+                  ? tr("Latest · {0}", shownLabel)
+                  : tr("Latest reading")}
             </span>
-            <time dateTime={latest.t}>{formatAgo(latest.t)}</time>
+            <time dateTime={latest.t}>{formatAgo(latest.t, tr)}</time>
           </>
         ) : (
-          <span>No recent data</span>
+          <span>{tr("No recent data")}</span>
         )}
       </div>
     </>
@@ -131,12 +132,12 @@ export function TodayMetricCard({
   return (
     <TodayReadingTile
       id={id}
-      title={title}
+      title={tr.label(title)}
       className={className}
       readingLabel={
         latest
-          ? `${value} ${displayUnit ?? ""}. ${isDailyTotal ? `Daily total for ${readingDate(latest.t)} UTC` : `Latest reading ${formatAgo(latest.t)}`}`
-          : "No recent readings"
+          ? `${value} ${displayUnit ?? ""}. ${isDailyTotal ? tr("Daily total for {0} UTC", readingDate(latest.t, tr)) : tr("Latest reading {0}", formatAgo(latest.t, tr))}`
+          : tr("No recent readings")
       }
     >
       {contents}

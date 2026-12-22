@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 // N labelled line series on one calibrated scale. Extends MetricCard's single
 // Sparkline to a multi-line overlay with a real coordinate system: fixed viewBox
 // + margins, non-scaling strokes (no more preserveAspectRatio="none" stretch),
@@ -47,7 +48,7 @@ function path(points: TimedPoint[], lo: number, hi: number, startMs: number, end
     .join(" ");
 }
 
-export function MultiSeriesChart({
+export function MultiSeriesChart({ tr = english,
   series,
   unit,
   dateDomain,
@@ -55,15 +56,15 @@ export function MultiSeriesChart({
   series: ChartSeries[];
   unit?: string | null;
   dateDomain?: [string, string];
-}) {
+} & { tr?: typeof english }) {
   const all = series.flatMap((s) => s.points.map((point) => point.value));
   if (all.length < 2) {
-    return <p className="empty">Not enough data to chart this comparison.</p>;
+    return <p className="empty">{tr("Not enough data to chart this comparison.")}</p>;
   }
   const resolvedDomain = dateDomain ?? timedDomain(series);
   const domainMs = dateDomainMs(resolvedDomain);
   if (!domainMs) {
-    return <p className="empty">These readings do not have a usable shared time range.</p>;
+    return <p className="empty">{tr("These readings do not have a usable shared time range.")}</p>;
   }
   const [startMs, endMs] = domainMs;
   const min = Math.min(...all);
@@ -74,14 +75,14 @@ export function MultiSeriesChart({
   const span = hi - lo || 1;
   const yTicks = valueTicks(lo, hi, 4);
 
-  const xTicks = dateTicks(startMs, endMs);
+  const xTicks = dateTicks(startMs, endMs, undefined, tr);
 
-  const direct = series.length <= 3;
+  const direct = !tr.pt && series.length <= 3;
   const yUser = (v: number) => M.t + (1 - (v - lo) / span) * PLOT_H;
 
   // Direct end-labels only make sense for 2-3 overlaid series: a single series'
   // label would just duplicate the panel title, and >3 gets a legend instead.
-  const showEndLabels = series.length >= 2 && series.length <= 3;
+  const showEndLabels = direct && series.length >= 2;
   const endLabels = showEndLabels
     ? series.flatMap((s, i) => {
         const last = [...s.points].sort((a, b) => Date.parse(a.t) - Date.parse(b.t)).at(-1);
@@ -104,7 +105,7 @@ export function MultiSeriesChart({
           className="multi-svg"
           viewBox={`0 0 ${RW} ${RH}`}
           role="img"
-          aria-label={`Comparison chart: ${series.map((s) => s.label).join(" vs ")}`}
+          aria-label={tr("Comparison chart: {0}", series.map((s) => s.label).join(tr(" vs ")))}
         >
           {yTicks.map((t) => (
             <line
@@ -156,7 +157,7 @@ export function MultiSeriesChart({
               className="chart-tick-label chart-axis-unit"
               style={{ left: `${((M.l - 7) / RW) * 100}%`, top: `${(M.t / RH) * 100}%` }}
             >
-              {unit}
+              {tr.label(unit)}
             </span>
           ) : null}
           {yTicks.map((t) => (
@@ -165,7 +166,7 @@ export function MultiSeriesChart({
               className="chart-tick-label chart-y-label"
               style={{ left: `${((M.l - 7) / RW) * 100}%`, top: `${(yUser(t.value) / RH) * 100}%` }}
             >
-              {formatTick(t.value)}
+              {formatTick(t.value, tr)}
             </span>
           ))}
           {xTicks.map((t, i) => (
@@ -177,7 +178,7 @@ export function MultiSeriesChart({
                 top: `${((M.t + PLOT_H) / RH) * 100}%`,
               }}
             >
-              {t.label}
+              {tr.label(t.label)}
             </span>
           ))}
           {endLabels.map((e, k) => (

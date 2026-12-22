@@ -1,3 +1,4 @@
+import { getPageText } from "./lib/i18n.server";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
@@ -28,6 +29,7 @@ export const metadata: Metadata = {
 // posture/sync status streams in via Suspense (see ShellStatus). The density
 // cookie read is local and instant - it decides Essentials vs Observatory nav.
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  const tr = await getPageText();
   const [density, locale, requestHeaders, signedIn] = await Promise.all([
     getDensity(),
     getLocale(),
@@ -66,12 +68,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 </Suspense>
               }
               sidebarStatus={
-                <Suspense fallback={<SidebarStatusFallback />}>
+                <Suspense fallback={<SidebarStatusFallback tr={tr} />}>
                   <SidebarStatus />
                 </Suspense>
               }
               topbarStatus={
-                <Suspense fallback={<TopbarStatusFallback />}>
+                <Suspense fallback={<TopbarStatusFallback tr={tr} />}>
                   <TopbarStatus />
                 </Suspense>
               }

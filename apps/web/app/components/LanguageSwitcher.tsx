@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useEffect, useId, useState } from "react";
 
@@ -6,6 +7,7 @@ import { LOCALE_OPTIONS, type Locale } from "../lib/i18n";
 import { useI18n } from "./I18nProvider";
 
 export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
+  const tr = usePageText();
   const { locale, setLocale, dict, availableLocales, localePending } = useI18n();
   const [localeError, setLocaleError] = useState<string | null>(null);
   const errorId = useId();
@@ -33,7 +35,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {tr.label(option.label)}
           </option>
         ))}
       </select>

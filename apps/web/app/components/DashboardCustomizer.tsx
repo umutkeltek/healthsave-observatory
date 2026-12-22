@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -39,6 +40,7 @@ export function DashboardCustomizer({
   initiallyOpen?: boolean;
   gate?: WriteGate;
 }) {
+  const tr = usePageText();
   const router = useRouter();
   const [open, setOpen] = useState(initiallyOpen);
   const [gate] = useState(() => givenGate ?? new WriteGate());
@@ -111,7 +113,7 @@ export function DashboardCustomizer({
     setError(null);
     write(async () => {
       const result = await runAction(() => applyTemplateAction(id as Template["id"]));
-      if (!result.ok) setError(result.error ?? "Could not apply this template.");
+      if (!result.ok) setError(result.error ?? tr("Could not apply this template."));
       else refresh();
     });
   };
@@ -120,7 +122,7 @@ export function DashboardCustomizer({
     setError(null);
     write(async () => {
       const result = await runAction(() => toggleSectionAction(key));
-      if (!result.ok) setError(result.error ?? "Could not update this section.");
+      if (!result.ok) setError(result.error ?? tr("Could not update this section."));
       else refresh();
     });
   };
@@ -129,7 +131,7 @@ export function DashboardCustomizer({
     setError(null);
     write(async () => {
       const result = await runAction(() => resetSectionsAction());
-      if (!result.ok) setError(result.error ?? "Could not reset the dashboard.");
+      if (!result.ok) setError(result.error ?? tr("Could not reset the dashboard."));
       else refresh();
     });
   };
@@ -143,9 +145,9 @@ export function DashboardCustomizer({
           ref={triggerRef}
           onClick={() => setOpen(true)}
         >
-          {active ? `${active.icon} ${active.label}` : "◆ Customize"}
+          {active ? `${active.icon} ${tr.label(active.label)}` : tr("◆ Customize")}
         </button>
-        <span className="dashboard-customizer-hint">Tap to pick a view or toggle sections.</span>
+        <span className="dashboard-customizer-hint">{tr("Tap to pick a view or toggle sections.")}</span>
       </div>
     );
   }
@@ -155,17 +157,17 @@ export function DashboardCustomizer({
       <button
         type="button"
         className="nav-scrim dashboard-scrim"
-        aria-label="Close dashboard customizer"
+        aria-label={tr("Close dashboard customizer")}
         onClick={close}
       />
 
-      <div className="dashboard-sheet" role="dialog" aria-modal="true" aria-label="Customize dashboard" ref={sheetRef}>
+      <div className="dashboard-sheet" role="dialog" aria-modal="true" aria-label={tr("Customize dashboard")} ref={sheetRef}>
         <header className="dashboard-sheet-head">
-          <h2>Customize dashboard</h2>
+          <h2>{tr("Customize dashboard")}</h2>
           <button
             type="button"
             className="palette-btn"
-            aria-label="Close"
+            aria-label={tr("Close")}
             onClick={close}
           >
             ✕
@@ -173,8 +175,7 @@ export function DashboardCustomizer({
         </header>
 
         <p className="dashboard-sheet-desc">
-          Pick a starting template, then toggle individual sections. Your layout is saved
-          automatically — it persists across sessions.
+          {tr("Pick a starting template, then toggle individual sections. Your layout is saved automatically — it persists across sessions.")}
         </p>
 
         <CustomizerControls
@@ -192,7 +193,7 @@ export function DashboardCustomizer({
           className="btn dashboard-apply-btn"
           onClick={close}
         >
-          Done
+          {tr("Done")}
         </button>
       </div>
     </>
@@ -224,6 +225,7 @@ export function CustomizerControls({
   onToggle: (key: keyof DashboardSections) => void;
   onReset: () => void;
 }) {
+  const tr = usePageText();
   return (
     <div aria-busy={pending}>
       {/* Template picker */}
@@ -240,15 +242,15 @@ export function CustomizerControls({
             aria-disabled={pending}
           >
             <span className="template-icon">{t.icon}</span>
-            <strong>{t.label}</strong>
-            <span className="template-short">{t.short}</span>
+            <strong>{tr.label(t.label)}</strong>
+            <span className="template-short">{tr.label(t.short)}</span>
           </button>
         ))}
       </div>
 
       {/* Section toggles */}
       <div className="dashboard-section-toggles">
-        <h3>Section visibility</h3>
+        <h3>{tr("Section visibility")}</h3>
         {(Object.keys(sections) as (keyof DashboardSections)[]).map((key) => (
           <label key={key} className="section-toggle-row">
             <input
@@ -262,8 +264,8 @@ export function CustomizerControls({
               aria-disabled={pending && key !== "hero" ? true : undefined}
             />
             <span className="section-toggle-label">
-              <strong>{SECTION_LABELS[key]}</strong>
-              {key === "hero" && <em>Always visible</em>}
+              <strong>{tr.label(SECTION_LABELS[key])}</strong>
+              {key === "hero" && <em>{tr("Always visible")}</em>}
             </span>
           </label>
         ))}
@@ -284,7 +286,7 @@ export function CustomizerControls({
         }}
         aria-disabled={pending}
       >
-        Reset to full layout
+        {tr("Reset to full layout")}
       </button>
     </div>
   );

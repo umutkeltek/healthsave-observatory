@@ -1,3 +1,4 @@
+import { english } from "./pageText";
 import type { AnalyticalTimeSettings } from "./api";
 
 export type AnalyticalTimeBasis = Pick<AnalyticalTimeSettings, "time_zone" | "day_boundary_minutes">;
@@ -56,8 +57,8 @@ export function currentAnalyticalDayOfWeek(
   return day ? analyticalDayOfWeek(day) : null;
 }
 
-export function timeBasisLabel(basis: AnalyticalTimeBasis): string {
+export function timeBasisLabel(basis: AnalyticalTimeBasis, tr = english): string {
   const hours = Math.floor(basis.day_boundary_minutes / 60);
   const minutes = basis.day_boundary_minutes % 60;
-  return `${basis.time_zone} · day starts ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  return tr("{0} · day starts {1}:{2}", basis.time_zone, String(hours).padStart(2, "0"), String(minutes).padStart(2, "0"));
 }

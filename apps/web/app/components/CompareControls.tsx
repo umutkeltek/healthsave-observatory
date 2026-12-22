@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
@@ -19,6 +20,7 @@ export function CompareControls({
   ranges: string[];
   selected: { metric: string; mode: "period" | "source" | "device"; range: string };
 }) {
+  const tr = usePageText();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -46,37 +48,37 @@ export function CompareControls({
     <div
       className="filter-bar"
       role="search"
-      aria-label="Comparison controls"
+      aria-label={tr("Comparison controls")}
       aria-busy={pending}
       data-pending={pending || undefined}
     >
       <label className="filter-field">
-        <span className="filter-label">Metric</span>
+        <span className="filter-label">{tr("Metric")}</span>
         <select className="filter-select" value={metric} onChange={(e) => set("metric", e.target.value)}>
-          {metric === "" && <option value="">Default metric</option>}
+          {metric === "" && <option value="">{tr("Default metric")}</option>}
           {metrics.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.display_name}
+              {tr.label(m.display_name)}
             </option>
           ))}
         </select>
       </label>
 
       <label className="filter-field">
-        <span className="filter-label">Compare</span>
+        <span className="filter-label">{tr("Compare")}</span>
         <select className="filter-select" value={mode} onChange={(e) => set("mode", e.target.value)}>
-          <option value="period">Period vs previous</option>
-          <option value="source">Source vs source</option>
-          <option value="device">Device vs device</option>
+          <option value="period">{tr("Period vs previous")}</option>
+          <option value="source">{tr("Source vs source")}</option>
+          <option value="device">{tr("Device vs device")}</option>
         </select>
       </label>
 
       <label className="filter-field">
-        <span className="filter-label">Range</span>
+        <span className="filter-label">{tr("Range")}</span>
         <select className="filter-select" value={range} onChange={(e) => set("range", e.target.value)}>
           {ranges.map((r) => (
             <option key={r} value={r}>
-              {r}
+              {tr.label(r)}
             </option>
           ))}
         </select>

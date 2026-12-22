@@ -1,12 +1,13 @@
+import { english } from "../lib/pageText";
 import type { CSSProperties } from "react";
 
 import type { InsightsLatest, Narrative, NarratorRun, NarrativeHistoryItem } from "../lib/api";
 import { BRIEF_NOTE, briefParagraphs, briefRead } from "../lib/textPresentation";
 import { RefreshInsightsButton } from "./RefreshInsightsButton";
 
-function formatDate(iso: string | null): string {
+function formatDate(iso: string | null, tr = english): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(tr.locale, { month: "short", day: "numeric" });
 }
 
 function hoursOld(iso: string | null, now: number = Date.now()): number | null {
@@ -42,14 +43,14 @@ function lastNarratorRun(latest: InsightsLatest): NarratorRun | null {
   return candidates[0];
 }
 
-function RunStatusLine({ run }: { run: NarratorRun | null }) {
+function RunStatusLine({ tr = english, run }: { run: NarratorRun | null } & { tr?: typeof english }) {
   if (!run) return null;
 
   if (run.status === "failed") {
     return (
       <p className="brief-run-status brief-run-failed">
-        Refresh did not finish{run.at ? ` - ${formatDate(run.at)}` : ""}.{" "}
-        <a href="/intelligence">Check Intelligence settings.</a>
+        {tr("Refresh did not finish")}{run.at ? ` - ${formatDate(run.at, tr)}` : ""}.{" "}
+        <a href="/intelligence">{tr("Check Intelligence settings.")}</a>
       </p>
     );
   }
@@ -57,7 +58,7 @@ function RunStatusLine({ run }: { run: NarratorRun | null }) {
   if (run.status === "skipped") {
     return (
       <p className="brief-run-status">
-        Brief paused{run.at ? ` - ${formatDate(run.at)}` : ""}. Add a little more history and try again.
+        {tr("Brief paused")}{run.at ? ` - ${formatDate(run.at, tr)}` : ""}{tr(". Add a little more history and try again.")}
       </p>
     );
   }
@@ -65,18 +66,18 @@ function RunStatusLine({ run }: { run: NarratorRun | null }) {
   return null;
 }
 
-function briefParts(brief: Narrative) {
+function briefParts(brief: Narrative, tr = english) {
   const paragraphs = briefParagraphs(brief.narrative);
   const read = briefRead(brief.narrative);
   return {
-    lead: read.lead ?? paragraphs[0] ?? "Your recent data is ready to review.",
+    lead: read.lead ?? paragraphs[0] ?? tr("Your recent data is ready to review."),
     takeaways: read.takeaways,
     suggestion: read.suggestion,
     paragraphs,
   };
 }
 
-export function WeeklyBriefCard({
+export function WeeklyBriefCard({ tr = english,
   latest,
   narratorOff = false,
   history = [],
@@ -88,12 +89,12 @@ export function WeeklyBriefCard({
   // When set (the findings page), the brief links its claim to the evidence
   // cards rendered below it on the same page.
   evidenceHref?: string;
-}) {
+} & { tr?: typeof english }) {
   if (!latest) {
     return (
       <article className="card brief brief-clean">
-        <h2>Weekly Brief</h2>
-        <p className="empty">Could not load your brief. Check the sync app and refresh.</p>
+        <h2>{tr("Weekly Brief")}</h2>
+        <p className="empty">{tr("Could not load your brief. Check the sync app and refresh.")}</p>
       </article>
     );
   }
@@ -107,8 +108,8 @@ export function WeeklyBriefCard({
       <article className="card brief brief-clean">
         <div className="brief-head">
           <div>
-            <h2>Weekly Brief</h2>
-            <p className="brief-kicker">A short read appears here once enough data is synced.</p>
+            <h2>{tr("Weekly Brief")}</h2>
+            <p className="brief-kicker">{tr("A short read appears here once enough data is synced.")}</p>
           </div>
           <RefreshInsightsButton />
         </div>
@@ -116,56 +117,56 @@ export function WeeklyBriefCard({
         <p className="empty">
           {narratorOff ? (
             <>
-              Briefs are off. Your changes still appear in <strong>What changed</strong>.{" "}
-              <a href="/intelligence">Turn on briefs</a>.
+              {tr("Briefs are off. Your changes still appear in")} <strong>{tr("What changed")}</strong>.{" "}
+              <a href="/intelligence">{tr("Turn on briefs")}</a>.
             </>
           ) : lastRun?.status === "failed" ? (
-            "The last refresh did not finish."
+            tr("The last refresh did not finish.")
           ) : (
-            "No brief yet. Sync a few days of data, then refresh."
+            tr("No brief yet. Sync a few days of data, then refresh.")
           )}
         </p>
 
-        {!narratorOff && <RunStatusLine run={lastRun} />}
+        {!narratorOff && <RunStatusLine tr={tr} run={lastRun} />}
       </article>
     );
   }
 
-  const scope = brief.insight_type === "weekly_summary" ? "This week" : "Today";
-  const when = brief.created_at ? ` - ${formatDate(brief.created_at)}` : "";
+  const scope = brief.insight_type === "weekly_summary" ? tr("This week") : tr("Today");
+  const when = brief.created_at ? ` - ${formatDate(brief.created_at, tr)}` : "";
   const age = hoursOld(brief.created_at);
   const staleAfter = brief.insight_type === "weekly_summary" ? WEEKLY_STALE_HOURS : DAILY_STALE_HOURS;
   const stale = age !== null && age > staleAfter;
-  const { lead, takeaways, suggestion, paragraphs } = briefParts(brief);
+  const { lead, takeaways, suggestion, paragraphs } = briefParts(brief, tr);
   const previous = history.filter((item) => item.narrative !== brief.narrative).slice(0, 5);
 
   return (
     <article className="card brief brief-clean">
       <div className="brief-head">
         <div>
-          <h2>Weekly Brief</h2>
+          <h2>{tr("Weekly Brief")}</h2>
           <p className="brief-kicker">
             {scope}
-            {when} - saved locally
-            {stale && <span className="brief-stale">Refresh suggested</span>}
+            {when} {tr("- saved locally")}
+            {stale && <span className="brief-stale">{tr("Refresh suggested")}</span>}
           </p>
         </div>
         <RefreshInsightsButton />
       </div>
 
       {lastRun?.status === "failed" && brief.created_at !== null && (lastRun.at ?? "") > brief.created_at && (
-        <RunStatusLine run={lastRun} />
+        <RunStatusLine tr={tr} run={lastRun} />
       )}
 
-      <section className="brief-main-read" aria-label="Main read">
-        <span className="brief-label">Main read</span>
+      <section className="brief-main-read" aria-label={tr("Main read")}>
+        <span className="brief-label">{tr("Main read")}</span>
         <p className="anim-rise" style={{ "--i": 0 } as CSSProperties}>
           {lead}
         </p>
       </section>
 
       {takeaways.length > 0 && (
-        <ul className="brief-takeaways" aria-label="Supporting points">
+        <ul className="brief-takeaways" aria-label={tr("Supporting points")}>
           {takeaways.map((takeaway) => (
             <li key={takeaway}>
               <span className="brief-dot" aria-hidden />
@@ -176,8 +177,8 @@ export function WeeklyBriefCard({
       )}
 
       {suggestion && (
-        <section className="brief-suggestion" aria-label="Try this">
-          <span className="brief-label">Try this</span>
+        <section className="brief-suggestion" aria-label={tr("Try this")}>
+          <span className="brief-label">{tr("Try this")}</span>
           <p>{suggestion}</p>
         </section>
       )}
@@ -186,13 +187,13 @@ export function WeeklyBriefCard({
 
       {evidenceHref && (
         <a className="brief-evidence-link" href={evidenceHref}>
-          See the evidence ↓
+          {tr("See the evidence ↓")}
         </a>
       )}
 
       {paragraphs.length > 0 && (
         <details className="brief-history brief-more">
-          <summary>Read full brief</summary>
+          <summary>{tr("Read full brief")}</summary>
           <div className="brief-body">
             {paragraphs.map((paragraph, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: stable split of one narrative string.
@@ -204,12 +205,12 @@ export function WeeklyBriefCard({
 
       {previous.length > 0 && (
         <details className="brief-history">
-          <summary>Earlier briefs</summary>
+          <summary>{tr("Earlier briefs")}</summary>
           <ul>
             {previous.map((item) => (
               <li key={`${item.insight_type}-${item.created_at}`}>
                 <span className="brief-history-meta mono">
-                  {item.insight_type === "weekly_summary" ? "weekly" : "daily"} - {formatDate(item.created_at)}
+                  {item.insight_type === "weekly_summary" ? tr("weekly") : tr("daily")} - {formatDate(item.created_at, tr)}
                 </span>
                 <p>{briefParagraphs(item.narrative).join("\n\n")}</p>
               </li>

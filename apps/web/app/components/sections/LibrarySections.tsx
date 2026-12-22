@@ -1,3 +1,4 @@
+import { getPageText } from "../../lib/i18n.server";
 // Library page section - the registry join (catalog × readiness × pins) is one
 // coupled unit, so it streams behind a single boundary while the shell paints.
 
@@ -10,6 +11,7 @@ import { getPinnedMetrics } from "../../lib/prefs";
 // fan-out here (that would recreate the old N+1 page load); sparklines live on
 // the detail page.
 export async function LibrarySection() {
+  const tr = await getPageText();
   const [metrics, readiness, pinned] = await Promise.all([
     safeMetrics(),
     safeReadiness(),
@@ -20,8 +22,8 @@ export async function LibrarySection() {
     return (
       <section className="lead">
         <div className="card">
-          <h2>Library</h2>
-          <p className="empty">Backend unreachable - start HealthSave Observatory to browse your signals.</p>
+          <h2>{tr("Library")}</h2>
+          <p className="empty">{tr("Backend unreachable - start HealthSave Observatory to browse your signals.")}</p>
         </div>
       </section>
     );
@@ -41,7 +43,7 @@ export async function LibrarySection() {
       count: stat?.observation_count ?? 0,
       days: stat?.days_with_data ?? 0,
       lastAt: stat?.last_observation_at ?? null,
-      lastLabel: agoLabel(stat?.last_observation_at),
+      lastLabel: agoLabel(stat?.last_observation_at, tr),
       analyzable: Object.values(stat?.analyzable ?? {}).some((g) => g.is_sufficient),
       pinned: pinnedSet.has(metric.id),
     };
@@ -57,17 +59,14 @@ export async function LibrarySection() {
         <p className="lib-intro">
           {statsAvailable ? (
             <>
-              <strong>{withData}</strong> of <strong>{rows.length}</strong> canonical signals carry
-              your data.
+              <strong>{withData}</strong> {tr("of")} <strong>{rows.length}</strong> {tr("canonical signals carry your data.")}
             </>
           ) : (
             <>
-              <strong>{rows.length}</strong> canonical signals in the registry - per-signal stats are
-              unavailable right now (readiness endpoint unreachable).
+              <strong>{rows.length}</strong> {tr("canonical signals in the registry - per-signal stats are unavailable right now (readiness endpoint unreachable).")}
             </>
           )}{" "}
-          Pin any signal to put it on the Today grid; open one for its baseline, sources, and
-          caveats.
+          {tr("Pin any signal to put it on the Today grid; open one for its baseline, sources, and caveats.")}
         </p>
       </section>
       <LibraryBrowser rows={rows} categories={categories} defaultWithData={statsAvailable} />

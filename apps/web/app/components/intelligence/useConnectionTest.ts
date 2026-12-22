@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "../I18nProvider";
 
 import { type TransitionStartFunction, useState } from "react";
 
@@ -10,6 +11,7 @@ import type { ConnectionInputPayload, TestConnectionResult } from "../../lib/api
 // shared `pending` flag keeps disabling every button while a test runs
 // (same joint-pending behavior as the pre-split monolith).
 export function useConnectionTest(startTransition: TransitionStartFunction) {
+  const tr = usePageText();
   const [testResult, setTestResult] = useState<TestConnectionResult | null>(null);
   const [testErr, setTestErr] = useState<string | null>(null);
 
@@ -19,7 +21,7 @@ export function useConnectionTest(startTransition: TransitionStartFunction) {
     startTransition(async () => {
       const result = await runAction(() => testConnectionAction(input));
       if (result.ok && result.result) setTestResult(result.result);
-      else setTestErr(result.error ?? "Test failed.");
+      else setTestErr(result.error ?? tr("Test failed."));
     });
   }
 

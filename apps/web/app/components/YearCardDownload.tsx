@@ -1,4 +1,6 @@
 "use client";
+import { english } from "../lib/pageText";
+import { usePageText } from "./I18nProvider";
 
 // Downloads for the share card. The SVG comes straight from the server route;
 // the PNG is that same SVG drawn onto a canvas at its own size (1080 x 1350)
@@ -10,7 +12,7 @@ import { useState } from "react";
 const WIDTH = 1080;
 const HEIGHT = 1350;
 
-async function svgToPng(url: string): Promise<Blob> {
+async function svgToPng(url: string, tr = english): Promise<Blob> {
   const image = new Image();
   image.decoding = "async";
   image.src = url;
@@ -19,14 +21,15 @@ async function svgToPng(url: string): Promise<Blob> {
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("canvas unavailable");
+  if (!context) throw new Error(tr("canvas unavailable"));
   context.drawImage(image, 0, 0, WIDTH, HEIGHT);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encode failed"))), "image/png"),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(tr("PNG encode failed")))), "image/png"),
   );
 }
 
 export function YearCardDownload({ year, query }: { year: number; query: string }) {
+  const tr = usePageText();
   const [state, setState] = useState<"idle" | "working" | "failed">("idle");
   const svgUrl = `/year/${year}/card${query}`;
   const downloadSvg = `${svgUrl}${query ? "&" : "?"}download=1`;
@@ -34,7 +37,7 @@ export function YearCardDownload({ year, query }: { year: number; query: string 
   async function downloadPng() {
     setState("working");
     try {
-      const blob = await svgToPng(svgUrl);
+      const blob = await svgToPng(svgUrl, tr);
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = href;
@@ -50,14 +53,14 @@ export function YearCardDownload({ year, query }: { year: number; query: string 
   return (
     <div className="yr-share-actions">
       <button type="button" className="btn" onClick={downloadPng} disabled={state === "working"}>
-        {state === "working" ? "Preparing PNG…" : "Download PNG"}
+        {state === "working" ? tr("Preparing PNG…") : tr("Download PNG")}
       </button>
       <a className="btn btn-ghost" href={downloadSvg}>
-        Download SVG
+        {tr("Download SVG")}
       </a>
       {state === "failed" && (
         <p className="yr-share-error" role="status">
-          This browser could not draw the PNG. Download the SVG instead.
+          {tr("This browser could not draw the PNG. Download the SVG instead.")}
         </p>
       )}
     </div>

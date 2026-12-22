@@ -1,3 +1,4 @@
+import { english } from "../lib/pageText";
 import type { MetricSeries } from "../lib/api";
 import { positiveIsGoodFor } from "../lib/direction";
 import { formatValue } from "../lib/format";
@@ -7,7 +8,7 @@ import { hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "..
 import { quantile } from "./chart/scale";
 import { CountUp } from "./CountUp";
 
-export function Sparkline({ values, unit, label }: { values: number[]; unit?: string; label: string }) {
+export function Sparkline({ tr = english, values, unit, label }: { values: number[]; unit?: string; label: string } & { tr?: typeof english }) {
   if (values.length < 2) return null;
 
   const sorted = [...values].sort((a, b) => a - b);
@@ -41,13 +42,13 @@ export function Sparkline({ values, unit, label }: { values: number[]; unit?: st
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       >
-        <title>{`${formatValue(last, unit)} · ${label}`}</title>
+        <title>{`${formatValue(last, unit, undefined, tr)} · ${label}`}</title>
       </path>
     </svg>
   );
 }
 
-export function MetricCard({
+export function MetricCard({ tr = english,
   series,
   fallbackTitle,
   missing = false,
@@ -59,7 +60,7 @@ export function MetricCard({
   missing?: boolean;
   // Device name per stream id (or source id), for a metric two devices report.
   sourceLabels?: Record<string, string>;
-}) {
+} & { tr?: typeof english }) {
   // No series means the read failed (an answered empty range is a series with
   // no points, handled below) - not "no readings yet".
   if (!series) {
@@ -67,10 +68,10 @@ export function MetricCard({
       <article className="card metric-card metric-card-empty">
         <div className="metric-card-head">
           <h2>{fallbackTitle}</h2>
-          <span className="metric-state">{missing ? "not found" : "no answer"}</span>
+          <span className="metric-state">{missing ? tr("not found") : tr("no answer")}</span>
         </div>
         <p className="empty">
-          {missing ? "This Observatory does not know this signal." : "The Observatory API did not answer for this signal."}
+          {missing ? tr("This Observatory does not know this signal.") : tr("The Observatory API did not answer for this signal.")}
         </p>
       </article>
     );
@@ -83,10 +84,10 @@ export function MetricCard({
     return (
       <article className="card metric-card metric-card-empty">
         <div className="metric-card-head">
-          <h2>{series.metric.display_name}</h2>
-          <span className="metric-state">waiting</span>
+          <h2>{tr.label(series.metric.display_name)}</h2>
+          <span className="metric-state">{tr("waiting")}</span>
         </div>
-        <p className="empty">No numeric readings in this range.</p>
+        <p className="empty">{tr("No numeric readings in this range.")}</p>
       </article>
     );
   }
@@ -101,8 +102,8 @@ export function MetricCard({
       <article className="card metric-card">
         <div className="metric-card-head">
           <div>
-            <h2>{series.metric.display_name}</h2>
-            <span className="metric-kind">{rangeLabel(series.range)} window</span>
+            <h2>{tr.label(series.metric.display_name)}</h2>
+            <span className="metric-kind">{tr.label(rangeLabel(series.range))} {tr("window")}</span>
             {note && (
               <>
                 <br />
@@ -110,34 +111,34 @@ export function MetricCard({
               </>
             )}
           </div>
-          <span className="metric-state">{groups.length} sources</span>
+          <span className="metric-state">{groups.length} {tr("sources")}</span>
         </div>
         {groups.map((group, index) => {
           const groupValues = group.points.map((p) => p.value);
           const mean = groupValues.reduce((a, b) => a + b, 0) / groupValues.length;
-          const label = sourceGroupLabel(group, sourceLabels, index);
+          const label = sourceGroupLabel(group, sourceLabels, index, tr);
           return (
-            <div key={group.key} aria-label={`${label}: ${formatValue(group.latest.value)} ${unit ?? ""}`}>
+            <div key={group.key} aria-label={`${label}: ${formatValue(group.latest.value, undefined, undefined, tr)} ${unit ?? ""}`}>
               <span className="metric-kind">{label}</span>
               <div className="metric-value-row">
                 <div className="big">
                   <CountUp value={Math.round(group.latest.value)} />
-                  {unit && <span className="unit">{unit}</span>}
+                  {unit && <span className="unit">{tr.label(unit)}</span>}
                 </div>
                 <div className="metric-mean">
-                  <span>{label} mean</span>
-                  <strong>{formatValue(mean)}</strong>
+                  <span>{label} {tr("mean")}</span>
+                  <strong>{formatValue(mean, undefined, undefined, tr)}</strong>
                 </div>
               </div>
               <div className="metric-chart-well">
-                <Sparkline values={groupValues} unit={unit} label={`${label}: latest of ${groupValues.length} readings`} />
+                <Sparkline tr={tr} values={groupValues} unit={unit} label={tr("{0}: latest of {1} readings", label, groupValues.length)} />
               </div>
             </div>
           );
         })}
         <div className="metric-foot">
-          <span>Each device against its own readings, never averaged</span>
-          <span>last {rangeLabel(series.range)}</span>
+          <span>{tr("Each device against its own readings, never averaged")}</span>
+          <span>{tr("last")} {tr.label(rangeLabel(series.range))}</span>
         </div>
       </article>
     );
@@ -146,7 +147,7 @@ export function MetricCard({
   const avg = values.reduce((a, b) => a + b, 0) / values.length;
   const delta = last - avg;
   const deltaAbs = Math.abs(delta);
-  const deltaLabel = `${delta >= 0 ? "Higher" : "Lower"} by ${formatValue(deltaAbs)}`;
+  const deltaLabel = tr("{0} by {1}", delta >= 0 ? tr("Higher") : tr("Lower"), formatValue(deltaAbs, undefined, undefined, tr));
   // Tone reflects whether the move is good or bad, not just up or down: a rise
   // in resting HR should not read as positive. When the metric's direction is
   // unknown we stay neutral instead of guessing.
@@ -158,8 +159,8 @@ export function MetricCard({
     <article className="card metric-card">
       <div className="metric-card-head">
         <div>
-          <h2>{series.metric.display_name}</h2>
-          <span className="metric-kind">{rangeLabel(series.range)} window</span>
+          <h2>{tr.label(series.metric.display_name)}</h2>
+          <span className="metric-kind">{tr.label(rangeLabel(series.range))} {tr("window")}</span>
           {note && (
             <>
               <br />
@@ -176,18 +177,18 @@ export function MetricCard({
           {series.metric.canonical_unit && <span className="unit">{series.metric.canonical_unit}</span>}
         </div>
         <div className="metric-mean">
-          <span>range mean</span>
-          <strong>{formatValue(avg)}</strong>
+          <span>{tr("range mean")}</span>
+          <strong>{formatValue(avg, undefined, undefined, tr)}</strong>
         </div>
       </div>
 
       <div className="metric-chart-well">
-        <Sparkline values={values} unit={series.metric.canonical_unit ?? undefined} label={`latest of ${values.length} readings`} />
+        <Sparkline tr={tr} values={values} unit={series.metric.canonical_unit ?? undefined} label={tr("latest of {0} readings", values.length)} />
       </div>
 
       <div className="metric-foot">
-        <span>{values.length.toLocaleString()} readings</span>
-        <span>last {rangeLabel(series.range)}</span>
+        <span>{values.length.toLocaleString(tr.locale)} {tr("readings")}</span>
+        <span>{tr("last")} {tr.label(rangeLabel(series.range))}</span>
       </div>
     </article>
   );

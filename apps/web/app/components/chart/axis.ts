@@ -1,3 +1,4 @@
+import { english } from "../../lib/pageText";
 // Axis helpers layered on the scale.ts kernel: value-tick placement and dated
 // x-axis ticks. Pure + deterministic (dates formatted in UTC so tests don't
 // drift with the runner's timezone). Unit-tested in axis.test.ts.
@@ -46,14 +47,14 @@ export type DateTick = { frac: number; label: string };
 
 const MS_DAY = 86_400_000;
 
-function fmt(ms: number, opts: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts }).format(new Date(ms));
+function fmt(ms: number, opts: Intl.DateTimeFormatOptions, tr = english): string {
+  return new Intl.DateTimeFormat(tr.pt ? "pt-BR" : "en-GB", { timeZone: "UTC", ...opts }).format(new Date(ms));
 }
 
 // Dated x-axis ticks across [startMs, endMs]. Long windows (>120 days) label the
 // first of each month; short windows label evenly spaced day/month marks. `frac`
 // is the position 0..1 across the domain. Empty for a degenerate/invalid range.
-export function dateTicks(startMs: number, endMs: number, maxTicks = 5): DateTick[] {
+export function dateTicks(startMs: number, endMs: number, maxTicks = 5, tr = english): DateTick[] {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
   const span = endMs - startMs;
   const days = span / MS_DAY;
@@ -70,7 +71,7 @@ export function dateTicks(startMs: number, endMs: number, maxTicks = 5): DateTic
     const stride = Math.max(1, Math.ceil(months.length / maxTicks));
     const out: DateTick[] = [];
     for (let i = 0; i < months.length; i += stride) {
-      out.push({ frac: (months[i] - startMs) / span, label: fmt(months[i], { month: "short" }) });
+      out.push({ frac: (months[i] - startMs) / span, label: fmt(months[i], { month: "short" }, tr) });
     }
     return out;
   }
@@ -79,7 +80,7 @@ export function dateTicks(startMs: number, endMs: number, maxTicks = 5): DateTic
   const out: DateTick[] = [];
   for (let i = 0; i < n; i++) {
     const frac = i / (n - 1);
-    out.push({ frac, label: fmt(startMs + frac * span, { day: "numeric", month: "short" }) });
+    out.push({ frac, label: fmt(startMs + frac * span, { day: "numeric", month: "short" }, tr) });
   }
   return out;
 }

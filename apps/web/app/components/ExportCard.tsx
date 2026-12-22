@@ -1,4 +1,5 @@
 "use client";
+import { usePageText } from "./I18nProvider";
 
 import { useState } from "react";
 
@@ -27,6 +28,7 @@ function dayLabel(iso: string | null): string {
 const ROW_CAP = 100_000;
 
 export function ExportCard({ metrics }: { metrics: ExportMetricInfo[] | null }) {
+  const tr = usePageText();
   const available = (metrics ?? []).filter((m) => m.count > 0);
   const [metric, setMetric] = useState<string>(available[0]?.metric ?? "all");
   const [format, setFormat] = useState<"csv" | "json">("csv");
@@ -35,8 +37,8 @@ export function ExportCard({ metrics }: { metrics: ExportMetricInfo[] | null }) 
   if (metrics === null) {
     return (
       <article className="card">
-        <h2>Export</h2>
-        <p className="empty">Backend unreachable. Exports read straight from the canonical store.</p>
+        <h2>{tr("Export")}</h2>
+        <p className="empty">{tr("Backend unreachable. Exports read straight from the canonical store.")}</p>
       </article>
     );
   }
@@ -50,24 +52,24 @@ export function ExportCard({ metrics }: { metrics: ExportMetricInfo[] | null }) 
 
   return (
     <article className="card">
-      <h2>Export</h2>
+      <h2>{tr("Export")}</h2>
       <p className="rel-sub">
-        Your data, out: CSV or JSON, straight from the canonical store on this host.
+        {tr("Your data, out: CSV or JSON, straight from the canonical store on this host.")}
       </p>
-      <div className="filter-bar" role="group" aria-label="Export controls">
+      <div className="filter-bar" role="group" aria-label={tr("Export controls")}>
         <label className="filter-field">
-          <span className="filter-label">Metric</span>
+          <span className="filter-label">{tr("Metric")}</span>
           <select className="filter-select" value={metric} onChange={(e) => setMetric(e.target.value)}>
             {available.map((m) => (
               <option key={m.metric} value={m.metric}>
-                {m.display_name}
+                {tr.label(m.display_name)}
               </option>
             ))}
-            <option value="all">Everything (JSON)</option>
+            <option value="all">{tr("Everything (JSON)")}</option>
           </select>
         </label>
         <label className="filter-field">
-          <span className="filter-label">Format</span>
+          <span className="filter-label">{tr("Format")}</span>
           <select
             className="filter-select"
             value={effectiveFormat}
@@ -79,27 +81,25 @@ export function ExportCard({ metrics }: { metrics: ExportMetricInfo[] | null }) 
           </select>
         </label>
         <label className="filter-field">
-          <span className="filter-label">Window</span>
+          <span className="filter-label">{tr("Window")}</span>
           <select className="filter-select" value={window} onChange={(e) => setWindow(e.target.value)}>
             {WINDOWS.map((w) => (
               <option key={w.value} value={w.value}>
-                {w.label}
+                {tr.label(w.label)}
               </option>
             ))}
           </select>
         </label>
         <a className="btn export-btn" href={href} download>
-          Download
+          {tr("Download")}
         </a>
       </div>
       <div className="export-meta mono">
         {available.length === 0
-          ? "nothing exportable yet. Sync some data first"
+          ? tr("nothing exportable yet. Sync some data first")
           : selected
-            ? `${selected.count.toLocaleString()} rows on host · ${dayLabel(selected.oldest)} → ${dayLabel(selected.newest)}${
-                selected.count > ROW_CAP ? " · each download keeps the newest 100,000 rows" : ""
-              }`
-            : `${available.length} metrics · one JSON object · newest 100,000 rows per metric`}
+            ? tr("{0} rows on host · {1} → {2}{3}", selected.count.toLocaleString(tr.locale), tr.date(dayLabel(selected.oldest)), tr.date(dayLabel(selected.newest)), selected.count > ROW_CAP ? tr(" · each download keeps the newest 100,000 rows") : "")
+            : tr("{0} metrics · one JSON object · newest 100,000 rows per metric", available.length)}
       </div>
     </article>
   );

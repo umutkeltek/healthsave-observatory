@@ -1,3 +1,4 @@
+import { english } from "../../lib/pageText";
 // Per-day series for the day ruler (DayRuler.tsx). Pure and serializable, so a
 // server page can build it and hand it to the client ruler as plain data.
 //
@@ -30,22 +31,6 @@ export type ScrubSeries = {
   usual: [string, string] | null; // the same range, formatted
   initial: number; // the latest day with a reading
 };
-
-const longDay = new Intl.DateTimeFormat("en", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const shortDay = new Intl.DateTimeFormat("en", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const weekday = new Intl.DateTimeFormat("en", {
-  weekday: "short",
-  timeZone: "UTC",
-});
 
 const utc = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00Z`);
 
@@ -91,7 +76,7 @@ export function buildScrubSeries({
   unit: string | null;
   format: (value: number) => string; // exact value without its unit
   incompleteLatest?: boolean; // daily totals: the newest day may still be counting
-}): ScrubSeries {
+}, tr = english): ScrubSeries {
   const byDate = new Map<string, number>();
   const notes = new Map<string, string>();
   for (const reading of readings) {
@@ -99,6 +84,21 @@ export function buildScrubSeries({
     byDate.set(reading.date.slice(0, 10), reading.value);
     if (reading.note) notes.set(reading.date.slice(0, 10), reading.note);
   }
+  const longDay = new Intl.DateTimeFormat(tr.locale, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  const shortDay = new Intl.DateTimeFormat(tr.locale, {
+    month: tr.pt ? "2-digit" : "short",
+    day: tr.pt ? "2-digit" : "numeric",
+    timeZone: "UTC",
+  });
+  const weekday = new Intl.DateTimeFormat(tr.locale, {
+    weekday: "short",
+    timeZone: "UTC",
+  });
   const daily = dates.length <= 7;
   const latest = dates.reduce((found, date, i) => (byDate.has(date) ? i : found), -1);
   const days = dates.map((date, i): ScrubDay => {
@@ -116,7 +116,7 @@ export function buildScrubSeries({
       tick: daily ? weekday.format(day) : weekStart ? shortDay.format(day) : null,
       weekStart,
       value: has ? value : null,
-      short: has ? compactValue(value, exact!) : null,
+      short: has ? (tr.pt && Math.abs(value) >= 1000 ? tr.decimal(compactValue(value, exact!)).replace(/k$/, " mil") : compactValue(value, exact!)) : null,
       exact,
       position:
         has && band && !counting
@@ -126,7 +126,7 @@ export function buildScrubSeries({
               ? "below"
               : "inside"
           : null,
-      note: counting ? "latest day, may be incomplete" : (notes.get(date) ?? null),
+      note: counting ? tr("latest day, may be incomplete") : (notes.get(date) ?? null),
     };
   });
   return {
@@ -138,27 +138,27 @@ export function buildScrubSeries({
   };
 }
 
-export function scrubValue(day: ScrubDay, unit: string): string {
-  return day.exact === null ? "No reading" : joinUnit(day.exact, unit);
+export function scrubValue(day: ScrubDay, unit: string, tr = english): string {
+  return day.exact === null ? tr("No reading") : joinUnit(day.exact, unit, tr);
 }
 
 // "56 ms, Thu, Nov 5": what the slider announces.
-export function scrubValueText(day: ScrubDay, unit: string): string {
-  return `${scrubValue(day, unit)}, ${day.label}`;
+export function scrubValueText(day: ScrubDay, unit: string, tr = english): string {
+  return `${scrubValue(day, unit, tr)}, ${day.label}`;
 }
 
 // The answer line under the ruler, split so only the value is set in ink:
 // "56 ms" + " on Thu, Nov 5 · below your usual 60 to 68".
 export function scrubAnswer(
   day: ScrubDay,
-  series: Pick<ScrubSeries, "unit" | "usual">,
+  series: Pick<ScrubSeries, "unit" | "usual">, tr = english,
 ): { value: string; rest: string } {
-  const value = scrubValue(day, series.unit);
-  if (day.exact === null) return { value, rest: ` on ${day.label}. The gap stays a gap.` };
+  const value = scrubValue(day, series.unit, tr);
+  if (day.exact === null) return { value, rest: tr(" on {0}. The gap stays a gap.", day.label) };
   const usual = series.usual;
   const compared =
-    day.position && usual ? ` · ${day.position} your usual ${usual[0]} to ${usual[1]}` : "";
-  return { value, rest: ` on ${day.label}${compared}${day.note ? ` · ${day.note}` : ""}` };
+    day.position && usual ? tr(" · {0} your usual {1} to {2}", tr.label(day.position), usual[0], usual[1]) : "";
+  return { value, rest: tr(" on {0}{1}{2}", day.label, compared, day.note ? ` · ${day.note}` : "") };
 }
 
 // ── Pointer rules shared by the ruler and the chart above it ──────────────
