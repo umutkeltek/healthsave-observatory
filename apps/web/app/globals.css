@@ -2684,6 +2684,17 @@ input.filter-select {
   font-size: 13px;
   margin: 0 0 12px;
 }
+.signin-help {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 
 /* fields */
 .field {

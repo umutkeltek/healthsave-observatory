@@ -44,7 +44,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
         <p className="set-hint">
           {tr("This dashboard asks for a password.")}{" "}
           {source === "env"
-            ? tr("It is WEB_PASSWORD from the .env file. Saving a new one here replaces it.")
+            ? tr("It is the one from the installation: WEB_PASSWORD, usually in the .env file, or the app's form if you used an app catalog such as TrueNAS. Saving a new one here replaces it.")
             : tr("It was set here in Settings.")}
         </p>
       ) : (
@@ -120,7 +120,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           )}
         </div>
       </form>
-      <p className="meta">{tr("Forgot it? Run healthsave web-password reset on the server.")}</p>
+      <p className="meta">{tr("Forgot it? Run ./healthsave web-password reset on the server. Without that command, as on TrueNAS, delete /app/data/web-auth.json in the web container. The password from the installation then works again.")}</p>
     </article>
   );
 }

@@ -46,8 +46,10 @@ change or turn it off in **Settings -> Web sign-in** (changing it or turning it
 off asks for the current password). That choice is stored as a salted scrypt
 hash in the web container's `web_data` volume and takes over from
 `WEB_PASSWORD` in `.env`, which setup generates and `healthsave pair` shows.
-Lost the Settings password? `healthsave web-password reset` deletes the stored
-choice so `.env` applies again. A damaged settings file locks the dashboard
+An app catalog such as TrueNAS passes the password from the app's form
+instead. Lost the Settings password? `healthsave web-password reset` deletes the
+stored choice so the installation's password applies again; without that command,
+delete `/app/data/web-auth.json` in the web container. A damaged settings file locks the dashboard
 (503) rather than opening it. Signing in sets an
 HttpOnly session cookie that lasts 30 days, signed with a key built from
 `WEB_PASSWORD` and `WEB_SESSION_SECRET` (also generated), so a captured cookie

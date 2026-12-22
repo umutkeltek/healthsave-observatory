@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import LoginPage from "../../login/page";
-import { getDictionary } from "../../lib/i18n";
+import { dictionaries, getDictionary, type Locale } from "../../lib/i18n";
 import { inRequest } from "../../lib/testRequest";
 import { FAILED_LOGIN_GLOBAL_LIMIT, FAILED_LOGIN_LIMIT } from "../../lib/webAuth";
-import { passwordAttempts, resetWebAuthStoreForTests } from "../../lib/webAuthStore.server";
+import { passwordAttempts, resetWebAuthStoreForTests, storeWebPassword } from "../../lib/webAuthStore.server";
 import { POST } from "./route";
 
 const saved = {
@@ -160,5 +160,32 @@ describe("sign-in page", () => {
       if (english.includes("{")) continue;
       expect(html).not.toContain(english);
     }
+  });
+
+  // Everyone was sent to a .env file; a TrueNAS install has none, and a password
+  // changed in Settings is not in it either.
+  test("every language says where the password is for each way to install", () => {
+    for (const locale of Object.keys(dictionaries) as Locale[]) {
+      const { hintCommand, hintCatalog, hintChanged } = getDictionary(locale).signIn;
+      for (const name of ["Docker Compose", "WEB_PASSWORD", ".env", "./healthsave pair"]) {
+        expect(hintCommand, locale).toContain(name);
+      }
+      expect(hintCatalog, locale).toContain("TrueNAS");
+      expect(hintCatalog, locale).not.toContain(".env");
+      expect(hintChanged.length, locale).toBeGreaterThan(0);
+    }
+  });
+
+  test("a visitor sees the same help whether the password came from the install or Settings", async () => {
+    const fromInstall = await renderLogin({});
+    const en = getDictionary("en").signIn;
+    const visible = fromInstall.replaceAll("&#x27;", "'");
+    for (const line of [en.hintCommand, en.hintCatalog, en.hintChanged]) expect(visible).toContain(line);
+    expect(fromInstall).toContain('aria-describedby="signin-help"');
+    await storeWebPassword("a new password from settings");
+    const fromSettings = await renderLogin({});
+    expect(fromSettings).toBe(fromInstall);
+    expect(fromSettings).not.toContain("a new password from settings");
+    expect(fromInstall).not.toContain("correct horse battery");
   });
 });
