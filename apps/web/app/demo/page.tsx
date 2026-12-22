@@ -145,8 +145,8 @@ const DEMO_STRAIN = Math.round(((DEMO_WALK_HR - DEMO_RHR) / DEMO_RHR) * 100); //
 
 export default async function DemoToday() {
   const tr = await getPageText();
-  // If the live backend already has data, the demo should be a courtesy, not
-  // a trap: paint a thin banner at the top so the user can return to live.
+  // The banner always says these numbers are samples, and offers the way back;
+  // with data on the server it adds that the person's own readings are there.
   const live = await hasAnyData();
 
   // ─── Compute sleep demo metrics ───────────────────────────────────────
@@ -168,14 +168,15 @@ export default async function DemoToday() {
 
   return (
     <>
-      {live && (
-        <div className="route-note demo-return" role="status">
-          <span>{tr("Live data is available.")}</span>
-          <a className="btn btn-ghost" href="/">
-            {tr("Return to Today")}
-          </a>
-        </div>
-      )}
+      <div className="route-note demo-return" role="note">
+        <span>
+          <strong>{tr("Sample data. These are not your readings.")}</strong>
+          {live ? <> {tr("Live data is available.")}</> : null}
+        </span>
+        <a className="btn btn-ghost" href="/">
+          {tr("Return to Today")}
+        </a>
+      </div>
       <div className="today-grid">
         <section className="hero col-8">
           <div className="hero-eyebrow">{tr("Today · this morning")}</div>
