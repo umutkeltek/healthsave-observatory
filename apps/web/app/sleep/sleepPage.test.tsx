@@ -63,7 +63,11 @@ describe("/sleep", () => {
 
   test("an answered empty record still says there is no sleep data yet", async () => {
     answers = { "30d": () => Response.json(series("30d", [])), all: () => Response.json(series("all", [])) };
-    expect(await render()).toContain("No sleep data yet");
+    const html = await render();
+    expect(html).toContain("No sleep data yet");
+    expect(html).not.toContain("Server Sync");
+    expect(html).toMatch(/last 7 days.*free/);
+    expect(html).toContain('href="/settings/pair"');
   });
 
   // The bug: the all-time fallback's newest night, months old, was labelled

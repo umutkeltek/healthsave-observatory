@@ -165,7 +165,7 @@ function IntegrationTile({ tr = english, card }: { card: IntegrationCard } & { t
     card.state === "connected"
       ? { label: "connected", cls: "intg-on" }
       : card.state === "stale"
-        ? { label: tr("not syncing"), cls: "intg-stale" }
+        ? { label: tr("no new data"), cls: "intg-stale" }
       : card.state === "narrator"
         ? { label: "manageable", cls: "intg-manage" }
         : card.state === "host"

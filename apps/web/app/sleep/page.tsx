@@ -75,9 +75,13 @@ export default async function SleepPage() {
             {tr("Sync sleep data from HealthSave to see your nightly patterns, stage breakdown, and trends.")}
           </p>
           <p className="empty">
-            {tr("Apple Watch tracks sleep automatically. Open HealthSave → Settings → Server Sync to stream your nights here.")}
+            {tr("Use the QR code or link to send the last 7 days from HealthSave for free.")}{" "}
+            {tr("Pro adds automatic sync and your full history.")}
           </p>
-          <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
+          <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <a href="/settings/pair" className="btn btn-ghost">
+              {tr("Pair an iPhone")}
+            </a>
             <a href="/" className="btn btn-ghost">
               {tr("← Today")}
             </a>

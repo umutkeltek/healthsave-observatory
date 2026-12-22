@@ -1,4 +1,5 @@
 import { english } from "../lib/pageText";
+import { isOldReading } from "../lib/dataAge";
 // The FindingCard - the ONE card grammar the product speaks: a plain-language
 // claim as the headline, PROOF IN PLACE (the finding's metric drawn against its
 // own baseline via BaselineRibbon), the computed delta/effect/coverage/
@@ -179,7 +180,7 @@ function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, t
     values: points.map((p) => p.value as number),
     hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString(tr.locale)),
     unit: series.metric.canonical_unit ?? points.find((p) => p.unit)?.unit ?? null,
-    live: last ? Date.now() - new Date(last.t).getTime() < 24 * 3_600_000 : false,
+    live: !isOldReading(last?.t),
   };
 }
 

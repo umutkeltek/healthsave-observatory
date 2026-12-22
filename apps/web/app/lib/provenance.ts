@@ -8,6 +8,7 @@ import { english } from "./pageText";
 // synthetic "truth".
 
 import type { SourceView, StreamView } from "./api";
+import { isOldReading } from "./dataAge";
 import { agoLabel } from "./load";
 
 export type ProvenanceRow = {
@@ -39,8 +40,8 @@ export type Coverage = {
   domains: CoverageDomain[];
 };
 
-// A stream is "stale" once it hasn't synced for a day. Tuned for human scanning,
-// not a contract - it only drives colour, never a stored judgement.
+// Where the freshness bar reaches its floor. Whether a stream counts as stale
+// is lib/dataAge.ts; both only drive display, never a stored judgement.
 const STALE_AFTER_MIN = 24 * 60;
 
 function minutesAgo(iso: string | null | undefined): number {
@@ -54,7 +55,7 @@ function minutesAgo(iso: string | null | undefined): number {
 export function freshness(iso: string | null | undefined): { value: number; stale: boolean } {
   const mins = minutesAgo(iso);
   if (!Number.isFinite(mins)) return { value: 0, stale: true };
-  const stale = mins > STALE_AFTER_MIN;
+  const stale = isOldReading(iso);
   const value = mins <= 5 ? 1 : Math.max(0.18, 1 - (Math.min(mins, STALE_AFTER_MIN) / STALE_AFTER_MIN) * 0.82);
   return { value: Number(value.toFixed(3)), stale };
 }

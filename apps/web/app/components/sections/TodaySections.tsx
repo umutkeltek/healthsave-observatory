@@ -1,4 +1,6 @@
 import { english } from "../../lib/pageText";
+import { isOldReading } from "../../lib/dataAge";
+import { resolveWebAuth } from "../../lib/webAuthStore.server";
 import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
@@ -271,7 +273,7 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
     safeFindings(),
   ]);
   const lastObs = readiness?.last_observation_at;
-  const live = Boolean(lastObs && Date.now() - new Date(lastObs).getTime() < 24 * 3600_000);
+  const live = !isOldReading(lastObs);
   const score = recoveryScore(findings);
   const freshness = agoLabel(readiness?.last_observation_at, tr);
   const finding = recoveryFinding(findings);
@@ -496,7 +498,8 @@ export async function ReadinessSection() {
   if (!(await hasAnyData())) return null;
   const readiness = await safeReadiness();
   const sparklines = await loadReadinessSparklines(readiness);
+  const canPair = (await resolveWebAuth()).mode === "password";
   return (
-    <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} compact />
+    <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} canPair={canPair} compact />
   );
 }

@@ -1,4 +1,5 @@
 import { getPageText } from "../../lib/i18n.server";
+import { resolveWebAuth } from "../../lib/webAuthStore.server";
 // The Data explorer, split into independently-streamed async sections (same
 // pattern as TodaySections). The explorer grid is the heavy read; readiness
 // and export ride their own boundaries so a slow coverage aggregate never
@@ -325,13 +326,14 @@ export async function DataReadinessSection() {
   const tr = await getPageText();
   const readiness = await safeReadiness();
   const sparklines = await loadReadinessSparklines(readiness);
+  const canPair = (await resolveWebAuth()).mode === "password";
   return (
     <>
       <div className="section-label" style={{ marginTop: 36 }}>
         {tr("Data readiness")}
       </div>
       <section className="lead">
-        <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} />
+        <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} canPair={canPair} />
       </section>
     </>
   );

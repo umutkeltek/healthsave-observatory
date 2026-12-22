@@ -699,6 +699,47 @@ a {
   line-height: 1.55;
 }
 
+.old-data {
+  margin-top: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.old-data p,
+.old-data dl,
+.old-data dd {
+  margin: 0;
+}
+
+.old-data-headline,
+.old-data dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.old-data dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--s3);
+  margin: var(--s3) 0;
+}
+
+a.old-data-action {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  margin-top: var(--s2);
+  color: var(--accent);
+}
+
+.old-data-more a {
+  color: var(--accent);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

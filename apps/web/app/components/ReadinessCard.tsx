@@ -1,21 +1,14 @@
 import { english } from "../lib/pageText";
 import type { MetricReadiness, Readiness } from "../lib/api";
+import { isOldReading } from "../lib/dataAge";
 import { formatAgo } from "../lib/format";
+import { OldDataNote, PairingButton } from "./OldDataNote";
 
 // Human-meaningful labels for the per-metric gates the backend grades.
 const GATE_LABELS: Record<string, string> = {
   anomaly_detection: "Anomalies",
   trend_analysis: "Trends",
 };
-
-// Data older than this is likely behind because HealthKit can't sync while the
-// iPhone is locked - we say so rather than pretending freshness.
-const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
-
-function isStale(iso: string | null): boolean {
-  if (!iso) return true;
-  return Date.now() - new Date(iso).getTime() > STALE_AFTER_MS;
-}
 
 function GateBadge({ tr = english, label, verdict }: { label: string; verdict: MetricReadiness["analyzable"][string] } & { tr?: typeof english }) {
   if (verdict.is_sufficient) {
@@ -78,10 +71,12 @@ export function ReadinessCard({ tr = english,
   readiness,
   sparklines,
   compact = false,
+  canPair,
 }: {
   readiness: Readiness | null;
   sparklines?: Record<string, number[]>;
   compact?: boolean;
+  canPair: boolean;
 } & { tr?: typeof english }) {
   if (!readiness) {
     return (
@@ -96,12 +91,19 @@ export function ReadinessCard({ tr = english,
     return (
       <article className="card readiness">
         <h2>{tr("Data Readiness")}</h2>
-        <p className="empty">{tr("No data yet. Sync from HealthSave to populate your hub.")}</p>
+        <p className="empty">{tr("No data yet.")}</p>
+        <p className="rel-sub">
+          {canPair
+            ? tr("Use the QR code or link to send the last 7 days from HealthSave for free.")
+            : tr("Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server. HealthSave then sends the last 7 days for free.")}{" "}
+          {tr("Pro adds automatic sync and your full history.")}
+        </p>
+        <PairingButton tr={tr} canPair={canPair} />
       </article>
     );
   }
 
-  const stale = isStale(readiness.last_observation_at);
+  const stale = isOldReading(readiness.last_observation_at);
   const visibleLimit = compact ? 5 : 14;
   const visibleMetrics = readiness.metrics.slice(0, visibleLimit);
   const hiddenCount = readiness.metrics.length - visibleMetrics.length;
@@ -120,11 +122,7 @@ export function ReadinessCard({ tr = english,
         </div>
       </div>
 
-      {stale && (
-        <p className="note">
-          {tr("Data may be behind. HealthKit only syncs while your iPhone is unlocked. Open HealthSave to catch up.")}
-        </p>
-      )}
+      {stale && <OldDataNote tr={tr} sources={readiness.sources} canPair={canPair} />}
 
       {readiness.sources.length > 0 && (
         <div className="chips">
