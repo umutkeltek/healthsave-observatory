@@ -893,3 +893,37 @@ def test_flag_lines_from_a_scan(tmp_path):
     extracted = extract_document(scanned_pdf(tmp_path, [HEADER, *lines]), "scan.pdf")
     assert extracted.pages[0].method == "ocr"
     assert table(extracted) == [row for _, row in FLAG_LINES[:6]]
+
+
+@pytest.mark.parametrize(
+    ("line", "row"),
+    [
+        ("CRP 0.8 mg/L < 5.0", ("1988-5", "0.8", "mg/L", "", "5.0")),
+        ("CRP 0.8 mg/L <5", ("1988-5", "0.8", "mg/L", "", "5")),
+        ("CRP 9.1 H mg/L <= 5.0", ("1988-5", "9.1", "mg/L", "", "5.0")),
+        ("CRP 9.1 mg/L ≤5.0 mg/L H", ("1988-5", "9.1", "mg/L", "", "5.0")),
+        ("HDL cholesterol 52 mg/dL > 40", ("2085-9", "52", "mg/dL", "40", "")),
+        ("HDL cholesterol 38 mg/dL ≥40 (L)", ("2085-9", "38", "mg/dL", "40", "")),
+        ("LDL cholesterol 118 mg/dL <130", ("13457-7", "118", "mg/dL", "", "130")),
+    ],
+)
+def test_a_one_sided_lab_range_keeps_its_row(monkeypatch, line, row):
+    assert found(monkeypatch, [line]) == [row]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "CRP 0.8 mg/L <",
+        "CRP 0.8 mg/L < 5.0 see note",
+        "CRP 0.8 mg/L < 5.0 mg/dL",
+        "CRP 0.8 mg/L < 5.0 < 10.0",
+        "CRP 0.8 mg/L 1-3 < 5.0",
+        "CRP 0.8 mg/L < -5.0",
+        "Ferritin 12 ng/mL < 1,250",
+        "Glucose 90 mg/dL (<100)",
+        "Glucose 90 mg/dL 5.0",
+    ],
+)
+def test_an_unclear_one_sided_range_still_gives_no_row(monkeypatch, line):
+    assert found(monkeypatch, [line]) == []

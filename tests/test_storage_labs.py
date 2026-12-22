@@ -167,3 +167,15 @@ def test_migration_is_additive_and_idempotent() -> None:
         assert forbidden not in upper, forbidden
     assert "UNIQUE (OWNER_ID, WORKSPACE_ID, DEDUP_KEY)" in upper
     assert upper.count("CREATE INDEX IF NOT EXISTS") == 2
+
+
+async def test_results_stored_with_conversion_noise_read_back_clean() -> None:
+    stored = _write(
+        numeric_value=13.200000000000001,
+        reference_low=13.000000000000002,
+        reference_high=17.0,
+        canonical_unit="g/dL",
+    )
+    row = SimpleNamespace(**{name: getattr(stored, name) for name in LabResultWrite.__slots__})
+    read = (await TimescaleLabRepository().list_results(_Session(list_rows=[row])))[0]
+    assert (read.numeric_value, read.reference_low, read.reference_high) == (13.2, 13.0, 17.0)

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { pageText } from "./pageText";
 import type { LabAssessment, LabGap, LabResult } from "./api";
 import {
   BAND_LABEL,
@@ -10,6 +11,8 @@ import {
   labChartGeometry,
   labRange,
   labValue,
+  reportRange,
+  reportValue,
   streakSentence,
 } from "./labs";
 
@@ -60,6 +63,15 @@ describe("labs copy", () => {
   test("values keep their comparator and display unit", () => {
     expect(labValue(result({ value: 0.5, comparator: "<", display_unit: "mg/L" }))).toBe("<0.5 mg/L");
     expect(labValue(result({ value: 12.8, display_unit: "g/dL" }))).toBe("12.8 g/dL");
+  });
+
+  test("every printed digit of a value and its limit stays visible", () => {
+    const close = result({ value: 13.2002, reference_low: 13, reference_high: 13.2001, display_unit: "g/dL" });
+    expect(labValue(close)).toBe("13.2002 g/dL");
+    expect(labRange(close)).toBe("13–13.2001 g/dL");
+    expect(labValue(result({ value: 100.25, display_unit: "mg/dL" }))).toBe("100.25 mg/dL");
+    expect(labValue(result({ value: 13.200000000000001, display_unit: "g/dL" }))).toBe("13.2 g/dL");
+    expect(labValue(close, pageText("pt-BR"))).toBe("13,2002 g/dL");
   });
 
   test("ranges are the lab's own, one-sided when the lab printed one side", () => {
@@ -186,4 +198,21 @@ test("chart excludes limits and incompatible or unverified units without joining
   expect(labChartGeometry([a, result({ unit: "mg/L", specimen_at: "2026-04-01" })], [NORTH])!.points).toHaveLength(1);
   expect(labChartGeometry([result({ quality_flags: ["unit_unreconciled"] })], [NORTH])).toBeNull();
   expect(labChartGeometry([limit], [NORTH])).toBeNull();
+});
+
+test("a saved report prints the paper's value, range and unit", () => {
+  const paper = { value: 13.200000000000001, comparator: null, unit: "g/dL", reference_low: 13, reference_high: 17 };
+  expect(reportValue(paper)).toBe("13.2 g/dL");
+  expect(reportRange(paper)).toBe("13–17 g/dL");
+  const oneSided = { value: 0.5, comparator: "<", unit: "mg/L", reference_low: null, reference_high: 5 };
+  expect(reportValue(oneSided)).toBe("<0.5 mg/L");
+  expect(reportRange(oneSided)).toBe("up to 5 mg/L");
+  expect(reportRange({ ...oneSided, reference_low: 40, reference_high: null, unit: "mg/dL" })).toBe("from 40 mg/dL");
+  expect(reportRange({ ...oneSided, reference_high: null })).toBe("no range printed");
+  expect(reportValue({ ...paper, value: 2.1, unit: "m[IU]/L" })).toBe("2.1 mIU/L");
+  expect(reportValue({ ...paper, value: 250, unit: "10*9/L" })).toBe("250 ×10⁹/L");
+  expect(reportValue({ ...paper, value: 7, unit: "units" })).toBe("7 units");
+  expect(reportValue({ ...paper, value: 1234.5678 })).toBe("1234.5678 g/dL");
+  expect(reportRange(paper, pageText("pt-BR"))).toBe("13–17 g/dL");
+  expect(reportValue(paper, pageText("pt-BR"))).toBe("13,2 g/dL");
 });

@@ -71,6 +71,21 @@ def _same_unit(extra: str, unit: str) -> bool:
     return first == second or conversion_factor(first, second) == 1.0
 
 
+_ONE_SIDED = re.compile(r"([<>]=?|[≤≥])\s*(\d+(?:[.,]\d+)?)")
+
+
+def _one_sided_range(rest: str, unit: str) -> tuple[str, str] | None:
+    words = rest.split()
+    if words and _TRAILING_FLAG.fullmatch(words[-1]):
+        words.pop()
+    if len(words) > 1 and _same_unit(words[-1], unit):
+        words.pop()
+    limit = _ONE_SIDED.fullmatch(" ".join(words))
+    if not limit or _COMMA_THOUSANDS.fullmatch(limit[2]):
+        return None
+    return ("", limit[2]) if limit[1][0] in "<≤" else (limit[2], "")
+
+
 def _unsure(tail: str, candidate: re.Match) -> bool:
     value, unit, low, high = candidate[1], candidate[2], candidate[3], candidate[4]
     if unit != "%" and not re.search(r"[^\W\d_]", unit):
@@ -288,6 +303,10 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
             if not candidate:
                 continue
             row_id = f"p{page.page}-l{number}"
+            low, high = candidate[3] or "", candidate[4] or ""
+            if not low and (one_sided := _one_sided_range(tail[candidate.end() :], candidate[2])):
+                low, high = one_sided
+                tail = tail[: candidate.end()]
             try:
                 if _unsure(tail, candidate):
                     dropped.add(row_id)
@@ -298,8 +317,8 @@ def _pdf_document(content: bytes) -> ExtractedDocument:
                     marker_name=MARKER_CATALOG[loinc].name,
                     value=candidate[1].replace("≤", "<=").replace("≥", ">="),
                     unit=candidate[2],
-                    reference_low=candidate[3] or "",
-                    reference_high=candidate[4] or "",
+                    reference_low=low,
+                    reference_high=high,
                 )
             except Exception:
                 failed.add(row_id)

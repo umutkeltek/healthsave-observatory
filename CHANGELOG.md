@@ -7,6 +7,34 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.14] - 2026-12-22
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.14`. On TrueNAS, update the app when
+  the catalogue offers 1.6.14. No migration or settings change is needed.
+
+### Fixed
+
+- **Converted blood-test results print as your lab would write them.** A
+  hemoglobin of 132 g/L now reads 13.2 g/dL, not 13.200000000000001 g/dL.
+  Two equal results in different units no longer show as a rise or a new
+  high. Results already stored are cleaned when shown; nothing is rewritten.
+  If you import an old file again, a converted result can count as "updated"
+  once although its value is the same.
+- **A PDF line with a one-sided limit is no longer left out.** A line such
+  as `CRP 0.8 mg/L < 5.0` now becomes a result to check, with the limit
+  filled in.
+- The saved report writes a one-sided range as "up to 5 mg/L", says when no
+  range was printed, uses the printed unit names, and shows the date of the
+  earlier result in a readable form.
+- The marker page keeps every digit your lab printed, for example 100.25
+  instead of 100.3, so a result just past its limit no longer looks equal
+  to it.
+- When a file has no results, wrong columns, or cannot be read, the import
+  page no longer offers a retry that cannot succeed. The list of fields to
+  correct uses the names on the form.
+
 ## [1.6.13] - 2026-12-22
 
 ### Upgrade

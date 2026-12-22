@@ -5,7 +5,7 @@ import { usePageText } from "./I18nProvider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LabImportCatalog, LabImportDraft, LabImportIndex, LabImportReceipt, ReviewRow } from "../lib/labImportTypes";
-import { applyReviewDetails, editReviewRow, newReviewRow, pdfReviewExcerpt, REVIEW_DEFAULTS } from "../lib/labReview";
+import { applyReviewDetails, editReviewRow, newReviewRow, pdfReviewExcerpt, reviewFieldLabel, uploadCanRetry, REVIEW_DEFAULTS } from "../lib/labReview";
 import { DeleteLabDocument } from "./DeleteLabDocument";
 import { newUploadId } from "../lib/uploadIdentity";
 
@@ -16,7 +16,7 @@ async function readResponse<T>(response: Response, tr = english): Promise<T> {
   if (!response.ok) {
     const detail = value.detail;
     const message = typeof detail === "string" ? detail : detail?.message ?? tr("This request could not be completed.");
-    throw Object.assign(new Error(message), { issues: detail?.errors ?? [] });
+    throw Object.assign(new Error(message), { issues: detail?.errors ?? [], status: response.status });
   }
   return value as T;
 }
@@ -107,7 +107,7 @@ export function LabImport({ documentId }: { documentId?: string }) {
       }), tr);
       // Stay busy until the review screen replaces this one (seconds on a slow connection).
       router.push(`/labs/import/${value.id}`);
-    } catch (e) { setError(e instanceof Error ? e.message : tr("The document could not be read.")); setCanRetry(true); setBusy(null); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("The document could not be read.")); setCanRetry(uploadCanRetry((e as { status?: number }).status)); setBusy(null); }
   }
 
   function update(index: number, field: keyof ReviewRow, value: string | boolean) {
@@ -145,7 +145,7 @@ export function LabImport({ documentId }: { documentId?: string }) {
       <p>{draft || documentId ? tr("Compare each result with the original. Nothing enters your health record until you confirm and save.") : tr("Import a CSV or PDF from your lab. Extraction and review happen on your own Observatory.")}</p>
     </div>
     {error && <div ref={errorBox} tabIndex={-1} className="card lab-import-error" role="alert"><strong>{tr.error(error, "Review the highlighted fields and try again.")}</strong>
-      {issues.length > 0 && <ul>{issues.map((issue, i) => <li key={i}><button className="btn btn-ghost" onClick={() => focusResult(issue.row, issue.field ?? "loinc")}>{tr("Result")} {issue.row + 1}{issue.field ? `, ${issue.field.replaceAll("_", " ")}` : ""}: {tr.error(issue.message, "Check this field against the original.")}</button></li>)}</ul>}
+      {issues.length > 0 && <ul>{issues.map((issue, i) => <li key={i}><button className="btn btn-ghost" onClick={() => focusResult(issue.row, issue.field ?? "loinc")}>{tr("Result")} {issue.row + 1}{issue.field ? `, ${reviewFieldLabel(issue.field, tr)}` : ""}: {tr.error(issue.message, "Check this field against the original.")}</button></li>)}</ul>}
       {canRetry && <button className="btn btn-ghost" disabled={!!busy} onClick={() => void upload()}>{tr("Retry this upload")}</button>}
     </div>}
     {busy && <p className="card" role="status" aria-live="polite">{tr.label(busy)}</p>}

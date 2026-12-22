@@ -245,6 +245,11 @@ def conversion_factor(from_unit: str, to_unit: str) -> float | None:
     return table[from_unit] / table[to_unit]
 
 
+def drop_float_noise(value: float) -> float:
+    """132 g/L is 13.2 g/dL, not 13.200000000000001; no lab prints 12 digits."""
+    return float(f"{value:.12g}")
+
+
 def display_unit(ucum: str) -> str:
     """Human spelling for a UCUM code (µ, ×10ⁿ, IU without brackets)."""
     return _DISPLAY_UNITS.get(ucum, ucum)
@@ -692,9 +697,9 @@ def _normalize_row(
     origin = identity.normalize_origin(lab)
     stream_id = identity.stream_id(owner_id, plugin_id, origin)
     specimen_iso = specimen_at.isoformat()
-    canonical_value = value * factor
-    canonical_low = None if low is None else low * factor
-    canonical_high = None if high is None else high * factor
+    canonical_value = drop_float_noise(value * factor)
+    canonical_low = None if low is None else drop_float_noise(low * factor)
+    canonical_high = None if high is None else drop_float_noise(high * factor)
     for column, converted in (
         ("value", canonical_value),
         ("reference_low", canonical_low),
@@ -768,6 +773,7 @@ __all__ = [
     "NormalizedLabResult",
     "conversion_factor",
     "display_unit",
+    "drop_float_noise",
     "is_valid_loinc",
     "loinc_check_digit",
     "marker_display_name",

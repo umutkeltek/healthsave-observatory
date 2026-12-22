@@ -21,6 +21,7 @@ from typing import Any
 from uuid import UUID
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
+from normalization.labs import drop_float_noise
 from sqlalchemy import text
 from sqlalchemy.exc import (
     DBAPIError,
@@ -198,17 +199,22 @@ def _write_params(result: LabResultWrite, owner_id: UUID, workspace_id: UUID) ->
     }
 
 
+def _number(stored: Any) -> float | None:
+    # Rows converted before v1.6.14 carry float noise, which reads as a change.
+    return None if stored is None else drop_float_noise(float(stored))
+
+
 def _row(row: Any) -> LabResultRow:
     return LabResultRow(
         id=row.id if isinstance(row.id, UUID) else UUID(str(row.id)),
         metric_id=row.metric_id,
         loinc_code=row.loinc_code,
         marker_name=row.marker_name,
-        numeric_value=float(row.numeric_value),
+        numeric_value=drop_float_noise(float(row.numeric_value)),
         value_comparator=row.value_comparator,
         canonical_unit=row.canonical_unit,
-        reference_low=None if row.reference_low is None else float(row.reference_low),
-        reference_high=None if row.reference_high is None else float(row.reference_high),
+        reference_low=_number(row.reference_low),
+        reference_high=_number(row.reference_high),
         reference_text=row.reference_text,
         specimen_at=row.specimen_at,
         lab_name=row.lab_name,
@@ -300,7 +306,7 @@ class TimescaleLabRepository:
         """Nearest comparable result, without the overview's oldest-first row cap."""
         result = await session.execute(
             text("""
-            SELECT interval_start AS specimen_at, numeric_value AS value
+            SELECT interval_start AS specimen_at, numeric_value AS value, quality_flags
             FROM lab_results WHERE owner_id = :owner AND workspace_id = :workspace
                 AND status = 'active' AND loinc_code = :loinc AND stream_id = :stream
                 AND canonical_unit = :unit AND interval_start < :before
@@ -320,7 +326,13 @@ class TimescaleLabRepository:
             },
         )
         row = result.mappings().first()
-        return dict(row) if row else None
+        if not row:
+            return None
+        return {
+            "specimen_at": row["specimen_at"],
+            "value": _number(row["value"]),
+            "quality_flags": tuple(row["quality_flags"] or ()),
+        }
 
 
 # Transient infra failures a retry can clear. Everything else that goes wrong

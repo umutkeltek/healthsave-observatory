@@ -6,7 +6,7 @@ inferred from a result or from a user confirming an extraction.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from math import isfinite
 from uuid import UUID
 
@@ -17,7 +17,7 @@ from contracts.lab_imports import (
     LabReportResult,
 )
 from normalization.identity import normalize_origin
-from normalization.labs import NormalizedLabResult
+from normalization.labs import FLAG_DATE_ONLY, NormalizedLabResult, display_unit
 
 SOURCES = [
     LabEvidenceSource(
@@ -41,11 +41,17 @@ class LabHistoryPoint:
     quality_flags: tuple[str, ...]
 
 
+def _sample_day(point: LabHistoryPoint) -> str:
+    if FLAG_DATE_ONLY in point.quality_flags:
+        return point.specimen_at.date().isoformat()
+    return f"{point.specimen_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+
+
 def _comparison(
     row: NormalizedLabResult, history: list[LabHistoryPoint]
-) -> LabReportComparison | None:
+) -> tuple[LabReportComparison | None, str]:
     if row.value_comparator or "unit_unreconciled" in row.quality_flags:
-        return None
+        return None, ""
     prior = [
         item
         for item in history
@@ -57,20 +63,21 @@ def _comparison(
         and "unit_unreconciled" not in item.quality_flags
     ]
     if not prior:
-        return None
+        return None, ""
     # A confirmed correction in this import supersedes the old value at the
     # same sample time when computing the report's comparison.
     previous = max(enumerate(prior), key=lambda pair: (pair[1].specimen_at, pair[0]))[1]
     change = row.numeric_value - previous.value
     if not isfinite(change):
-        return None
+        return None, ""
     percent = change / abs(previous.value) * 100 if previous.value != 0 else None
-    return LabReportComparison(
+    comparison = LabReportComparison(
         previous_specimen_at=previous.specimen_at,
         previous_value=previous.value,
         absolute_change=change,
         percent_change=percent if percent is not None and isfinite(percent) else None,
     )
+    return comparison, _sample_day(previous)
 
 
 def build_report(
@@ -103,7 +110,7 @@ def build_report(
     )
     items = []
     for row in results:
-        comparison = _comparison(row, comparison_history)
+        comparison, previous_day = _comparison(row, comparison_history)
         if row.value_comparator:
             observation = "Reported as a limit; an exact value and range position are not known."
         elif "unit_unreconciled" in row.quality_flags:
@@ -134,9 +141,10 @@ def build_report(
                 observation=observation,
                 measurement_quality="Transcription checked by importer; lab accuracy not assessed.",
                 personal_pattern=(
-                    f"Change of {comparison.absolute_change:+.4g} {row.canonical_unit} "
+                    f"Change of {comparison.absolute_change:+.4g} "
+                    f"{display_unit(row.canonical_unit)} "
                     f"from {comparison.previous_value:.4g} on "
-                    f"{comparison.previous_specimen_at.isoformat()} in this lab. "
+                    f"{previous_day} in this lab. "
                     "A numerical change does not establish its cause or medical importance."
                     if comparison
                     else "No comparable earlier result in this lab was available for this report. "

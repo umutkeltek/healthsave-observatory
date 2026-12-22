@@ -20,15 +20,49 @@ export function labNumber(value: number, tr = english): string {
   return tr.decimal(String(Math.round(value * 1000) / 1000));
 }
 
+// A value or limit as printed: every digit but float noise. labNumber is for computed changes.
+function printedNumber(value: number, tr = english): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e12 || (abs > 0 && abs < 0.001)) return labNumber(value, tr);
+  return tr.decimal(String(Number(value.toPrecision(12))));
+}
+
 export function labValue(result: Pick<LabResult, "value" | "comparator" | "display_unit">, tr = english): string {
-  return `${result.comparator ?? ""}${labNumber(result.value, tr)} ${result.display_unit}`.trim();
+  return `${result.comparator ?? ""}${printedNumber(result.value, tr)} ${result.display_unit}`.trim();
 }
 
 export function labRange(result: Pick<LabResult, "reference_low" | "reference_high" | "display_unit">, tr = english): string {
   const { reference_low: low, reference_high: high } = result;
-  if (low != null && high != null) return `${labNumber(low, tr)}–${labNumber(high, tr)} ${result.display_unit}`;
-  if (high != null) return tr("up to {0} {1}", labNumber(high, tr), result.display_unit);
-  if (low != null) return tr("from {0} {1}", labNumber(low, tr), result.display_unit);
+  if (low != null && high != null) return `${printedNumber(low, tr)}–${printedNumber(high, tr)} ${result.display_unit}`;
+  if (high != null) return tr("up to {0} {1}", printedNumber(high, tr), result.display_unit);
+  if (low != null) return tr("from {0} {1}", printedNumber(low, tr), result.display_unit);
+  return tr("no range printed");
+}
+
+// The saved report carries unit codes; these are the spellings a lab prints.
+const PRINTED_UNIT: Record<string, string> = {
+  "10*9/L": "×10⁹/L", "10*12/L": "×10¹²/L", "10*3/uL": "×10³/µL", "10*6/uL": "×10⁶/µL",
+  "m[IU]/L": "mIU/L", "u[IU]/mL": "µIU/mL", "ug/dL": "µg/dL", "ug/L": "µg/L", "umol/L": "µmol/L", "/uL": "/µL",
+};
+type ReportNumbers = { value: number; comparator?: string | null; unit: string; reference_low?: number | null; reference_high?: number | null };
+
+function reportNumber(value: number, tr = english): string {
+  return tr.number(Number(value.toPrecision(12)));
+}
+
+function reportUnit(unit: string, tr = english): string {
+  return PRINTED_UNIT[unit] ?? tr.label(unit);
+}
+
+export function reportValue(result: ReportNumbers, tr = english): string {
+  return `${result.comparator ?? ""}${reportNumber(result.value, tr)} ${reportUnit(result.unit, tr)}`.trim();
+}
+
+export function reportRange({ reference_low: low, reference_high: high, unit }: ReportNumbers, tr = english): string {
+  const printed = reportUnit(unit, tr);
+  if (low != null && high != null) return `${reportNumber(low, tr)}–${reportNumber(high, tr)} ${printed}`;
+  if (high != null) return tr("up to {0} {1}", reportNumber(high, tr), printed);
+  if (low != null) return tr("from {0} {1}", reportNumber(low, tr), printed);
   return tr("no range printed");
 }
 
@@ -80,7 +114,7 @@ export function changeSentence(assessment: LabAssessment, unit: string, tr = eng
 export function historySentence(assessment: LabAssessment, unit: string, tr = english): string | null {
   const { versus_history: position, prior_min: lo, prior_max: hi } = assessment;
   if (position == null || lo == null || hi == null) return null;
-  const range = `${labNumber(lo, tr)}–${labNumber(hi, tr)} ${unit}`;
+  const range = `${printedNumber(lo, tr)}–${printedNumber(hi, tr)} ${unit}`;
   if (position === "below_prior_range") return tr("Lower than every earlier result ({0}).", range);
   if (position === "above_prior_range") return tr("Higher than every earlier result ({0}).", range);
   return tr("Within your earlier results ({0}).", range);

@@ -119,3 +119,28 @@ def test_lab_spelling_uses_the_same_identity_for_corrections_and_comparisons():
         results=[previous, correction, latest],
     )
     assert report.results[-1].comparison is None
+
+
+LAB_ROWS = (
+    b"specimen_datetime,loinc,marker_name,value,unit,reference_low,reference_high,lab\n"
+    b"2026-06-02,777-3,Platelets,250,10^9/L,150,400,Harbor\n"
+    b"2026-06-20T07:50:00+01:00,777-3,Platelets,240,10^9/L,150,400,Harbor\n"
+    b"2026-06-30,777-3,Platelets,230,10^9/L,150,400,Harbor\n"
+)
+
+
+def test_report_names_the_earlier_sample_day_and_unit_as_a_person_reads_them():
+    rows = [
+        row.model_copy(update={"confirmed": True})
+        for row in extract_document(LAB_ROWS, "example.csv").rows
+    ]
+    report = build_report(
+        document_id=uuid4(),
+        file_name="example.csv",
+        sha256="a" * 64,
+        imported_at=NOW,
+        results=validate_review(rows, now=NOW).results,
+    )
+    second, third = (item.personal_pattern for item in report.results[1:])
+    assert second.startswith("Change of -10 ×10⁹/L from 250 on 2026-06-02 in this lab.")
+    assert third.startswith("Change of -10 ×10⁹/L from 240 on 2026-06-20 06:50 UTC in this lab.")

@@ -29,8 +29,9 @@ your Observatory's existing sign-in; imports belong to the primary person.
 
 PDF extraction recognizes a limited set of English marker names and printed
 codes; unfamiliar layouts can require manual entry. OCR can misread decimal
-points and units. Never treat extracted values as verified. A marker without a
-range remains without a range. Text results such as `positive` are not supported.
+points and units. Never treat extracted values as verified. A one-sided
+limit after the result, such as `CRP 0.8 mg/L < 5.0`, fills that side of the
+range. A marker without a range remains without a range. Text results such as `positive` are not supported.
 
 Edits remain in the browser until saved; the original draft can be reopened from
 the document list. Repeating a successful save returns its existing receipt.

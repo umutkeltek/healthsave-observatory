@@ -312,3 +312,20 @@ def test_utc_date_overflow_is_a_validation_error():
 def test_catalog_units_accept_their_own_canonical_spelling():
     for marker in MARKER_CATALOG.values():
         assert normalize_unit(marker.canonical_unit) == marker.canonical_unit
+
+
+def test_converted_values_print_as_the_paper_does() -> None:
+    row = "2026-10-15,718-7,{},g/L,{},{},Harbor\n"
+    parsed = _parse(HEADER + row.format(132, 130, 170))
+    result = parsed.results[0]
+    assert (result.numeric_value, result.reference_low, result.reference_high) == (13.2, 13.0, 17.0)
+    for tenths in range(1, 3000):
+        converted = _parse(HEADER + row.format(tenths, tenths, tenths)).results[0]
+        assert converted.numeric_value == tenths / 10
+        assert converted.reference_low == converted.numeric_value == converted.reference_high
+
+
+def test_conversion_keeps_every_digit_a_lab_prints() -> None:
+    first = _parse(HEADER + "2026-10-15,718-7,132.0001,g/L,,,Harbor\n").results[0]
+    second = _parse(HEADER + "2026-10-15,718-7,132.0002,g/L,,,Harbor\n").results[0]
+    assert (first.numeric_value, second.numeric_value) == (13.20001, 13.20002)

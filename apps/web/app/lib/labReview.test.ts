@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { applyReviewDetails, editReviewRow, newReviewRow, pdfReviewExcerpt, reportSpecimenDate, REVIEW_DEFAULTS } from "./labReview";
+import { pageText } from "./pageText";
+import { applyReviewDetails, editReviewRow, newReviewRow, pdfReviewExcerpt, reportSpecimenDate, reviewFieldLabel, uploadCanRetry, REVIEW_DEFAULTS } from "./labReview";
 
 test("changing any reviewed field requires confirmation again", () => {
   const row = { ...REVIEW_DEFAULTS, confirmed: true };
@@ -41,4 +42,17 @@ test("manual rows work on LAN HTTP without secure-context randomUUID", () => {
 test("sample timestamps disclose UTC while date-only reports keep their calendar date", () => {
   expect(reportSpecimenDate("2026-01-02T00:30:00+03:00", [])).toBe("2026-01-01 21:30:00 UTC");
   expect(reportSpecimenDate("2026-01-02T00:00:00Z", ["date_only"])).toBe("2026-01-02");
+});
+
+test("a refused result names the field as the form does", () => {
+  expect(reviewFieldLabel("loinc")).toBe("Test code");
+  expect(reviewFieldLabel("specimen_datetime")).toBe("Sample date / time");
+  expect(reviewFieldLabel("lab")).toBe("Performing lab");
+  expect(reviewFieldLabel("reference_high")).toBe("Range high");
+  expect(reviewFieldLabel("specimen_datetime", pageText("pt-BR"))).toBe("Data e hora da coleta");
+});
+
+test("only an upload that can pass a second time offers a retry", () => {
+  expect([undefined, 408, 429, 500, 502, 503, 504].every(uploadCanRetry)).toBe(true);
+  expect([400, 409, 413, 422].some(uploadCanRetry)).toBe(false);
 });

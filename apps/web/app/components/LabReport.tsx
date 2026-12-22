@@ -4,6 +4,7 @@ import { usePageText } from "./I18nProvider";
 import { useEffect, useState } from "react";
 import type { LabImportReport } from "../lib/labImportTypes";
 import { reportSpecimenDate } from "../lib/labReview";
+import { reportRange, reportValue } from "../lib/labs";
 import { DeleteLabDocument } from "./DeleteLabDocument";
 
 export function LabReport({ documentId }: { documentId: string }) {
@@ -32,8 +33,8 @@ export function LabReport({ documentId }: { documentId: string }) {
     </header>
     <section className="card"><h3>{tr("What this report can tell you")}</h3><p>{tr.label(report.review_status)}</p><ul>{report.limitations.map(line => <li key={line}>{tr.label(line)}</li>)}</ul></section>
     {report.results.map((result, index) => <section className="card lab-report-result" key={`${result.loinc}-${index}`}>
-      <div className="lab-import-heading"><h3>{tr.label(result.marker)}</h3><strong className="mono">{result.comparator ?? ""}{tr.number(result.value)} {tr.label(result.unit)}</strong></div>
-      <p>{result.lab} · {tr.date(reportSpecimenDate(result.specimen_at, result.quality_flags))} {tr("· Lab range:")} {tr.number(result.reference_low)} {tr("to")} {tr.number(result.reference_high)} {tr.label(result.unit)}</p>
+      <div className="lab-import-heading"><h3>{tr.label(result.marker)}</h3><strong className="mono">{reportValue(result, tr)}</strong></div>
+      <p>{result.lab} · {tr.date(reportSpecimenDate(result.specimen_at, result.quality_flags))} {tr("· Lab range:")} {reportRange(result, tr)}</p>
       <p className="lab-report-observation">{tr.label(result.observation)}</p>
       <dl className="lab-report-evidence"><dt>{tr("Measurement quality")}</dt><dd>{tr.label(result.measurement_quality)}</dd><dt>{tr("Personal pattern")}</dt><dd>{tr.report(result.personal_pattern)}</dd><dt>{tr("Medical evidence")}</dt><dd>{tr.label(result.medical_evidence)}</dd></dl>
       {result.source_excerpt ? <blockquote><p>{result.source_excerpt}</p><footer>{tr("Original source")}{result.source_page ? tr(" · page {0}", result.source_page) : ""}</footer></blockquote> : <p>{tr("Entered manually; no source excerpt was attached.")}</p>}

@@ -296,7 +296,7 @@ async def commit(
                         specimen_at=previous["specimen_at"],
                         value=previous["value"],
                         comparator=None,
-                        quality_flags=(),
+                        quality_flags=previous["quality_flags"],
                     )
                 )
         summary = await labs.import_results(
