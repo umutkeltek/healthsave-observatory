@@ -66,7 +66,7 @@ import { isCutAtRowLimit } from "./dailyView";
 import { formatAgo } from "./format";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
-import { swrCache } from "./ttlCache";
+import { forgetSwrValue, swrCache } from "./ttlCache";
 
 // The one logged choke point for swallowed fetch failures: a card rendering
 // its empty state is fine UX, but the operator debugging "dashboard shows
@@ -210,7 +210,10 @@ export const safeMetrics = cache(async (): Promise<MetricSummary[] | null> => {
 
 export const safeReadiness = cache(async (): Promise<Readiness | null> => {
   try {
-    return await ownerSwr("readiness", 30_000, fetchReadiness);
+    const key = ownerCacheKey("readiness", await currentOwner());
+    const coverage = await swrCache(key, 30_000, fetchReadiness);
+    if (coverage.metrics.length === 0) forgetSwrValue(key, coverage);
+    return coverage;
   } catch (error) {
     return swallow("loader", error);
   }

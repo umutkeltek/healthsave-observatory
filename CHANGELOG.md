@@ -7,6 +7,23 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.6.13] - 2026-12-22
+
+### Upgrade
+
+- Run `healthsave update --to v1.6.13`. On TrueNAS, update the app when
+  the catalogue offers 1.6.13. No migration or settings change is needed.
+
+### Fixed
+
+- Both Apple sync routes now explain when a batch contains NaN or infinity.
+  The server refuses the batch before saving it and identifies the sample
+  when possible. Correct the number and resend the batch.
+- An activity summary containing a text value such as `"Infinity"` keeps
+  the previous total for that field and saves the other valid fields.
+- Today checks again on the next page load after an empty dashboard, so a
+  first sync can appear without waiting for the old empty result to expire.
+
 ## [1.6.12] - 2026-12-22
 
 ### Upgrade

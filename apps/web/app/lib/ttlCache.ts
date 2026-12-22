@@ -202,6 +202,12 @@ export async function swrCache<T>(key: string, ttlMs: number, fetcher: () => Pro
   return (await (entry.inflight ?? fetchInto(state, key, entry, fetcher, false))) as T;
 }
 
+export function forgetSwrValue(key: string, value: unknown): void {
+  const { entries } = shared();
+  const entry = entries.get(key);
+  if (entry && !entry.inflight && entry.value === value) entries.delete(key);
+}
+
 /** Stale values being refreshed right now, and how many such refreshes have landed. */
 export function staleRefreshStatus(): { refreshing: number; settled: number } {
   const state = shared();

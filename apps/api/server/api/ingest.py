@@ -14,6 +14,7 @@ and the post-ingest anomaly trigger.
 import hashlib
 import hmac
 import logging
+import math
 import os
 from datetime import UTC, datetime
 from time import perf_counter
@@ -181,6 +182,43 @@ def _resolve_apple_health_plugin(request: Request) -> "Source":
     return plugin if plugin is not None else _load_apple_health_plugin()
 
 
+def _contains_non_finite(value: Any) -> bool:
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, float) and not math.isfinite(item):
+            return True
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return False
+
+
+def _check_batch_numbers(payload: dict[str, Any]) -> None:
+    """Reject non-JSON numbers before logging the raw body, including extra fields."""
+    for key, value in payload.items():
+        if key == "samples" and isinstance(value, list):
+            for index, sample in enumerate(value):
+                if _contains_non_finite(sample):
+                    raise _number_error(["samples", index], f"Sample {index + 1}")
+        elif _contains_non_finite(value):
+            raise _number_error([], "The batch")
+
+
+def _number_error(location: list[str | int], subject: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=[
+            {
+                "loc": location,
+                "type": "finite_number",
+                "msg": f"{subject} contains NaN or infinity. Correct it and resend the batch.",
+            }
+        ],
+    )
+
+
 @router.post("/api/apple/batch", dependencies=[Depends(verify_api_key)])
 async def apple_batch(
     request: Request,
@@ -213,8 +251,12 @@ async def apple_batch(
     try:
         payload = BatchPayload.model_validate(raw_payload)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        raise HTTPException(
+            status_code=422,
+            detail=exc.errors(include_input=False, include_url=False, include_context=False),
+        ) from exc
 
+    _check_batch_numbers(raw_payload)
     if len(payload.samples) > MAX_BATCH_SAMPLES:
         raise HTTPException(
             status_code=422,

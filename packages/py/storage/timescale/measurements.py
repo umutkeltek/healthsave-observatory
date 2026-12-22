@@ -930,10 +930,13 @@ def _activity_summary_field(raw):
     """
     if isinstance(raw, bool) or raw is None:
         return raw
-    numeric = to_float(raw)
-    if numeric is None:
-        return None if isinstance(raw, int | float) else raw
-    return raw if numeric >= 0 else None
+    try:
+        numeric = float(raw)
+    except (TypeError, ValueError):
+        return raw
+    except OverflowError:
+        return None
+    return raw if 0 <= numeric < float("inf") else None
 
 
 async def _ingest_activity(

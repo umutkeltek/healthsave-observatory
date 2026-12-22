@@ -303,3 +303,65 @@ async def test_v2_route_summary_drops_only_the_impossible_field() -> None:
     row = session.insert_params_for("daily_activity")
     assert row["active_calories"] is None
     assert row["active_minutes"] == 31
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("nested", [False, True])
+async def test_non_finite_batch_refused_before_storage(version, bad, nested) -> None:
+    from fastapi import HTTPException
+    from server.api.v2_apple_batch import v2_apple_batch
+
+    payload = _v2_steps(0)
+    if nested:
+        payload["samples"][0]["extra"] = [{"private-key": bad}]
+    else:
+        payload["samples"][0]["qty"] = bad
+    session = _v2_session()
+    with pytest.raises(HTTPException) as error:
+        if version == 1:
+            del payload["schema_version"]
+            await server.apple_batch(FakeRequest(payload), session)
+        else:
+            await v2_apple_batch(_v2_request(payload), None, session)
+    assert error.value.status_code == 422
+    assert error.value.detail == [
+        {
+            "loc": ["samples", 0],
+            "type": "finite_number",
+            "msg": "Sample 1 contains NaN or infinity. Correct it and resend the batch.",
+        }
+    ]
+    assert session.calls == []
+
+
+@pytest.mark.parametrize("bad", ["NaN", "-Infinity", "inf", "1e400"])
+def test_summary_drops_non_finite_text(bad) -> None:
+    assert _activity_summary_field(bad) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("metric", ["heart_rate", "blood_oxygen", "wrist_temperature", "body_mass"])
+@pytest.mark.parametrize("bad", [float("nan"), float("-inf"), "Infinity", "1e400"])
+async def test_legacy_writers_reject_non_finite_quantities(metric, bad) -> None:
+    from storage.timescale.measurements import _ingest_metric
+
+    session = FakeSession()
+    sample = {"date": "2026-12-21T12:00:00Z", "qty": bad}
+    result = await _ingest_metric(session, 7, metric, [sample])
+    assert result.rejected == 1
+    assert session.calls == []
+
+
+@pytest.mark.asyncio
+async def test_legacy_writer_keeps_signed_fraction_beside_bad_sample() -> None:
+    from storage.timescale.measurements import _ingest_metric
+
+    session = FakeSession()
+    sample = {"date": "2026-12-21T12:00:00Z", "qty": -0.25}
+    result = await _ingest_metric(
+        session, 7, "wrist_temperature", [sample, {**sample, "qty": "NaN"}]
+    )
+    assert result.rejected == 1
+    assert session.insert_params_for("body_temperature")["temp_celsius"] == -0.25

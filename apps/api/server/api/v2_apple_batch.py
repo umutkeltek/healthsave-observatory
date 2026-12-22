@@ -101,6 +101,7 @@ from .ingest import (
     INGEST_DURATION,
     INGEST_ROWS,
     RAW_LOG_ORPHANED,
+    _check_batch_numbers,
     _claim_or_replay_receipt_idempotency,
     _delivery_receipt_response,
     _enrich_successful_sync_receipt,
@@ -553,6 +554,7 @@ async def v2_apple_batch(
             status_code=422,
             detail=exc.errors(include_url=False, include_context=False, include_input=False),
         ) from exc
+    _check_batch_numbers(raw_payload)
     if len(parsed.samples) > MAX_BATCH_SAMPLES:
         raise HTTPException(
             status_code=422,

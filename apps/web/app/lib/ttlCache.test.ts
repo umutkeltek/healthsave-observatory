@@ -238,3 +238,20 @@ describe("writes invalidate cached reads", () => {
     expect(await swrCache("receipts", TTL, async () => "after trigger")).toBe("after trigger");
   });
 });
+
+test("Today sees the first sync on the next request and reuses populated coverage", async () => {
+  const { dataState } = await import("./load");
+  let reads = 0;
+  globalThis.fetch = (async (url: string) => {
+    if (url.includes("/readiness")) {
+      reads += 1;
+      return Response.json({ metrics: reads === 1 ? [] : [{ metric_id: "activity.steps" }] });
+    }
+    return Response.json({ findings: [], daily_briefing: null });
+  }) as unknown as typeof fetch;
+
+  expect(await dataState()).toBe("empty");
+  expect(await dataState()).toBe("data");
+  expect(await dataState()).toBe("data");
+  expect(reads).toBe(2);
+});

@@ -1067,16 +1067,30 @@ on `canonical_observations`.
 
 ### Error cases
 
-| Condition | Status | Body shape |
+For a validation failure, HTTP `422` carries a **list** in `detail`. Each
+entry has a `type`, a location (`loc`) and a message (`msg`). Locations use
+zero-based sample indexes. An empty location refers to the whole body.
+For example, if the first sample contains a non-finite JSON number, both
+Apple batch routes refuse the whole batch before saving it:
+
+```json
+{"detail":[{"type":"finite_number","loc":["samples",0],"msg":"Sample 1 contains NaN or infinity. Correct it and resend the batch."}]}
+```
+
+| Condition | Status | What to correct |
 |---|---|---|
-| `schema_version` absent or ≠ 2 | `422` | `{detail: "...schema_version..."}` |
-| Anchored sample missing `uuid` | `422` | `{detail: "...uuid missing: anchored samples..."}` |
-| Anchored sample missing an interval bound | `422` | `{detail: "...endDate missing..."}` / `{detail: "...end missing..."}` |
-| Anchored quantity sample missing `unit` | `422` | `{detail: "...unit missing: anchored quantity samples..."}` |
-| Sample `unit` not in metric's allowed-units list | `422` | `{detail: "...unit ... is not allowed for metric ..."}` |
-| Sample `motionContext` not in `{sedentary, active, notSet}` | `422` | `{detail: "...motionContext must be one of..."}` |
-| `tzOffsetMinutes` outside -1440…+1440 | `422` | `{detail: "...tzOffsetMinutes must be between..."}` |
-| Any time field non-string / empty | `422` | `{detail: "...non-empty ISO-8601 string..."}` |
+| `schema_version` absent or ≠ 2 | `422` | Send `schema_version: 2` on the v2 route |
+| Anchored sample missing `uuid` | `422` | Include its stable sample identifier |
+| Anchored sample missing an interval bound | `422` | Supply both bounds for that sample family |
+| Anchored quantity sample missing `unit` or using an unknown unit | `422` | Use a unit allowed for that metric |
+| Invalid `motionContext` | `422` | Use `sedentary`, `active` or `notSet` |
+| Invalid `tzOffsetMinutes` | `422` | Use an offset from -1440 to +1440 |
+| Non-string or empty time field | `422` | Use a non-empty ISO-8601 string |
+| Bare NaN, infinity or a number that overflows to infinity | `422` | Correct the number and resend the batch |
+
+For `batch_too_large` and `unprocessable_samples`, `detail` is an object
+with `status`, `error_code` and `message`. A successful receipt can also
+count individual rejected samples in `records_rejected`.
 
 Deterministic bad-payload writes return `422`, never `5xx` — clients treat
 5xx as retryable forever (workspace CLAUDE.md Error semantics), so a
