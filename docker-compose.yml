@@ -97,6 +97,8 @@ services:
       AMAZFIT_USER_ID: ${AMAZFIT_USER_ID:-}
       AMAZFIT_REGION: ${AMAZFIT_REGION:-us}
       AMAZFIT_POLL_CRON: ${AMAZFIT_POLL_CRON:-}
+      # Language of newly written AI briefs. Unset → the YAML value.
+      NARRATOR_LANGUAGE: ${NARRATOR_LANGUAGE:-}
       # Analysis job enable overrides (analysis.config._JOB_ENABLE_ENV). The
       # mounted config.yaml is read-only/wiped on redeploy, so .env is the
       # deploy-survivable enable switch. Unset → falls back to the YAML value.
@@ -170,6 +172,8 @@ services:
       AMAZFIT_USER_ID: ${AMAZFIT_USER_ID:-}
       AMAZFIT_REGION: ${AMAZFIT_REGION:-us}
       AMAZFIT_POLL_CRON: ${AMAZFIT_POLL_CRON:-}
+      # Language of newly written AI briefs. Unset → the YAML value.
+      NARRATOR_LANGUAGE: ${NARRATOR_LANGUAGE:-}
       # Analysis job enable overrides — the scheduler reads these (see api).
       ANALYSIS_DAILY_BRIEFING_ENABLED: ${ANALYSIS_DAILY_BRIEFING_ENABLED:-}
       ANALYSIS_WEEKLY_SUMMARY_ENABLED: ${ANALYSIS_WEEKLY_SUMMARY_ENABLED:-}

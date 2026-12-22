@@ -28,7 +28,8 @@ from ..egress import (
 )
 from ..netguard import assert_safe_probe_target
 from ..redaction import RedactionPolicy
-from .prompts.base import SYSTEM_PROMPT
+from .portuguese import is_portuguese
+from .prompts.base import system_prompt
 from .safety import has_substance, inject_disclaimer, scrub_narrative
 
 log = logging.getLogger("healthsave.analysis")
@@ -396,7 +397,7 @@ class HealthLLMClient:
         litellm = _import_litellm()  # deferred import - keeps module-load light
 
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt(self.config.language)},
             {"role": "user", "content": payload},
         ]
 
@@ -488,7 +489,18 @@ class HealthLLMClient:
         # interpret health or give advice, round long decimals. A reply with
         # nothing left is a failed attempt, so the next candidate is tried and
         # no hollow brief is stored.
-        scrubbed = scrub_narrative(raw, allow_doctor="severity alert" in payload)
+        # A small model may answer in English although Portuguese was asked for;
+        # that reply is kept and treated as the English text it is.
+        language = self.config.language
+        if language == "pt-BR" and not is_portuguese(raw):
+            log.warning("narrator: %s answered in another language than pt-BR", model)
+            language = "en"
+        scrubbed = scrub_narrative(
+            raw,
+            allow_doctor="severity alert" in payload,
+            language=language,
+            source=payload,
+        )
         if scrubbed.removed:
             log.warning(
                 "narrator: %s broke the narration rules; removed %d sentence(s)",
@@ -500,7 +512,7 @@ class HealthLLMClient:
                 f"model {model!r} returned a narrative the safety filter emptied "
                 f"({len(scrubbed.removed)} sentence(s) removed)"
             )
-        narrative = inject_disclaimer(scrubbed.text)
+        narrative = inject_disclaimer(scrubbed.text, language=language)
         return InsightResult(
             narrative=narrative,
             tokens_in=tokens_in,

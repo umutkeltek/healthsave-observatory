@@ -56,3 +56,12 @@ def test_web_trust_proxy_flag_is_wired_and_off_by_default():
 
     assert "WEB_TRUST_PROXY: ${WEB_TRUST_PROXY:-false}" in compose
     assert "WEB_TRUST_PROXY=false" in env_example
+
+
+def test_narrator_language_reaches_both_services_that_write_briefs():
+    # The api writes a brief on refresh, the worker on schedule.
+    compose = (_ROOT / "docker-compose.yml").read_text()
+    for service in ("api", "worker"):
+        block = re.search(rf"^  {service}:\n(?:(?:    .*)?\n)+", compose, re.MULTILINE)
+        assert block and "NARRATOR_LANGUAGE: ${NARRATOR_LANGUAGE:-}" in block.group(0), service
+    assert "\nNARRATOR_LANGUAGE=\n" in (_ROOT / ".env.example").read_text()

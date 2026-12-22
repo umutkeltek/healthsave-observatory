@@ -19,6 +19,8 @@ line of defense between the LLM and the user:
 import re
 from dataclasses import dataclass
 
+from . import portuguese
+
 CRITICAL_THRESHOLDS: dict[str, float] = {
     # These OVERRIDE normal analysis. Direct alert, no LLM narration.
     "spo2_below": 90,  # Sustained SpO2 < 90% → seek medical attention
@@ -46,17 +48,20 @@ CRITICAL_ALERT_TEMPLATE: str = (
 )
 
 
-def inject_disclaimer(text: str) -> str:
+def inject_disclaimer(text: str, *, language: str = "en") -> str:
     """Append :data:`DISCLAIMER_TEXT` to ``text`` unless already present.
+
+    A Portuguese brief gets the same note in Portuguese.
 
     The check is case-insensitive and looks for the canonical phrase
     ``"not medical advice"`` anywhere in the narrative, so an LLM that
     already produced its own disclaimer is not double-stamped.
     """
-    if "not medical advice" in text.lower():
+    note = portuguese.DISCLAIMER_TEXT if language == "pt-BR" else DISCLAIMER_TEXT
+    if "not medical advice" in text.lower() or note in text:
         return text
     separator = "" if text.endswith(("\n", "\r")) else "\n\n"
-    return f"{text}{separator}{DISCLAIMER_TEXT}"
+    return f"{text}{separator}{note}"
 
 
 # The hard limits, enforced on the reply because a small local model does not
@@ -176,23 +181,36 @@ def _plain_significant(sentence: str) -> str:
     return _SIGNIFICANT.sub(swap, sentence)
 
 
-def scrub_narrative(text: str, *, allow_doctor: bool = False) -> ScrubResult:
+def scrub_narrative(
+    text: str, *, allow_doctor: bool = False, language: str = "en", source: str = ""
+) -> ScrubResult:
     """Drop every sentence that crosses a hard limit; round long decimals.
 
     Runs line by line so headings and list items keep their place. A line whose
     every sentence is removed disappears. A model-written medical disclaimer is
     removed too: :func:`inject_disclaimer` then appends the reviewed one. A
     doubled negative ("down -4.8%") loses its minus (:func:`drop_doubled_minus`).
+
+    ``language="pt-BR"`` adds the Portuguese limits to the English ones, and
+    writes figures the Portuguese way; ``source`` is the prompt they came from
+    (:func:`analysis.llm.portuguese.localize_numbers`).
     """
+    in_portuguese = language == "pt-BR"
     removed: list[str] = []
     kept_lines: list[str] = []
     for line in text.splitlines():
         sentences = _SENTENCE_END.split(line)
         kept = []
         for sentence in sentences:
-            if _FORBIDDEN.search(sentence) or (not allow_doctor and _DOCTOR.search(sentence)):
+            if (
+                _FORBIDDEN.search(sentence)
+                or (not allow_doctor and _DOCTOR.search(sentence))
+                or (in_portuguese and portuguese.crosses_limit(sentence, allow_doctor=allow_doctor))
+            ):
                 if sentence.strip():
                     removed.append(sentence.strip())
+            elif in_portuguese:
+                kept.append(portuguese.plain_significant(sentence))
             else:
                 kept.append(_plain_significant(sentence))
         new_line = " ".join(kept).rstrip()
@@ -200,6 +218,10 @@ def scrub_narrative(text: str, *, allow_doctor: bool = False) -> ScrubResult:
             continue
         kept_lines.append(new_line)
     cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
+    if in_portuguese:
+        # Not the English rounding: it reads "8.357" (8357) as a long decimal.
+        cleaned = portuguese.localize_numbers(cleaned, source=source)
+        return ScrubResult(text=cleaned, removed=removed)
     cleaned = _LONG_DECIMAL.sub(_round_long_decimal, cleaned)
     cleaned = drop_doubled_minus(cleaned)
     return ScrubResult(text=cleaned, removed=removed)

@@ -53,6 +53,14 @@ add `HEALTHSAVE_EXPERIMENTAL_LOCALES` with the value `1`, and save.
 
 Choose **Settings → Language → Português (Brasil)**. The browser remembers
 your choice. Charts, dates, numbers and messages follow that choice.
+
+AI briefs are written on the server by scheduled jobs, which cannot see a
+browser's language. To have new briefs written in Brazilian Portuguese, also
+set `NARRATOR_LANGUAGE=pt-BR` for the `api` and `worker` services and recreate
+them. On the TrueNAS app, add it under **Additional Environment Variables** too.
+Briefs already saved stay in the language they were written in. A small local
+model may still answer in English; its reply is then kept in English.
+
 Names from your devices, your own notes and original records stay in
 their source language.
 
