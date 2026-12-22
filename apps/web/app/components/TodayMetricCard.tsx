@@ -78,7 +78,7 @@ export function TodayMetricCard({ tr = english,
         <h2>{tr.label(title)}</h2>
         <TodayTileAffordance />
       </div>
-      {note && <span className="today-metric-note">{note}</span>}
+      {note && <span className="today-metric-note">{tr.label(note)}</span>}
       {others.length > 0 && (
         <span className="today-metric-note">{tr("Also")} {others.join(", ")} {tr("· kept apart, not averaged")}</span>
       )}

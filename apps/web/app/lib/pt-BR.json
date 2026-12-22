@@ -2404,5 +2404,8 @@
   "{0} unchanged ({1}%) vs your recent baseline": "{0}: sem variação ({1}%) em relação à sua referência recente",
   "{0} averaged {1} over the period": "A média de {0} foi de {1} no período",
   "Worth an experiment — Alternate ~{0} days of higher {1} with ~{2} days at your usual level (ABAB, {3} blocks), measuring {4}.": "Vale fazer um experimento. Alterne cerca de {0} dias com aumento de {1} e cerca de {2} dias no nível habitual (ABAB, {3} blocos). Acompanhe a métrica {4}.",
-  "Workouts": "Treinos"
+  "Workouts": "Treinos",
+  "raising": "aumentar",
+  "lowering": "reduzir",
+  "holding": "manter"
 }

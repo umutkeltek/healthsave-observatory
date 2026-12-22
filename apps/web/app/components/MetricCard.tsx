@@ -107,7 +107,7 @@ export function MetricCard({ tr = english,
             {note && (
               <>
                 <br />
-                <span className="metric-kind">{note}</span>
+                <span className="metric-kind">{tr.label(note)}</span>
               </>
             )}
           </div>
@@ -164,7 +164,7 @@ export function MetricCard({ tr = english,
           {note && (
             <>
               <br />
-              <span className="metric-kind">{note}</span>
+              <span className="metric-kind">{tr.label(note)}</span>
             </>
           )}
         </div>
