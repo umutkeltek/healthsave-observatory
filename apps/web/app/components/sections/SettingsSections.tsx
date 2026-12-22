@@ -189,6 +189,8 @@ export async function WebSignInSection() {
 // and rel="noreferrer" keeps this server's address out of the request.
 export const CARE_URL = "https://healthsave.app/pricing/?utm_source=observatory_app#care";
 
+const TRUENAS_STORAGE_URL = "https://apps.truenas.com/getting-started/app-storage/";
+
 // Backups are run on the server, so this card only says how: the free commands
 // first, then one quiet line on the optional Care licence.
 export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
@@ -199,6 +201,12 @@ export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
         <p>
           {tr("On the server,")} <code>healthsave backup</code> {tr("writes one file with the database,")} <code>.env</code> {tr("and")}{" "}
           <code>config.yaml</code>. <code>healthsave restore FILE</code> {tr("brings it back. Both are free.")}
+        </p>
+        <p>
+          {tr("The TrueNAS app does not include these commands. If its Postgres Data Storage is a Host Path, back up that dataset with TrueNAS snapshot and replication tasks. If it is an ixVolume, TrueNAS's own screens cannot back it up as of version 25.10.")}{" "}
+          <a href={TRUENAS_STORAGE_URL} target="_blank" rel="noreferrer">
+            {tr("TrueNAS storage guide ↗")}
+          </a>
         </p>
         <p className="meta" style={{ marginTop: 10 }}>
           {tr("Want them looked after? Observatory Care ($99 a year) adds encrypted backups on a schedule, copied to storage you choose, and restore drills.")}{" "}

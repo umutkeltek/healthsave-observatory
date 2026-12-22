@@ -2414,5 +2414,8 @@
   "No data yet.": "Ainda não há dados.",
   "Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server. HealthSave then sends the last 7 days for free.": "Ative a senha em Configurações para ver o código de emparelhamento ou execute healthsave pair no servidor. Depois, o HealthSave envia os últimos 7 dias de graça.",
   "{0}{1} has sent nothing for more than a day. Gaps show first in {2}. Your baselines need 5 valid nights out of 7.": "{0}{1} não envia nada há mais de um dia. As lacunas aparecem primeiro em {2}. As referências precisam de 5 noites válidas em 7.",
-  "no new data": "sem dados novos"
+  "no new data": "sem dados novos",
+  "Or run healthsave pair on the server. The TrueNAS app does not include that command.": "Ou execute healthsave pair no servidor. O app do TrueNAS não inclui esse comando.",
+  "The TrueNAS app does not include these commands. If its Postgres Data Storage is a Host Path, back up that dataset with TrueNAS snapshot and replication tasks. If it is an ixVolume, TrueNAS's own screens cannot back it up as of version 25.10.": "O app do TrueNAS não inclui esses comandos. Se o Postgres Data Storage for um Host Path, faça backup desse dataset com as tarefas de snapshot e replicação do TrueNAS. Se for um ixVolume, as telas do próprio TrueNAS não fazem esse backup até a versão 25.10.",
+  "TrueNAS storage guide ↗": "Guia de armazenamento do TrueNAS ↗"
 }

@@ -19,7 +19,10 @@ test("only a password session gets the CLI pairing payload", async () => {
       process.env.WEB_PASSWORD = password;
       const response = await GET(request());
       expect(response.status).toBe(403);
-      expect(await response.text()).not.toContain("healthsave://");
+      const refused = await response.text();
+      expect(refused).not.toContain("healthsave://");
+      expect(refused).toContain('href="/settings"');
+      expect(refused).toContain("healthsave pair");
     }
     const token = await createSessionToken(sessionCredential());
     const response = await GET(request("hs_session=" + token));

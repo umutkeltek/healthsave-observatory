@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
   }
   const auth = await resolveWebAuth();
   if (auth.mode !== "password" || !await isValidSessionToken(request.cookies.get(SESSION_COOKIE)?.value, auth.credential)) {
-    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair an iPhone.")}</p>`, 403);
+    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair an iPhone.")}</p><p>${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`, 403);
   }
   const host = request.headers.get("host") ?? "";
   if (!/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?$/i.test(host)) return page(`<p>${tr("Invalid server address.")}</p>`, 400);
