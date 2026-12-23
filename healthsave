@@ -2278,6 +2278,31 @@ require_db_running() {
     fi
 }
 
+without_circular_key_warning() {
+    # pg_dump warns about three of TimescaleDB's own catalog tables on every healthy
+    # dump. 'restore' loads the whole dump, so the warning does not apply. Only that
+    # exact four-line message is dropped; anything else passes unchanged.
+    awk '
+        BEGIN {
+            want[1] = "pg_dump: warning: there are circular foreign-key constraints on this table:"
+            want[3] = "pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints."
+            want[4] = "pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem."
+            harmless["pg_dump: detail: hypertable"]
+            harmless["pg_dump: detail: chunk"]
+            harmless["pg_dump: detail: continuous_agg"]
+        }
+        function release(  i) { for (i = 1; i <= held; i++) print line[i]; held = 0 }
+        {
+            fits = (held == 1) ? ($0 in harmless) : ($0 == want[held + 1])
+            if (!fits) { release(); fits = ($0 == want[1]) }
+            if (!fits) { print; next }
+            line[++held] = $0
+            if (held == 4) held = 0
+        }
+        END { release() }
+    '
+}
+
 write_backup() {
     # write_backup <out_dir> <label> - prints the path of the new backup file.
     local out_dir="$1"
@@ -2292,11 +2317,14 @@ write_backup() {
     # 'restore --drill'. A table that changed while pg_dump ran gets a range.
     local rows_before rows_after
     rows_before="$(db_query healthsave "$TABLE_COUNT_SQL" 2>/dev/null || true)"
-    if ! (umask 077 && docker compose exec -T db pg_dump -U healthsave -d healthsave -Fc >"$work/db.dump"); then
+    if ! (umask 077 && docker compose exec -T db pg_dump -U healthsave -d healthsave -Fc \
+        >"$work/db.dump" 2>"$work/pg_dump.err"); then
+        cat "$work/pg_dump.err" >&2
         rm -rf "$work"
         log_error "pg_dump failed; no backup was written."
         return 1
     fi
+    without_circular_key_warning <"$work/pg_dump.err" >&2
     rows_after="$(db_query healthsave "$TABLE_COUNT_SQL" 2>/dev/null || true)"
     ts_version="$(db_query healthsave "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'")"
     migrations="$(db_query healthsave "SELECT CASE WHEN to_regclass('schema_migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM schema_migrations) END")"

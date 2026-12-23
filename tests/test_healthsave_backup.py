@@ -159,3 +159,62 @@ def test_web_password_reset_deletes_the_settings_file_in_the_running_web_contain
     assert proc.returncode == 0, proc.stderr
     assert "compose exec -T web rm -f /app/data/web-auth.json" in log.read_text()
     assert "Observatory web sign-in password: fromenv" in proc.stdout
+
+
+def _circular_warning(table: str) -> str:
+    # The exact words of pg_dump 16.6 on a healthy TimescaleDB 2.17.2 database.
+    return (
+        "pg_dump: warning: there are circular foreign-key constraints on this table:\n"
+        f"pg_dump: detail: {table}\n"
+        "pg_dump: hint: You might not be able to restore the dump without using"
+        " --disable-triggers or temporarily dropping the constraints.\n"
+        "pg_dump: hint: Consider using a full dump instead of a --data-only dump"
+        " to avoid this problem.\n"
+    )
+
+
+HARMLESS = "".join(map(_circular_warning, ("hypertable", "chunk", "continuous_agg")))
+
+
+def _dump_says(bin_dir: Path, tmp_path: Path, words: str, status: int = 0) -> None:
+    (tmp_path / "pg_dump.says").write_text(words, encoding="utf-8")
+    docker = bin_dir / "docker"
+    docker.write_text(
+        docker.read_text(encoding="utf-8").replace(
+            "printf 'PGDMP-fake-dump' ;;",
+            f"cat '{tmp_path}/pg_dump.says' >&2; printf 'PGDMP-fake-dump'; exit {status} ;;",
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_backup_hides_only_timescales_own_circular_key_warning(tmp_path: Path) -> None:
+    checkout, bin_dir, _ = _setup(tmp_path)
+    _dump_says(bin_dir, tmp_path, HARMLESS)
+    proc = _cli(checkout, bin_dir, "backup")
+    assert proc.returncode == 0, proc.stderr
+    assert "pg_dump" not in proc.stderr + proc.stdout
+
+
+def test_backup_lets_every_other_pg_dump_line_through(tmp_path: Path) -> None:
+    checkout, bin_dir, _ = _setup(tmp_path)
+    other = "pg_dump: warning: could not find where to insert IF EXISTS\n"
+    ours = _circular_warning("health_samples")
+    cut = _circular_warning("chunk").splitlines(keepends=True)[:2]
+    tail = "".join(cut) + "WARNING:  page verification failed"
+    _dump_says(bin_dir, tmp_path, HARMLESS + other + ours + HARMLESS + tail)
+    proc = _cli(checkout, bin_dir, "backup")
+    assert proc.returncode == 0, proc.stderr
+    assert other + ours + tail in proc.stderr
+    assert "hypertable" not in proc.stderr
+    assert "continuous_agg" not in proc.stderr
+
+
+def test_a_failed_backup_shows_everything_pg_dump_said(tmp_path: Path) -> None:
+    checkout, bin_dir, _ = _setup(tmp_path)
+    _dump_says(bin_dir, tmp_path, HARMLESS + "pg_dump: error: disk full\n", status=1)
+    proc = _cli(checkout, bin_dir, "backup")
+    assert proc.returncode == 1
+    assert HARMLESS + "pg_dump: error: disk full\n" in proc.stderr
+    assert "no backup was written" in proc.stderr
+    assert not _backups(checkout, "backup")
