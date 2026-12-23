@@ -1819,6 +1819,8 @@
   "Enable web sign-in in Settings and sign in to pair an iPhone.": "Ative a senha em Configurações e entre para emparelhar um iPhone.",
   "Invalid server address.": "Endereço do servidor inválido.",
   "Scan with your iPhone Camera, then confirm this server in HealthSave.": "Escaneie com a câmera do iPhone e confirme este servidor no HealthSave.",
+  "You opened the dashboard at an address that works only on this computer, so a phone cannot send there.": "Você abriu o painel em um endereço que só funciona neste computador, então um celular não consegue enviar para ele.",
+  "Open the dashboard at the server's address in your home network, then come back to this page. If it does not answer there, open it with this command on the server: healthsave lan on": "Abra o painel no endereço do servidor na sua rede doméstica e volte a esta página. Se ele não responder nesse endereço, abra-o com este comando no servidor: healthsave lan on",
   "iPhone pairing QR code": "Código QR para emparelhar o iPhone",
   "Open HealthSave on this iPhone": "Abrir o HealthSave neste iPhone",
   "Could not create the pairing code. Check the server address in your installation settings.": "Não foi possível criar o código de emparelhamento. Confira o endereço do servidor nas configurações da instalação.",
