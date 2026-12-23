@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from contracts._base import DEFAULT_OWNER_ID
@@ -19,6 +20,16 @@ class ObservatorySettings:
     revision: int
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+def _settings(row: Any) -> ObservatorySettings:
+    return ObservatorySettings(
+        time_zone=row.time_zone,
+        day_boundary_minutes=row.day_boundary_minutes,
+        revision=row.revision,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
 
 
 class TimescaleObservatorySettingsRepository:
@@ -39,15 +50,37 @@ class TimescaleObservatorySettingsRepository:
             {"owner_id": str(owner_id)},
         )
         row = result.first()
-        if row is None:
-            return None
-        return ObservatorySettings(
-            time_zone=row.time_zone,
-            day_boundary_minutes=row.day_boundary_minutes,
-            revision=row.revision,
-            created_at=row.created_at,
-            updated_at=row.updated_at,
+        return None if row is None else _settings(row)
+
+    async def create(
+        self,
+        session: AsyncSession,
+        *,
+        time_zone: str,
+        day_boundary_minutes: int,
+        owner_id: UUID = DEFAULT_OWNER_ID,
+    ) -> ObservatorySettings | None:
+        """Save the first setting; None when one is already saved."""
+        result = await session.execute(
+            text(
+                """
+                INSERT INTO observatory_settings (
+                    owner_id, time_zone, day_boundary_minutes, revision
+                ) VALUES (
+                    :owner_id, :time_zone, :day_boundary_minutes, 1
+                )
+                ON CONFLICT (owner_id) DO NOTHING
+                RETURNING time_zone, day_boundary_minutes, revision, created_at, updated_at
+                """
+            ),
+            {
+                "owner_id": str(owner_id),
+                "time_zone": time_zone,
+                "day_boundary_minutes": day_boundary_minutes,
+            },
         )
+        row = result.first()
+        return None if row is None else _settings(row)
 
     async def update(
         self,
@@ -79,14 +112,7 @@ class TimescaleObservatorySettingsRepository:
                 "day_boundary_minutes": day_boundary_minutes,
             },
         )
-        row = result.first()
-        return ObservatorySettings(
-            time_zone=row.time_zone,
-            day_boundary_minutes=row.day_boundary_minutes,
-            revision=row.revision,
-            created_at=row.created_at,
-            updated_at=row.updated_at,
-        )
+        return _settings(result.first())
 
 
 default_repository = TimescaleObservatorySettingsRepository()

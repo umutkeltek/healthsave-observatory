@@ -3,8 +3,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+import server
 import server.api.v2_settings as route
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from server.api.deps import get_session
 from server.api.v2_settings import (
     UpdateAnalyticalTimeRequest,
     get_analytical_time,
@@ -31,6 +34,12 @@ class _Repo:
     async def update(self, session, **kwargs):
         self.update_args = kwargs
         self.current = SimpleNamespace(**kwargs, revision=4)
+        return self.current
+
+    async def create(self, session, **kwargs):
+        if self.current is not None:
+            return None
+        self.current = SimpleNamespace(**kwargs, revision=1)
         return self.current
 
 
@@ -63,3 +72,50 @@ def test_update_rejects_unknown_timezone_and_late_boundary() -> None:
         UpdateAnalyticalTimeRequest(time_zone="Mars/Olympus", day_boundary_minutes=240)
     with pytest.raises(ValidationError):
         UpdateAnalyticalTimeRequest(time_zone="UTC", day_boundary_minutes=721)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    async def session():
+        yield _Session()
+
+    monkeypatch.setattr(route, "default_repository", _Repo())
+    server.app.dependency_overrides[get_session] = session
+    try:
+        with TestClient(server.app) as test_client:
+            yield test_client
+    finally:
+        server.app.dependency_overrides.clear()
+
+
+def _save(client, zone: str, **headers):
+    return client.put(
+        "/api/v2/settings/analytical-time",
+        json={"time_zone": zone, "day_boundary_minutes": 0},
+        headers=headers,
+    )
+
+
+FIRST_ONLY = {"If-None-Match": "*"}
+
+
+def test_the_first_visit_saves_the_browsers_zone_once(client) -> None:
+    assert _save(client, "Europe/Istanbul", **FIRST_ONLY).status_code == 200
+
+    from_a_trip = _save(client, "America/Los_Angeles", **FIRST_ONLY)
+
+    assert from_a_trip.status_code == 412
+    assert client.get("/api/v2/settings/analytical-time").json()["time_zone"] == "Europe/Istanbul"
+
+
+def test_utc_saved_on_purpose_stays_utc(client) -> None:
+    assert _save(client, "UTC").status_code == 200
+
+    assert _save(client, "Asia/Kolkata", **FIRST_ONLY).status_code == 412
+    assert client.get("/api/v2/settings/analytical-time").json()["time_zone"] == "UTC"
+
+
+def test_settings_can_still_be_changed_by_hand(client) -> None:
+    _save(client, "Europe/Istanbul", **FIRST_ONLY)
+
+    assert _save(client, "America/Los_Angeles").json()["time_zone"] == "America/Los_Angeles"

@@ -58,3 +58,14 @@ async def test_update_is_additive_upsert_and_bumps_revision() -> None:
     assert params["time_zone"] == "America/New_York"
     assert params["day_boundary_minutes"] == 270
     assert settings.revision == 3
+
+
+async def test_create_never_touches_a_saved_setting() -> None:
+    session = _Session([None])
+    created = await TimescaleObservatorySettingsRepository().create(
+        session, time_zone="Asia/Kolkata", day_boundary_minutes=0
+    )
+    sql, _ = session.calls[0]
+    assert "ON CONFLICT (owner_id) DO NOTHING" in sql
+    assert "UPDATE" not in sql
+    assert created is None
