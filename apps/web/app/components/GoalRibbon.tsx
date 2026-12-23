@@ -39,11 +39,11 @@ export function GoalRibbon({ tr = english,
   seriesById: Map<string, MetricSeries>;
 } & { tr?: typeof english }) {
   return (
-    <section className="goal-ribbon" aria-label={tr("Focus: {0}", goal.title)}>
+    <section className="goal-ribbon" aria-label={tr("Focus: {0}", tr.label(goal.title))}>
       <div className="goal-ribbon-head">
         <span className="goal-eyebrow">{tr("Focus")}</span>
-        <span className="goal-title">{goal.title}</span>
-        <span className="goal-dir mono">{DIRECTION_LABEL[goal.direction]}</span>
+        <span className="goal-title">{tr.label(goal.title)}</span>
+        <span className="goal-dir mono">{tr.label(DIRECTION_LABEL[goal.direction])}</span>
       </div>
       <div className="goal-metrics">
         {goal.metricIds.map((id) => {
@@ -51,7 +51,7 @@ export function GoalRibbon({ tr = english,
           const name = series?.metric.display_name ?? id.split(".").pop()?.replace(/_/g, " ") ?? id;
           return (
             <a key={id} className="goal-metric" href={`/library/${encodeURIComponent(id)}`}>
-              <span className="goal-metric-name">{name}</span>
+              <span className="goal-metric-name">{tr.label(name)}</span>
               <Spark series={series} />
             </a>
           );

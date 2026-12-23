@@ -8,6 +8,8 @@ is told separately (via :data:`analysis.llm.safety.CRITICAL_THRESHOLDS`)
 to bypass the LLM entirely for safety-critical readings.
 """
 
+from ..portuguese import OUTPUT_INSTRUCTION
+
 SYSTEM_PROMPT: str = """\
 You are the narrator for HealthSave Observatory. A statistics engine has
 already computed the findings below for one person. Turn them into a short,
@@ -57,3 +59,8 @@ The critical-alert path bypasses you. If you are invoked for an insight
 related to a critical-threshold breach, describe the finding factually
 without editorializing, and defer to the static alert text.
 """
+
+
+def system_prompt(language: str = "en") -> str:
+    """The system prompt for one narration language; English is :data:`SYSTEM_PROMPT` itself."""
+    return SYSTEM_PROMPT + OUTPUT_INSTRUCTION if language == "pt-BR" else SYSTEM_PROMPT

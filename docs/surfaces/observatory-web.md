@@ -41,18 +41,20 @@ Everything is driven by the v2 read API, including `/api/v2/metrics` and
 consumes. See [Findings & Body Briefs](findings-and-body-briefs.md) for how
 findings are computed and narrated.
 
-## Brazilian Portuguese preview
-
-To use the dashboard in Brazilian Portuguese, set `HEALTHSAVE_EXPERIMENTAL_LOCALES=1` for the
-`web` service and recreate that service. With Docker Compose, run
-`HEALTHSAVE_EXPERIMENTAL_LOCALES=1 docker compose up -d --no-deps web`
-from the installation directory. Keep the setting in your Compose environment
-to retain the preview when you recreate the service. On the TrueNAS app, open
-**Apps → healthsave-observatory → Edit → Additional Environment Variables**,
-add `HEALTHSAVE_EXPERIMENTAL_LOCALES` with the value `1`, and save.
+## Brazilian Portuguese
 
 Choose **Settings → Language → Português (Brasil)**. The browser remembers
-your choice. Charts, dates, numbers and messages follow that choice.
+your choice. Charts, dates, numbers and messages follow that choice. Up to
+v1.7.0 this needed `HEALTHSAVE_EXPERIMENTAL_LOCALES=1`; since v1.8.0 it does
+not, and a server that has the setting can keep it.
+
+AI briefs are written on the server by scheduled jobs, which cannot see a
+browser's language. To have new briefs written in Brazilian Portuguese, also
+set `NARRATOR_LANGUAGE=pt-BR` for the `api` and `worker` services and recreate
+them. On the TrueNAS app, add it under **Additional Environment Variables** too.
+Briefs already saved stay in the language they were written in. A small local
+model may still answer in English; its reply is then kept in English.
+
 Names from your devices, your own notes and original records stay in
 their source language.
 

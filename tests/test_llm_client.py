@@ -21,6 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import analysis.llm.client as llm_client  # noqa: E402
 from analysis.config import LLMConfig, LLMFallbackEntry  # noqa: E402
 from analysis.egress import Destination, EgressDenied  # noqa: E402
+from analysis.llm import portuguese  # noqa: E402
+from analysis.llm.prompts.base import SYSTEM_PROMPT  # noqa: E402
+from analysis.llm.safety import DISCLAIMER_TEXT  # noqa: E402
 
 
 def _fake_response(
@@ -614,3 +617,72 @@ def test_litellm_import_keeps_operator_price_list_choice(monkeypatch):
 
     llm_client._import_litellm()
     assert os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "False"
+
+
+PT_REPLY = "A média de passos foi de 8.357, uma queda de 9.4% em relação à sua referência."
+SYNTHETIC_PROMPT = "- Steps: average 8,357 from 7 readings; down 9.4%"
+
+
+@pytest.mark.asyncio
+async def test_english_request_and_note_are_unchanged_by_default(monkeypatch):
+    acompletion = AsyncMock(return_value=_fake_response("Steps averaged 8,357, down 9.4%."))
+    _install_fake_litellm(monkeypatch, acompletion)
+
+    result = await llm_client.HealthLLMClient(LLMConfig()).generate_insight(
+        SYNTHETIC_PROMPT, insight_type="daily_briefing"
+    )
+
+    assert acompletion.await_args.kwargs["messages"] == [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": SYNTHETIC_PROMPT},
+    ]
+    assert "Portuguese" not in SYSTEM_PROMPT
+    assert result.narrative == f"Steps averaged 8,357, down 9.4%.\n\n{DISCLAIMER_TEXT}"
+
+
+@pytest.mark.parametrize("insight_type", ["daily_briefing", "weekly_summary"])
+@pytest.mark.asyncio
+async def test_portuguese_reaches_every_candidate_and_keeps_the_figures(monkeypatch, insight_type):
+    acompletion = AsyncMock(side_effect=[RuntimeError("down"), _fake_response(PT_REPLY)])
+    _install_fake_litellm(monkeypatch, acompletion)
+    config = LLMConfig(
+        language="pt-BR", fallback=[LLMFallbackEntry(provider="ollama", model="qwen3:8b")]
+    )
+
+    result = await llm_client.HealthLLMClient(config).generate_insight(
+        SYNTHETIC_PROMPT, insight_type=insight_type
+    )
+
+    assert acompletion.await_count == 2
+    for call in acompletion.await_args_list:
+        system, user = call.kwargs["messages"]
+        assert system["content"] == SYSTEM_PROMPT + portuguese.OUTPUT_INSTRUCTION
+        assert user["content"] == SYNTHETIC_PROMPT  # the findings sent are the same
+    assert result.narrative == (
+        "A média de passos foi de 8.357, uma queda de 9,4% em relação à sua referência.\n\n"
+        + portuguese.DISCLAIMER_TEXT
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_english_reply_to_a_portuguese_request_stays_english(monkeypatch):
+    # "8,357 steps" must not become "8.357 steps" inside English text.
+    acompletion = AsyncMock(return_value=_fake_response("Steps averaged 8,357, down 9.4%."))
+    _install_fake_litellm(monkeypatch, acompletion)
+
+    result = await llm_client.HealthLLMClient(LLMConfig(language="pt-BR")).generate_insight(
+        SYNTHETIC_PROMPT, insight_type="daily_briefing"
+    )
+
+    assert result.narrative == f"Steps averaged 8,357, down 9.4%.\n\n{DISCLAIMER_TEXT}"
+
+
+@pytest.mark.asyncio
+async def test_a_portuguese_reply_the_filter_empties_is_not_stored(monkeypatch):
+    reply = "Isso pode ser um sinal de hipertensão, que precisa de remédio para a sua saúde."
+    _install_fake_litellm(monkeypatch, AsyncMock(return_value=_fake_response(reply)))
+
+    with pytest.raises(llm_client.LLMUnavailableError):
+        await llm_client.HealthLLMClient(LLMConfig(language="pt-BR")).generate_insight(
+            SYNTHETIC_PROMPT, insight_type="daily_briefing"
+        )

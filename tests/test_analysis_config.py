@@ -133,3 +133,20 @@ def test_empty_egress_env_stays_fail_closed(tmp_path, monkeypatch, raw):
     config = load_config(tmp_path / "missing-config.yaml")
     assert config.llm.allow_cloud_egress is False
     assert config.llm.redact_cloud_prompts is True
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("", "en"), ("en", "en"), ("pt-BR", "pt-BR"), (" pt_br ", "pt-BR"), ("klingon", "en")],
+)
+def test_narrator_language_env(tmp_path, monkeypatch, raw, expected):
+    monkeypatch.setenv("NARRATOR_LANGUAGE", raw)
+    assert load_config(tmp_path / "missing-config.yaml").llm.language == expected
+
+
+@pytest.mark.parametrize("raw", ["", "klingon"])
+def test_empty_or_unknown_narrator_language_keeps_the_yaml_value(tmp_path, monkeypatch, raw):
+    monkeypatch.setenv("NARRATOR_LANGUAGE", raw)
+    path = tmp_path / "config.yaml"
+    path.write_text('llm:\n  language: "pt-BR"\n')
+    assert load_config(path).llm.language == "pt-BR"

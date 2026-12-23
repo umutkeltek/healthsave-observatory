@@ -188,7 +188,7 @@ export function WeeklyBriefCard({ tr = english,
         </section>
       )}
 
-      <p className="brief-disclaimer">{BRIEF_NOTE}</p>
+      <p className="brief-disclaimer">{tr.label(BRIEF_NOTE)}</p>
 
       {evidenceHref && (
         <a className="brief-evidence-link" href={evidenceHref}>

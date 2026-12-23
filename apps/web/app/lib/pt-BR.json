@@ -2459,5 +2459,8 @@
   "on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:": "no servidor; ele faz um backup antes. Uma instalação feita por um catálogo de apps, como o do TrueNAS, é atualizada nesse catálogo. Este servidor não consulta ninguém sobre versões novas; a lista está aqui:",
   "Releases and what changed ↗": "Versões e o que mudou ↗",
   "This server tells nobody how it is used. If a number looks wrong, or after a week you want to say what helps and what doesn't, write it here in any language:": "Este servidor não conta a ninguém como é usado. Se um número parecer errado, ou se depois de uma semana você quiser dizer o que ajuda e o que não ajuda, escreva aqui em qualquer idioma:",
-  "Tell how it goes ↗": "Conte como está sendo ↗"
+  "Tell how it goes ↗": "Conte como está sendo ↗",
+  "raising": "aumentar",
+  "lowering": "reduzir",
+  "holding": "manter"
 }

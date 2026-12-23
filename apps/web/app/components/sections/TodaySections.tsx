@@ -220,7 +220,7 @@ export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) 
               <strong>{tr("Set your focus.")}</strong>
               <span className="firstrun-hint">
                 {goal
-                  ? tr("Working toward: {0}. Tap again to change or clear it.", goal.title)
+                  ? tr("Working toward: {0}. Tap again to change or clear it.", tr.label(goal.title))
                   : tr("Pick what you are working toward. Today will orient around it.")}
               </span>
               <FocusGoalPicker active={goal} />
