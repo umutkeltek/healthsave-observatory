@@ -66,6 +66,8 @@ One HealthKit metric batch (the app chunks each metric into batches). Full metri
 ```json
 { "status": "processed", "metric": "heart_rate", "batch": 0, "total_batches": 1, "records": 1 }
 ```
+- **Sleep** (`"metric": "sleep_analysis"`) has no `qty`: each sample is one stage with `startDate`, `endDate` and the stage name in `value` (`Awake`, `REM`, `Core`, `Deep`, `Light`, `Asleep`, `Asleep Unspecified`, `In Bed`, `Unknown`; any letter case). Send a whole night in one batch; `records` counts the sessions it became. Details in [`API.md`](API.md#sleep-samples).
+- **`X-HealthSave-Payload-Hash`** (optional) is `sha256:` plus the lowercase hex SHA-256 of the exact body bytes. Anything else, also a bare hex digest, answers `409` with `error_code: "payload_hash_body_mismatch"` and stores nothing. The same holds for the v2 route.
 - Dedicated tables: `heart_rate, hrv, blood_oxygen, body_temperature, sleep_sessions, workouts, daily_activity`; everything else → `quantity_samples`. Every raw batch is logged to `raw_ingestion_log` before processing (replay trail).
 
 ### `POST /api/v2/apple/batch` — keyed (additive over v1, iOS 1.7.2+)
@@ -125,6 +127,8 @@ The versioned ingest route that addresses Eric Lorenzo Benjamin Jr.'s longitudin
 **Deletion semantics.** Each entry runs **two** SQL updates inside the route transaction: (1) `canonical_observations.status='superseded'` for `source_record_uid = ANY(:uuids) AND status='active'`; (2) `heart_rate` / `hrv` / `blood_oxygen` / `body_temperature` / `sleep_sessions` `.status='superseded'` for `source_uuid = ANY(:uuids) AND status='active'`. The RHR delete+reinsert path is the motivating case.
 
 **Idempotency.** Same `_claim_or_replay_receipt_idempotency` helper as v1; the `Idempotency-Key` header still drives receipt-level replay. Sample identity is governed by `uuid` via `(owner_id, source_uuid, time) WHERE source_uuid IS NOT NULL` on the v1 dedicated tables (hypertables require the partition column) and `source_record_uid` on `canonical_observations`.
+
+**Sleep.** A `sleep_analysis` sample carries `uuid`, `startDate`, `endDate` and the stage name in `value`, without `qty` or `unit`. The stage names are those of the v1 route.
 
 **Headers** (additive over v1): one advisory `X-HealthSave-Schema-Version: 2`. Canonical manifest `contracts/v2-ios-headers.json` (mirrored byte-equal at `ios_app/Tests/HealthSyncTests/Fixtures/v2-ios-headers.json`; enforced by `tests/contract/test_ios_v2_headers_in_sync.py`).
 
