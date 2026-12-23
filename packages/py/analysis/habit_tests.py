@@ -101,8 +101,8 @@ def result_for(metric_id: str) -> Result:
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _most_days(by_source: dict[str, dict[date, float]]) -> dict[date, float]:
-    """The device with the most days.
+def _most_days(by_source: dict[str, dict[date, float]], until: date) -> dict[date, float]:
+    """The device with the most days before ``until``.
 
     Two devices measure the same body differently, so a day averaged over both
     would move when one of them was off. Which device it is depends only on the
@@ -110,7 +110,9 @@ def _most_days(by_source: dict[str, dict[date, float]]) -> dict[date, float]:
     """
     if not by_source:
         return {}
-    return max(by_source.items(), key=lambda item: (len(item[1]), item[0]))[1]
+    return max(by_source.items(), key=lambda item: (sum(day < until for day in item[1]), item[0]))[
+        1
+    ]
 
 
 async def daily_values(
@@ -119,8 +121,13 @@ async def daily_values(
     first: date,
     after_last: date,
     time_basis: AnalyticalTime,
+    *,
+    chosen_before: date | None = None,
 ) -> dict[date, float]:
-    """One value per local day from ``first`` until ``after_last``, from one device."""
+    """One value per local day from ``first`` until ``after_last``, from one device.
+
+    ``chosen_before``: only days before it decide which device that is.
+    """
     from storage.defaults import daily_bucket_query, time_series_query_service
 
     owner = {"owner_id": DEFAULT_OWNER_ID, "workspace_id": DEFAULT_WORKSPACE_ID}
@@ -160,7 +167,7 @@ async def daily_values(
         source: {day: value for day, value in days.items() if first <= day < after_last}
         for source, days in by_source.items()
     }
-    return _most_days(inside)
+    return _most_days(inside, chosen_before or after_last)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -343,8 +350,15 @@ async def finish_if_due(session: Any, now: datetime | None = None) -> bool:
     end = after_test(row)
     if today < end:
         return False
+    # A server that was off can come back weeks later, to a person with a new
+    # device: only the days of the test decide which device is read.
     values = await daily_values(
-        session, row.outcome_metric_id, row.start_date, today + timedelta(days=1), time_basis
+        session,
+        row.outcome_metric_id,
+        row.start_date,
+        today + timedelta(days=1),
+        time_basis,
+        chosen_before=end,
     )
     if today < end + timedelta(days=WAIT_FOR_DATA_DAYS) and not any(day >= end for day in values):
         return False

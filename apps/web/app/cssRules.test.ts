@@ -10,6 +10,26 @@ if (!existsSync(CSS_PATH)) {
 
 const css = readFileSync(CSS_PATH, "utf-8");
 
+// A lost brace hides every rule after it, and the build does not complain.
+test("every rule in the stylesheet is closed", () => {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+  const open: string[] = [];
+  let line = 1;
+  for (const [, before, mark] of text.matchAll(/([^{}]*)([{}])/g)) {
+    line += before.split("\n").length - 1;
+    if (mark === "}") {
+      if (!open.pop()) throw new Error(`globals.css:${line} closes a rule that is not open`);
+      continue;
+    }
+    const parent = open.at(-1);
+    if (parent && !parent.startsWith("@")) {
+      throw new Error(`globals.css:${line} starts a rule inside "${parent}", which is still open`);
+    }
+    open.push(before.split(";").at(-1)!.trim());
+  }
+  expect(open).toEqual([]);
+});
+
 // ── DESIGN.md token rules ─────────────────────────────────────────
 
 const ROOT_TOKENS = new Set([

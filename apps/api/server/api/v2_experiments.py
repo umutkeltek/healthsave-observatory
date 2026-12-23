@@ -204,13 +204,18 @@ def _experiment_view(
             is_complete=prog.is_complete,
             pct=prog.pct,
         )
+    design = row.design
+    if row.lever_metric_id == OWN_HABIT and row.status == "collecting":
+        # What comes next would let the person plan around it.
+        calendar_view = [phase for phase in calendar_view if phase.start <= today]
+        design = design[: len(calendar_view)]
     return ExperimentView(
         id=row.id,
         lever_metric_id=row.lever_metric_id,
         outcome_metric_id=row.outcome_metric_id,
         lever=metric_short(row.lever_metric_id),
         outcome=metric_short(row.outcome_metric_id),
-        design=row.design,
+        design=design,
         block_days=row.block_days,
         start_date=row.start_date,
         hypothesis=row.hypothesis,

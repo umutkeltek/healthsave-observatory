@@ -304,6 +304,18 @@ async def test_an_effect_of_known_size_is_found_and_stored_once(session: AsyncSe
     assert "bpm lower" in status.answer_with_numbers
 
 
+async def test_a_server_that_was_off_still_reads_the_device_of_the_test(
+    session: AsyncSession,
+) -> None:
+    row = await begin(session)
+    await put(session, living_by(row, effect=-5), source="old watch")
+    after = {END + timedelta(days=n): 70.0 for n in range(60)}
+    await put(session, after, source="new watch")
+    assert await habit_tests.finish_if_due(session, noon(END + timedelta(days=60)))
+    done = await tests_.get(session, experiment_id=row.experiment_id)
+    assert done.answer == rule.CHANGED
+
+
 async def test_without_an_effect_the_answer_says_what_could_have_been_seen(
     session: AsyncSession,
 ) -> None:
@@ -398,12 +410,15 @@ async def test_the_export_holds_the_words_and_the_answer(session: AsyncSession) 
     from storage.defaults import export_repository
 
     row = await begin(session)
+    [running] = await export_repository().export_metric_json(session, metric="habit_tests")
+    assert running["drawn_order"] is None
     await put(session, living_by(row, effect=-5))
     await habit_tests.mark_day(session, row, day=START, missed=True, today=START)
     await habit_tests.finish_if_due(session, noon(END))
     exported = (await export_repository().export_all_json(session))["habit_tests"]
     assert len(exported) == 1
     assert exported[0]["habit"] == SECRET
+    assert exported[0]["drawn_order"] == ORDER
     assert exported[0]["missed_days"] == [START.isoformat()]
     assert exported[0]["answer"] == rule.CHANGED
     assert exported[0]["result"]["days_missed"] == 1
@@ -458,12 +473,24 @@ async def test_the_routes_never_show_what_is_still_to_come(
     assert late.value.status_code == 409
 
 
-async def test_a_look_through_the_old_analysis_is_refused(session: AsyncSession) -> None:
+async def test_a_look_through_the_old_analysis_is_refused(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from server.api import v2_experiments
 
+    day = START + timedelta(days=9)
+
+    async def today(_session: AsyncSession) -> date:
+        return day
+
+    monkeypatch.setattr(v2_experiments, "_today", today)
     row = await begin(session)
     with pytest.raises(HTTPException) as refused:
         await v2_experiments.analyze_experiment(row.experiment_id, session)
     assert refused.value.status_code == 409
     listed = await v2_experiments.get_experiment(row.experiment_id, session)
     assert listed.lever == "your own habit"
+    # Ten days in, five of the sixteen sides are known.
+    assert listed.design == ORDER[:5]
+    assert [phase.start for phase in listed.calendar][-1] == START + timedelta(days=8)
+    assert listed.progress.total_days == 32

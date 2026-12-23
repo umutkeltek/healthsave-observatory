@@ -4240,6 +4240,7 @@ label.field-label {
 .habit-form .note {
   margin: 0;
   font-size: var(--fs-sm);
+}
 
 .message-problem {
   margin: 0 0 var(--s4);

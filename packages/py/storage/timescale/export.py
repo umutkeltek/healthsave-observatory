@@ -219,6 +219,13 @@ PRIMARY_METRICS: tuple[str, ...] = (
 )
 
 
+# What to read for a column when it is not the column itself.
+_READ_AS = {
+    # What comes next in a running test would let the person plan around it.
+    "drawn_order": "CASE WHEN ended_at IS NOT NULL THEN drawn_order END AS drawn_order",
+}
+
+
 def _coerce_limit(limit: int | None) -> int:
     if limit is None or limit <= 0:
         return DEFAULT_ROW_LIMIT
@@ -310,7 +317,7 @@ class TimescaleExportRepository:
             params["date_to"] = _bound_end(spec, date_to)
 
         params["limit"] = _coerce_limit(limit)
-        columns = ", ".join(spec.columns)
+        columns = ", ".join(_READ_AS.get(column, column) for column in spec.columns)
         statement = text(
             f"""
             SELECT {columns}

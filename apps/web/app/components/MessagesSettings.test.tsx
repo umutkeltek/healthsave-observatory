@@ -51,7 +51,8 @@ beforeEach(() => {
   clearSwrCache();
   console.warn = () => {};
   view = NOT_SET_UP;
-  process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES = "1";
+  // Portuguese needs no setting.
+  delete process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES;
   globalThis.fetch = (async (url: string) => {
     const at = new URL(String(url));
     if (at.pathname === "/api/v2/owners")
@@ -69,8 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = real.fetch;
   console.warn = real.warn;
-  if (real.locales === undefined) delete process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES;
-  else process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES = real.locales;
+  if (real.locales !== undefined) process.env.HEALTHSAVE_EXPERIMENTAL_LOCALES = real.locales;
   clearSwrCache();
 });
 
