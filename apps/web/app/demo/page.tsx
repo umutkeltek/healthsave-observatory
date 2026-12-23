@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { LocalVaultReceipt, type VaultStep } from "../components/LocalVaultReceipt";
 import { ConsistencyGauge, Hypnogram, StageBreakdown } from "../components/SleepVisuals";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
 import { hasAnyData } from "../lib/load";
 import { recoveryState } from "../lib/recoveryState";
 import {
@@ -157,9 +158,9 @@ export default async function DemoToday() {
   // ─── Compute sleep demo metrics ───────────────────────────────────────
   const sleepTrend = sleepTrends(DEMO_SLEEP_NIGHTS);
   const lastNight = DEMO_SLEEP_NIGHTS[DEMO_SLEEP_NIGHTS.length - 1];
-  const consistency = consistencyScore(sleepTrend);
+  const consistency = consistencyScore(sleepTrend, UTC_TIME_BASIS);
   const debt = sleepDebt(sleepTrend);
-  const { bedDelta, wakeDelta } = bedtimeDelta(sleepTrend);
+  const { bedDelta, wakeDelta } = bedtimeDelta(sleepTrend, UTC_TIME_BASIS);
 
   const durationValues = sleepTrend.durations;
   const sortedDurations = [...durationValues].sort((a, b) => a - b);
@@ -249,7 +250,7 @@ export default async function DemoToday() {
             <div className="sleep-hero-lede">
               <h1>{durationLabel(lastNight.durationMin, tr)}</h1>
               <p className="sleep-hero-meta">
-                {bedtimeLabel(lastNight.bedtime, tr)} → {bedtimeLabel(lastNight.wakeTime, tr)}
+                {bedtimeLabel(lastNight.bedtime, UTC_TIME_BASIS, tr)} → {bedtimeLabel(lastNight.wakeTime, UTC_TIME_BASIS, tr)}
                 {(bedDelta != null || wakeDelta != null) && (
                   <span className="sleep-delta">
                     {" · "}
@@ -260,7 +261,7 @@ export default async function DemoToday() {
                   </span>
                 )}
               </p>
-              <Hypnogram tr={tr} segments={lastNight.segments} />
+              <Hypnogram tr={tr} segments={lastNight.segments} basis={UTC_TIME_BASIS} />
             </div>
             <div className="sleep-hero-side">
               <StageBreakdown tr={tr} night={lastNight} />

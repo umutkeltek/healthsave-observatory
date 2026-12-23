@@ -5,14 +5,12 @@ import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
 import type { Finding, Privacy, Readiness } from "../../lib/api";
-import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import { isNarratorQuiet, type NarratorState, narratorState } from "../../lib/narrator";
 import {
   agoLabel,
   dataState,
   hasAnyData,
   loadReadinessSparklines,
-  safeAnalyticalTime,
   safeCandidates,
   safeExperiments,
   safeFindings,
@@ -25,7 +23,9 @@ import {
   safeSeries,
   safeSeriesMany,
   safeStreams,
+  safeTimeBasis,
 } from "../../lib/load";
+import { timeBasisLabel } from "../../lib/analyticalTime";
 import { recoveryEvidence } from "../../lib/findingPresentation";
 import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
@@ -34,7 +34,7 @@ import { friendlyName } from "../../lib/provenance";
 import { hasOwnerDailyTotalSemantics } from "../../lib/series";
 import { TodayFindings } from "../TodayFindings";
 import { TodayMetricCard } from "../TodayMetricCard";
-import { DEFAULT_TODAY_METRICS, presentTodayDefs, recoveryRecency, findingEvidenceHref, dailyReadings, sleepDurationFromStages, todayReadings, type TodayTrendOption } from "../../lib/todayPresentation";
+import { DEFAULT_TODAY_METRICS, presentTodayDefs, recoveryRecency, findingEvidenceHref, dailyReadings, sleepDurationFromStages, todayKey, todayReadings, type TodayTrendOption } from "../../lib/todayPresentation";
 import { ExperimentsCard } from "../ExperimentsCard";
 import { FocusGoalPicker } from "../FocusGoalPicker";
 import { GoalRibbon } from "../GoalRibbon";
@@ -272,9 +272,10 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
   const state = await dataState();
   if (state !== "data") return <EmptyToday state={state} />;
 
-  const [readiness, findings] = await Promise.all([
+  const [readiness, findings, basis] = await Promise.all([
     safeReadiness(),
     safeFindings(),
+    safeTimeBasis(),
   ]);
   const lastObs = readiness?.last_observation_at;
   const live = !isOldReading(lastObs);
@@ -300,6 +301,7 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
         summary={summary}
         recency={recency}
         computedAt={finding?.created_at}
+        basis={basis}
         evidenceHref={finding ? findingEvidenceHref(finding.id) : undefined}
         unavailable={findings === null}
         byline={[{ lead: tr("Compared with "), strong: tr("your baseline") }]}
@@ -339,21 +341,23 @@ export async function VaultSection() {
 // avoids fetching the same signals once per UI surface.
 const todaySeries30d = cache(async () => {
   const { defs, pinned } = await gridDefs();
-  const [series, stages] = await Promise.all([
+  const [series, stages, basis] = await Promise.all([
     safeSeriesMany(defs.map((metric) => metric.id), "30d"),
     defs.some((metric) => metric.id === "sleep.duration") ? safeSeries("sleep.stage", "30d") : null,
+    safeTimeBasis(),
   ]);
   const displayMap = new Map(series);
   if (defs.some((metric) => metric.id === "sleep.duration") && todayReadings(displayMap.get("sleep.duration") ?? null).length === 0) {
-    const sleep = sleepDurationFromStages(stages);
+    const sleep = sleepDurationFromStages(stages, basis);
     if (sleep) displayMap.set("sleep.duration", sleep);
   }
-  return { defs: presentTodayDefs(defs, pinned, displayMap), pinned, displayMap };
+  return { defs: presentTodayDefs(defs, pinned, displayMap), pinned, displayMap, basis };
 });
 
 async function trendOptions(): Promise<TodayTrendOption[]> {
   const tr = await getPageText();
-  const [{ defs, displayMap }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
+  const [{ defs, displayMap, basis }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
+  const now = new Date().toISOString();
   return defs.map(({ id, title }) => {
     const data = displayMap.get(id) ?? null;
     const readings = todayReadings(data);
@@ -363,7 +367,9 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
     const stream = streams?.find((item) => item.id === latest?.stream_id);
     return {
       id, title, unit: id === "activity.steps" ? "steps" : data?.metric.canonical_unit ?? null,
-      days: dailyReadings(readings), latestAt: latest?.t ?? null,
+      days: dailyReadings(readings, basis), latestAt: latest?.t ?? null,
+      today: todayKey(dailyTotal ? "day-total" : "readings", basis, now),
+      dayLabel: timeBasisLabel(dailyTotal ? { ...basis, day_boundary_minutes: 0 } : basis, tr),
       kind: dailyTotal ? "daily-total" : reconciled ? "nightly" : "daily-median",
       source: dailyTotal ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
         stream ? stream.device_label ?? friendlyName(stream.source_plugin_id) : latest ? tr("One source selected · see full history for provenance") : tr("No source readings available"),
@@ -378,9 +384,8 @@ export function briefSummaryLabel(state: NarratorState, tr = english): string {
 export async function TodayStorySection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [analyticalTime, latest, findings, privacy, narratives, candidates, experiments, trends] =
+  const [latest, findings, privacy, narratives, candidates, experiments, trends, basis] =
     await Promise.all([
-      safeAnalyticalTime(),
       safeLatest(),
       safeFindings(),
       safePrivacy(),
@@ -388,6 +393,7 @@ export async function TodayStorySection() {
       safeCandidates(),
       safeExperiments(),
       trendOptions(),
+      safeTimeBasis(),
     ]);
   // A failed privacy read is "unknown": briefs are not reported as off.
   const narrator = narratorState(privacy);
@@ -398,8 +404,8 @@ export async function TodayStorySection() {
         className="today-story-grid"
         aria-label={tr("Trends and recent changes")}
       >
-        <TodayTrend options={trends} now={new Date().toISOString()} />
-        <TodayFindings tr={tr} findings={findings} basis={analyticalTime ?? UTC_TIME_BASIS} />
+        <TodayTrend options={trends} />
+        <TodayFindings tr={tr} findings={findings} basis={basis} />
       </section>
       <div className="today-secondary">
         {hasBrief ? (
@@ -407,6 +413,7 @@ export async function TodayStorySection() {
             latest={latest}
             narratorOff={narrator === "off"}
             history={narratives ?? []}
+            basis={basis}
           />
         ) : (
           <details className="today-disclosure">
@@ -420,6 +427,7 @@ export async function TodayStorySection() {
               latest={latest}
               narratorOff={narrator === "off"}
               history={narratives ?? []}
+              basis={basis}
             />
           </details>
         )}
@@ -437,7 +445,7 @@ export async function TodayStorySection() {
 export async function SignalsSection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [{ defs: baseDefs, pinned, displayMap }, goal, streams] = await Promise.all([
+  const [{ defs: baseDefs, pinned, displayMap, basis }, goal, streams] = await Promise.all([
     todaySeries30d(),
     getFocusGoal(),
     safeStreams(),
@@ -469,7 +477,7 @@ export async function SignalsSection() {
       </div>
       <div className="today-signal-grid">
         {defs.slice(0, shown).map((metric) => (
-          <TodayMetricCard tr={tr}
+          <TodayMetricCard tr={tr} basis={basis}
             key={metric.id}
             id={metric.id}
             title={metric.title}
@@ -483,7 +491,7 @@ export async function SignalsSection() {
           <summary>{defs.length - shown} {tr("more pinned readings")}</summary>
           <div className="today-signal-grid">
             {defs.slice(shown).map((metric) => (
-              <TodayMetricCard tr={tr}
+              <TodayMetricCard tr={tr} basis={basis}
                 key={metric.id}
                 id={metric.id}
                 title={metric.title}

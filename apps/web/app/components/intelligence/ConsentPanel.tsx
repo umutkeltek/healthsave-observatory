@@ -1,12 +1,13 @@
 "use client";
 import { usePageText } from "../I18nProvider";
 
+import { type AnalyticalTimeBasis, localDate } from "../../lib/analyticalTime";
 import type { IntelligenceView } from "../../lib/api";
 import type { IntelligenceForm } from "./useIntelligenceForm";
 
 // Cloud egress consent - deliberately separate from saving a provider:
 // entering a key is configuration, this card is the explicit opt-in.
-export function ConsentPanel({ form, view }: { form: IntelligenceForm; view: IntelligenceView }) {
+export function ConsentPanel({ form, view, basis }: { form: IntelligenceForm; view: IntelligenceView; basis: AnalyticalTimeBasis }) {
   const tr = usePageText();
   const granted = view.consent.granted;
   return (
@@ -15,7 +16,7 @@ export function ConsentPanel({ form, view }: { form: IntelligenceForm; view: Int
       {granted ? (
         <>
           <div className="consent-state ok">
-            {tr("✓ Granted")}{view.consent.at ? tr(" on {0}", tr.date(view.consent.at.slice(0, 10))) : ""}{tr(". Redacted findings may be sent to your cloud provider.")}
+            {tr("✓ Granted")}{view.consent.at ? tr(" on {0}", localDate(view.consent.at, basis, tr)) : ""}{tr(". Redacted findings may be sent to your cloud provider.")}
           </div>
           <button
             type="button"

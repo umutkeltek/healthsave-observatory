@@ -3,6 +3,7 @@ import { usePageText } from "./I18nProvider";
 
 import { useState } from "react";
 
+import { type AnalyticalTimeBasis, calendarDayKey } from "../lib/analyticalTime";
 import type { ExportMetricInfo } from "../lib/api";
 
 // Take-your-data-out card for /data: pick a metric, format, and window, then
@@ -18,17 +19,14 @@ const WINDOWS = [
   { value: "all", label: "Everything" },
 ];
 
-function dayLabel(iso: string | null): string {
-  return iso ? iso.slice(0, 10) : "-";
-}
-
 // Server-enforced per-request ceiling (SECURITY-004, ORDER BY time DESC) -
 // disclose it whenever a metric holds more, or "rows on host" overpromises
 // what one download actually contains.
 const ROW_CAP = 100_000;
 
-export function ExportCard({ metrics }: { metrics: ExportMetricInfo[] | null }) {
+export function ExportCard({ metrics, basis }: { metrics: ExportMetricInfo[] | null; basis: AnalyticalTimeBasis }) {
   const tr = usePageText();
+  const dayLabel = (iso: string | null) => (iso && calendarDayKey(iso, basis)) || "-";
   const available = (metrics ?? []).filter((m) => m.count > 0);
   const [metric, setMetric] = useState<string>(available[0]?.metric ?? "all");
   const [format, setFormat] = useState<"csv" | "json">("csv");

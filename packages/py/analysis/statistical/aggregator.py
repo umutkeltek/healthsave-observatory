@@ -10,7 +10,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from contracts.analytical_time import analytical_day, analytical_window
+
 from ..types import PeriodSummary
+from .metric_days import AnalyticalTimeReader, metric_window, unsaved_analytical_time
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -43,9 +46,15 @@ _BASELINE_DAYS = 30
 class DataAggregator:
     """Produce LLM-digestible period summaries from metric windows."""
 
-    def __init__(self, summarize_metric_window: MetricWindowSummarizer) -> None:
+    def __init__(
+        self,
+        summarize_metric_window: MetricWindowSummarizer,
+        *,
+        analytical_time: AnalyticalTimeReader = unsaved_analytical_time,
+    ) -> None:
         """Store a fetcher returning avg/min/max/count for one metric window."""
         self._summarize_metric_window = summarize_metric_window
+        self._analytical_time = analytical_time
 
     async def summarize_period(
         self,
@@ -53,8 +62,9 @@ class DataAggregator:
         days: int = 1,
         *,
         metrics: Sequence[str] | None = None,
+        now: datetime | None = None,
     ) -> PeriodSummary:
-        """Summarize the ``days``-back window into a structured :class:`PeriodSummary`.
+        """Summarize the last ``days`` whole local days into a :class:`PeriodSummary`.
 
         For each metric in ``metrics`` (default :data:`_DEFAULT_SUMMARY_METRICS`)
         compute window avg/min/max/count and a %-deviation against the 30-day
@@ -63,17 +73,22 @@ class DataAggregator:
         same short-circuit the HR/HRV path used.
         """
         metric_ids = tuple(metrics) if metrics is not None else _DEFAULT_SUMMARY_METRICS
-        end = datetime.now(tz=UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        start = end - timedelta(days=days)
-        baseline_start = end - timedelta(days=_BASELINE_DAYS)
+        time_basis = await self._analytical_time()
+        today = analytical_day(now or datetime.now(tz=UTC), time_basis)
+        first = today - timedelta(days=days)
+        baseline_first = today - timedelta(days=_BASELINE_DAYS)
 
         summarized: dict[str, dict[str, Any]] = {}
         for metric_id in metric_ids:
-            window = await self._summarize_metric_window(metric_id, start, end)
+            window = await self._summarize_metric_window(
+                metric_id, *metric_window(metric_id, first, today, time_basis)
+            )
             if window["count"] == 0:
                 continue
 
-            baseline = await self._summarize_metric_window(metric_id, baseline_start, start)
+            baseline = await self._summarize_metric_window(
+                metric_id, *metric_window(metric_id, baseline_first, first, time_basis)
+            )
             delta_pct: float | None = None
             if baseline["count"] > 0 and baseline["avg"]:
                 delta_pct = ((window["avg"] - baseline["avg"]) / baseline["avg"]) * 100
@@ -87,6 +102,7 @@ class DataAggregator:
                 "delta_pct_vs_baseline": delta_pct,
             }
 
+        start, end = analytical_window(first, today, time_basis)
         return PeriodSummary(
             period=period,
             period_start=start,

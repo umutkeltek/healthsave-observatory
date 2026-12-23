@@ -9,7 +9,7 @@ import { MultiSeriesChart, type ChartSeries } from "../MultiSeriesChart";
 import { type Delta, groupBySource, groupByStream, periodSplit } from "../../lib/analytics";
 import type { MetricSeries, SeriesPoint, StreamView } from "../../lib/api";
 import { comparability } from "../../lib/healthOpinion";
-import { safeMetrics, safeSeriesRead, safeStreams } from "../../lib/load";
+import { safeMetrics, safeSeriesRead, safeStreams, safeTimeBasis } from "../../lib/load";
 import { rangeLabel } from "../../lib/ranges";
 
 export const COMPARE_RANGES = ["7d", "30d", "90d", "1y", "all"];
@@ -52,7 +52,7 @@ export async function CompareSection({
   range: string;
 }) {
   const tr = await getPageText();
-  const [metrics, streams] = await Promise.all([safeMetrics(), safeStreams()]);
+  const [metrics, streams, timeBasis] = await Promise.all([safeMetrics(), safeStreams(), safeTimeBasis()]);
   const all = metrics ?? [];
   const metricId = metricSel || all[0]?.id || null;
   const streamLabels = new Map<string, string>(
@@ -181,7 +181,7 @@ export async function CompareSection({
             {tr.label(series.metric.display_name)}
             {` · ${tr.label(rangeLabel(range))}`}
           </div>
-          <MultiSeriesChart tr={tr} series={chart} unit={unit || null} dateDomain={dateDomain} />
+          <MultiSeriesChart tr={tr} series={chart} unit={unit || null} dateDomain={dateDomain} basis={timeBasis} />
         </article>
       </section>
 

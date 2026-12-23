@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import { pageText } from "./pageText";
 import type { LabAssessment, LabGap, LabResult } from "./api";
 import {
@@ -13,6 +14,7 @@ import {
   labValue,
   reportRange,
   reportValue,
+  specimenDate,
   streakSentence,
 } from "./labs";
 
@@ -92,17 +94,39 @@ describe("labs copy", () => {
     expect(bandTone("no_range")).toBe("none");
   });
 
+  test("a result dated by day keeps its date, one with a time takes the date at home", () => {
+    const dated = result({ specimen_at: "2026-09-17T00:00:00Z" });
+    const timed = result({ specimen_at: "2026-09-08T05:50:00Z", date_only: false });
+    for (const [time_zone, day] of [
+      ["America/Los_Angeles", "Sep 7, 2026"],
+      ["Europe/Istanbul", "Sep 8, 2026"],
+      ["Asia/Kolkata", "Sep 8, 2026"],
+    ]) {
+      const basis = { time_zone, day_boundary_minutes: 0 };
+      expect(specimenDate(dated, basis)).toBe("Sep 17, 2026");
+      expect(specimenDate(timed, basis)).toBe(day);
+      expect(
+        changeSentence(assessment({}), { display_unit: "ng/mL", results: [timed, dated] }, basis),
+      ).toBe(`Down 5 ng/mL (−20.83%) since ${day}.`);
+    }
+  });
+
   test("change sentence names the other lab and withheld reasons", () => {
-    expect(changeSentence(assessment({ previous_from_other_lab: true }), "ng/mL")).toBe(
+    const marker = {
+      display_unit: "ng/mL",
+      results: [result({ specimen_at: "2026-09-08T05:50:00Z", date_only: false })],
+    };
+    expect(changeSentence(assessment({ previous_from_other_lab: true }), marker, UTC_TIME_BASIS)).toBe(
       "Down 5 ng/mL (−20.83%) since Sep 8, 2026; the earlier result is from another lab.",
     );
-    expect(changeSentence(assessment({ change: null, direction: null, change_withheld: "first result" }), "ng/mL")).toBe(
+    expect(changeSentence(assessment({ change: null, direction: null, change_withheld: "first result" }), marker, UTC_TIME_BASIS)).toBe(
       "First result for this marker.",
     );
     expect(
       changeSentence(
         assessment({ change: null, direction: null, change_withheld: "the two results use different units" }),
-        "ng/mL",
+        marker,
+        UTC_TIME_BASIS,
       ),
     ).toBe("No change shown: the two results use different units.");
   });

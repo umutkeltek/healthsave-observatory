@@ -6,12 +6,15 @@ routes are exercised on the same shapes an import writes.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 import server
+from contracts.analytical_time import AnalyticalTime
 from fastapi.testclient import TestClient
 from normalization.labs import parse_lab_csv
 from server.api import deps, v2_labs
@@ -69,6 +72,7 @@ class _Observations:
 
     def __init__(self, enabled=True):
         self.enabled = enabled
+        self.hourly = False
         self.calls: list[tuple[str, datetime, datetime]] = []
 
     async def query_series(self, session, *, metric_id, start, end, **_kwargs):
@@ -76,20 +80,25 @@ class _Observations:
         if not self.enabled or metric_id != "vital.resting_heart_rate":
             return []
         value = 64.0 if end.year == 2026 and end.month >= 9 else 60.0
-        days = int((end - start).days)
+        first, step = (0, 1) if self.hourly else (6, 24)
+        hours = range(first, (end - start).days * 24, step)
         return [
             SeriesPoint(
-                t=start + timedelta(days=offset, hours=6),
-                interval_end=start + timedelta(days=offset, hours=6),
-                value=value + (offset % 2),
+                t=start.astimezone(UTC) + timedelta(hours=offset),
+                interval_end=start.astimezone(UTC) + timedelta(hours=offset),
+                value=value + (offset // 24 % 2),
                 code=None,
                 unit="bpm",
                 source_id="s",
                 confidence=None,
                 stream_id=WATCH,
             )
-            for offset in range(days)
+            for offset in hours
         ]
+
+
+async def _saved_time(_session):
+    return AnalyticalTime()
 
 
 async def _list_streams(_session, _owner, **_kwargs):
@@ -108,6 +117,7 @@ def observations(monkeypatch):
     fake = _Observations()
     monkeypatch.setattr(v2_labs, "observation_repository", fake)
     monkeypatch.setattr(v2_labs.registry, "list_streams", _list_streams)
+    monkeypatch.setattr(v2_labs, "saved_analytical_time", _saved_time)
     return fake
 
 
@@ -262,6 +272,55 @@ def test_cross_match_card_reads_one_wearable_stream_before_each_draw(client, obs
     assert len(observations.calls) == 4  # one bounded window per draw
 
 
+ZONES = ["America/Los_Angeles", "Europe/Istanbul", "Asia/Kolkata"]
+
+
+def _save_zone(monkeypatch, zone):
+    async def saved(_session):
+        return AnalyticalTime(zone, 0)
+
+    monkeypatch.setattr(v2_labs, "saved_analytical_time", saved)
+
+
+@pytest.mark.parametrize("zone", ZONES)
+def test_a_draw_dated_by_day_keeps_its_date_and_thirty_days_at_home(
+    client, observations, monkeypatch, zone
+):
+    _save_zone(monkeypatch, zone)
+    observations.hourly = True
+    card = client.get("/api/v2/labs/2276-4").json()["cross_match"]["card"]
+    assert card["current_window"]["label"] == "30 days before the 2026-09-17 draw"
+    assert "(2026-03-10 to 2026-09-17)" in card["claim"]
+    # A window cut at midnight UTC would reach into a 31st day at home.
+    assert card["current_window"]["n"] == 30
+    start, end = observations.calls[-1][1:]
+    assert start == datetime(2026, 8, 18, tzinfo=ZoneInfo(zone))
+    assert end == datetime(2026, 9, 17, tzinfo=ZoneInfo(zone))
+
+
+@pytest.mark.parametrize(
+    ("zone", "day"),
+    [
+        ("America/Los_Angeles", "2026-09-07"),
+        ("Europe/Istanbul", "2026-09-08"),
+        ("Asia/Kolkata", "2026-09-08"),
+    ],
+)
+def test_a_draw_with_a_time_takes_its_date_at_home(client, repo, monkeypatch, zone, day):
+    """05:50 UTC on 8 September is still the evening of the 7th in Los Angeles."""
+    _save_zone(monkeypatch, zone)
+    repo.rows = [row for row in repo.rows if row.specimen_at.date() != date(2026, 9, 17)]
+    card = client.get("/api/v2/labs/2276-4").json()["cross_match"]["card"]
+    assert card["current_window"]["label"] == f"30 days before the {day} draw"
+
+
+def test_a_draw_in_the_first_year_of_the_calendar_still_opens(client, repo, monkeypatch):
+    _save_zone(monkeypatch, "America/Los_Angeles")
+    first = min(repo.rows, key=lambda row: row.specimen_at)
+    repo.rows.append(replace(first, id=UUID(int=7), specimen_at=datetime(1, 1, 1, tzinfo=UTC)))
+    assert client.get(f"/api/v2/labs/{first.loinc_code}").status_code == 200
+
+
 def test_no_wearable_data_gives_a_reason_not_a_card(client, observations) -> None:
     observations.enabled = False
     match = client.get("/api/v2/labs/718-7").json()["cross_match"]
@@ -276,8 +335,6 @@ def test_unpaired_markers_have_no_cross_match(client) -> None:
 
 
 def test_route_preserves_unit_uncertainty_in_all_read_models():
-    from dataclasses import replace
-
     row = replace(
         _sample_rows()[0], quality_flags=("unit_unreconciled",), canonical_unit="unverified"
     )

@@ -26,6 +26,7 @@ from storage.timescale.experiments import default_repository as _experiment_repo
 from storage.timescale.export import default_export_repository as _export_repository
 from storage.timescale.observations import CanonicalObservationRepository
 from storage.timescale.observatory_settings import default_repository as _observatory_settings
+from storage.timescale.observatory_settings import saved_analytical_time
 from storage.timescale.sync_receipts import default_repository as _sync_receipt_repository
 
 _time_series_query_service = CanonicalObservationRepository()
@@ -80,6 +81,7 @@ __all__ = [
     "observation_repository",
     "observatory_settings_reader",
     "readiness_repository",
+    "saved_analytical_time",
     "sync_receipt_repository",
     "time_series_query_service",
 ]

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MobilityCard } from "./MobilityCard";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
 import type { MetricSeries } from "../lib/api";
 
 function makeSeries(metricId: string, points: { t: string; value: number | null }[]): MetricSeries {
@@ -34,6 +35,7 @@ describe("MobilityCard", () => {
   test("renders an empty card when no series has data", () => {
     const html = renderToStaticMarkup(
       <MobilityCard
+        basis={UTC_TIME_BASIS}
         seriesByMetric={{
           "vital.walking_heart_rate_average": null,
           "mobility.walking_speed": null,
@@ -49,6 +51,7 @@ describe("MobilityCard", () => {
   test("renders the latest value for each walking metric", () => {
     const html = renderToStaticMarkup(
       <MobilityCard
+        basis={UTC_TIME_BASIS}
         seriesByMetric={{
           "vital.walking_heart_rate_average": makeSeries("vital.walking_heart_rate_average", [
             { t: "2026-07-22T10:00:00Z", value: 72 },
@@ -79,6 +82,7 @@ describe("MobilityCard", () => {
   test("treats missing walking-HR data without crashing the rest of the card", () => {
     const html = renderToStaticMarkup(
       <MobilityCard
+        basis={UTC_TIME_BASIS}
         seriesByMetric={{
           "vital.walking_heart_rate_average": null,
           "mobility.walking_speed": makeSeries("mobility.walking_speed", [

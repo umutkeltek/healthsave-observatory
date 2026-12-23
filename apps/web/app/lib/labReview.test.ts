@@ -39,9 +39,16 @@ test("manual rows work on LAN HTTP without secure-context randomUUID", () => {
   }
 });
 
-test("sample timestamps disclose UTC while date-only reports keep their calendar date", () => {
-  expect(reportSpecimenDate("2026-01-02T00:30:00+03:00", [])).toBe("2026-01-01 21:30:00 UTC");
-  expect(reportSpecimenDate("2026-01-02T00:00:00Z", ["date_only"])).toBe("2026-01-02");
+test("a sample with a time shows the clock at home, one dated by day keeps its calendar date", () => {
+  for (const [time_zone, timed] of [
+    ["America/Los_Angeles", "Jan 1, 2026, 13:30"],
+    ["Europe/Istanbul", "Jan 2, 2026, 00:30"],
+    ["Asia/Kolkata", "Jan 2, 2026, 03:00"],
+  ]) {
+    const basis = { time_zone, day_boundary_minutes: 0 };
+    expect(reportSpecimenDate("2026-01-02T00:30:00+03:00", [], basis)).toBe(timed);
+    expect(reportSpecimenDate("2026-01-02T00:00:00Z", ["date_only"], basis)).toBe("Jan 2, 2026");
+  }
 });
 
 test("a refused result names the field as the form does", () => {

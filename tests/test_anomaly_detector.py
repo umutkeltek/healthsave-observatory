@@ -394,11 +394,11 @@ def _resting(last_day: datetime, latest: float, *, days: int = 30):
 
 @pytest.mark.asyncio
 async def test_resting_heart_rate_far_above_the_usual_is_flagged():
-    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
-    today = now.replace(hour=0, minute=3)
-    source = _AnomalyDataSource(resting=_resting(today, 75.0))
+    midnight = datetime(2026, 12, 23, tzinfo=UTC)
+    yesterday = midnight - timedelta(hours=23, minutes=57)
+    source = _AnomalyDataSource(resting=_resting(yesterday, 75.0))
 
-    anomalies = await AnomalyDetector(source, _config()).detect(end_at=now)
+    anomalies = await AnomalyDetector(source, _config()).detect(end_at=midnight)
 
     assert [(a.metric, a.direction, a.severity) for a in anomalies] == [
         ("resting_heart_rate", "up", "alert")
@@ -409,20 +409,20 @@ async def test_resting_heart_rate_far_above_the_usual_is_flagged():
 
 @pytest.mark.asyncio
 async def test_resting_heart_rate_inside_the_usual_range_stays_quiet():
-    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
-    source = _AnomalyDataSource(resting=_resting(now.replace(hour=0), 60.0))
+    midnight = datetime(2026, 12, 23, tzinfo=UTC)
+    source = _AnomalyDataSource(resting=_resting(midnight - timedelta(days=1), 60.0))
 
-    assert await AnomalyDetector(source, _config()).detect(end_at=now) == []
+    assert await AnomalyDetector(source, _config()).detect(end_at=midnight) == []
 
 
 @pytest.mark.asyncio
 async def test_resting_heart_rate_waits_for_fourteen_earlier_days():
-    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
-    today = now.replace(hour=0)
+    midnight = datetime(2026, 12, 23, tzinfo=UTC)
+    yesterday = midnight - timedelta(days=1)
 
     async def flagged(days: int) -> int:
-        source = _AnomalyDataSource(resting=_resting(today, 75.0, days=days))
-        return len(await AnomalyDetector(source, _config()).detect(end_at=now))
+        source = _AnomalyDataSource(resting=_resting(yesterday, 75.0, days=days))
+        return len(await AnomalyDetector(source, _config()).detect(end_at=midnight))
 
     assert await flagged(13) == 0
     assert await flagged(14) == 1

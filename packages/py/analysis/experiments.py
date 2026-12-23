@@ -27,14 +27,15 @@ from __future__ import annotations
 import logging
 import statistics
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
-from contracts.analytical_time import AnalyticalTime, analytical_day
+from contracts.analytical_time import AnalyticalTime
 
 from .statistical import experiment_readiness as readiness
 from .statistical import experiments as stats
+from .statistical.metric_days import metric_day, metric_window
 
 if TYPE_CHECKING:
     from storage.ports import ExperimentRepository, TimeSeriesQueryService
@@ -66,11 +67,6 @@ def _default_experiment_repository() -> ExperimentRepository:
     from storage.defaults import experiment_repository
 
     return experiment_repository()
-
-
-def _midnight(d: date) -> datetime:
-    """UTC midnight at the start of ``d`` — the half-open bounds the series SQL wants."""
-    return datetime(d.year, d.month, d.day, tzinfo=UTC)
 
 
 def _pc_dict(pc: stats.PhaseComparison) -> dict[str, Any]:
@@ -137,24 +133,20 @@ class ExperimentRunner:
     async def _time_basis(self, session) -> AnalyticalTime:
         if self.analytical_time is not None:
             return self.analytical_time
-        from storage.timescale.observatory_settings import default_repository
+        from storage.timescale.observatory_settings import saved_analytical_time
 
-        settings = await default_repository.get(session)
-        return (
-            AnalyticalTime(settings.time_zone, settings.day_boundary_minutes)
-            if settings
-            else AnalyticalTime()
-        )
+        return await saved_analytical_time(session)
 
     async def _series(
         self,
         session,
         metric_id: str,
-        start: datetime,
-        end: datetime,
+        first: date,
+        after_last: date,
         time_basis: AnalyticalTime,
     ) -> dict[date, float]:
-        """``{day: daily_mean}`` for a metric over ``[start, end)`` via the time-series port."""
+        """``{day: daily_mean}`` for a metric's local days via the time-series port."""
+        start, end = metric_window(metric_id, first, after_last, time_basis)
         rows = await self.time_series.query_series(
             session,
             owner_id=DEFAULT_OWNER_ID,
@@ -175,7 +167,7 @@ class ExperimentRunner:
             t = getattr(row, "t", None)
             if value is None or t is None:
                 continue
-            day = analytical_day(t, time_basis) if isinstance(t, datetime) else t
+            day = metric_day(metric_id, t, time_basis) if isinstance(t, datetime) else t
             values_by_day.setdefault(day, []).append(float(value))
         return {day: statistics.fmean(values) for day, values in values_by_day.items()}
 
@@ -207,16 +199,16 @@ class ExperimentRunner:
         there isn't enough overlapping history to compare high- vs low-lever days
         (nothing is written).
         """
-        end_dt = _midnight(as_of + timedelta(days=1))  # include today
-        start_dt = end_dt - timedelta(days=lookback_days)
+        after_last = as_of + timedelta(days=1)  # include today
+        first = after_last - timedelta(days=lookback_days)
 
         async with self.session_factory() as session:
             time_basis = await self._time_basis(session)
             outcome = await self._series(
-                session, experiment.outcome_metric_id, start_dt, end_dt, time_basis
+                session, experiment.outcome_metric_id, first, after_last, time_basis
             )
             lever = await self._series(
-                session, experiment.lever_metric_id, start_dt, end_dt, time_basis
+                session, experiment.lever_metric_id, first, after_last, time_basis
             )
 
             pc = stats.analyze_median_split(outcome, lever)
@@ -268,16 +260,15 @@ class ExperimentRunner:
 
         # Read only within the window, up to and including today.
         effective_end = window_end if prog.is_complete else (as_of + timedelta(days=1))
-        start_dt = _midnight(window_start)
-        end_dt = _midnight(min(window_end, effective_end))
+        after_last = min(window_end, effective_end)
 
         async with self.session_factory() as session:
             time_basis = await self._time_basis(session)
             outcome = await self._series(
-                session, experiment.outcome_metric_id, start_dt, end_dt, time_basis
+                session, experiment.outcome_metric_id, window_start, after_last, time_basis
             )
             lever = await self._series(
-                session, experiment.lever_metric_id, start_dt, end_dt, time_basis
+                session, experiment.lever_metric_id, window_start, after_last, time_basis
             )
 
             pc = stats.analyze_abab(outcome, calendar)

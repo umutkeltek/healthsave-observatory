@@ -198,8 +198,8 @@ function HeadlineItem({ tr = english, headline }: { headline: YearHeadline } & {
   );
 }
 
-function Intro({ tr = english, year }: { year: number } & { tr?: typeof english }) {
-  const { previous, next } = neighbourYears(year);
+function Intro({ tr = english, year, thisYear }: { year: number; thisYear: number } & { tr?: typeof english }) {
+  const { previous, next } = neighbourYears(year, thisYear);
   return (
     <div className="prov-intro yr-intro">
       <div className="yr-intro-head">
@@ -218,11 +218,13 @@ function Intro({ tr = english, year }: { year: number } & { tr?: typeof english 
 
 export function YearView({ tr = english,
   year,
+  thisYear,
   summary,
   options,
   notStarted = false,
 }: {
   year: number;
+  thisYear: number;
   summary: YearInHealth | null;
   options: CardOptions;
   notStarted?: boolean;
@@ -230,7 +232,7 @@ export function YearView({ tr = english,
   if (notStarted) {
     return (
       <>
-        <Intro tr={tr} year={year} />
+        <Intro tr={tr} year={year} thisYear={thisYear} />
         <p className="card yr-empty">
           {year} {tr("has not started yet in your time zone. The view follows the time zone and day start in Settings.")}
         </p>
@@ -240,7 +242,7 @@ export function YearView({ tr = english,
   if (!summary) {
     return (
       <>
-        <Intro tr={tr} year={year} />
+        <Intro tr={tr} year={year} thisYear={thisYear} />
         <p className="card yr-empty">
           {tr("The Observatory API did not answer, so this year cannot be shown right now. A large record can take a while the first time; reload in a minute.")}
         </p>
@@ -259,7 +261,7 @@ export function YearView({ tr = english,
 
   return (
     <>
-      <Intro tr={tr} year={year} />
+      <Intro tr={tr} year={year} thisYear={thisYear} />
 
       <section className="yr-summary card" aria-label={tr("The year at a glance")}>
         <ul className="yr-headlines yr-headlines-record">

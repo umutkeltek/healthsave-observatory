@@ -6,6 +6,7 @@ import type { AnalyticalTimeSettings } from "../lib/api";
 import { updateAnalyticalTimeAction } from "../lib/actions";
 import { dictionaries, fillTemplate, type Dictionary } from "../lib/i18n";
 import { runAction } from "../lib/session";
+import { browserTimeZone, browserTimeZones } from "../lib/zoneName";
 
 const FALLBACK_ZONES = [
   "Europe/Istanbul",
@@ -75,10 +76,20 @@ export function AnalyticalTimeSettingsForm({ initial, copy = dictionaries.en.ana
   const [status, setStatus] = useState<TimeBasisSaveStatus | null>(null);
   const [browserZone, setBrowserZone] = useState("");
   const [supported, setSupported] = useState(FALLBACK_ZONES);
+  const [shown, setShown] = useState(initial);
+
+  // The setting changed while the form was open (the first visit saves the
+  // browser's zone). What the person has not touched follows it, so the next
+  // save cannot put the old value back.
+  if (shown.revision !== initial.revision) {
+    setShown(initial);
+    if (timeZone === shown.time_zone) setTimeZone(initial.time_zone);
+    if (boundary === shown.day_boundary_minutes) setBoundary(initial.day_boundary_minutes);
+  }
 
   useEffect(() => {
-    setBrowserZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    if (Intl.supportedValuesOf) setSupported(Intl.supportedValuesOf("timeZone"));
+    setBrowserZone(browserTimeZone());
+    setSupported(browserTimeZones() ?? FALLBACK_ZONES);
   }, []);
 
   const zones = timeZones(initial.time_zone, browserZone, supported);

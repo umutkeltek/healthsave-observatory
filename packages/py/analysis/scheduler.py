@@ -18,13 +18,26 @@ enabled:
 APScheduler is imported inside ``start()`` so module import stays cheap
 for pytest collection (``AsyncIOScheduler()`` constructed at import time
 can fail on Python 3.12+ when no event loop is running).
+
+The cron lines are read in the time zone the person saved, so "6:00" is six in
+the morning at home. The worker calls ``use_zone`` when the setting changes.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, tzinfo
 
 log = logging.getLogger("healthsave.analysis")
+
+
+def still_needed(planned: datetime, first_in_new_zone: datetime) -> bool:
+    """Whether a run planned before the zone changed has to stay.
+
+    In the new zone today's hour may be over already; without the planned run
+    that day would go without one. On the same local day the new run replaces it.
+    """
+    return planned.astimezone(first_in_new_zone.tzinfo).date() < first_in_new_zone.date()
 
 
 class AnalysisScheduler:
@@ -40,117 +53,68 @@ class AnalysisScheduler:
         self.engine = engine
         self.config = config
         self.scheduler = None
+        self._zone: tzinfo | None = None
+        self._crons: dict[str, str] = {}
 
-    def start(self) -> None:
+    def start(self, zone: tzinfo | None = None) -> None:
         """Construct + start AsyncIOScheduler and register enabled jobs.
+
+        ``zone`` is the saved time zone; None means the server's own clock.
 
         No-ops (and logs) when all analysis jobs are disabled so Docker
         users who want the API but not the scheduler can disable them in
         ``config.yaml``.
         """
-        daily = self.config.analysis.daily_briefing
-        anomaly = self.config.analysis.anomaly_detection
-        trend = self.config.analysis.trend_analysis
-        correlation = self.config.analysis.correlation_analysis
-        weekly = self.config.analysis.weekly_summary
-        recovery = self.config.analysis.recovery
-
-        if not (
-            daily.enabled
-            or anomaly.enabled
-            or trend.enabled
-            or correlation.enabled
-            or weekly.enabled
-            or recovery.enabled
-        ):
+        analysis = self.config.analysis
+        jobs = {
+            "daily_briefing": (analysis.daily_briefing, "run_daily_briefing"),
+            "anomaly_check": (analysis.anomaly_detection, "run_anomaly_check"),
+            "trend_analysis": (analysis.trend_analysis, "run_trend_analysis"),
+            "correlation_analysis": (analysis.correlation_analysis, "run_correlation_analysis"),
+            "weekly_summary": (analysis.weekly_summary, "run_weekly_summary"),
+            "recovery_check": (analysis.recovery, "run_recovery_check"),
+        }
+        enabled = {job_id: job for job_id, job in jobs.items() if job[0].enabled}
+        if not enabled:
             log.info("all analysis jobs disabled; scheduler not starting")
             return
 
         from apscheduler.schedulers.asyncio import AsyncIOScheduler
-        from apscheduler.triggers.cron import CronTrigger
+
+        from analysis.home_cron import HomeCron
 
         self.scheduler = AsyncIOScheduler()
-
-        if daily.enabled:
+        self._zone = zone
+        for job_id, (settings, run) in enabled.items():
+            self._crons[job_id] = settings.cron
             self.scheduler.add_job(
-                self.engine.run_daily_briefing,
-                CronTrigger.from_crontab(daily.cron),
-                id="daily_briefing",
+                getattr(self.engine, run),
+                HomeCron(settings.cron, zone),
+                id=job_id,
                 max_instances=1,
                 coalesce=True,
                 # Another run of the type in progress (a trigger route's):
                 # skip this tick, do not queue behind it.
                 kwargs={"skip_if_busy": True},
             )
-            log.info("registered daily_briefing cron=%s", daily.cron)
-
-        if anomaly.enabled:
-            self.scheduler.add_job(
-                self.engine.run_anomaly_check,
-                CronTrigger.from_crontab(anomaly.cron),
-                id="anomaly_check",
-                max_instances=1,
-                coalesce=True,
-                # Another run of the type in progress (a trigger route's):
-                # skip this tick, do not queue behind it.
-                kwargs={"skip_if_busy": True},
-            )
-            log.info("registered anomaly_check cron=%s", anomaly.cron)
-
-        if trend.enabled:
-            self.scheduler.add_job(
-                self.engine.run_trend_analysis,
-                CronTrigger.from_crontab(trend.cron),
-                id="trend_analysis",
-                max_instances=1,
-                coalesce=True,
-                # Another run of the type in progress (a trigger route's):
-                # skip this tick, do not queue behind it.
-                kwargs={"skip_if_busy": True},
-            )
-            log.info("registered trend_analysis cron=%s", trend.cron)
-
-        if correlation.enabled:
-            self.scheduler.add_job(
-                self.engine.run_correlation_analysis,
-                CronTrigger.from_crontab(correlation.cron),
-                id="correlation_analysis",
-                max_instances=1,
-                coalesce=True,
-                # Another run of the type in progress (a trigger route's):
-                # skip this tick, do not queue behind it.
-                kwargs={"skip_if_busy": True},
-            )
-            log.info("registered correlation_analysis cron=%s", correlation.cron)
-
-        if weekly.enabled:
-            self.scheduler.add_job(
-                self.engine.run_weekly_summary,
-                CronTrigger.from_crontab(weekly.cron),
-                id="weekly_summary",
-                max_instances=1,
-                coalesce=True,
-                # Another run of the type in progress (a trigger route's):
-                # skip this tick, do not queue behind it.
-                kwargs={"skip_if_busy": True},
-            )
-            log.info("registered weekly_summary cron=%s", weekly.cron)
-
-        if recovery.enabled:
-            self.scheduler.add_job(
-                self.engine.run_recovery_check,
-                CronTrigger.from_crontab(recovery.cron),
-                id="recovery_check",
-                max_instances=1,
-                coalesce=True,
-                # Another run of the type in progress (a trigger route's):
-                # skip this tick, do not queue behind it.
-                kwargs={"skip_if_busy": True},
-            )
-            log.info("registered recovery_check cron=%s", recovery.cron)
+            log.info("registered %s cron=%s zone=%s", job_id, settings.cron, zone or "server")
 
         self.scheduler.start()
         log.info("AnalysisScheduler started")
+
+    def use_zone(self, zone: tzinfo | None) -> None:
+        """Move every job to ``zone``; nothing happens when it is the present one."""
+        if self.scheduler is None or str(zone) == str(self._zone):
+            return
+        from analysis.home_cron import HomeCron
+
+        for job_id, cron in self._crons.items():
+            planned = self.scheduler.get_job(job_id).next_run_time
+            moved = self.scheduler.reschedule_job(job_id, trigger=HomeCron(cron, zone))
+            if still_needed(planned, moved.next_run_time):
+                self.scheduler.modify_job(job_id, next_run_time=planned)
+        self._zone = zone
+        log.info("analysis jobs now follow %s", zone or "the server's clock")
 
     def shutdown(self, wait: bool = False) -> None:
         """Gracefully shut down the scheduler on FastAPI lifespan exit."""

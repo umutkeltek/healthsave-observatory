@@ -1,4 +1,5 @@
 import { english } from "../lib/pageText";
+import { type AnalyticalTimeBasis, localDateTime } from "../lib/analyticalTime";
 import type { MetricSeries } from "../lib/api";
 import { STAGE_COLOR, STAGE_LABEL } from "../lib/sleep";
 
@@ -15,7 +16,7 @@ function stageColor(code: string | null): string {
   return (code && STAGE_COLOR[code]) || STAGE_NEUTRAL;
 }
 
-export function SleepCard({ tr = english, series }: { series: MetricSeries | null } & { tr?: typeof english }) {
+export function SleepCard({ tr = english, series, basis }: { series: MetricSeries | null; basis: AnalyticalTimeBasis } & { tr?: typeof english }) {
   if (!series) {
     return (
       <article className="card">
@@ -48,7 +49,7 @@ export function SleepCard({ tr = english, series }: { series: MetricSeries | nul
             key={i}
             className="seg"
             style={{ background: stageColor(s.code) }}
-            title={`${tr.label(stageLabel(s.code))} · ${new Date(s.t).toLocaleString(tr.locale)}`}
+            title={`${tr.label(stageLabel(s.code))} · ${localDateTime(s.t, basis, tr)}`}
           />
         ))}
       </div>

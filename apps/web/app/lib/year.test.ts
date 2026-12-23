@@ -102,10 +102,9 @@ describe("numbers and limits", () => {
   });
 
   test("a year param is four digits between 1970 and this year", () => {
-    const today = new Date(Date.UTC(2026, 10, 7));
-    expect(parseYearParam("2026", today)).toBe(2026);
-    expect(parseYearParam("2027", today)).toBeNull();
-    expect(parseYearParam("1969", today)).toBeNull();
-    expect(parseYearParam("20x6", today)).toBeNull();
+    expect(parseYearParam("2026", 2026)).toBe(2026);
+    expect(parseYearParam("2027", 2026)).toBeNull();
+    expect(parseYearParam("1969", 2026)).toBeNull();
+    expect(parseYearParam("20x6", 2026)).toBeNull();
   });
 });

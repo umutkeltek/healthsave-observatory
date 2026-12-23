@@ -6,16 +6,15 @@ import Link from "next/link";
 import { EvidenceCard } from "../EvidenceCard";
 import { FindingCard, PROOF_RANGE } from "../FindingCard";
 import { WeeklyBriefCard } from "../WeeklyBriefCard";
-import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import { checksLine } from "../../lib/checks";
 import { catalogMetricId, findingGroups, warningsFirst } from "../../lib/findingGroups";
 import { cardMetricIsPlottable } from "../../lib/findingPresentation";
-import { safeAnalyticalTime, safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany } from "../../lib/load";
+import { safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany, safeTimeBasis } from "../../lib/load";
 import { narratorState } from "../../lib/narrator";
 
 export async function BriefSection() {
   const tr = await getPageText();
-  const [latest, privacy] = await Promise.all([safeLatest(), safePrivacy()]);
+  const [latest, privacy, basis] = await Promise.all([safeLatest(), safePrivacy(), safeTimeBasis()]);
   // Link "evidence" to the finding cards below (same page anchor).
   return (
     <section className="lead">
@@ -24,6 +23,7 @@ export async function BriefSection() {
         latest={latest}
         narratorOff={narratorState(privacy) === "off"}
         evidenceHref="#evidence"
+        basis={basis}
       />
       {latest && <p className="findings-sub">{checksLine(latest.checks, tr)}</p>}
     </section>
@@ -34,8 +34,7 @@ export async function FindingsEvidenceSection({
   selectedId,
 }: { selectedId?: string } = {}) {
   const tr = await getPageText();
-  const [findings, analyticalTime] = await Promise.all([safeFindings(), safeAnalyticalTime()]);
-  const basis = analyticalTime ?? UTC_TIME_BASIS;
+  const [findings, basis] = await Promise.all([safeFindings(), safeTimeBasis()]);
 
   if (findings === null) {
     return (

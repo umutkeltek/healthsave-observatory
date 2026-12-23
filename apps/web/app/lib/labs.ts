@@ -4,12 +4,17 @@ import { english } from "./pageText";
 // only words and places it. Copy rule: "outside the lab's range", never a
 // diagnosis, never a population "optimal" range.
 
+import { type AnalyticalTimeBasis, localDate, UTC_TIME_BASIS } from "./analyticalTime";
 import type { LabAssessment, LabBand, LabGap, LabMarker, LabResult } from "./api";
 
-const MONTH_DAY_YEAR: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
-
-export function labDate(iso: string, tr = english): string {
-  return new Date(iso).toLocaleDateString(tr.locale, { ...MONTH_DAY_YEAR, timeZone: "UTC" });
+// A sample dated by day is stored at midnight UTC and keeps its printed date
+// in every zone. One with a time is a moment, so it takes the date at home.
+export function specimenDate(
+  sample: Pick<LabResult, "specimen_at" | "date_only">,
+  basis: AnalyticalTimeBasis,
+  tr = english,
+): string {
+  return localDate(sample.specimen_at, sample.date_only ? UTC_TIME_BASIS : basis, tr);
 }
 
 export function labNumber(value: number, tr = english): string {
@@ -98,15 +103,21 @@ function signed(value: number, tr = english): string {
 }
 
 // "Down 5 ng/mL (−20.8%) since Sep 8, 2026" plus the cross-lab caveat.
-export function changeSentence(assessment: LabAssessment, unit: string, tr = english): string {
+export function changeSentence(
+  assessment: LabAssessment,
+  marker: Pick<LabMarker, "display_unit" | "results">,
+  basis: AnalyticalTimeBasis,
+  tr = english,
+): string {
   if (assessment.change == null || assessment.direction == null) {
     if (assessment.change_withheld === "first result") return tr("First result for this marker.");
     return tr("No change shown: {0}.", tr.label(assessment.change_withheld ?? tr("not comparable")));
   }
   const verb = assessment.direction === "up" ? tr("Up") : assessment.direction === "down" ? tr("Down") : tr("No change");
-  const since = assessment.previous_specimen_at ? tr(" since {0}", labDate(assessment.previous_specimen_at, tr)) : "";
+  const previous = marker.results.find((result) => result.specimen_at === assessment.previous_specimen_at);
+  const since = previous ? tr(" since {0}", specimenDate(previous, basis, tr)) : "";
   const pct = assessment.change_pct != null ? ` (${signed(assessment.change_pct, tr)}%)` : "";
-  const amount = assessment.direction === "flat" ? "" : ` ${labNumber(Math.abs(assessment.change), tr)} ${unit}${pct}`;
+  const amount = assessment.direction === "flat" ? "" : ` ${labNumber(Math.abs(assessment.change), tr)} ${marker.display_unit}${pct}`;
   const otherLab = assessment.previous_from_other_lab ? tr("; the earlier result is from another lab") : "";
   return `${verb}${amount}${since}${otherLab}.`;
 }

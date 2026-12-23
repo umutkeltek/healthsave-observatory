@@ -1,8 +1,15 @@
 import { english, type PageText } from "./pageText";
-import type { AnalyticalTimeBasis } from "./analyticalTime";
+import {
+  analyticalDayKey,
+  type AnalyticalTimeBasis,
+  calendarDayKey,
+  dayTotalKey,
+  readingDayKey,
+} from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import { findingGroups, type FindingGroup } from "./findingGroups";
 import { groupFindingsForDisplay } from "./findingPresentation";
+import { formatAgo } from "./format";
 import { hasOwnerDailyTotalSemantics } from "./series";
 import { deriveNight, groupSleepNights } from "./sleep";
 
@@ -75,43 +82,104 @@ export type TodayTrendOption = {
   source: string;
   kind: "daily-total" | "nightly" | "daily-median";
   days: { date: string; value: number }[];
+  today: string; // the local date the windows end on, for this kind of reading
+  dayLabel: string; // whose midnight the dates follow, in words
   latestAt: string | null;
 };
 
 // Keep the last canonical snapshot of each day, never sum or average snapshots.
 export function dailyReadings(
   readings: Reading[],
+  basis: AnalyticalTimeBasis,
 ): { date: string; value: number }[] {
-  if (!hasOwnerDailyTotalSemantics(readings)) return dailyMedians(readings);
+  if (!hasOwnerDailyTotalSemantics(readings)) return dailyMedians(readings, basis);
   const days = new Map<string, { date: string; value: number }>();
   for (const point of [...readings].sort(
     (a, b) => Date.parse(a.t) - Date.parse(b.t),
   )) {
-    const date = new Date(point.t).toISOString().slice(0, 10);
-    days.set(date, { date, value: point.value });
+    const date = dayTotalKey(point.t, basis);
+    if (date) days.set(date, { date, value: point.value });
   }
   return [...days.values()];
+}
+
+// The date "today" has on a chart. A day total counts from the phone's
+// midnight; everything else counts from the hour the person's day starts.
+export function todayKey(kind: "day-total" | "readings", basis: AnalyticalTimeBasis, now: string): string {
+  const key = kind === "day-total" ? calendarDayKey(now, basis) : analyticalDayKey(now, basis);
+  if (!key) throw new Error(`not a moment: ${now}`);
+  return key;
 }
 
 // Windows end today, not at the last observation: stale data stays visibly stale.
 export function trendWindow(
   days: TodayTrendOption["days"],
   count: number,
-  now: string,
+  today: string,
 ) {
-  const end = Date.parse(`${now.slice(0, 10)}T00:00:00Z`);
+  const end = Date.parse(`${today}T00:00:00Z`);
   const start = end - (count - 1) * 86_400_000;
   return days.filter(
     ({ date }) => Date.parse(date) >= start && Date.parse(date) <= end,
   );
 }
 
-export function readingDate(iso: string, tr = english): string {
-  return new Date(iso).toLocaleDateString(tr.locale, {
+export type WeekSummary = {
+  latest: { value: number; when: string } | null;
+  average: number | null;
+};
+
+// The last week on the person's own calendar. Today's total still grows until
+// midnight, so the average of a day total takes the seven finished days before
+// today; single readings count from the last seven days, today included.
+export function weekSummary(
+  series: MetricSeries | null,
+  basis: AnalyticalTimeBasis,
+  now: string,
+  tr = english,
+): WeekSummary {
+  const readings = todayReadings(series);
+  const totals = hasOwnerDailyTotalSemantics(readings);
+  const today = todayKey(totals ? "day-total" : "readings", basis, now);
+  const recent = readings.flatMap((point) => {
+    const date = readingDayKey(point, basis);
+    return date && trendWindow([{ date, value: point.value }], totals ? 8 : 7, today).length ? [{ ...point, date }] : [];
+  });
+  const latest = recent.at(-1);
+  const counted = totals ? recent.filter((point) => point.date !== today) : recent;
+  return {
+    latest: latest
+      ? {
+          value: latest.value,
+          when: !totals ? formatAgo(latest.t, tr) : latest.date === today ? tr("today so far") : readingDate(latest.date, tr),
+        }
+      : null,
+    average: counted.length ? counted.reduce((sum, point) => sum + point.value, 0) / counted.length : null,
+  };
+}
+
+// Takes a date (YYYY-MM-DD), not a moment: a date has no time zone, so it is
+// written exactly as it stands.
+export function readingDate(day: string, tr = english): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(tr.locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
+}
+
+// When the newest reading was taken. A day total carries the midnight its day
+// began, so its age in hours would only tell the time of day.
+export function lastReadingLabel(
+  at: string | null | undefined,
+  dayTotal: boolean,
+  basis: AnalyticalTimeBasis,
+  tr = english,
+  now: string = new Date().toISOString(),
+): string {
+  const day = at && dayTotal ? dayTotalKey(at, basis) : null;
+  if (!day) return formatAgo(at, tr);
+  return day === todayKey("day-total", basis, now) ? tr("today so far") : readingDate(day, tr);
 }
 
 export function findingEvidenceHref(id: number): string {
@@ -149,10 +217,12 @@ export function todayReadings(series: MetricSeries | null): Reading[] {
 
 export function dailyMedians(
   readings: Reading[],
+  basis: AnalyticalTimeBasis,
 ): { date: string; value: number }[] {
   const days = new Map<string, number[]>();
   for (const point of readings) {
-    const date = new Date(point.t).toISOString().slice(0, 10);
+    const date = analyticalDayKey(point.t, basis);
+    if (!date) continue;
     const values = days.get(date) ?? [];
     values.push(point.value);
     days.set(date, values);
@@ -176,9 +246,10 @@ export function dailyMedians(
 // supplied. Stage counts are never a substitute for actual sleep duration.
 export function sleepDurationFromStages(
   series: MetricSeries | null,
+  basis: AnalyticalTimeBasis,
 ): MetricSeries | null {
   if (!series) return null;
-  const points = [...groupSleepNights(series.points)].flatMap(
+  const points = [...groupSleepNights(series.points, basis)].flatMap(
     ([key, stages]) => {
       const night = deriveNight(key, stages);
       return night

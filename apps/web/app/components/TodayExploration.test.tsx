@@ -17,6 +17,8 @@ const option: TodayTrendOption = {
     { date: "2026-10-15", value: 8000 },
     { date: "2026-10-16", value: 23 },
   ],
+  today: "2026-10-16",
+  dayLabel: "Europe/Istanbul · day starts 00:00",
 };
 
 describe("Today exploration", () => {
@@ -59,14 +61,14 @@ describe("Today exploration", () => {
 
   test("daily totals explain partial days and expose dates and values outside the chart", () => {
     const html = renderToStaticMarkup(
-      <TodayTrend options={[option]} now="2026-10-16T23:00:00Z" />,
+      <TodayTrend options={[option]} />,
     );
     // One answer line, the value in ink, and the partial day said out loud.
     expect(html).toContain(
-      '<p class="scrub-answer"><b>23 steps</b> on Fri, Oct 16 · latest day, may be incomplete</p>',
+      '<p class="scrub-answer"><b>23 steps</b> on Fri, Oct 16 · today so far</p>',
     );
     expect(html).toContain("2 of 30 days recorded");
-    expect(html).toContain("Daily totals across sources · dates in UTC");
+    expect(html).toContain("Daily totals across sources · Europe/Istanbul · day starts 00:00");
     // The title is the picker: a real select with an accessible name.
     expect(html).toContain('<select aria-label="Reading">');
     expect(html).toContain('aria-labelledby="today-trend-title"');
@@ -82,7 +84,7 @@ describe("Today exploration", () => {
 
   test("the day ruler is a keyboard slider over every day in the window", () => {
     const html = renderToStaticMarkup(
-      <TodayTrend options={[option]} now="2026-10-16T23:00:00Z" />,
+      <TodayTrend options={[option]} />,
     );
     expect(html).toContain('role="slider"');
     expect(html).toContain('tabindex="0"');
@@ -95,7 +97,7 @@ describe("Today exploration", () => {
 
   test("the answer line keeps the height of its longest answer, so nothing below moves", () => {
     const html = renderToStaticMarkup(
-      <TodayTrend options={[option]} now="2026-10-16T23:00:00Z" />,
+      <TodayTrend options={[option]} />,
     );
     const slot = html.split('<div class="scrub-answer-slot">')[1].split("</div>")[0];
     // The shown answer comes first; every day of the window sits behind it, unseen.
@@ -104,12 +106,12 @@ describe("Today exploration", () => {
     expect(sizes?.length).toBe(30);
     // The short gap-day answer and the long noted one both size the line.
     expect(slot).toContain("<b>No reading</b> on Thu, Sep 17. The gap stays a gap.");
-    expect(slot).toContain("<b>23 steps</b> on Fri, Oct 16 · latest day, may be incomplete");
+    expect(slot).toContain("<b>23 steps</b> on Fri, Oct 16 · today so far");
   });
 
   test("stale data does not create a current trend and offers a source check", () => {
     const html = renderToStaticMarkup(
-      <TodayTrend options={[option]} now="2026-12-01T00:00:00Z" />,
+      <TodayTrend options={[{ ...option, today: "2026-12-01" }]} />,
     );
     expect(html).toContain("No readings in this window");
     expect(html).toContain("Last reading Oct 16.");

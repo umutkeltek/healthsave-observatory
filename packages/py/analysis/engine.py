@@ -26,7 +26,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypeVar
 
-from contracts.analytical_time import AnalyticalTime, analytical_day_bounds
+from contracts.analytical_time import AnalyticalTime, analytical_day, analytical_day_bounds
 
 from .change_phrasing import percent_change_phrase
 from .llm.client import HealthLLMClient
@@ -43,6 +43,7 @@ from .statistical.finding_cards import (
     period_phrase,
     reading_and_usual_range,
 )
+from .statistical.metric_days import metric_window
 from .statistical.recovery import RECOVERY_INPUT_METRICS, recovery_finding_data
 from .statistical.trends import TrendAnalyzer
 from .types import Anomaly, Finding, Insight
@@ -127,11 +128,15 @@ class AnalysisEngine:
         self.session_factory = session_factory
         self.config = config
         self.llm_client = llm_client
-        self.aggregator = DataAggregator(self._summarize_metric_window)
-        self.anomaly_detector = AnomalyDetector(
-            _TimescaleAnomalyDataSource(session_factory), config
+        self.aggregator = DataAggregator(
+            self._summarize_metric_window, analytical_time=self._saved_time
         )
-        self.trend_analyzer = TrendAnalyzer(self._fetch_trend_daily_values)
+        self.anomaly_detector = AnomalyDetector(
+            _TimescaleAnomalyDataSource(session_factory), config, analytical_time=self._saved_time
+        )
+        self.trend_analyzer = TrendAnalyzer(
+            self._fetch_trend_daily_values, analytical_time=self._saved_time
+        )
         self.correlation_analyzer = CorrelationAnalyzer(self._fetch_metric_daily_series)
 
     async def _record_failover_audit(self, session, insight_result) -> None:
@@ -549,14 +554,13 @@ class AnalysisEngine:
                 return run_id
 
     async def _analytical_time(self, session) -> AnalyticalTime:
-        from storage.timescale.observatory_settings import default_repository
+        from storage.timescale.observatory_settings import saved_analytical_time
 
-        settings = await default_repository.get(session)
-        return (
-            AnalyticalTime(settings.time_zone, settings.day_boundary_minutes)
-            if settings
-            else AnalyticalTime()
-        )
+        return await saved_analytical_time(session)
+
+    async def _saved_time(self) -> AnalyticalTime:
+        async with self.session_factory() as session:
+            return await self._analytical_time(session)
 
     async def _fetch_metric_daily_series(self, metric_id: str, days: int) -> dict[date, float]:
         """Daily-series fetcher injected into :class:`CorrelationAnalyzer`.
@@ -568,9 +572,8 @@ class AnalysisEngine:
         """
         async with self.session_factory() as session:
             time_basis = await self._analytical_time(session)
-            today = datetime.now(tz=UTC).astimezone(time_basis.zone).date()
-            end, _ = analytical_day_bounds(today, time_basis)
-            start = end - timedelta(days=days)
+            today = analytical_day(datetime.now(tz=UTC), time_basis)
+            start, end = metric_window(metric_id, today - timedelta(days=days), today, time_basis)
             rows = await _sql().fetch_metric_daily_series(
                 session,
                 metric_id,
@@ -593,16 +596,23 @@ class AnalysisEngine:
             return await _sql().summarize_metric_window(session, metric_id, start, end)
 
     async def _fetch_trend_daily_values(
-        self, metric: str, start: datetime, end: datetime
+        self, metric: str, start: datetime, end: datetime, time_basis: AnalyticalTime
     ) -> list[Any]:
         """Daily-value fetcher injected into :class:`TrendAnalyzer`."""
+        days = {
+            "time_zone": time_basis.time_zone,
+            "day_boundary_minutes": time_basis.day_boundary_minutes,
+        }
         async with self.session_factory() as session:
             if metric == "heart_rate":
-                rows = await _sql().fetch_heart_rate_daily_from_hourly(session, start, end)
-                if rows:
-                    return rows
-                return await _sql().fetch_heart_rate_daily_from_raw(session, start, end)
-            return await _sql().fetch_hrv_daily(session, start, end)
+                if _days_start_on_whole_hours(start, end, time_basis):
+                    rows = await _sql().fetch_heart_rate_daily_from_hourly(
+                        session, start, end, **days
+                    )
+                    if rows:
+                        return rows
+                return await _sql().fetch_heart_rate_daily_from_raw(session, start, end, **days)
+            return await _sql().fetch_hrv_daily(session, start, end, **days)
 
     # ──────────────────────────────────────────────────────────────
     #  Internals
@@ -799,11 +809,23 @@ class AnalysisEngine:
         if not self.config.analysis.anomaly_detection.enabled:
             return []
         try:
-            end = datetime.now(tz=UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            time_basis = await self._saved_time()
+            today = analytical_day(datetime.now(tz=UTC), time_basis)
+            end, _ = analytical_day_bounds(today, time_basis)
             return await self.anomaly_detector.detect(lookback_days=1, end_at=end)
         except Exception as exc:  # pragma: no cover - defensive
             log.warning("anomaly detection failed; continuing briefing: %s", exc)
             return []
+
+
+def _days_start_on_whole_hours(start: datetime, end: datetime, time_basis: AnalyticalTime) -> bool:
+    """Whether hourly averages can be added up to local days without cutting an hour in two."""
+    day, last = analytical_day(start, time_basis), analytical_day(end, time_basis)
+    while day <= last:
+        if analytical_day_bounds(day, time_basis)[0].minute:
+            return False
+        day += timedelta(days=1)
+    return True
 
 
 # The narrator gets plain, rounded lines with the catalog's names. Raw floats

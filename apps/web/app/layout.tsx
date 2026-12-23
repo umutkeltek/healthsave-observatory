@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
+import { FirstTimeZone } from "./components/FirstTimeZone";
 import { I18nProvider } from "./components/I18nProvider";
 import { ShellPalette } from "./components/PaletteHost";
 import { ParticipantSwitcher } from "./components/ParticipantSwitcher";
@@ -82,6 +83,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </Shell>
             {/* Command palette: pages-only while the catalog streams in. */}
             <ShellPalette />
+            <Suspense fallback={null}>
+              <FirstTimeZone />
+            </Suspense>
           </I18nProvider>
         )}
       </body>

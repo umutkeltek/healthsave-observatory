@@ -17,12 +17,24 @@ import {
   shortHistoryNote,
   splitDailyGroupKey,
 } from "../../lib/dailyView";
-import { agoLabel, type ChartRead, safeChartForRange, safeFindings, safeMetrics, safeReadiness, safeStreams } from "../../lib/load";
+import { type AnalyticalTimeBasis, isDayTotal, readingDateLabel } from "../../lib/analyticalTime";
+import type { SeriesPoint } from "../../lib/api";
+import {
+  agoLabel,
+  type ChartRead,
+  safeChartForRange,
+  safeFindings,
+  safeMetrics,
+  safeReadiness,
+  safeStreams,
+  safeTimeBasis,
+} from "../../lib/load";
 import { METRIC_NOTES } from "../../lib/metricNotes";
 import { getPinnedMetrics } from "../../lib/prefs";
 import { friendlyName, shortId } from "../../lib/provenance";
 import { rangeLabel, rangeSeriesView } from "../../lib/ranges";
 import { hasOwnerDailyTotalSemantics, summarizeNumericSeries } from "../../lib/series";
+import { lastReadingLabel } from "../../lib/todayPresentation";
 import { BaselineRibbon } from "../../components/BaselineRibbon";
 import { MultiSeriesChart } from "../../components/MultiSeriesChart";
 import { PinButton } from "../../components/PinButton";
@@ -48,9 +60,9 @@ function numberLabel(value: number | null | undefined, tr = english): string {
   return formatValue(value, undefined, { nullLabel: "-" }, tr);
 }
 
-function latestLabel(points: { t: string; value: number | null }[], tr = english): string {
+function latestLabel(points: SeriesPoint[], basis: AnalyticalTimeBasis, tr = english): string {
   const latest = [...points].sort((a, b) => new Date(b.t).getTime() - new Date(a.t).getTime())[0];
-  return latest ? agoLabel(latest.t, tr) : tr("no recent reading");
+  return latest ? lastReadingLabel(latest.t, isDayTotal(latest), basis, tr) : tr("no recent reading");
 }
 
 export default async function MetricDetailPage({
@@ -67,19 +79,20 @@ export default async function MetricDetailPage({
   const range: Range = RANGES.includes(sp.range as Range) ? (sp.range as Range) : "30d";
 
   const noSeries: ChartRead = { read: { kind: "empty", olderData: "none" }, daily: null, dailyFailed: false };
-  const [chart, metrics, readiness, pinned, findings, streams] = await Promise.all([
+  const [chart, metrics, readiness, pinned, findings, streams, basis] = await Promise.all([
     metricId ? safeChartForRange(metricId, range) : Promise.resolve(noSeries),
     safeMetrics(),
     safeReadiness(),
     getPinnedMetrics(),
     safeFindings(),
     safeStreams(),
+    safeTimeBasis(),
   ]);
 
   // One state for what the chart shows: the requested range, the all-time
   // fallback (labelled as all time, always disclosed), empty, or unreachable.
   const { read, daily, dailyFailed } = chart;
-  const view = rangeSeriesView(read, range, tr);
+  const view = rangeSeriesView(read, range, basis, tr);
   const effective = view.series;
   const metric = metrics?.find((m) => m.id === metricId) ?? effective?.metric;
   const stat = readiness?.metrics.find((m) => m.metric_id === metricId);
@@ -198,14 +211,14 @@ export default async function MetricDetailPage({
           label: sourceLabel(group.key),
           count: group.readings,
           numericCount: group.numericReadings,
-          last: agoLabel(group.lastAt, tr),
+          last: lastReadingLabel(group.lastAt, splitDailyGroupKey(group.key).dayTotal, basis, tr),
         }))
       : [...bySource.entries()].map(([sourceId, pts]) => ({
           id: sourceId,
           label: sourceLabel(sourceId),
           count: pts.length,
           numericCount: pts.filter((p) => p.value !== null).length,
-          last: latestLabel(pts, tr),
+          last: latestLabel(pts, basis, tr),
         }))
   )
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -251,7 +264,13 @@ export default async function MetricDetailPage({
                 {numberLabel(last, tr)}
                 {metric.canonical_unit && <em>{tr.label(metric.canonical_unit)}</em>}
               </strong>
-              <small>{stat ? tr("last {0}", agoLabel(stat.last_observation_at, tr)) : tr("no readiness stats")}</small>
+              <small>
+                {!stat
+                  ? tr("no readiness stats")
+                  : isOwnerDailyTotal
+                    ? lastReadingLabel(stat.last_observation_at, true, basis, tr)
+                    : tr("last {0}", agoLabel(stat.last_observation_at, tr))}
+              </small>
             </div>
             <div className="lib-summary-tile">
               <span>{tr("Observations")}</span>
@@ -279,7 +298,7 @@ export default async function MetricDetailPage({
               <h2>{isOwnerDailyTotal ? tr("Daily total trace") : multiSource ? tr("Source traces") : tr("Baseline trace")}</h2>
               <p>
                 {isOwnerDailyTotal
-                  ? tr("One all-source total per local calendar day. Its API timestamp is that day's local midnight expressed in UTC.")
+                  ? tr("One total a day over all sources, on the date your phone counted it.")
                   : multiSource
                     ? tr("Each source remains independent.")
                     : tr("The band shows your own P25-P75 range.")}
@@ -303,7 +322,7 @@ export default async function MetricDetailPage({
                 hoverLabels={numericPoints.map((p) =>
                   daily
                     ? dailyDateLabel(p.t, tr)
-                    : new Date(p.t).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
+                    : readingDateLabel(p, basis, tr),
                 )}
                 unit={metric.canonical_unit}
               />
@@ -312,6 +331,7 @@ export default async function MetricDetailPage({
               <MultiSeriesChart tr={tr}
                 series={perSourceSeries}
                 unit={metric.canonical_unit}
+                basis={basis}
                 dateDomain={
                   numericPoints.length >= 2
                     ? [numericPoints[0].t, numericPoints[numericPoints.length - 1].t]

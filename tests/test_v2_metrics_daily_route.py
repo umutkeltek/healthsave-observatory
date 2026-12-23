@@ -14,6 +14,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
+from contracts.analytical_time import AnalyticalTime
 from fastapi import HTTPException
 from server.api import v2_metrics
 from storage.timescale.observations import (
@@ -71,14 +72,16 @@ class _FakeRepo:
 
 @pytest.fixture
 def fake(monkeypatch):
-    def install(buckets: list[DailyBucket], time_zone: str = "Europe/Zurich") -> _FakeRepo:
+    def install(
+        buckets: list[DailyBucket], time_zone: str = "Europe/Zurich", boundary: int = 0
+    ) -> _FakeRepo:
         repo = _FakeRepo(buckets)
         monkeypatch.setattr(v2_metrics, "_DAILY", repo)
 
         async def zone(session, owner_id):
-            return time_zone
+            return AnalyticalTime(time_zone, boundary)
 
-        monkeypatch.setattr(v2_metrics, "_owner_time_zone", zone)
+        monkeypatch.setattr(v2_metrics, "_owner_analytical_time", zone)
         return repo
 
     return install
@@ -180,12 +183,15 @@ async def test_the_envelope_says_it_is_the_daily_view_and_counts_every_reading(f
 def test_the_first_day_of_a_range_is_a_whole_local_day() -> None:
     zurich = ZoneInfo("Europe/Zurich")
     end = datetime(2026, 12, 9, 14, 0, tzinfo=UTC)
-    start = v2_metrics.daily_window_start(end, timedelta(days=90), zurich)
+    start = v2_metrics.daily_window_start(
+        end, timedelta(days=90), AnalyticalTime("Europe/Zurich", 0)
+    )
     assert start == datetime(2026, 9, 10, 0, 0, tzinfo=zurich)
     assert start.isoformat() == "2026-09-10T00:00:00+02:00"
     tokyo = ZoneInfo("Asia/Tokyo")
     late = datetime(2026, 12, 9, 20, 0, tzinfo=UTC)
-    assert v2_metrics.daily_window_start(late, timedelta(days=7), tokyo) == datetime(
+    config = AnalyticalTime("Asia/Tokyo", 0)
+    assert v2_metrics.daily_window_start(late, timedelta(days=7), config) == datetime(
         2026, 12, 3, 0, 0, tzinfo=tokyo
     )
 
@@ -198,6 +204,15 @@ async def test_the_route_reads_from_local_midnight(fake) -> None:
     local = start.astimezone(ZoneInfo("America/New_York"))
     assert (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0)
     assert body["start"] == start.isoformat()
+
+
+@pytest.mark.asyncio
+async def test_the_route_starts_days_where_the_person_starts_them(fake) -> None:
+    repo = fake([], time_zone="America/New_York", boundary=240)
+    await v2_metrics.metric_daily("vital.heart_rate", range="90d", session=None)
+    call = repo.calls[0]
+    assert call["day_boundary_minutes"] == 240
+    assert call["start"].astimezone(ZoneInfo("America/New_York")).hour == 4
 
 
 @pytest.mark.asyncio
@@ -265,8 +280,8 @@ async def test_the_storage_read_groups_by_day_source_stream_scope_and_unit() -> 
     for column in ("day", "source_id", "stream_id", "aggregation_scope", "canonical_unit"):
         assert column in group_by
     assert "LIMIT" not in sql
-    assert "CAST(:start AS timestamptz) - interval '12 hours'" in sql
-    assert "WHERE day >= (CAST(:start AS timestamptz) AT TIME ZONE :time_zone)::date" in sql
+    assert "make_interval(hours => 12, mins => :day_boundary_minutes)" in sql
+    assert "WHERE day >= ((CAST(:start AS timestamptz) AT TIME ZONE :time_zone)" in sql
     assert params["time_zone"] == "Europe/Zurich"
     assert buckets[0] == DailyBucket(
         day=_DAY,

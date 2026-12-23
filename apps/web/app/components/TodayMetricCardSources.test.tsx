@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
 import type { MetricSeries } from "../lib/api";
 import { TodayMetricCard } from "./TodayMetricCard";
 
@@ -20,7 +21,7 @@ const rhr: MetricSeries = {
 describe("Today card with two devices", () => {
   test("names the device shown and gives the other device's own reading", () => {
     const html = renderToStaticMarkup(
-      <TodayMetricCard series={rhr} id="vital.resting_heart_rate" title="Resting heart rate" sourceLabels={{ watch: "Apple Watch", "whoop-stream": "Whoop" }} />,
+      <TodayMetricCard basis={UTC_TIME_BASIS} series={rhr} id="vital.resting_heart_rate" title="Resting heart rate" sourceLabels={{ watch: "Apple Watch", "whoop-stream": "Whoop" }} />,
     );
     expect(html).toContain("Latest · Whoop");
     expect(html).toContain("Also Apple Watch 61 bpm · kept apart, not averaged");
@@ -29,7 +30,7 @@ describe("Today card with two devices", () => {
 
   test("one device: no extra line", () => {
     const one = { ...rhr, points: rhr.points.filter((p) => p.source_id === "apple") };
-    const html = renderToStaticMarkup(<TodayMetricCard series={one} id="vital.resting_heart_rate" title="Resting heart rate" />);
+    const html = renderToStaticMarkup(<TodayMetricCard basis={UTC_TIME_BASIS} series={one} id="vital.resting_heart_rate" title="Resting heart rate" />);
     expect(html).not.toContain("kept apart");
     expect(html).toContain("Latest reading");
   });

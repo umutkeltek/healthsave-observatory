@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import {
   dailyMedians,
   dailyReadings,
+  lastReadingLabel,
   trendWindow,
   recoveryRecency,
   todaySelection,
@@ -49,6 +51,22 @@ function series(points: SeriesPoint[]): MetricSeries {
   };
 }
 
+test("a day total is named by its day at home, never by the hours since midnight", () => {
+  for (const [zone, midnight, now] of [
+    ["America/Los_Angeles", "2026-12-22T08:00:00Z", "2026-12-23T06:22:00Z"],
+    ["Europe/Istanbul", "2026-12-22T21:00:00Z", "2026-12-23T06:22:00Z"],
+    ["Asia/Kolkata", "2026-12-22T18:30:00Z", "2026-12-23T06:22:00Z"],
+  ]) {
+    const basis = { time_zone: zone, day_boundary_minutes: 240 };
+    expect(lastReadingLabel(midnight, true, basis, undefined, now)).toBe("today so far");
+    const nextDay = new Date(Date.parse(now) + 86_400_000).toISOString();
+    expect(lastReadingLabel(midnight, true, basis, undefined, nextDay)).toBe(zone === "America/Los_Angeles" ? "Dec 22" : "Dec 23");
+  }
+  const anHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  expect(lastReadingLabel(anHourAgo, false, UTC_TIME_BASIS)).toBe("1h ago");
+  expect(lastReadingLabel(null, true, UTC_TIME_BASIS)).toBe(lastReadingLabel(null, false, UTC_TIME_BASIS));
+});
+
 describe("Today readings", () => {
   test("recovery ages independently of sync, with explicit missing and future-date states", () => {
     const now = Date.parse("2026-10-17T06:00:00Z");
@@ -85,38 +103,38 @@ describe("Today readings", () => {
   test("daily totals keep the latest snapshot instead of adding or averaging it", () => {
     const readings = todayReadings(
       series([
-        point(8000, "2026-10-02T12:00:00Z", "watch", {
+        point(8000, "2026-10-02T00:00:00Z", "watch", {
           aggregation_scope: "owner_all_source_day_total",
         }),
-        point(2000, "2026-10-02T01:00:00Z", "watch", {
+        point(2000, "2026-10-01T22:00:00Z", "ring", {
           aggregation_scope: "owner_all_source_day_total",
         }),
         point(700, "2026-10-02T13:00:00Z", "phone"),
-        point(50, "2026-10-03T01:00:00Z", "watch", {
+        point(50, "2026-10-03T00:00:00Z", "watch", {
           aggregation_scope: "owner_all_source_day_total",
         }),
       ]),
     );
-    expect(dailyReadings(readings)).toEqual([
+    expect(dailyReadings(readings, UTC_TIME_BASIS)).toEqual([
       { date: "2026-10-02", value: 8000 },
       { date: "2026-10-03", value: 50 },
     ]);
   });
 
-  test("seven-day windows include today and six previous UTC dates, without moving to stale data", () => {
+  test("seven-day windows include today and the six dates before it, without moving to stale data", () => {
     const days = [
       { date: "2026-10-09", value: 10 },
       { date: "2026-10-10", value: 20 },
       { date: "2026-10-16", value: 30 },
       { date: "2026-10-17", value: 40 },
     ];
-    expect(trendWindow(days, 7, "2026-10-16T23:59:00Z")).toEqual(
+    expect(trendWindow(days, 7, "2026-10-16")).toEqual(
       days.slice(1, 3),
     );
-    expect(trendWindow(days.slice(0, 1), 7, "2026-10-16T01:00:00Z")).toEqual(
+    expect(trendWindow(days.slice(0, 1), 7, "2026-10-16")).toEqual(
       [],
     );
-    expect(trendWindow(days.slice(0, 1), 30, "2026-10-16T01:00:00Z")).toEqual(
+    expect(trendWindow(days.slice(0, 1), 30, "2026-10-16")).toEqual(
       days.slice(0, 1),
     );
   });
@@ -167,7 +185,7 @@ describe("Today readings", () => {
         point(80, "2026-10-03T02:00:00Z"),
       ]),
     );
-    expect(dailyMedians(points)).toEqual([
+    expect(dailyMedians(points, UTC_TIME_BASIS)).toEqual([
       { date: "2026-10-01", value: 50 },
       { date: "2026-10-03", value: 75 },
     ]);
@@ -185,12 +203,13 @@ describe("Today readings", () => {
         interval_end: "2026-10-02T02:00:00Z",
       }),
     ]);
-    expect(sleepDurationFromStages(stages)?.points.map((p) => p.value)).toEqual(
+    expect(sleepDurationFromStages(stages, UTC_TIME_BASIS)?.points.map((p) => p.value)).toEqual(
       [240],
     );
     expect(
       sleepDurationFromStages(
         series([point(0, "2026-10-01", "watch", { code: "core" })]),
+        UTC_TIME_BASIS,
       )?.points,
     ).toEqual([]);
   });

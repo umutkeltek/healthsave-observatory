@@ -252,13 +252,13 @@ export function sourceSlot(order: string[], streamId: string): number {
 }
 
 /** Years to offer around the one shown: the one before and, if begun, the one after. */
-export function neighbourYears(year: number, today: Date = new Date()): { previous: number; next: number | null } {
-  return { previous: year - 1, next: year + 1 <= today.getUTCFullYear() ? year + 1 : null };
+export function neighbourYears(year: number, thisYear: number): { previous: number; next: number | null } {
+  return { previous: year - 1, next: year + 1 <= thisYear ? year + 1 : null };
 }
 
 /** A year the API can answer for: 1970..this year. */
-export function parseYearParam(raw: string, today: Date = new Date()): number | null {
+export function parseYearParam(raw: string, thisYear: number): number | null {
   if (!/^\d{4}$/.test(raw)) return null;
   const year = Number(raw);
-  return year >= 1970 && year <= today.getUTCFullYear() ? year : null;
+  return year >= 1970 && year <= thisYear ? year : null;
 }

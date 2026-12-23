@@ -3,11 +3,12 @@ import { usePageText } from "./I18nProvider";
 
 import { useEffect, useState } from "react";
 import type { LabImportReport } from "../lib/labImportTypes";
+import { type AnalyticalTimeBasis, localDate } from "../lib/analyticalTime";
 import { reportSpecimenDate } from "../lib/labReview";
 import { reportRange, reportValue } from "../lib/labs";
 import { DeleteLabDocument } from "./DeleteLabDocument";
 
-export function LabReport({ documentId }: { documentId: string }) {
+export function LabReport({ documentId, basis }: { documentId: string; basis: AnalyticalTimeBasis }) {
   const tr = usePageText();
   const [report, setReport] = useState<LabImportReport | null>(null);
   const [error, setError] = useState("");
@@ -34,14 +35,14 @@ export function LabReport({ documentId }: { documentId: string }) {
     <section className="card"><h3>{tr("What this report can tell you")}</h3><p>{tr.label(report.review_status)}</p><ul>{report.limitations.map(line => <li key={line}>{tr.label(line)}</li>)}</ul></section>
     {report.results.map((result, index) => <section className="card lab-report-result" key={`${result.loinc}-${index}`}>
       <div className="lab-import-heading"><h3>{tr.label(result.marker)}</h3><strong className="mono">{reportValue(result, tr)}</strong></div>
-      <p>{result.lab} · {tr.date(reportSpecimenDate(result.specimen_at, result.quality_flags))} {tr("· Lab range:")} {reportRange(result, tr)}</p>
+      <p>{result.lab} · {reportSpecimenDate(result.specimen_at, result.quality_flags, basis, tr)} {tr("· Lab range:")} {reportRange(result, tr)}</p>
       <p className="lab-report-observation">{tr.label(result.observation)}</p>
       <dl className="lab-report-evidence"><dt>{tr("Measurement quality")}</dt><dd>{tr.label(result.measurement_quality)}</dd><dt>{tr("Personal pattern")}</dt><dd>{tr.report(result.personal_pattern)}</dd><dt>{tr("Medical evidence")}</dt><dd>{tr.label(result.medical_evidence)}</dd></dl>
       {result.source_excerpt ? <blockquote><p>{result.source_excerpt}</p><footer>{tr("Original source")}{result.source_page ? tr(" · page {0}", result.source_page) : ""}</footer></blockquote> : <p>{tr("Entered manually; no source excerpt was attached.")}</p>}
       <p className="lab-no-print"><a href={`/labs?marker=${encodeURIComponent(result.loinc)}`}>{tr("Compare this marker with your history →")}</a></p>
     </section>)}
     <section className="card"><h3>{tr("Scientific sources and scope")}</h3>{report.sources.map(source => <div key={source.id}><p><a href={source.url} target="_blank" rel="noreferrer">{tr.label(source.title)}</a></p><p>{tr.label(source.scope)}</p><p>{tr("Source checked")} {tr.date(source.accessed_on)}{tr(". This does not constitute clinical validation.")}</p></div>)}
-      <details><summary>{tr("Record provenance")}</summary><p>{tr("Imported")} {tr.date(report.imported_at)} {tr("· Report version")} {report.report_version}</p><p className="lab-report-hash">{tr("Original SHA-256:")} {report.sha256}</p></details>
+      <details><summary>{tr("Record provenance")}</summary><p>{tr("Imported")} {localDate(report.imported_at, basis, tr)} {tr("· Report version")} {report.report_version}</p><p className="lab-report-hash">{tr("Original SHA-256:")} {report.sha256}</p></details>
     </section>
     <DeleteLabDocument documentId={report.id} />
   </article>;

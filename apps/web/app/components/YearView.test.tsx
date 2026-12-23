@@ -5,7 +5,7 @@ import { yearFixture } from "../lib/yearFixture";
 import { YearView } from "./YearView";
 
 const render = (summary = yearFixture(), options = { numbers: false, devices: false }) =>
-  renderToStaticMarkup(<YearView year={2025} summary={summary} options={options} />);
+  renderToStaticMarkup(<YearView year={2025} thisYear={2026} summary={summary} options={options} />);
 
 const count = (html: string, needle: RegExp) => (html.match(needle) ?? []).length;
 
@@ -58,7 +58,7 @@ describe("Year view content", () => {
 
   test("a year that has not started in the person's time zone says so, not 'did not answer'", () => {
     const html = renderToStaticMarkup(
-      <YearView year={2027} summary={null} notStarted options={{ numbers: false, devices: false }} />,
+      <YearView year={2027} thisYear={2026} summary={null} notStarted options={{ numbers: false, devices: false }} />,
     );
     expect(html).toContain("2027 has not started yet in your time zone.");
     expect(html).not.toContain("did not answer");
@@ -88,7 +88,7 @@ describe("Year view content", () => {
   });
 
   test("an unreachable API says so instead of drawing an empty year", () => {
-    const html = renderToStaticMarkup(<YearView year={2025} summary={null} options={{ numbers: false, devices: false }} />);
+    const html = renderToStaticMarkup(<YearView year={2025} thisYear={2026} summary={null} options={{ numbers: false, devices: false }} />);
     expect(html).toContain("did not answer");
     expect(html).not.toContain("yr-month");
   });

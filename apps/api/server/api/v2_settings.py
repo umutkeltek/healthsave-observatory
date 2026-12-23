@@ -12,12 +12,13 @@ from contracts.analytical_time import (
     MAX_DAY_BOUNDARY_MINUTES,
     AnalyticalTime,
 )
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, StringConstraints, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.timescale.observatory_settings import default_repository
 
 from .deps import get_session, verify_api_key
+from .swr import v2_read_cache
 
 router = APIRouter(prefix="/api/v2/settings", dependencies=[Depends(verify_api_key)])
 
@@ -67,15 +68,25 @@ async def get_analytical_time(
     return _view(settings.time_zone, settings.day_boundary_minutes, settings.revision)
 
 
+def _only_first(request: Request) -> bool:
+    """Whether the caller wants to save only while nothing is saved yet."""
+    return request.headers.get("if-none-match", "").strip() == "*"
+
+
 @router.put("/analytical-time", response_model=AnalyticalTimeView)
 async def update_analytical_time(
     body: UpdateAnalyticalTimeRequest,
     session: AsyncSession = Depends(get_session),
+    only_first: Annotated[bool, Depends(_only_first)] = False,
 ) -> AnalyticalTimeView:
-    settings = await default_repository.update(
+    save = default_repository.create if only_first else default_repository.update
+    settings = await save(
         session,
         time_zone=body.time_zone,
         day_boundary_minutes=body.day_boundary_minutes,
     )
+    if settings is None:
+        raise HTTPException(status_code=412, detail="a time zone is already saved")
     await session.commit()
+    v2_read_cache.clear()
     return _view(settings.time_zone, settings.day_boundary_minutes, settings.revision)

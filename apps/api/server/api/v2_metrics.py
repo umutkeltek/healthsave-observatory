@@ -11,11 +11,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
 from contracts.aggregation import AggregationScope
-from contracts.analytical_time import DEFAULT_TIME_ZONE
+from contracts.analytical_time import AnalyticalTime, analytical_day_bounds
 from contracts.ontology import MetricDefinition, all_metrics, get_metric
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -276,19 +275,20 @@ async def metric_series_batch(
     }
 
 
-async def _owner_time_zone(session: AsyncSession, owner_id: UUID) -> str:
-    """The owner's own time zone, else the primary person's, else UTC."""
+async def _owner_analytical_time(session: AsyncSession, owner_id: UUID) -> AnalyticalTime:
+    """The owner's own setting, else the primary person's, else the default."""
     for candidate in dict.fromkeys((owner_id, DEFAULT_OWNER_ID)):
         settings = await _SETTINGS.get(session, owner_id=candidate)
         if settings is not None:
-            return settings.time_zone
-    return DEFAULT_TIME_ZONE
+            return AnalyticalTime(settings.time_zone, settings.day_boundary_minutes)
+    return AnalyticalTime()
 
 
-def daily_window_start(end: datetime, window: timedelta, zone: ZoneInfo) -> datetime:
-    """Local midnight of the range's first day, so the first bucket is a whole day."""
-    first_day = (end.astimezone(zone) - window).date()
-    return datetime.combine(first_day, time(0), tzinfo=zone)
+def daily_window_start(end: datetime, window: timedelta, config: AnalyticalTime) -> datetime:
+    """Start of the range's first local day, so the first bucket is a whole day."""
+    boundary = timedelta(minutes=config.day_boundary_minutes)
+    first_day = (end.astimezone(config.zone) - boundary - window).date()
+    return analytical_day_bounds(first_day, config)[0].astimezone(config.zone)
 
 
 def daily_value(bucket: DailyBucket, rollup: str) -> tuple[str, float | None]:
@@ -340,10 +340,9 @@ async def metric_daily(
             detail=f"unknown range '{range}'; expected one of {sorted(RANGE_WINDOWS)}",
         )
 
-    time_zone = await _owner_time_zone(session, owner_id)
-    zone = ZoneInfo(time_zone)
+    config = await _owner_analytical_time(session, owner_id)
     end = datetime.now(UTC)
-    start = daily_window_start(end, window, zone)
+    start = daily_window_start(end, window, config)
     buckets = await _DAILY.query_daily_buckets(
         session,
         owner_id=owner_id,
@@ -351,7 +350,8 @@ async def metric_daily(
         metric_id=metric_id,
         start=start,
         end=end,
-        time_zone=time_zone,
+        time_zone=config.time_zone,
+        day_boundary_minutes=config.day_boundary_minutes,
     )
     rollup = metric.aggregation.default_rollup
     items = []
@@ -360,7 +360,7 @@ async def metric_daily(
         items.append(
             {
                 "day": bucket.day.isoformat(),
-                "t": datetime.combine(bucket.day, time(0), tzinfo=zone).isoformat(),
+                "t": datetime.combine(bucket.day, time(0), tzinfo=config.zone).isoformat(),
                 "source_id": bucket.source_id,
                 "stream_id": bucket.stream_id,
                 "aggregation_scope": bucket.aggregation_scope,
@@ -384,7 +384,7 @@ async def metric_daily(
         "start": start.isoformat(),
         "end": end.isoformat(),
         "view": "daily",
-        "time_zone": time_zone,
+        "time_zone": config.time_zone,
         "row_limit": SERIES_ROW_LIMIT,
         "reading_count": sum(bucket.count for bucket in buckets),
         "buckets": items,

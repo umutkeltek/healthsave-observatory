@@ -16,8 +16,8 @@ import {
 const fmt = (value: number) => formatValue(value);
 
 describe("day ruler series", () => {
-  test("the window is one slot per UTC calendar day, ending on the given day", () => {
-    expect(calendarDays("2026-11-16T22:30:00Z", 3)).toEqual([
+  test("the window is one slot per calendar day, ending on the given day", () => {
+    expect(calendarDays("2026-11-16", 3)).toEqual([
       "2026-11-14",
       "2026-11-15",
       "2026-11-16",
@@ -83,6 +83,14 @@ describe("day ruler series", () => {
     });
     expect(recent.days[5].note).toBe("latest day, may be incomplete");
     expect(recent.days[5].position).toBeNull();
+    const today = buildScrubSeries({
+      ...base,
+      dates: calendarDays("2026-11-16", 7),
+      readings: [{ date: "2026-11-15", value: 8_357 }, { date: "2026-11-16", value: 900 }],
+    });
+    expect(today.days[5].note).toBeNull();
+    expect(today.days[6].note).toBe("today so far");
+    expect(today.days[6].position).toBeNull();
     const old = buildScrubSeries({
       ...base,
       dates: calendarDays("2026-11-16", 7),
