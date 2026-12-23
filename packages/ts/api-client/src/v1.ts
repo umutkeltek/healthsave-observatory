@@ -674,6 +674,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/ingest/health-auto-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ingest Health Auto Export
+         * @description Take in one request of the app Health Auto Export (JSON, export version 2).
+         *
+         *     Sending the same days again replaces them. A day HealthSave has sent too
+         *     keeps HealthSave's data.
+         */
+        post: operations["ingest_health_auto_export_api_v2_ingest_health_auto_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/insights/correlations": {
         parameters: {
             query?: never;
@@ -2366,6 +2389,20 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HealthAutoExportAnswer
+         * @description What was kept. One record can hold several values, as blood pressure does.
+         */
+        HealthAutoExportAnswer: {
+            /** Left Out */
+            left_out: components["schemas"]["LeftOut"][];
+            /** Received */
+            received: number;
+            /** Status */
+            status: string;
+            /** Stored */
+            stored: number;
+        };
         /** InsightsLatestResponse */
         InsightsLatestResponse: {
             daily_briefing?: components["schemas"]["DailyBriefingResponse"] | null;
@@ -3004,6 +3041,15 @@ export interface components {
             markers: components["schemas"]["LabMarkerView"][];
             /** Result Count */
             result_count: number;
+        };
+        /** LeftOut */
+        LeftOut: {
+            /** Count */
+            count: number;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
         };
         /** MomentListResponse */
         MomentListResponse: {
@@ -4952,6 +4998,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GeneticReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_health_auto_export_api_v2_ingest_health_auto_export_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAutoExportAnswer"];
                 };
             };
             /** @description Validation Error */
