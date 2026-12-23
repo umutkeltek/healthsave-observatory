@@ -7,6 +7,30 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.3] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.3`. On TrueNAS, update the app when the
+  catalogue offers 1.9.3. The update makes the database container again, from the
+  same image and on the same data. It adds no tables and changes nothing that is
+  stored.
+
+### Fixed
+
+- **The first install no longer stops where the kernel's memory controller is
+  off.** Raspberry Pi OS ships with it off. There the first install ended with
+  "container healthsave-observatory-db-1 is unhealthy", and the same command run
+  a second time worked. We tested this on a Debian machine with that setting
+  switched off, not on a Raspberry Pi. If you run one, please tell us how the
+  install went.
+- The restore drill starts on such a machine too.
+- The pairing code no longer offers an address of Docker or of a virtual machine
+  network, which no phone can reach.
+- The big chart on Today opens on a reading that has data. Before, it opened on
+  HRV and stayed empty for someone who had sent only steps and heart rate.
+- A reading with one day of data says "1 day covered", not "1 days covered".
+
 ## [1.9.2] - 2026-12-23
 
 ### Upgrade
