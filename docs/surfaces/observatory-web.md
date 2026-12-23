@@ -76,7 +76,8 @@ For normal local use, run the stack through the CLI:
 
 Open:
 
-- Observatory web: `http://localhost:4173`
+- Observatory web: `http://localhost:4173`. For your other devices at home, run
+  `./healthsave lan on` and open the address it prints.
 - Grafana: `http://localhost:3000`
 
 For frontend development only, run the web app manually against an already

@@ -12,13 +12,13 @@ HealthSave Observatory is a Docker Compose stack. It can run on a laptop, NUC, M
 
 ## Guided Setup
 
-Recommended:
+Recommended, for Basic setup without questions:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash -s -- --basic --lan
 ```
 
-With Node.js, follow the [README Quick start](../../README.md#quick-start) to install Observatory and run Basic setup.
+`--lan` opens the dashboard to your home network, behind its password. Leave the options out for a menu. Other ways to install are in the [README](../../README.md#install).
 
 From your Observatory checkout, `./healthsave onboard` opens the control center for setup, stack up/down, optional layer toggles, doctor/status, logs, verification, and local CLI installation.
 
@@ -69,14 +69,13 @@ docker compose -f docker-compose.yml -f docker-compose.build.override.yml up -d 
 
 To make building the default for this checkout, `healthsave` commands included, add `COMPOSE_FILE=docker-compose.yml:docker-compose.build.override.yml` to `.env`.
 
-Database, Grafana, and Observatory web bind to loopback by default where applicable. To reach web or Grafana from another device on your LAN, set bind addresses deliberately:
+The database, Grafana and Observatory web answer only on the server itself until you open them. To use the dashboard from other devices at home:
 
 ```bash
-GRAFANA_BIND=0.0.0.0
-WEB_BIND=0.0.0.0
+./healthsave lan on      # opens it and prints the address; ./healthsave lan off closes it
 ```
 
-With `WEB_BIND=0.0.0.0`, keep `WEB_PASSWORD` set (setup generates it) so the dashboard asks for a password.
+It sets `WEB_BIND=0.0.0.0` in `.env` and makes sure the dashboard asks for a password. For Grafana, set `GRAFANA_BIND=0.0.0.0` in `.env` and run `./healthsave up`. On Linux, Docker opens these ports past a firewall such as `ufw`.
 
 Do not expose plain HTTP directly to the internet. For remote access without opening a port, use the optional Tailscale profile; see [Remote access without opening ports](remote-access.md). Otherwise put the API, Observatory web, and Grafana behind HTTPS with deliberate auth; see [Reverse proxy](reverse-proxy.md).
 
@@ -98,7 +97,7 @@ Then edit `.env` and `config.yaml` for `OLLAMA_MODEL` and analysis settings. See
 
 ## Proxmox, NAS, Homelab
 
-For a first install, use a small Debian 12 or Ubuntu 22.04+ VM. A reasonable baseline is 2 vCPU and 4 GB RAM for ingest, TimescaleDB, API, web, and Grafana. Add RAM/GPU only if you want local AI briefing.
+For a first install, use a small Debian 12 or Ubuntu 22.04+ VM. A reasonable baseline is 2 vCPU, 4 GB RAM and 10 GB of disk for ingest, TimescaleDB, API, web, and Grafana: they use about 620 MB of memory after an hour, and 3.3 to 4.8 GB of disk depending on the Docker version. Add RAM/GPU only if you want local AI briefing.
 
 Docker-capable LXC can work, but Docker-in-LXC often needs privileged container settings. A VM is simpler for most users.
 
@@ -120,13 +119,17 @@ If you would rather have this done for you, [Observatory Care](https://healthsav
 
 ## Connect iOS App
 
-From your Observatory checkout, run `./healthsave pair` and scan its QR code with the iPhone Camera. If the code is missing, install `qrencode` and run the command again. HealthSave opens Server Sync with the address and key filled in. You can send the last 7 days without Pro. To enter the settings by hand with HealthSave Pro, use the LAN URL printed by `./healthsave doctor`, for example:
+From your Observatory checkout, run `./healthsave pair` and scan its QR code with the iPhone Camera. HealthSave opens Server Sync with the address and key filled in. You can send the last 7 days without Pro, as often as you like. To enter the settings by hand, open **Settings → Server Sync** in the app and use the LAN URL printed by `./healthsave doctor`, for example:
 
 ```text
 http://<server-lan-ip>:8000
 ```
 
 Do not use `localhost` from the phone. Set the API key if you configured one, then tap **Sync Latest Changes**. Automatic sync needs Pro; see [Connect HealthSave](../connect-healthsave.md#free-and-pro).
+
+## Remove It
+
+The commands, and what stays on your machine, are in the [README](../../README.md#remove-it).
 
 ## See Also
 

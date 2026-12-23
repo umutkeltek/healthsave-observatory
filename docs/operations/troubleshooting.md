@@ -65,20 +65,15 @@ If you use a reverse proxy, use the `https://` hostname with no port. Check that
 
 Observatory web and Grafana expose private health data, so they bind loopback by default.
 
-For deliberate LAN access, set:
+To open the dashboard to your home network:
 
 ```bash
-WEB_BIND=0.0.0.0
-GRAFANA_BIND=0.0.0.0
+./healthsave lan on
 ```
 
-Then restart:
+It prints the address to open. The dashboard asks for its password first; `./healthsave pair` shows it. `./healthsave lan status` says who can open the dashboard now, and `./healthsave lan off` closes it again.
 
-```bash
-./healthsave up
-```
-
-Keep `WEB_PASSWORD` set when `WEB_BIND=0.0.0.0`: the dashboard then asks for it before showing anything. `healthsave pair` prints it.
+For Grafana, set `GRAFANA_BIND=0.0.0.0` in `.env` and run `./healthsave up`.
 
 For anything beyond LAN, use a reverse proxy with HTTPS instead of binding services directly to the internet.
 

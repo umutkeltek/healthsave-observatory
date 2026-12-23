@@ -21,8 +21,7 @@ stored; the key itself is printed once.
 healthsave participants add "Alice Smith" --url https://observatory.example.com
 ```
 
-This prints the server URL, a new key and the same pairing QR that `healthsave pair` prints (the QR
-needs `qrencode`; without it, type the two values in). Give it to that person only. On their iPhone:
+This prints the server URL, a new key and the same pairing QR that `healthsave pair` prints. Give it to that person only. On their iPhone:
 HealthSave → Settings → Server Sync, then scan the QR or enter the URL and key. From the first sync on,
 their data lands under their own name.
 
