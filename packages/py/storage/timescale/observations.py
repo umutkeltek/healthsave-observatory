@@ -492,6 +492,10 @@ class CanonicalObservationRepository:
             return 0
         rows = _coalesce_conflict_rows([observation_columns(obs) for obs in observations])
         await session.execute(_INSERT_SQL, rows)
+        # Imported here: that module writes its own rows through this one.
+        from storage.timescale.health_auto_export import healthsave_wrote
+
+        await healthsave_wrote(session, observations)
         return len(observations)
 
     async def supersede_source_records(

@@ -435,3 +435,9 @@ def test_the_size_counts_every_row_but_not_the_route():
     payload = body(metric("step_count", "count", at("03 00:00:00", 1), at("04 00:00:00", 1)))
     payload["data"]["workouts"] = [WORKOUT_V2]
     assert count_rows(payload) == 4
+
+
+def test_an_hour_read_in_another_zone_is_the_same_hour():
+    here = only(body(metric("step_count", "count", at("03 23:00:00", 5))), "hours")
+    there = {"date": "2026-11-03 12:00:00 -0800", "qty": 5}
+    assert only(body(metric("step_count", "count", there)), "hours").uid == here.uid

@@ -45,6 +45,9 @@ _GROUPINGS = {
 }
 _TOO_COARSE = {"week", "month", "year"}
 
+# Kinds that belong to a date, not to a moment.
+DATED_KINDS = ("day", "sum", "night")
+
 STAND_HOURS = "apple_stand_hour"
 SLEEP = "sleep_analysis"
 WORKOUTS = "workouts"
@@ -247,18 +250,23 @@ class Row:
     offset_minutes: int
     sample: dict[str, Any]
     label: str = ""
+    name: str = ""  # what the app calls it
 
     @property
     def uid(self) -> str:
-        """The row's identity. Never its value, so a later send replaces it."""
-        when = (
-            self.day.isoformat()
-            if self.kind in ("day", "sum")
-            else self.start.astimezone(UTC).isoformat()
-            if self.wire == WORKOUTS
-            else f"{self.start.astimezone(UTC).isoformat()}..{self.end.astimezone(UTC).isoformat()}"
-        )
-        return "|".join((self.kind, self.wire, self.day.isoformat(), when, self.label))
+        """The row's identity. Never its value, so a later send replaces it.
+
+        Only what belongs to a date carries the date: after a journey the app
+        writes the same hour in another zone, and it must stay the same hour.
+        """
+        start, end = (moment.astimezone(UTC).isoformat() for moment in (self.start, self.end))
+        dated = self.kind in DATED_KINDS
+        if self.kind in ("day", "sum"):
+            when = ""
+        else:
+            when = start if self.wire == WORKOUTS else f"{start}..{end}"
+        day = self.day.isoformat() if dated else ""
+        return "|".join((self.kind, self.wire, day, when, self.label))
 
 
 @dataclass(slots=True)
@@ -609,6 +617,7 @@ def _map_metric(
                     # that text changes while the day goes on. As part of the
                     # identity it would keep two totals for one hour.
                     label=_label(row) if kind == "sample" else "",
+                    name=name,
                 )
             )
         for extra in ("mealTime", "reason", "foodType"):
@@ -651,6 +660,7 @@ def _sleep_row(kind: str, day: date, start: datetime, end: datetime, stage: str,
         offset_minutes=_offset(start),
         sample={"value": stage},
         label=label,
+        name=SLEEP,
     )
 
 
@@ -812,6 +822,7 @@ def _map_workout(out: MappedBody, workout: Any) -> None:
             end=end,
             offset_minutes=_offset(start),
             sample={key: value for key, value in sample.items() if value is not None},
+            name=WORKOUTS,
         )
     )
     for key, value in workout.items():
@@ -829,7 +840,7 @@ def _drop_twins(out: MappedBody) -> None:
     for row in out.rows:
         twin = kept.get(row.uid)
         if twin is not None:
-            out.leave_out(row.wire, WHY_TWICE)
+            out.leave_out(row.name, WHY_TWICE)
             metric = apple_wire_metric(row.wire)
             if metric is not None and is_summed(metric):
                 row = max(twin, row, key=lambda r: r.sample["qty"])
@@ -863,17 +874,15 @@ def map_body(body: Any, *, grouping: str | None = None, config: AnalyticalTime) 
     return out
 
 
-def row_of_sum(parts: list[Row], total: float) -> Row:
+def row_of_sum(wire: str, day: date, offset_minutes: int, total: float, unit: str | None) -> Row:
     """The day's total the server adds up from the hours or records it holds."""
-    first = parts[0]
-    zone = timezone(timedelta(minutes=first.offset_minutes))
-    midnight = datetime.combine(first.day, time(0), tzinfo=zone)
+    midnight = datetime.combine(day, time(0), tzinfo=timezone(timedelta(minutes=offset_minutes)))
     return Row(
-        wire=first.wire,
+        wire=wire,
         kind="sum",
-        day=first.day,
+        day=day,
         start=midnight,
         end=midnight,
-        offset_minutes=first.offset_minutes,
-        sample={"qty": total, "unit": first.sample.get("unit")},
+        offset_minutes=offset_minutes,
+        sample={"qty": total, "unit": unit},
     )
