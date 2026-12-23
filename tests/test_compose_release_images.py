@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -30,14 +31,10 @@ IMAGE_REF = re.compile(
 )
 
 
-def test_the_web_image_knows_the_release_it_was_built_for() -> None:
-    jobs = yaml.safe_load(RELEASE_WORKFLOW.read_text())["jobs"]["release-image"]
-    images = {row["name"]: row for row in jobs["strategy"]["matrix"]["include"]}
-    assert images["web"]["build-args"] == "OBSERVATORY_VERSION=${{ github.ref_name }}"
-    build = next(step for step in jobs["steps"] if step.get("id") == "build")
-    assert build["with"]["build-args"] == "${{ matrix.build-args }}"
+def test_the_web_image_knows_the_release_it_belongs_to() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     dockerfile = (ROOT / "apps" / "web" / "Dockerfile").read_text()
-    assert "ENV OBSERVATORY_VERSION=${OBSERVATORY_VERSION}" in dockerfile.split("AS runtime")[1]
+    assert f"ENV OBSERVATORY_VERSION=v{version}\n" in dockerfile.split("AS runtime")[1]
 
 
 class _ComposeLoader(yaml.SafeLoader):

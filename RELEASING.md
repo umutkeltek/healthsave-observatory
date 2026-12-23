@@ -38,8 +38,8 @@ Plugins carry their own versions, independent of the server.
 ## Cutting a release
 
 1. Bump the version in `pyproject.toml`, `apps/api/server/main.py`, the MCP
-   server (`packages/mcp/pyproject.toml`, `packages/mcp/healthsave_mcp/__init__.py`)
-   and the image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
+   server (`packages/mcp/pyproject.toml`, `packages/mcp/healthsave_mcp/__init__.py`),
+   the dashboard image (`apps/web/Dockerfile`) and the image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
    pinned environment). The lock diff should be the `info.version` line plus
    any surface change you meant to make.
    Move the release named in these four files to `vX.Y.Z` as well:

@@ -26,10 +26,10 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY pairing.sh ./pairing.sh
-# The release this image was built for, so Settings can say when the dashboard
-# and the server behind it are not the same one. Empty for a build by hand.
-ARG OBSERVATORY_VERSION=""
-ENV OBSERVATORY_VERSION=${OBSERVATORY_VERSION}
+# The release this dashboard belongs to, so Settings can say when the dashboard
+# and the server behind it are not the same one. Moved with every release
+# (RELEASING.md, step 1); the release check names it when it was missed.
+ENV OBSERVATORY_VERSION=v1.7.0
 USER appuser
 EXPOSE 4173
 # Probe the lightweight /api/health route, not `/`: the Today page SSR fans out

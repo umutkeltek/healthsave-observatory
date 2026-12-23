@@ -152,6 +152,22 @@ def test_the_mcp_server_must_say_the_release_it_ships_in(tmp_path: Path) -> None
     assert problems("1.4.0", root) == ["packages/mcp/pyproject.toml says 1.3.0, release is 1.4.0"]
 
 
+def test_the_dashboard_image_must_say_the_release_it_ships_in(tmp_path: Path) -> None:
+    root = _fake_repo(
+        tmp_path,
+        pyproject="1.7.0",
+        app="1.7.0",
+        lock="1.7.0",
+        changelog="## [1.7.0] - 2026-12-23\n\n- notes\n",
+    )
+    dockerfile = root / "apps/web/Dockerfile"
+    dockerfile.parent.mkdir(parents=True)
+    dockerfile.write_text("ENV OBSERVATORY_VERSION=v1.6.14\n")
+    assert problems("1.7.0", root) == ["apps/web/Dockerfile says 1.6.14, release is 1.7.0"]
+    dockerfile.write_text("FROM node:22-slim\n")
+    assert problems("1.7.0", root) == ["apps/web/Dockerfile says nothing, release is 1.7.0"]
+
+
 def test_the_connector_setup_files_must_name_the_release(tmp_path: Path) -> None:
     root = _fake_repo(
         tmp_path,
