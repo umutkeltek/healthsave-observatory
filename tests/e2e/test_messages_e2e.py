@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import os
 from datetime import UTC, date, datetime, timedelta
-from uuid import uuid4
 
 import pytest
 from auth import generate_key
@@ -26,37 +25,6 @@ pytestmark = [
 
 NOW = datetime(2026, 12, 20, 15, 0, tzinfo=UTC)
 ADDRESS = "tgram://123456789:AAHsecretsecretsecretsecretsecret12/987654321/"
-
-
-@pytest.fixture(autouse=True)
-def _own_key(monkeypatch):
-    from auth import encryption, keyring
-
-    monkeypatch.setenv("HDH_TOKEN_ENC_KEY", generate_key())
-    monkeypatch.delenv("HDH_KEYRING", raising=False)
-    keyring._keyring_from_env.cache_clear()
-    encryption._fernet_from_env.cache_clear()
-    yield
-    keyring._keyring_from_env.cache_clear()
-    encryption._fernet_from_env.cache_clear()
-
-
-@pytest.fixture
-async def sessions():
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1))
-    factory = async_sessionmaker(engine, expire_on_commit=False)
-    factory.owner = uuid4()
-    yield factory
-    async with factory() as session:
-        for table in ("message_log", "message_settings"):
-            await session.execute(
-                text(f"DELETE FROM {table} WHERE owner_id = :owner"), {"owner": str(factory.owner)}
-            )
-        await session.commit()
-    await engine.dispose()
 
 
 def _repo():
