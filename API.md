@@ -762,7 +762,7 @@ read key may name only its own. See [Participants](docs/operations/participants.
 
 | Endpoint | Method | Auth | Purpose |
 |----------|--------|------|---------|
-| `/api/v2/meta` | GET | open | v2 version axes (api_contract / ontology / normalizer / fusion_policy) |
+| `/api/v2/meta` | GET | open | the installed release (`versions.observatory`) and the v2 version axes (api_contract / ontology / normalizer / fusion_policy) |
 | `/api/v2/setup/diagnostics` | GET | open | self-describe the service so a misconfigured client (e.g. pointed at Grafana) detects it |
 | `/api/v2/metrics` | GET | open | list available canonical metrics |
 | `/api/v2/metrics/{metric_id}/series` | GET | key | time-series for one metric |

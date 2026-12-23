@@ -173,10 +173,10 @@ Lean companion to `/api/apple/status`: the newest sample timestamp per metric, `
 ## 3. Read — v2 (evolvable) · callers: dashboard (apps/web), Home Assistant bridge, integrators, operator
 
 ### `GET /api/v2/meta` — open
-Version axes of the running backend (for clients to detect contract/ontology drift).
+The installed release (`observatory`) and the version axes of the running backend (for clients to detect contract/ontology drift).
 ```json
 { "v2_status": "active",
-  "versions": { "api_contract": "1", "ontology": "1", "normalizer": "1", "fusion_policy": "1" },
+  "versions": { "observatory": "1.6.0", "api_contract": "1", "ontology": "1", "normalizer": "1", "fusion_policy": "1" },
   "decision_record": "ADR-0001" }
 ```
 

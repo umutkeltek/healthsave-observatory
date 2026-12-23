@@ -2441,5 +2441,12 @@
   "Publishes your readings to your own MQTT broker, once you set it up.": "Publica suas leituras no seu próprio broker MQTT, depois que você o configurar.",
   "Off until you start it on the server: {0}": "Desativado até você iniciar no servidor: {0}",
   "port 3000 in the standard setup, on the server itself only": "porta 3000 na instalação padrão, acessível só no próprio servidor",
-  "optional": "opcional"
+  "optional": "opcional",
+  "Observatory {0}": "Observatório {0}",
+  "Dashboard {0}. The server behind it is older and does not say its version.": "Painel {0}. O servidor por trás dele é mais antigo e não informa a versão.",
+  "The server is older than this dashboard and does not say its version.": "O servidor é mais antigo que este painel e não informa a versão.",
+  "This dashboard is {0} and the server behind it is {1}. Update again so both are the same.": "Este painel é {0} e o servidor por trás dele é {1}. Atualize de novo para que os dois fiquem iguais.",
+  "To update, run": "Para atualizar, execute",
+  "on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:": "no servidor; ele faz um backup antes. Uma instalação feita por um catálogo de apps, como o do TrueNAS, é atualizada nesse catálogo. Este servidor não consulta ninguém sobre versões novas; a lista está aqui:",
+  "Releases and what changed ↗": "Versões e o que mudou ↗"
 }

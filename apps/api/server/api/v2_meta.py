@@ -5,6 +5,7 @@ dashboard, plugins, and the replay orchestrator all need to read the
 distinct version axes that the architecture deliberately keeps separate
 (Decision H in ``docs/plans/2026-05-30-architecture-decision-record.md``):
 
+  * ``observatory``  — the release a person installed.
   * ``api_contract`` — the iOS-locked v1 wire contract; never moves.
   * ``ontology``     — the metric registry version (Phase 1+).
   * ``normalizer``   — source→canonical parsing logic version.
@@ -19,7 +20,7 @@ under the established ``/api/v2/`` namespace alongside ``v2_agents`` and
 from __future__ import annotations
 
 from contracts.ontology import ONTOLOGY_VERSION as _CANONICAL_ONTOLOGY_VERSION
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from normalization import NORMALIZER_VERSION as _CANONICAL_NORMALIZER_VERSION
 
 # Version axes stay independent from the frozen v1 API contract. Ontology and
@@ -39,11 +40,12 @@ router = APIRouter(prefix="/api/v2")
 
 
 @router.get("/meta")
-async def v2_meta() -> dict:
+async def v2_meta(request: Request) -> dict:
     """Return the v2 version axes. Unauthenticated, read-only, no health data."""
     return {
         "v2_status": V2_STATUS,
         "versions": {
+            "observatory": request.app.version,
             "api_contract": API_CONTRACT_VERSION,
             "ontology": ONTOLOGY_VERSION,
             "normalizer": NORMALIZER_VERSION,

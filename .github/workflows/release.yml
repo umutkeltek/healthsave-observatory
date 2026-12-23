@@ -48,6 +48,7 @@ jobs:
           - name: web
             image: healthsave-observatory-web
             context: ./apps/web
+            build-args: OBSERVATORY_VERSION=${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v6
 
@@ -76,6 +77,7 @@ jobs:
         id: build
         with:
           context: ${{ matrix.context }}
+          build-args: ${{ matrix.build-args }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

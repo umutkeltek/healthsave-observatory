@@ -10,7 +10,7 @@ This page is the orientation map. For payload-level request/response examples on
 
 Most v2 endpoints are **keyed** — send the `X-API-Key` header when `API_KEY` is set (see [API overview](index.md#authentication)). A few are **open** because they expose no health data: `/api/v2/meta`, `/api/v2/setup/diagnostics`, and `/api/v2/metrics` (the static catalog). The Whoop webhook authenticates by HMAC signature instead.
 
-Check `GET /api/v2/meta` first — it reports the running backend's version axes (`api_contract`, `ontology`, `normalizer`, `fusion_policy`) so a client can detect contract drift before relying on a shape.
+Check `GET /api/v2/meta` first — it reports the installed release (`observatory`) and the running backend's version axes (`api_contract`, `ontology`, `normalizer`, `fusion_policy`) so a client can detect contract drift before relying on a shape.
 
 ## People (participant keys)
 

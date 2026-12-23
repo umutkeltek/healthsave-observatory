@@ -220,6 +220,43 @@ export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
   );
 }
 
+const UPDATE_COMMAND = "./healthsave update";
+const RELEASES_URL = "https://github.com/umutkeltek/healthsave-observatory/releases";
+
+// "v1.6.15" or "1.6.15" → "v1.6.15"; anything else is not a release.
+function release(version: string | undefined): string | null {
+  const match = /^v?(\d+\.\d+\.\d+)$/.exec(version?.trim() ?? "");
+  return match ? `v${match[1]}` : null;
+}
+
+/** Which release runs and how to move on. Nobody is asked whether there is a newer one. */
+export function VersionInfo({ tr = english, api, web }: { api?: string; web?: string } & { tr?: typeof english }) {
+  const server = release(api);
+  const dashboard = release(web);
+  return (
+    <>
+      <p>
+        {server ? (
+          <strong>{tr("Observatory {0}", server)}</strong>
+        ) : dashboard ? (
+          tr("Dashboard {0}. The server behind it is older and does not say its version.", dashboard)
+        ) : (
+          tr("The server is older than this dashboard and does not say its version.")
+        )}
+        {server && dashboard && server !== dashboard && (
+          <> {tr("This dashboard is {0} and the server behind it is {1}. Update again so both are the same.", dashboard, server)}</>
+        )}
+      </p>
+      <p>
+        {tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}{" "}
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+          {tr("Releases and what changed ↗")}
+        </a>
+      </p>
+    </>
+  );
+}
+
 export async function SystemSection() {
   const tr = await getPageText();
   const meta = await safeMeta();
@@ -227,6 +264,7 @@ export async function SystemSection() {
     <section className="lead">
       <div className="card">
         <h2>{tr("System")}</h2>
+        {meta && <VersionInfo tr={tr} api={meta.versions.observatory} web={process.env.OBSERVATORY_VERSION} />}
         {meta ? (
           <div className="set-system mono">
             <span>
