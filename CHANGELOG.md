@@ -7,7 +7,7 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.0] - 2026-12-24
+## [1.9.0] - 2026-12-23
 
 ### Upgrade
 
