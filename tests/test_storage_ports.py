@@ -963,3 +963,12 @@ def test_timescale_sync_receipt_repo_satisfies_protocol() -> None:
 
     assert isinstance(sync_receipt_default_repository, SyncReceiptRepository)
     assert isinstance(TimescaleSyncReceiptRepository(), SyncReceiptRepository)
+
+
+def test_timescale_message_repo_satisfies_protocol() -> None:
+    from storage.defaults import message_repository
+    from storage.ports import MessageRepository
+    from storage.timescale.messages import TimescaleMessageRepository
+
+    assert isinstance(message_repository(), MessageRepository)
+    assert isinstance(TimescaleMessageRepository(), MessageRepository)

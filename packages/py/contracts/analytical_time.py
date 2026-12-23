@@ -21,6 +21,13 @@ MAX_DAY_BOUNDARY_MINUTES = 12 * 60
 # on the date the device gave it, also when the device was some hours away.
 DAY_TOTAL_SHIFT = timedelta(hours=12)
 
+# One value a day, stamped by Apple at the local midnight the day begins with
+# (startDate 00:00, endDate the last reading). A day that starts at 04:00 would
+# put the value on the day before, so these keep the calendar date.
+CALENDAR_DAY_METRICS = frozenset(
+    {"vital.resting_heart_rate", "vital.walking_heart_rate_average"},
+)
+
 
 @dataclass(frozen=True, slots=True)
 class AnalyticalTime:
@@ -46,6 +53,11 @@ class AnalyticalTime:
     def boundary_label(self) -> str:
         hours, minutes = divmod(self.day_boundary_minutes, 60)
         return f"{hours:02d}:{minutes:02d}"
+
+
+def day_boundary_for(metric_id: str, day_boundary_minutes: int) -> int:
+    """Minutes after midnight at which this metric's days begin."""
+    return 0 if metric_id in CALENDAR_DAY_METRICS else day_boundary_minutes
 
 
 def analytical_day(instant: datetime, config: AnalyticalTime) -> date:

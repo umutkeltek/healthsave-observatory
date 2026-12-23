@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
+from contracts.analytical_time import day_boundary_for
 from contracts.observation import Observation
 from normalization.fusion import preferred_read_scope
 from sqlalchemy import bindparam, text
@@ -666,7 +667,8 @@ class CanonicalObservationRepository:
 
         No row limit: the answer grows with the number of days, not readings.
         A reading belongs to the ``time_zone`` day it starts on; days begin
-        ``day_boundary_minutes`` after midnight. A day total (any scope but
+        ``day_boundary_minutes`` after midnight, at midnight itself for
+        ``CALENDAR_DAY_METRICS``. A day total (any scope but
         ``interval_component``) is stored at its local midnight, so it is read
         at midnight + 12 h and stays on its own day, whatever the phone's UTC
         offset. ``start`` should be the start of a local day: only days from
@@ -683,7 +685,7 @@ class CanonicalObservationRepository:
                 "start": start,
                 "end": end,
                 "time_zone": time_zone,
-                "day_boundary_minutes": day_boundary_minutes,
+                "day_boundary_minutes": day_boundary_for(metric_id, day_boundary_minutes),
             },
         )
         return [row_to_daily_bucket(dict(row)) for row in result.mappings().all()]

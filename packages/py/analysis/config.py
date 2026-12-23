@@ -20,6 +20,7 @@ which maps to :class:`AnalysisConfig` (analysis / llm / notifications).
 import logging
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -92,6 +93,9 @@ class LLMConfig(BaseModel):
     api_key: str = ""
     temperature: float = 0.3
     max_tokens: int = 1000
+    # Language of newly generated briefs. A server setting, because scheduled
+    # jobs have no browser and so cannot see the web app's language choice.
+    language: Literal["en", "pt-BR"] = "en"
     fallback: list[LLMFallbackEntry] = Field(default_factory=list)
     # Egress trust boundary (ADR-0001 Decision G). Default-deny: a cloud
     # provider also needs this explicit opt-in before any derived data leaves
@@ -190,6 +194,12 @@ def _with_environment_overrides(config: AnalysisConfig) -> AnalysisConfig:
         llm_updates["redact_cloud_prompts"] = flag
     if salt := os.getenv("LLM_REDACTION_SALT"):
         llm_updates["redaction_salt"] = salt
+    if language := (os.getenv("NARRATOR_LANGUAGE") or "").strip():
+        known = {"en": "en", "pt-br": "pt-BR"}.get(language.lower().replace("_", "-"))
+        if known:
+            llm_updates["language"] = known
+        else:
+            log.warning("NARRATOR_LANGUAGE=%r is not supported (en, pt-BR); ignoring it", language)
     # LLM_FALLBACK: comma-separated litellm model routes tried in order after the
     # primary, e.g. "openrouter/google/gemini-2.0-flash-001,ollama/llama3.2:3b".
     # The provider is the route's first segment (drives the egress re-check); a

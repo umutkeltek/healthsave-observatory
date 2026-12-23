@@ -632,6 +632,32 @@
         "title": "DecideResponse",
         "type": "object"
       },
+      "DeliveredView": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered_at": {
+            "format": "date-time",
+            "title": "Delivered At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "weekly",
+              "gap",
+              "habit",
+              "test"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "delivered_at"
+        ],
+        "title": "DeliveredView",
+        "type": "object"
+      },
       "Delta": {
         "additionalProperties": false,
         "description": "The change: current vs baseline.",
@@ -687,6 +713,53 @@
           }
         },
         "title": "Delta",
+        "type": "object"
+      },
+      "DestinationForm": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 20,
+            "title": "Fields",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "DestinationForm",
+        "type": "object"
+      },
+      "DestinationView": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "readable": {
+            "description": "False when no key on this server opens it any more.",
+            "title": "Readable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "hint",
+          "readable"
+        ],
+        "title": "DestinationView",
         "type": "object"
       },
       "DeviceIdentityLinkCreate": {
@@ -1984,6 +2057,465 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HabitTestChoiceView": {
+        "additionalProperties": false,
+        "properties": {
+          "could_find": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Could Find"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "enough": {
+            "title": "Enough",
+            "type": "boolean"
+          },
+          "metric_id": {
+            "title": "Metric Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric_id",
+          "days",
+          "enough",
+          "could_find"
+        ],
+        "title": "HabitTestChoiceView",
+        "type": "object"
+      },
+      "HabitTestChoicesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/HabitTestChoiceView"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "days_looked_at": {
+            "title": "Days Looked At",
+            "type": "integer"
+          },
+          "days_needed": {
+            "title": "Days Needed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "choices",
+          "days_needed",
+          "days_looked_at"
+        ],
+        "title": "HabitTestChoicesResponse",
+        "type": "object"
+      },
+      "HabitTestListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/HabitTestView"
+            },
+            "title": "Tests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tests",
+          "count"
+        ],
+        "title": "HabitTestListResponse",
+        "type": "object"
+      },
+      "HabitTestResultView": {
+        "additionalProperties": false,
+        "properties": {
+          "days_missed": {
+            "title": "Days Missed",
+            "type": "integer"
+          },
+          "days_with": {
+            "title": "Days With",
+            "type": "integer"
+          },
+          "days_without": {
+            "title": "Days Without",
+            "type": "integer"
+          },
+          "detectable": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detectable"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "mean_with": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean With"
+          },
+          "mean_without": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Without"
+          },
+          "one_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One In"
+          },
+          "stretches": {
+            "items": {
+              "$ref": "#/components/schemas/HabitTestStretchView"
+            },
+            "title": "Stretches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days_with",
+          "days_without",
+          "mean_with",
+          "mean_without",
+          "difference",
+          "one_in",
+          "detectable",
+          "days_missed",
+          "stretches"
+        ],
+        "title": "HabitTestResultView",
+        "type": "object"
+      },
+      "HabitTestSideView": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "with",
+              "without"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "first",
+          "last"
+        ],
+        "title": "HabitTestSideView",
+        "type": "object"
+      },
+      "HabitTestStretchView": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "possible": {
+            "title": "Possible",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "with",
+              "without"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "with_value": {
+            "title": "With Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "side",
+          "first",
+          "last",
+          "with_value",
+          "possible"
+        ],
+        "title": "HabitTestStretchView",
+        "type": "object"
+      },
+      "HabitTestTodayView": {
+        "additionalProperties": false,
+        "properties": {
+          "changes_today": {
+            "title": "Changes Today",
+            "type": "boolean"
+          },
+          "missed": {
+            "title": "Missed",
+            "type": "boolean"
+          },
+          "side": {
+            "enum": [
+              "with",
+              "without"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "until": {
+            "format": "date",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "until",
+          "changes_today",
+          "missed"
+        ],
+        "title": "HabitTestTodayView",
+        "type": "object"
+      },
+      "HabitTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "changed",
+                  "no_clear_difference",
+                  "not_enough_days"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "could_find": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Could Find"
+          },
+          "counted_with": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted With"
+          },
+          "counted_without": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Without"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "day_number": {
+            "title": "Day Number",
+            "type": "integer"
+          },
+          "finished_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished On"
+          },
+          "habit": {
+            "title": "Habit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label_with": {
+            "title": "Label With",
+            "type": "string"
+          },
+          "label_without": {
+            "title": "Label Without",
+            "type": "string"
+          },
+          "last_day": {
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "missed_days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missed Days",
+            "type": "array"
+          },
+          "outcome_metric_id": {
+            "title": "Outcome Metric Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HabitTestResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/HabitTestSideView"
+            },
+            "title": "Sides",
+            "type": "array"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "finished",
+              "stopped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HabitTestTodayView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_days": {
+            "title": "Total Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "habit",
+          "label_with",
+          "label_without",
+          "outcome_metric_id",
+          "status",
+          "start_date",
+          "last_day",
+          "total_days",
+          "could_find",
+          "day",
+          "day_number",
+          "today",
+          "sides",
+          "counted_with",
+          "counted_without",
+          "missed_days",
+          "finished_on",
+          "answer",
+          "result"
+        ],
+        "title": "HabitTestView",
         "type": "object"
       },
       "InsightsLatestResponse": {
@@ -3521,6 +4053,151 @@
         "title": "LabsOverview",
         "type": "object"
       },
+      "MessageChoices": {
+        "additionalProperties": false,
+        "properties": {
+          "dashboard_url": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Url"
+          },
+          "feed_reminder": {
+            "default": true,
+            "title": "Feed Reminder",
+            "type": "boolean"
+          },
+          "habit_line": {
+            "default": true,
+            "title": "Habit Line",
+            "type": "boolean"
+          },
+          "include_numbers": {
+            "default": false,
+            "title": "Include Numbers",
+            "type": "boolean"
+          },
+          "note_hour": {
+            "default": 18,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Note Hour",
+            "type": "integer"
+          },
+          "note_weekday": {
+            "default": 6,
+            "description": "0 is Monday, 6 is Sunday",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Note Weekday",
+            "type": "integer"
+          },
+          "weekly_note": {
+            "default": true,
+            "title": "Weekly Note",
+            "type": "boolean"
+          }
+        },
+        "title": "MessageChoices",
+        "type": "object"
+      },
+      "MessagePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "MessagePreview",
+        "type": "object"
+      },
+      "MessagesView": {
+        "additionalProperties": false,
+        "properties": {
+          "can_store_destination": {
+            "title": "Can Store Destination",
+            "type": "boolean"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_delivered": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveredView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_note_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Note At"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/MessageChoices"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "can_store_destination",
+          "destination",
+          "settings",
+          "time_zone",
+          "next_note_at",
+          "last_delivered",
+          "problem"
+        ],
+        "title": "MessagesView",
+        "type": "object"
+      },
       "MomentListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3865,6 +4542,50 @@
           "model"
         ],
         "title": "PrimaryInput",
+        "type": "object"
+      },
+      "ProblemView": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "weekly",
+              "gap",
+              "habit"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "next_try_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the server has stopped trying.",
+            "title": "Next Try At"
+          }
+        },
+        "required": [
+          "kind",
+          "due_on",
+          "answer",
+          "next_try_at"
+        ],
+        "title": "ProblemView",
         "type": "object"
       },
       "ProgressView": {
@@ -4269,6 +4990,71 @@
         "title": "RunsListResponse",
         "type": "object"
       },
+      "SaveMessagesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dashboard_url": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Url"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinationForm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: the saved destination stays."
+          },
+          "feed_reminder": {
+            "default": true,
+            "title": "Feed Reminder",
+            "type": "boolean"
+          },
+          "habit_line": {
+            "default": true,
+            "title": "Habit Line",
+            "type": "boolean"
+          },
+          "include_numbers": {
+            "default": false,
+            "title": "Include Numbers",
+            "type": "boolean"
+          },
+          "note_hour": {
+            "default": 18,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Note Hour",
+            "type": "integer"
+          },
+          "note_weekday": {
+            "default": 6,
+            "description": "0 is Monday, 6 is Sunday",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Note Weekday",
+            "type": "integer"
+          },
+          "weekly_note": {
+            "default": true,
+            "title": "Weekly Note",
+            "type": "boolean"
+          }
+        },
+        "title": "SaveMessagesRequest",
+        "type": "object"
+      },
       "SessionFusionReconciliationResponse": {
         "properties": {
           "assigned": {
@@ -4394,6 +5180,41 @@
           "sources"
         ],
         "title": "SourcesResponse",
+        "type": "object"
+      },
+      "StartHabitTestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "habit": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Habit",
+            "type": "string"
+          },
+          "label_with": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label With",
+            "type": "string"
+          },
+          "label_without": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label Without",
+            "type": "string"
+          },
+          "outcome_metric_id": {
+            "title": "Outcome Metric Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "habit",
+          "label_with",
+          "label_without",
+          "outcome_metric_id"
+        ],
+        "title": "StartHabitTestRequest",
         "type": "object"
       },
       "StreamView": {
@@ -4687,6 +5508,32 @@
           }
         },
         "title": "TestConnectionRequest",
+        "type": "object"
+      },
+      "TestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delivered",
+          "answer"
+        ],
+        "title": "TestResult",
         "type": "object"
       },
       "TrendResponse": {
@@ -5828,7 +6675,7 @@
   },
   "info": {
     "title": "HealthSave Observatory",
-    "version": "1.7.0"
+    "version": "1.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7779,6 +8626,308 @@
         "summary": "Report Version"
       }
     },
+    "/api/v2/habit-tests": {
+      "get": {
+        "description": "The test that runs and those before it, newest first.",
+        "operationId": "list_habit_tests_api_v2_habit_tests_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Habit Tests"
+      },
+      "post": {
+        "description": "Draw the order of the days and start tomorrow. One test at a time.",
+        "operationId": "start_habit_test_api_v2_habit_tests_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHabitTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Habit Test"
+      }
+    },
+    "/api/v2/habit-tests/choices": {
+      "get": {
+        "description": "Results a test can measure, with the difference each could find.",
+        "operationId": "habit_test_choices_api_v2_habit_tests_choices_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestChoicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Habit Test Choices"
+      }
+    },
+    "/api/v2/habit-tests/{experiment_id}/missed-days/{day}": {
+      "delete": {
+        "description": "Take the mark back.",
+        "operationId": "unmark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unmark Day Missed"
+      },
+      "put": {
+        "description": "Mark a day \"I did not manage it\". It still counts and is shown at the end.",
+        "operationId": "mark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Day Missed"
+      }
+    },
+    "/api/v2/habit-tests/{experiment_id}/stop": {
+      "post": {
+        "description": "End a running test now. A stopped test gives no answer.",
+        "operationId": "stop_habit_test_api_v2_habit_tests__experiment_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Habit Test"
+      }
+    },
     "/api/v2/insights/correlations": {
       "get": {
         "description": "Persisted cross-metric correlation findings, newest first.",
@@ -8873,6 +10022,232 @@
           }
         },
         "summary": "Get Lab Marker"
+      }
+    },
+    "/api/v2/messages": {
+      "get": {
+        "operationId": "get_messages_api_v2_messages_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Messages"
+      },
+      "put": {
+        "operationId": "save_messages_api_v2_messages_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMessagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Messages"
+      }
+    },
+    "/api/v2/messages/destination": {
+      "delete": {
+        "operationId": "forget_destination_api_v2_messages_destination_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget Destination"
+      }
+    },
+    "/api/v2/messages/preview": {
+      "get": {
+        "description": "The weekly note as it would go out today; nothing needs to be set up.",
+        "operationId": "preview_note_api_v2_messages_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_numbers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include Numbers"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Note"
+      }
+    },
+    "/api/v2/messages/test": {
+      "post": {
+        "description": "Send one test to the saved destination and pass its answer on.",
+        "operationId": "send_a_test_api_v2_messages_test_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send A Test"
       }
     },
     "/api/v2/meta": {

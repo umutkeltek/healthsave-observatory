@@ -21,8 +21,9 @@ from typing import Any
 from uuid import UUID
 
 from analysis.statistical import labs as engine
+from analysis.statistical.metric_days import metric_day
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, V2Model
-from contracts.analytical_time import AnalyticalTime, analytical_day
+from contracts.analytical_time import AnalyticalTime
 from contracts.findings import FindingCard
 from fastapi import APIRouter, Depends, HTTPException
 from normalization.labs import FLAG_DATE_ONLY, display_unit, is_valid_loinc, metric_id_for
@@ -346,7 +347,7 @@ async def _cross_match(
             if key in seen:
                 continue
             seen.add(key)
-            day = analytical_day(point.t, time_basis)
+            day = metric_day(pairing.metric_id, point.t, time_basis)
             wearable[str(point.stream_id)].append(engine.WearableSample(point.t, point.value, day))
     streams = await registry.list_streams(session, DEFAULT_OWNER_ID)
     labels = {str(s["id"]): s.get("device_label") or s["origin_key"] for s in streams}

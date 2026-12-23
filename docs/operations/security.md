@@ -92,11 +92,16 @@ What listens, and what to do about it:
 - **`.env`** holds `API_KEY`, `GRAFANA_PASSWORD`, `DB_PASSWORD`, any cloud
   `LLM_API_KEY`, and `HDH_TOKEN_ENC_KEY`. Keep it out of version control
   (it is gitignored) and readable only by the user that runs the stack.
-- **Plugin tokens are encrypted at rest.** Third-party OAuth/refresh tokens for
-  the Whoop and Amazfit poll plugins are encrypted with a Fernet key
-  (`HDH_TOKEN_ENC_KEY`) before they are stored. Generate the key once, set it in
-  `.env`, and treat it like any other secret — losing it means re-authorizing
-  those plugins.
+- **Plugin tokens and message destinations are encrypted at rest.** Third-party
+  OAuth/refresh tokens for the Whoop and Amazfit poll plugins, and the address,
+  password or token you give under **Settings → Messages**, are encrypted with a
+  Fernet key (`HDH_TOKEN_ENC_KEY`) before they are stored. Setup generates the
+  key for a new install; an older one sets it once in `.env`. Treat it like any
+  other secret — losing it means re-authorizing those plugins and setting up
+  messages again.
+- **A message destination is never given back.** The API and the dashboard show
+  only its kind and its last four characters (for e-mail, the domain), and
+  neither the logs nor the stored errors contain it.
 
 ## Egress
 
@@ -108,6 +113,8 @@ The egress boundary is the core privacy guarantee:
   at a cloud model, a default-deny egress gate still guarantees only derived
   findings and the assembled, on-device-redacted prompt cross the boundary —
   never raw rows.
+- **Messages go only to the service you set up**, and hold no value from your
+  readings unless you switch on **Include numbers** ([Messages](../messages.md)).
 
 The full data-flow detail, the redaction step, and the local-vs-cloud paths are
 documented in [Privacy & the egress boundary](../concepts/privacy-and-egress.md).
@@ -118,8 +125,8 @@ None that you did not turn on. Bundled Grafana has usage reporting, update
 checks and the news feed switched off, and the AI narrator loads LiteLLM with
 its bundled model price list (`LITELLM_LOCAL_MODEL_COST_MAP`) and telemetry
 off, so it does not fetch from GitHub on import. The connectors you enable
-(Whoop, Amazfit and others) call their vendors, and a cloud AI model you
-configure receives the redacted prompt. Ollama runs with `OLLAMA_NO_CLOUD=1`.
+(Whoop, Amazfit and others) call their vendors, a cloud AI model you configure
+receives the redacted prompt, and messages go to the service you set up. Ollama runs with `OLLAMA_NO_CLOUD=1`.
 
 ## Backup security
 
@@ -152,9 +159,10 @@ Be honest about what is and isn't there today:
   With no password in Settings or `.env`, sign-in is off, which is only safe
   while `WEB_BIND=127.0.0.1` (`healthsave doctor` warns about `.env`; it cannot
   see a Settings choice).
-- **The egress gate covers the AI narrator only.** The Home Assistant MQTT
-  bridge, exports and Grafana send data where you point them without passing
-  through it.
+- **The egress gate redacts for the AI narrator only.** Messages ask it before
+  they leave, and what they hold is decided by **Include numbers**. The Home
+  Assistant MQTT bridge, exports and Grafana send data where you point them
+  without passing through it.
 - **Health data is not encrypted by the stack.** Use disk encryption on the
   host (FileVault, LUKS, or your NAS's encrypted volumes).
 

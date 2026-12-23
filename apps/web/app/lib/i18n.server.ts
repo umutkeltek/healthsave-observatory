@@ -25,5 +25,5 @@ export async function getLocale(): Promise<Locale> {
 }
 
 export async function getPageText() {
-  return pageText(previewLocalesEnabled() ? await getLocale() : "en");
+  return pageText(await getLocale());
 }

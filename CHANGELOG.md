@@ -7,6 +7,58 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.8.0] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.8.0`. On TrueNAS, update the app when the
+  catalogue offers 1.8.0. The update adds three new tables and changes nothing
+  that is already stored.
+- Your recovery score can change once. The daily resting heart rate of a watch
+  now keeps its own date.
+- Messages are off until you set them up. An install made before this release
+  adds one key to its `.env` file first; Settings shows the command.
+
+### Added
+
+- **Your server can write to you:** one note a week, a reminder when your
+  phone stops sending, and a line on the day a habit test changes sides. It is
+  off until you choose where it goes. See [messages](docs/messages.md).
+- Messages work with ntfy, Telegram, e-mail, Home Assistant, Discord and other
+  services. They use no AI, and they carry no health numbers unless you switch
+  them on. Your password or token is stored sealed and never shown again.
+  Messages are in English for now.
+- **Test a habit in your own words.** 32 days in a drawn order, then one plain
+  answer: it changed, no clear difference, or not enough days. The form says
+  before you start how large a difference your test could find.
+- Today shows which side of your test it is, and you can mark a day you did
+  not manage.
+- **Portuguese for everyone** in the dashboard, and `NARRATOR_LANGUAGE=pt-BR`
+  for AI briefs.
+- Four guides: Apple Health in [Home Assistant](docs/guides/apple-health-home-assistant.md),
+  in [Grafana](docs/guides/apple-health-grafana.md), by
+  [API and webhook](docs/guides/apple-health-api-webhook.md), and
+  [without a cloud](docs/guides/apple-health-without-a-cloud.md). The Grafana
+  guide also covers Grafana on another computer.
+- Forms for questions and feedback, with a link in Settings.
+
+### Changed
+
+- The old 28-day experiment is no longer offered. Experiments you already have
+  stay.
+
+### Fixed
+
+- Home Assistant names its sensors after what they measure on new installs.
+  The guide says how an older install switches.
+- Less noise in the Home Assistant log.
+- The daily resting heart rate of a watch stands on the right date, on the
+  pages and in AI clients.
+- Grafana's walking asymmetry chart no longer shows newer readings 100 times
+  too high.
+- A stricter filter keeps unsupported health claims out of the AI brief.
+- The API reference matches what the server really answers.
+
 ## [1.7.0] - 2026-12-23
 
 ### Upgrade

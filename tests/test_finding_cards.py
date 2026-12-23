@@ -103,6 +103,8 @@ def test_correlation_card_testable_pair_carries_experiment_candidate():
     assert card.effect_size.kind == "spearman_rho"
     assert card.effect_size.label == "moderate"
     assert "in opposite directions" in card.claim
+    assert card.next_question.prose.startswith("Does your ")
+    assert "ABAB" not in card.next_question.prose
     ec = card.next_question.experiment_candidate
     assert ec is not None
     # Vocabulary matches /api/v2/experiments/candidates (lever = the behavior).

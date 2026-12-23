@@ -30,12 +30,12 @@ describe("i18n", () => {
   });
 
   test("unfinished locales stay behind an explicit preview gate", () => {
-    expect(availableLocales(false)).toEqual(["en"]);
+    expect(availableLocales(false)).toEqual(["en", "pt-BR"]);
     expect(availableLocales(true)).toEqual(LOCALES);
     expect(resolveAvailableLocale("fr", false)).toBe("en");
     expect(resolveAvailableLocale("fr", true)).toBe("fr");
     expect(resolveAvailableLocale("pt-BR", true)).toBe("pt-BR");
-    expect(resolveAvailableLocale("pt-BR", false)).toBe("en");
+    expect(resolveAvailableLocale("pt-BR", false)).toBe("pt-BR");
   });
 
   test("the language picker offers each supported locale once", () => {

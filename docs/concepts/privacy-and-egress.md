@@ -75,6 +75,15 @@ The deterministic statistical engine still computes the findings locally. A clou
 model, if you enable one, is only putting already-computed, already-scrubbed
 findings into words.
 
+## Messages go where you send them
+
+If you set up [Messages](../messages.md), your server writes to you through a
+service you choose, such as ntfy, Telegram or e-mail, and that service can read
+what passes through it. Messages are off until you set them up. Without **Include
+numbers** a message says how many things left your usual range, but not which
+ones. With it, the weekly note names each finding with its value. Raw
+observations are never sent.
+
 ## Local Ollama never leaves the network
 
 If you would rather keep everything local — and the Observatory is designed so

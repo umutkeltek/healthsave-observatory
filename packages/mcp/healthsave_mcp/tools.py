@@ -586,14 +586,14 @@ def _main_stream(per_stream: dict[str, derive.DailyValues], since: date) -> str 
 
 
 def _readings_by_stream(
-    points: Sequence[dict[str, Any]], basis: TimeBasis
+    points: Sequence[dict[str, Any]], basis: TimeBasis, metric_id: str
 ) -> dict[str, derive.DailyValues]:
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for point in points:
         groups[str(point.get("stream_id") or point.get("source_id") or "unknown")].append(point)
     out = {}
     for stream, rows in groups.items():
-        daily = derive.daily_readings(rows, basis)
+        daily = derive.daily_readings(rows, basis, metric_id)
         if daily.values:
             out[stream] = daily
     return out
@@ -617,7 +617,7 @@ async def today_vs_usual(
     labels = await reader.labels()
     readings = []
     for metric_id, name, unit, digits in TODAY_READINGS:
-        per_stream = _readings_by_stream(by_id.get(metric_id) or [], basis)
+        per_stream = _readings_by_stream(by_id.get(metric_id) or [], basis, metric_id)
         stream = _main_stream(per_stream, today - timedelta(days=28))
         if stream is None:
             continue
@@ -840,7 +840,7 @@ async def metric_trend(
         if today in values:
             reader.note("today_in_progress", "Today's total is still counting.")
     else:
-        per_stream = _readings_by_stream(points, basis)
+        per_stream = _readings_by_stream(points, basis, metric_id)
         stream = _main_stream(per_stream, start)
         if stream is None:
             values = {}

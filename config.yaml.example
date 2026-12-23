@@ -62,6 +62,9 @@ llm:
   api_key: ""                   # Leave empty. Set LLM_API_KEY in .env instead.
   temperature: 0.3
   max_tokens: 1000
+  # Language of newly written briefs: "en" or "pt-BR". NARRATOR_LANGUAGE in
+  # .env overrides it. Saved briefs are never rewritten.
+  language: "en"
   # Ollama running on ANOTHER machine in your LAN is fully supported: point
   # base_url at it (plain http is fine inside your network) and add its host
   # (hostname or IP) here so it is treated as local, e.g.:

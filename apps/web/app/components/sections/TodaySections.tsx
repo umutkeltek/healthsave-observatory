@@ -10,6 +10,7 @@ import {
   agoLabel,
   dataState,
   hasAnyData,
+  messagesLeave,
   loadReadinessSparklines,
   safeCandidates,
   safeExperiments,
@@ -25,7 +26,7 @@ import {
   safeStreams,
   safeTimeBasis,
 } from "../../lib/load";
-import { timeBasisLabel } from "../../lib/analyticalTime";
+import { metricBasis, timeBasisLabel } from "../../lib/analyticalTime";
 import { recoveryEvidence } from "../../lib/findingPresentation";
 import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
@@ -124,7 +125,12 @@ export type VaultReceipt = {
   variant: "local" | "egress" | "unknown";
 };
 
-export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | null, tr = english): VaultReceipt {
+export function vaultReceipt(
+  privacy: Privacy | null,
+  readiness: Readiness | null,
+  tr = english,
+  messages: boolean | null = false,
+): VaultReceipt {
   const sourceCount = readiness?.sources?.length ?? 0;
   const totalRows = (readiness?.sources ?? []).reduce((n, s) => n + (s.observation_count ?? 0), 0);
   const head: VaultStep[] = [
@@ -147,7 +153,7 @@ export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | nul
   return {
     steps: [...head, briefs, { label: tr("Cloud sharing"), meta: cloudActive ? "on" : "off", blocked: !cloudActive }],
     title: cloudActive ? tr("Data sharing") : tr("Data privacy"),
-    seal: cloudActive ? tr("Cloud briefs on") : tr("Stays local"),
+    seal: cloudActive ? tr("Cloud briefs on") : messages === false ? tr("Stays local") : tr("Only your messages leave"),
     variant: cloudActive ? "egress" : "local",
   };
 }
@@ -220,7 +226,7 @@ export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) 
               <strong>{tr("Set your focus.")}</strong>
               <span className="firstrun-hint">
                 {goal
-                  ? tr("Working toward: {0}. Tap again to change or clear it.", goal.title)
+                  ? tr("Working toward: {0}. Tap again to change or clear it.", tr.label(goal.title))
                   : tr("Pick what you are working toward. Today will orient around it.")}
               </span>
               <FocusGoalPicker active={goal} />
@@ -317,8 +323,13 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
 export async function VaultSection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [privacy, readiness, receipts] = await Promise.all([safePrivacy(), safeReadiness(), safeReceipts()]);
-  const receipt = vaultReceipt(privacy, readiness, tr);
+  const [privacy, readiness, receipts, messages] = await Promise.all([
+    safePrivacy(),
+    safeReadiness(),
+    safeReceipts(),
+    messagesLeave(),
+  ]);
+  const receipt = vaultReceipt(privacy, readiness, tr, messages);
   const lastEvent = receipts?.events?.[0];
   const auditNote = lastEvent
     ? tr("Privacy setting changed - {0}", agoLabel(lastEvent.created_at, tr))
@@ -356,9 +367,10 @@ const todaySeries30d = cache(async () => {
 
 async function trendOptions(): Promise<TodayTrendOption[]> {
   const tr = await getPageText();
-  const [{ defs, displayMap, basis }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
+  const [{ defs, displayMap, basis: saved }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
   const now = new Date().toISOString();
   return defs.map(({ id, title }) => {
+    const basis = metricBasis(id, saved);
     const data = displayMap.get(id) ?? null;
     const readings = todayReadings(data);
     const latest = readings.at(-1);

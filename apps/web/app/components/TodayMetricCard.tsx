@@ -1,5 +1,5 @@
 import { english } from "../lib/pageText";
-import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
+import { type AnalyticalTimeBasis, metricBasis } from "../lib/analyticalTime";
 import type { MetricSeries } from "../lib/api";
 import { formatAgo, formatValue } from "../lib/format";
 import {
@@ -15,7 +15,7 @@ import { TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { Sparkline } from "./MetricCard";
 
 export function TodayMetricCard({ tr = english,
-  basis,
+  basis: saved,
   series,
   id,
   title,
@@ -28,6 +28,7 @@ export function TodayMetricCard({ tr = english,
   // Device name per stream id (or source id).
   sourceLabels?: Record<string, string>;
 } & { tr?: typeof english }) {
+  const basis = metricBasis(id, saved);
   const readings = todayReadings(series);
   const latest = readings.at(-1);
   const isDailyTotal = hasOwnerDailyTotalSemantics(readings);
@@ -81,7 +82,7 @@ export function TodayMetricCard({ tr = english,
         <h2>{tr.label(title)}</h2>
         <TodayTileAffordance />
       </div>
-      {note && <span className="today-metric-note">{note}</span>}
+      {note && <span className="today-metric-note">{tr.label(note)}</span>}
       {others.length > 0 && (
         <span className="today-metric-note">{tr("Also")} {others.join(", ")} {tr("· kept apart, not averaged")}</span>
       )}

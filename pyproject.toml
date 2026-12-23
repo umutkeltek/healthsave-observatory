@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "healthsave-observatory"
-version = "1.7.0"
+version = "1.8.0"
 description = "Self-hosted dashboard for your Apple Health data, synced from the HealthSave iPhone app."
 requires-python = ">=3.12,<3.14"
 license = { text = "Elastic-2.0" }
@@ -66,6 +66,7 @@ dependencies = [
     "scipy>=1.14.0",
     "cryptography>=43.0",
     "httpx>=0.27.0",
+    "apprise==2.4.0",
 ]
 
 [project.optional-dependencies]
@@ -100,6 +101,7 @@ include = [
     "runtime*",
     "homeassistant_mqtt*",
     "licensing*",
+    "notify*",
     "storage*",
     "normalization*",
     "replay*",

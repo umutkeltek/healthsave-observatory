@@ -294,7 +294,7 @@ def build_discovery_messages(
             "object_id": _topic_part(spec.key),
             "state_topic": state_topic(config, spec),
             "unique_id": f"{config.device_identifier}_{_topic_part(spec.key)}",
-            "value_template": spec.value_template or f"{{{{ value_json.{spec.key} }}}}",
+            "value_template": spec.value_template or _value_template(spec.key),
         }
         if spec.unit:
             payload["unit_of_measurement"] = spec.unit
@@ -552,7 +552,7 @@ def build_source_discovery_messages(
             "object_id": attr,
             "state_topic": state_topic_value,
             "unique_id": unique_id,
-            "value_template": f"{{{{ value_json.{attr} }}}}",
+            "value_template": _value_template(attr),
         }
         if unit:
             payload["unit_of_measurement"] = unit
@@ -568,6 +568,12 @@ def build_source_discovery_messages(
         messages.append((topic, payload, True))
 
     return messages
+
+
+def _value_template(key: str) -> str:
+    """Read one value; a missing one renders empty instead of a log warning per message."""
+
+    return f"{{{{ value_json.{key} | default('') }}}}"
 
 
 def _metric_name(config: HomeAssistantMQTTConfig, spec: SensorSpec) -> str:

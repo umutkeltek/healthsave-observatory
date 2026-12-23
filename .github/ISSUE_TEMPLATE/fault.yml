@@ -1,0 +1,33 @@
+name: Something is wrong
+description: A number that can't be right, an error, a day that is missing, an install that stopped.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out health values, addresses, keys and passwords. This page is public.
+        For a security problem use [SECURITY.md](https://github.com/umutkeltek/healthsave-observatory/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, what did you expect, what happened?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: "The Settings page of the dashboard shows it, and so does `healthsave version`."
+      placeholder: v1.8.0
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Where does it run?
+      placeholder: TrueNAS, Raspberry Pi 5, old laptop with Debian
+  - type: textarea
+    id: log
+    attributes:
+      label: Error text, if there is one
+      description: "`healthsave logs` prints it. Read it once before you paste it."
+      render: text

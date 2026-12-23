@@ -15,7 +15,8 @@ export const LOCALE_OPTIONS: readonly { value: Locale; label: string }[] = [
 ];
 
 const DEFAULT_LOCALE: Locale = "en";
-const RELEASED_LOCALES: readonly Locale[] = [DEFAULT_LOCALE];
+// Every page is translated; the others cover only menus and buttons.
+const RELEASED_LOCALES: readonly Locale[] = [DEFAULT_LOCALE, "pt-BR"];
 
 export function parseLocale(raw: string | undefined | null): Locale {
   return LOCALES.includes(raw as Locale) ? (raw as Locale) : DEFAULT_LOCALE;

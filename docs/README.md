@@ -13,6 +13,13 @@ New here? Start with [Zero To Ready](zero-to-ready.md), then [Connect HealthSave
 - [Quick Start](quick-start.md) - shorter install path and core commands.
 - [Connect HealthSave](connect-healthsave.md) - pair the iOS app with the self-hosted backend.
 
+## Guides
+
+- [Apple Health in Home Assistant](guides/apple-health-home-assistant.md) - three ways compared, then the short steps, with a dashboard and automations.
+- [Apple Health in Grafana](guides/apple-health-grafana.md) - from nothing, or with the Grafana you already have.
+- [Apple Health by API or webhook](guides/apple-health-api-webhook.md) - read your data from your own server, or have the app post it to a program you write.
+- [Apple Health without a cloud](guides/apple-health-without-a-cloud.md) - every way to take the data out, where it goes, and what the server contacts.
+
 ## Concepts
 
 - [Private body observatory](concepts/private-body-observatory.md) - product thesis: one owned longitudinal health record, local analysis, no diagnostic claims.
@@ -43,10 +50,12 @@ New here? Start with [Zero To Ready](zero-to-ready.md), then [Connect HealthSave
 - [Grafana](surfaces/grafana.md) - bundled SQL-backed power-user dashboard.
 - [Web vs Grafana](surfaces/web-vs-grafana.md) - product UX versus raw dashboard boundary.
 - [Findings & Body Briefs](surfaces/findings-and-body-briefs.md) - deterministic findings and optional local narration.
+- [Test a habit](habit-tests.md) - try one habit for 32 days: how the test is fair, and what it cannot say.
 
 ## Integrations
 
 - [Home Assistant & MQTT](integrations/home-assistant.md) - publish HealthSave signals through MQTT discovery/state topics.
+- [Messages](messages.md) - a weekly note, a reminder when the phone stops sending and a habit test line, sent to ntfy, Telegram, e-mail, Home Assistant or Discord.
 - [Home Assistant pack](integrations/home-assistant-pack.md) - blueprints and a Body dashboard built on the MQTT bridge's entities.
 
 ## Operations

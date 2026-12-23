@@ -14,6 +14,7 @@ import {
   localHour,
   localMidnightMs,
   localTime,
+  metricBasis,
   readingDateLabel,
   readingDayKey,
   yearAtHome,
@@ -25,6 +26,13 @@ describe("person-local analytical time", () => {
   test("keeps readings before 04:00 local on the previous physiological day", () => {
     expect(analyticalDayKey("2026-07-10T00:30:00Z", ISTANBUL)).toBe("2026-07-09");
     expect(analyticalDayKey("2026-07-10T01:30:00Z", ISTANBUL)).toBe("2026-07-10");
+  });
+
+  test("keeps a watch's daily value on its date when the day starts at 04:00", () => {
+    const midnight = "2026-07-09T21:00:00Z";
+    expect(analyticalDayKey(midnight, metricBasis("vital.resting_heart_rate", ISTANBUL))).toBe("2026-07-10");
+    expect(analyticalDayKey(midnight, metricBasis("vital.walking_heart_rate_average", ISTANBUL))).toBe("2026-07-10");
+    expect(analyticalDayKey(midnight, metricBasis("vital.heart_rate", ISTANBUL))).toBe("2026-07-09");
   });
 
   test("uses the selected timezone for local hour", () => {

@@ -4,6 +4,35 @@
 > web UI from "anomaly inbox" to "self-experiment lab bench." Grounded in the
 > existing v2 contracts (`packages/py/contracts/`) and storage schema (`db/schema.sql`).
 
+## Decision, December 2026: one habit, 32 days, one of three answers
+
+This is what was built ([Test a habit](../habit-tests.md)). It answers the question in section 6 with
+B, and differs from the sketch below in these points.
+
+- **The order is drawn, not fixed.** The first version used a fixed A B A B with 7-day blocks. That
+  has 6 possible orders, so its smallest possible p-value is far above 5%: it could never say "it
+  changed".
+- **16 parts of 2 days, not 8 blocks of 4.** 8 blocks of 4 with at most two equal blocks in a row
+  allow 62 orders. The smallest p-value is then 2/62 = 3.2%, so only the single most extreme order
+  counts, and the test finds a difference of 1.6 to 2.5 SD in 8 of 10 tests. 16 parts of 2 days with
+  at most 9 changes allow 3,794 orders and find 1.3 to 1.8 SD in the same 32 days. Both keep false
+  "it changed" answers at 5% or less.
+- **The first day after each change is left out,** not the first day of each part. Where two equal
+  parts follow each other, nothing carries over.
+- **At least 6 counted days on each side.** A difference of 2 SD is found in about 8 of 10 tests with
+  6 days, and less often below that.
+- **No interim signal.** Section 5 suggests "trending +, not yet conclusive" against impatience. That
+  invites people to stop at a good moment, so the running test shows progress only.
+- **No adherence filter.** Days that were not managed are shown and stay in the count. Leaving them
+  out would compare good days with all days.
+- **Free words, no list of habits.** The words are stored beside the experiment row and stay out of
+  logs and of the text for language models.
+- **The 28-day A B A B is no longer offered.** A found relationship now opens the habit form with the
+  result filled in. Older experiments stay visible, and the API still makes them.
+
+Open for later: 48 or 64 days would find smaller differences. That is a longer promise from the
+person, so it should be a choice in the form, not the default.
+
 ## Thesis
 
 The daily briefing is the funnel; the **n-of-1 experiment is the product**. The

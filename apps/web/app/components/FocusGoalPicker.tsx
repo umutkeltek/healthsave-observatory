@@ -66,7 +66,7 @@ export function FocusGoalPicker({ active }: { active: FocusGoal | null }) {
             disabled={pending}
             aria-pressed={isActive}
           >
-            {goal.title}
+            {tr.label(goal.title)}
           </button>
         );
       })}

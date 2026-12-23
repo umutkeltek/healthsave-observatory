@@ -11,19 +11,28 @@ import { cookies } from "next/headers";
 import {
   abandonExperiment,
   analyzeExperiment,
+  ApiError,
   applyIntelligence,
   type ApplyIntelligencePayload,
   type ConsentPayload,
-  createExperiment,
   type CreateMomentPayload,
   createMoment,
   type DetectCandidate,
   fetchDetectLocal,
   fetchOwners,
+  markHabitDay,
+  forgetMessageDestination,
+  type MessageTestAnswer,
   postConsent,
   postInsightsTrigger,
   postTestConnection,
   saveFirstTimeZone,
+  startHabitTest,
+  type StartHabitTestPayload,
+  stopHabitTest,
+  saveMessages,
+  type SaveMessagesPayload,
+  sendTestMessage,
   type TestConnectionPayload,
   type TestConnectionResult,
   type UpdateAnalyticalTimePayload,
@@ -60,6 +69,7 @@ import {
 import { outcomeOfError } from "./checks";
 import { deserializeExploreState } from "./explore";
 import { FIRST_ZONE_COOKIE } from "./firstZone";
+import type { Message, PageText } from "./pageText";
 import { PARTICIPANT_COOKIE, parseOwnerCookie } from "./participants";
 import { assertWebSession } from "./webSession.server";
 
@@ -75,21 +85,6 @@ async function interfaceDictionary(): Promise<Dictionary> {
 
 function failure(error: unknown, fallback: string, pt: boolean): ActionResult {
   return { ok: false, error: !pt && error instanceof Error ? error.message : fallback };
-}
-
-export async function startExperimentAction(
-  leverMetricId: string,
-  outcomeMetricId: string,
-): Promise<ActionResult> {
-  const tr = await getPageText();
-  await assertWebSession();
-  try {
-    await createExperiment({ lever_metric_id: leverMetricId, outcome_metric_id: outcomeMetricId });
-    revalidatePath("/");
-    return { ok: true };
-  } catch (error) {
-    return failure(error, tr("Could not start the experiment."), tr.pt);
-  }
 }
 
 export async function analyzeExperimentAction(id: string): Promise<ActionResult> {
@@ -208,6 +203,35 @@ export async function saveFirstTimeZoneAction(timeZone: string): Promise<void> {
     return;
   }
   revalidatePath("/", "layout");
+}
+
+// ── Habit test actions ──────────────────────────────────────────────
+
+async function changeHabitTest(change: () => Promise<unknown>, fallback: string, pt: boolean): Promise<ActionResult> {
+  await assertWebSession();
+  try {
+    await change();
+  } catch (error) {
+    return failure(error, fallback, pt);
+  }
+  revalidatePath("/");
+  revalidatePath("/experiments");
+  return { ok: true };
+}
+
+export async function startHabitTestAction(payload: StartHabitTestPayload): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => startHabitTest(payload), tr("Could not start the test."), tr.pt);
+}
+
+export async function stopHabitTestAction(id: string): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => stopHabitTest(id), tr("Could not stop the test."), tr.pt);
+}
+
+export async function markHabitDayAction(id: string, day: string, missed: boolean): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => markHabitDay(id, day, missed), tr("Could not save this."), tr.pt);
 }
 
 // ── Moment actions ──────────────────────────────────────────────────
@@ -501,5 +525,49 @@ export async function triggerAnalysisAction(
     return { ok: true, status: result.status, outcome: result.status === "completed" ? "completed" : "skipped" };
   } catch (error) {
     return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome: outcomeOfError(error) };
+  }
+}
+
+// saved: what was typed is stored, even if the test after it did not go out.
+export type MessageActionResult = ActionResult & { saved?: boolean; test?: MessageTestAnswer };
+
+// A sentence the server wrote for the person, in their language when the page
+// has it. A list of refused fields (FastAPI's 422) is for programs.
+function messageFailure(error: unknown, fallback: Message, tr: PageText): ActionResult {
+  const said = error instanceof ApiError ? error.detail : null;
+  const plain = said && !said.startsWith("[") && !said.startsWith("/api/");
+  return { ok: false, error: tr.error(plain ? said : fallback, fallback) };
+}
+
+export async function sendTestMessageAction(): Promise<MessageActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    return { ok: true, test: await sendTestMessage() };
+  } catch (error) {
+    return messageFailure(error, "The server did not finish the test.", tr);
+  }
+}
+
+// A new destination is tested at once: a wrong password shows now, not on Sunday.
+export async function saveMessagesAction(payload: SaveMessagesPayload): Promise<MessageActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    await saveMessages(payload);
+  } catch (error) {
+    return messageFailure(error, "Could not save.", tr);
+  }
+  return payload.destination ? { ...(await sendTestMessageAction()), saved: true } : { ok: true, saved: true };
+}
+
+export async function forgetMessageDestinationAction(): Promise<ActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    await forgetMessageDestination();
+    return { ok: true };
+  } catch (error) {
+    return messageFailure(error, "Could not remove it.", tr);
   }
 }

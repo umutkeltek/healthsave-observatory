@@ -98,6 +98,10 @@ ALLOWLIST: dict[str, str] = {
         "stats are the pure analysis.statistical.experiment{_readiness,s}, and the "
         "read→stats→write orchestration is analysis.experiments.ExperimentRunner."
     ),
+    "apps/api/server/api/v2_habit_tests.py": (
+        "stays — v2 habit test API. AsyncSession typing for Depends(); the flow is "
+        "analysis.habit_tests and the SQL lives in storage.timescale.habit_tests."
+    ),
     "apps/api/server/api/v2_agents.py": (
         "stays — Phase 7-E route. AsyncSession typing for Depends() + "
         "sqlalchemy.exc.IntegrityError catch to map FK violations on a "
@@ -115,6 +119,10 @@ ALLOWLIST: dict[str, str] = {
         "passes the session to analysis.intelligence.resolve_llm_config (which reads via "
         "storage.timescale.intelligence) and runs the pure analysis.egress policy — no "
         "raw SQL here."
+    ),
+    "apps/api/server/api/v2_messages.py": (
+        "stays — settings, preview and test of the person's own messages. AsyncSession "
+        "typing for Depends(); the SQL lives in storage.timescale.messages, not the route."
     ),
     "apps/api/server/api/v2_settings.py": (
         "stays — Observatory analytical-time settings API. AsyncSession typing for "

@@ -1425,6 +1425,7 @@ cmd_up() {
   done
 
   if [ "$wants_home_assistant" = "1" ]; then
+    use_current_home_assistant_names
     ensure_env_value "HA_MQTT_ENABLED" "true"
     local broker
     broker="${HA_MQTT_BROKER:-$(read_env_value HA_MQTT_BROKER)}"
@@ -1447,6 +1448,18 @@ cmd_up() {
     else
         log_warn "API did not become ready within 120 seconds. Run '${CLI} logs api'."
     fi
+}
+
+use_current_home_assistant_names() {
+    # Installers before 1.8.0 wrote names that the Home Assistant pack does not
+    # match. Once the bridge has run, Home Assistant knows those names: keep them.
+    [ "$(read_env_value HA_MQTT_ENABLED)" = "true" ] && return 0
+    [ "$(read_env_value HA_MQTT_STATE_TOPIC_PREFIX)" = "healthsave" ] || return 0
+    [ "$(read_env_value HA_MQTT_DEVICE_IDENTIFIER)" = "healthsave" ] || return 0
+    [ "$(read_env_value HA_MQTT_DEVICE_NAME)" = "HealthSave" ] || return 0
+    ensure_env_value HA_MQTT_STATE_TOPIC_PREFIX observatory
+    ensure_env_value HA_MQTT_DEVICE_IDENTIFIER observatory
+    ensure_env_value HA_MQTT_DEVICE_NAME "HealthSave Observatory"
 }
 
 print_mosquitto_login() {

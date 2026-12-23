@@ -147,3 +147,32 @@ test("Today and the timeline date an event by its newest reading", () => {
     expect(html).not.toContain("22h ago");
   }
 });
+
+test("a found relationship asks a question and leads to a test of a habit with its result filled in", () => {
+  const pair = {
+    metric_a: "activity.steps", metric_b: "vital.resting_heart_rate", verdict: "testable",
+    lever: "activity.steps", outcome: "vital.resting_heart_rate", required_days: 28,
+    suggested_protocol: "Alternate ~7 days of higher steps with ~7 days at your usual level (ABAB, 4 blocks), measuring resting heart rate.",
+  };
+  const [row] = ROWS;
+  const relationship = (outcome: string): Finding => ({
+    ...row,
+    finding_type: "correlation",
+    metric: "activity.steps~vital.resting_heart_rate",
+    card: {
+      ...row.card!,
+      claim: "Steps and resting heart rate moved in opposite directions",
+      metric: "activity.steps~vital.resting_heart_rate",
+      finding_type: "correlation",
+      next_question: { prose: `Worth an experiment — ${pair.suggested_protocol}`, experiment_candidate: { ...pair, outcome } },
+    },
+  });
+  const html = (outcome: string) => {
+    const [group] = findingGroups([relationship(outcome)], UTC_TIME_BASIS);
+    return renderToStaticMarkup(<FindingCard group={group} basis={UTC_TIME_BASIS} series={null} />);
+  };
+  expect(html(pair.outcome)).toContain("Does your resting heart rate change when you change your steps?");
+  expect(html(pair.outcome)).toContain('href="/experiments/new?result=vital.resting_heart_rate"');
+  expect(html(pair.outcome)).not.toContain("ABAB");
+  expect(html("vital.blood_glucose")).not.toContain("/experiments/new");
+});

@@ -26,10 +26,14 @@ Defined ports:
   v2 daily route uses when the raw series would be cut at
   :data:`SERIES_ROW_LIMIT`.
 - :class:`ObservatorySettingsReader` — the owner's analytical time setting.
+- :class:`MessageRepository` — where messages from the person's own server go,
+  which are switched on, and the log that lets each be sent once.
 - :class:`ExperimentRepository` (n-of-1 engine) — CRUD for committed ABAB
   experiments + the analysis results the runtime computes against them,
   reading time-series through the port above. Impl:
   ``storage.timescale.experiments.TimescaleExperimentRepository``.
+- :class:`HabitTestRepository` — a fair test of one habit in the person's own
+  words. Impl: ``storage.timescale.habit_tests.TimescaleHabitTestRepository``.
 
 Discipline:
 - Methods are async.
@@ -47,7 +51,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from datetime import date, datetime
+    from datetime import date, datetime, timedelta
     from uuid import UUID
 
     from contracts.observation import Observation
@@ -67,6 +71,8 @@ if TYPE_CHECKING:
     )
     from .timescale.briefings import FindingRow, NarrativeRow, RunStatusRow
     from .timescale.experiments import ExperimentResultRow, ExperimentRow
+    from .timescale.habit_tests import HabitTestRow
+    from .timescale.messages import MessageLogRow, MessageSettings, SourceDay, StoredReading
     from .timescale.observations import DailyBucket, SeriesPoint
     from .timescale.observatory_settings import ObservatorySettings
     from .timescale.runs import PipelineRun, TriggeredBy
@@ -354,6 +360,102 @@ class ObservatorySettingsReader(Protocol):
     """The owner's person-local analytical settings, or None when unset."""
 
     async def get(self, session: AsyncSession, *, owner_id: UUID) -> ObservatorySettings | None: ...
+
+
+@runtime_checkable
+class MessageRepository(Protocol):
+    """Settings and log of the messages a person's own server sends them.
+
+    ``claim`` is at-most-once: it returns ``None`` when another process holds
+    the message, when it was delivered or given up, or before its next try.
+    """
+
+    async def get_settings(
+        self, session: AsyncSession, *, owner_id: UUID
+    ) -> MessageSettings | None: ...
+
+    async def with_destination(self, session: AsyncSession) -> list[MessageSettings]: ...
+
+    async def save_settings(
+        self, session: AsyncSession, settings: MessageSettings, *, now: datetime
+    ) -> MessageSettings: ...
+
+    async def save_destination(
+        self,
+        session: AsyncSession,
+        *,
+        kind: str,
+        address: str,
+        tail: str,
+        now: datetime,
+        owner_id: UUID,
+    ) -> MessageSettings: ...
+
+    async def delete_destination(
+        self, session: AsyncSession, *, now: datetime, owner_id: UUID
+    ) -> bool: ...
+
+    async def open_destination(self, session: AsyncSession, *, owner_id: UUID) -> str | None: ...
+
+    async def claim_test(
+        self, session: AsyncSession, *, now: datetime, wait: timedelta, owner_id: UUID
+    ) -> bool: ...
+
+    async def test_delivered(
+        self, session: AsyncSession, *, now: datetime, owner_id: UUID
+    ) -> None: ...
+
+    async def logged(
+        self, session: AsyncSession, *, key: str, owner_id: UUID
+    ) -> MessageLogRow | None: ...
+
+    async def claim(
+        self,
+        session: AsyncSession,
+        *,
+        kind: str,
+        key: str,
+        due_at: datetime,
+        now: datetime,
+        owner_id: UUID,
+    ) -> MessageLogRow | None: ...
+
+    async def delivered(self, session: AsyncSession, *, log_id: int, now: datetime) -> None: ...
+
+    async def failed(
+        self, session: AsyncSession, *, log_id: int, error: str, next_attempt_at: datetime | None
+    ) -> None: ...
+
+    async def close_unfinished(self, session: AsyncSession, *, now: datetime) -> int: ...
+
+    async def latest(
+        self,
+        session: AsyncSession,
+        *,
+        kind: str | None = None,
+        state: str | None = None,
+        owner_id: UUID,
+    ) -> MessageLogRow | None: ...
+
+    async def source_days(
+        self,
+        session: AsyncSession,
+        *,
+        first: date,
+        after_last: date,
+        time_zone: str,
+        owner_id: UUID,
+    ) -> list[SourceDay]: ...
+
+    async def last_phone_send(
+        self, session: AsyncSession, *, owner_id: UUID
+    ) -> datetime | None: ...
+
+    async def warnings_since(
+        self, session: AsyncSession, *, since: datetime, owner_id: UUID
+    ) -> list[StoredReading]: ...
+
+    async def usual_range_checked_at(self, session: AsyncSession) -> datetime | None: ...
 
 
 @runtime_checkable
@@ -650,6 +752,70 @@ class ExperimentRepository(Protocol):
         *,
         experiment_id: UUID,
     ) -> dict[str, ExperimentResultRow]: ...
+
+
+# What ``experiments.lever_metric_id`` holds for a test in the person's own
+# words. It is no metric: nothing is ever stored under it.
+OWN_HABIT = "habit.own"
+
+
+@runtime_checkable
+class HabitTestRepository(Protocol):
+    """Start, mark, stop and finish a test of one habit; the caller commits.
+
+    ``start`` returns None while another test runs. ``mark_day``, ``stop`` and
+    ``finish`` return False once the test has ended.
+    """
+
+    async def start(
+        self,
+        session: AsyncSession,
+        *,
+        habit: str,
+        label_with: str,
+        label_without: str,
+        outcome_metric_id: str,
+        start_date: date,
+        drawn_order: str,
+        block_days: int,
+        rule_version: str,
+        could_find: float | None,
+        owner_id: UUID = ...,
+        workspace_id: UUID = ...,
+    ) -> HabitTestRow | None: ...
+
+    async def get(
+        self, session: AsyncSession, *, experiment_id: UUID, owner_id: UUID = ...
+    ) -> HabitTestRow | None: ...
+
+    async def list(
+        self, session: AsyncSession, *, owner_id: UUID = ..., limit: int = 100
+    ) -> list[HabitTestRow]: ...
+
+    async def mark_day(
+        self,
+        session: AsyncSession,
+        *,
+        experiment_id: UUID,
+        day: date,
+        missed: bool,
+        owner_id: UUID = ...,
+    ) -> bool: ...
+
+    async def stop(
+        self, session: AsyncSession, *, experiment_id: UUID, owner_id: UUID = ...
+    ) -> bool: ...
+
+    async def finish(
+        self,
+        session: AsyncSession,
+        *,
+        experiment_id: UUID,
+        finished_on: date,
+        answer: str,
+        result: dict[str, Any],
+        owner_id: UUID = ...,
+    ) -> bool: ...
 
 
 @runtime_checkable
