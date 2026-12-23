@@ -167,6 +167,20 @@ export function readingDate(day: string, tr = english): string {
   });
 }
 
+// When the newest reading was taken. A day total carries the midnight its day
+// began, so its age in hours would only tell the time of day.
+export function lastReadingLabel(
+  at: string | null | undefined,
+  dayTotal: boolean,
+  basis: AnalyticalTimeBasis,
+  tr = english,
+  now: string = new Date().toISOString(),
+): string {
+  const day = at && dayTotal ? dayTotalKey(at, basis) : null;
+  if (!day) return formatAgo(at, tr);
+  return day === todayKey("day-total", basis, now) ? tr("today so far") : readingDate(day, tr);
+}
+
 export function findingEvidenceHref(id: number): string {
   return `/findings?finding=${id}#selected-finding`;
 }

@@ -4,6 +4,7 @@ import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import {
   dailyMedians,
   dailyReadings,
+  lastReadingLabel,
   trendWindow,
   recoveryRecency,
   todaySelection,
@@ -48,6 +49,22 @@ function series(points: SeriesPoint[]): MetricSeries {
     points,
   };
 }
+
+test("a day total is named by its day at home, never by the hours since midnight", () => {
+  for (const [zone, midnight, now] of [
+    ["America/Los_Angeles", "2026-12-22T08:00:00Z", "2026-12-23T06:22:00Z"],
+    ["Europe/Istanbul", "2026-12-22T21:00:00Z", "2026-12-23T06:22:00Z"],
+    ["Asia/Kolkata", "2026-12-22T18:30:00Z", "2026-12-23T06:22:00Z"],
+  ]) {
+    const basis = { time_zone: zone, day_boundary_minutes: 240 };
+    expect(lastReadingLabel(midnight, true, basis, undefined, now)).toBe("today so far");
+    const nextDay = new Date(Date.parse(now) + 86_400_000).toISOString();
+    expect(lastReadingLabel(midnight, true, basis, undefined, nextDay)).toBe(zone === "America/Los_Angeles" ? "Dec 22" : "Dec 23");
+  }
+  const anHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  expect(lastReadingLabel(anHourAgo, false, UTC_TIME_BASIS)).toBe("1h ago");
+  expect(lastReadingLabel(null, true, UTC_TIME_BASIS)).toBe(lastReadingLabel(null, false, UTC_TIME_BASIS));
+});
 
 describe("Today readings", () => {
   test("recovery ages independently of sync, with explicit missing and future-date states", () => {

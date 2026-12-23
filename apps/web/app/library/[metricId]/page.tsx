@@ -17,7 +17,8 @@ import {
   shortHistoryNote,
   splitDailyGroupKey,
 } from "../../lib/dailyView";
-import { readingDateLabel } from "../../lib/analyticalTime";
+import { type AnalyticalTimeBasis, isDayTotal, readingDateLabel } from "../../lib/analyticalTime";
+import type { SeriesPoint } from "../../lib/api";
 import {
   agoLabel,
   type ChartRead,
@@ -33,6 +34,7 @@ import { getPinnedMetrics } from "../../lib/prefs";
 import { friendlyName, shortId } from "../../lib/provenance";
 import { rangeLabel, rangeSeriesView } from "../../lib/ranges";
 import { hasOwnerDailyTotalSemantics, summarizeNumericSeries } from "../../lib/series";
+import { lastReadingLabel } from "../../lib/todayPresentation";
 import { BaselineRibbon } from "../../components/BaselineRibbon";
 import { MultiSeriesChart } from "../../components/MultiSeriesChart";
 import { PinButton } from "../../components/PinButton";
@@ -58,9 +60,9 @@ function numberLabel(value: number | null | undefined, tr = english): string {
   return formatValue(value, undefined, { nullLabel: "-" }, tr);
 }
 
-function latestLabel(points: { t: string; value: number | null }[], tr = english): string {
+function latestLabel(points: SeriesPoint[], basis: AnalyticalTimeBasis, tr = english): string {
   const latest = [...points].sort((a, b) => new Date(b.t).getTime() - new Date(a.t).getTime())[0];
-  return latest ? agoLabel(latest.t, tr) : tr("no recent reading");
+  return latest ? lastReadingLabel(latest.t, isDayTotal(latest), basis, tr) : tr("no recent reading");
 }
 
 export default async function MetricDetailPage({
@@ -209,14 +211,14 @@ export default async function MetricDetailPage({
           label: sourceLabel(group.key),
           count: group.readings,
           numericCount: group.numericReadings,
-          last: agoLabel(group.lastAt, tr),
+          last: lastReadingLabel(group.lastAt, splitDailyGroupKey(group.key).dayTotal, basis, tr),
         }))
       : [...bySource.entries()].map(([sourceId, pts]) => ({
           id: sourceId,
           label: sourceLabel(sourceId),
           count: pts.length,
           numericCount: pts.filter((p) => p.value !== null).length,
-          last: latestLabel(pts, tr),
+          last: latestLabel(pts, basis, tr),
         }))
   )
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -262,7 +264,13 @@ export default async function MetricDetailPage({
                 {numberLabel(last, tr)}
                 {metric.canonical_unit && <em>{tr.label(metric.canonical_unit)}</em>}
               </strong>
-              <small>{stat ? tr("last {0}", agoLabel(stat.last_observation_at, tr)) : tr("no readiness stats")}</small>
+              <small>
+                {!stat
+                  ? tr("no readiness stats")
+                  : isOwnerDailyTotal
+                    ? lastReadingLabel(stat.last_observation_at, true, basis, tr)
+                    : tr("last {0}", agoLabel(stat.last_observation_at, tr))}
+              </small>
             </div>
             <div className="lib-summary-tile">
               <span>{tr("Observations")}</span>
