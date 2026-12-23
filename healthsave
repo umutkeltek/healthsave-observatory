@@ -1769,6 +1769,12 @@ like a password. What your AI reads goes to that AI's provider: see docs/mcp.md.
 EOF
 }
 
+checkout_release_tag() {
+    # The default image tag in docker-compose.yml: the release these files belong to.
+    grep -oE 'healthsave-observatory:\$\{HEALTHSAVE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\}' docker-compose.yml 2>/dev/null \
+        | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true
+}
+
 mcp_release_tag() {
     # The release this checkout runs: HEALTHSAVE_VERSION in .env, else the
     # default image tag in docker-compose.yml. The MCP server comes from the
@@ -1776,8 +1782,7 @@ mcp_release_tag() {
     local tag=""
     tag="$(read_env_value HEALTHSAVE_VERSION)"
     if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-        tag="$(grep -oE 'healthsave-observatory:\$\{HEALTHSAVE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\}' docker-compose.yml 2>/dev/null \
-            | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true)"
+        tag="$(checkout_release_tag)"
     fi
     printf '%s' "${tag:-v1.6.6}"
 }
@@ -1984,6 +1989,26 @@ newest_release_tag() {
     git -C "$CLI_DIR" tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1
 }
 
+join_release_history() {
+    # install.sh downloads an archive where git is missing. This makes that copy the
+    # git checkout an update needs; it changes no file of the copy.
+    local version
+    version="$(checkout_release_tag)"
+    if ! command -v git >/dev/null 2>&1; then
+        log_error "Updates need git, which is not installed. Install it (Debian and Ubuntu: sudo apt install git), then run '${CLI} update' again."
+        exit 1
+    fi
+    log_info "This copy came as an archive. Connecting it to the release history..."
+    if [ -n "$version" ] && git init --quiet . \
+        && git remote add origin "${HEALTHSAVE_OBSERVATORY_REPO:-https://github.com/umutkeltek/healthsave-observatory.git}" \
+        && git fetch --quiet --tags origin && git reset --quiet "$version"; then
+        return 0
+    fi
+    rm -rf .git
+    log_error "Could not get the release history, so nothing was changed. Check your connection and try again."
+    exit 1
+}
+
 cmd_update() {
     local target=""
     local assume_yes=0
@@ -2013,10 +2038,7 @@ cmd_update() {
         shift
     done
 
-    if ! git -C "$CLI_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        log_error "This copy was not installed with git, so it cannot update itself. Download the newest release from GitHub, or reinstall with the installer."
-        exit 1
-    fi
+    [ -e .git ] || join_release_history
     if [ -n "$(git -C "$CLI_DIR" status --porcelain --untracked-files=no)" ]; then
         log_error "This checkout has local changes to tracked files. Commit or undo them first (git status shows them); .env, config.yaml and backups/ are not affected."
         exit 1

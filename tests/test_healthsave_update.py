@@ -168,3 +168,52 @@ def test_update_with_stack_stopped_only_checks_out(tmp_path: Path) -> None:
     assert "healthsave up" in proc.stdout + proc.stderr
     assert "compose up" not in log.read_text()
     assert not (checkout / "backups").exists()
+
+
+def _archive_copy(tmp_path: Path, origin: Path) -> tuple[Path, Path]:
+    """What install.sh leaves on a machine without git: the files of a tag, no .git."""
+    (origin / "docker-compose.yml").write_text(
+        "    image: ghcr.io/umutkeltek/healthsave-observatory:${HEALTHSAVE_VERSION:-v1.1.0}\n"
+    )
+    _git(origin, "commit", "-qam", "v1.1.0")
+    _git(origin, "tag", "v1.1.0")
+    _git(origin, "commit", "-q", "--allow-empty", "-m", "v1.2.0")
+    _git(origin, "tag", "v1.2.0")
+    checkout, bin_dir, _ = _install(tmp_path, origin)
+    _git(checkout, "checkout", "-q", "v1.1.0")
+    shutil.rmtree(checkout / ".git")
+    return checkout, bin_dir
+
+
+def test_update_works_on_a_copy_that_came_without_git(tmp_path: Path, monkeypatch) -> None:
+    origin = _origin(tmp_path, [])
+    monkeypatch.setenv("HEALTHSAVE_OBSERVATORY_REPO", str(origin))
+    checkout, bin_dir = _archive_copy(tmp_path, origin)
+    proc = _update(checkout, bin_dir, "--yes")
+    assert proc.returncode == 0, proc.stderr
+    assert "Update v1.1.0 -> v1.2.0" in proc.stdout
+    assert _git(checkout, "describe", "--tags", "--exact-match") == "v1.2.0"
+    assert (checkout / ".env").read_text() == "API_KEY=k\n"
+
+
+def test_an_archive_copy_with_changed_files_is_not_overwritten(tmp_path: Path, monkeypatch) -> None:
+    origin = _origin(tmp_path, [])
+    monkeypatch.setenv("HEALTHSAVE_OBSERVATORY_REPO", str(origin))
+    checkout, bin_dir = _archive_copy(tmp_path, origin)
+    with (checkout / "setup.sh").open("a") as script:
+        script.write("# mine\n")
+    proc = _update(checkout, bin_dir, "--yes")
+    assert proc.returncode == 1
+    assert "local changes" in proc.stderr
+    assert (checkout / "setup.sh").read_text().endswith("# mine\n")
+
+
+def test_an_archive_copy_stays_as_it_is_when_the_history_is_out_of_reach(
+    tmp_path: Path, monkeypatch
+) -> None:
+    origin = _origin(tmp_path, [])
+    checkout, bin_dir = _archive_copy(tmp_path, origin)
+    monkeypatch.setenv("HEALTHSAVE_OBSERVATORY_REPO", str(tmp_path / "nowhere"))
+    proc = _update(checkout, bin_dir, "--yes")
+    assert proc.returncode == 1
+    assert not (checkout / ".git").exists()
