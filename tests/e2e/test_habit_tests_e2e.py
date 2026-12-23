@@ -220,6 +220,46 @@ async def test_a_test_stopped_by_an_older_version_is_stopped_here_too(
     assert await begin(session) is not None
 
 
+async def test_an_analysis_by_an_older_version_does_not_take_the_answer_away(
+    session: AsyncSession,
+) -> None:
+    from storage.defaults import experiment_repository
+
+    row = await begin(session)
+    await put(session, living_by(row, effect=-5))
+    # What "Analyze" of 1.7 leaves behind after the last day.
+    experiments = experiment_repository()
+    await experiments.insert_result(
+        session,
+        experiment_id=row.experiment_id,
+        kind="controlled",
+        direction="flat",
+        diff=0.0,
+        effect_size=0.0,
+        p_value=0.8,
+        inference="randomization_test",
+        summary="about the same during intervention blocks",
+        structured_data={},
+    )
+    # The test runs in one transaction, where every row gets the same time.
+    await session.execute(
+        text(
+            "UPDATE experiment_results SET computed_at = computed_at - interval '1 minute' "
+            "WHERE experiment_id = :id"
+        ),
+        {"id": str(row.experiment_id)},
+    )
+    await experiments.set_status(session, experiment_id=row.experiment_id, status="completed")
+    await session.commit()
+
+    assert (await tests_.get(session, experiment_id=row.experiment_id)).running
+    assert await habit_tests.finish_if_due(session, noon(END))
+    done = await tests_.get(session, experiment_id=row.experiment_id)
+    assert (done.answer, done.status) == (rule.CHANGED, "completed")
+    latest = await experiments.latest_results_by_kind(session, experiment_id=row.experiment_id)
+    assert latest["controlled"].summary == habit_tests.PLAIN_ANSWERS[rule.CHANGED]
+
+
 async def test_an_effect_of_known_size_is_found_and_stored_once(session: AsyncSession) -> None:
     row = await begin(session)
     values = living_by(row, effect=-5)
