@@ -13,6 +13,7 @@ import {
 import { DashboardCustomizer } from "./components/DashboardCustomizer";
 import { FirstTimeZoneNote } from "./components/FirstTimeZone";
 import { HabitTestToday } from "./components/HabitTestToday";
+import { MessageProblemNote } from "./components/MessageProblemNote";
 import { ExplorePanelCard } from "./components/ExplorePanelCard";
 import {
   CardSkeleton,
@@ -55,6 +56,9 @@ export default async function Home() {
       <div className="today-page">
         <Suspense fallback={null}>
           <FirstTimeZoneNote />
+        </Suspense>
+        <Suspense fallback={null}>
+          <MessageProblemNote />
         </Suspense>
 
         <Suspense fallback={null}>

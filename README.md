@@ -202,6 +202,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 
 - **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
 - **Home Assistant and MQTT.** Publish the signals you pick as sensors. See [Apple Health in Home Assistant](docs/guides/apple-health-home-assistant.md).
+- **Messages to you.** One note a week, a reminder when your phone stops sending, and a line on the day a habit test changes sides, to ntfy, Telegram, e-mail, Home Assistant or Discord. Off until you choose where they go. See [Messages](docs/messages.md).
 - **Grafana.** Bundled, for your own SQL charts, or use the Grafana you already have. See [Apple Health in Grafana](docs/guides/apple-health-grafana.md).
 - **API and export.** A read API under `/api/v2`, plus CSV and JSON export. See [API](docs/api/index.md).
 - **A weekly brief, if you want one.** A local model (Ollama) can summarize findings that were already computed. A cloud model is used only if you turn it on and agree, and it receives derived findings only. See [Local LLM](docs/operations/local-llm.md).
@@ -224,6 +225,7 @@ The API stores every reading with the device it came from. The worker computes f
 | **Raw readings** | Stay in your database. The AI brief never receives them, local or cloud. |
 | **Findings and summaries** | Computed on your server. A cloud model sees them only if you turn cloud narration on and agree, and the prompt is redacted first. The Privacy screen lists what left and why. |
 | **Home Assistant, MQTT, exports, MCP** | Only the routes you set up, to the places you choose. |
+| **Messages to you** | Only to the service you choose. A message holds no value from your readings unless you switch on "Include numbers". |
 | **HealthSave's own servers** | Never receive your health data. Observatory needs no HealthSave account and has no analytics. |
 
 More detail: [Privacy and egress](docs/concepts/privacy-and-egress.md) and [Security](docs/operations/security.md).

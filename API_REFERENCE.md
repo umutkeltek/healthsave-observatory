@@ -250,6 +250,33 @@ Observatory person-local analytical calendar: time zone and day-start boundary f
 { "time_zone": "Europe/Istanbul", "day_boundary_minutes": 240 }
 ```
 
+### `GET /api/v2/messages` · `PUT /api/v2/messages` — admin key
+Messages this server sends to its person: one note a week, a reminder when the phone stops sending, a line when a habit test changes sides. Off until a destination is saved. The destination is stored encrypted and never returned: `destination` holds its kind and a masked tail, and a `422` never repeats what was sent. Participant and read keys cannot call these routes.
+```json
+// GET response; PUT answers the same
+{ "can_store_destination": true,
+  "destination": { "kind": "ntfy", "hint": "••••9f2c", "readable": true },
+  "settings": { "weekly_note": true, "feed_reminder": true, "habit_line": true,
+                "include_numbers": false, "note_weekday": 6, "note_hour": 18, "dashboard_url": null },
+  "time_zone": "Europe/Istanbul", "next_note_at": "2026-12-27T15:00:00Z",
+  "last_delivered": { "kind": "weekly", "delivered_at": "2026-12-20T15:00:04Z" },
+  "problem": null }
+// PUT body: the settings, and a destination only when it changes
+{ "weekly_note": true, "feed_reminder": true, "habit_line": true, "include_numbers": false,
+  "note_weekday": 6, "note_hour": 18, "dashboard_url": null,
+  "destination": { "kind": "ntfy", "fields": { "server": "https://ntfy.sh", "topic": "observatory-9f2c" } } }
+```
+`note_weekday` 0 is Monday; the hour is in the saved time zone. Fields per kind: `ntfy` (`server`, `topic`, `token`), `telegram` (`token`, `chat`), `email` (`server`, `port`, `security`: `starttls`, `ssl` or `none`, `user`, `password`, `from`, `to`), `home_assistant` (`server`, `token`, `service`), `discord` (`webhook`), `other` (`address`, an Apprise address of an allowed service). `can_store_destination` is false, and saving a destination answers `409`, when the server has no `HDH_TOKEN_ENC_KEY`. `problem` names a message that could not be delivered: `{ "kind": "weekly", "due_on": "2026-12-20", "answer": "The server refused the connection.", "next_try_at": null }`; a null `next_try_at` means that the server has stopped trying.
+
+### `DELETE /api/v2/messages/destination` — admin key
+Forgets the destination. Nothing is sent after that; the other choices stay. Answers like the `GET`.
+
+### `POST /api/v2/messages/test` — admin key
+Sends one test to the saved destination: `{ "delivered": false, "answer": "403 Forbidden: forbidden" }`. `409` without a destination; `429` with `Retry-After` within 10 seconds of the last test.
+
+### `GET /api/v2/messages/preview` — admin key
+The weekly note as it would go out today, also before anything is set up: `{ "title": "...", "lines": ["..."] }`. Optional `include_numbers=true|false` (default: the saved choice).
+
 ### `GET /api/v2/moments` · `POST /api/v2/moments` — keyed
 Personal-context moments: illness, travel, lifestyle events that may explain or confound physiological changes. Host-local — never eligible for egress.
 ```json

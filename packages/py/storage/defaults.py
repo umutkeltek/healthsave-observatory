@@ -14,6 +14,7 @@ from storage.ports import (
     ExperimentRepository,
     ExportRepository,
     HabitTestRepository,
+    MessageRepository,
     ObservationRepository,
     ObservatorySettingsReader,
     ReadinessRepository,
@@ -26,6 +27,7 @@ from storage.timescale.briefings import default_repository as _briefing_reposito
 from storage.timescale.experiments import default_repository as _experiment_repository
 from storage.timescale.export import default_export_repository as _export_repository
 from storage.timescale.habit_tests import default_repository as _habit_test_repository
+from storage.timescale.messages import default_repository as _message_repository
 from storage.timescale.observations import CanonicalObservationRepository
 from storage.timescale.observatory_settings import default_repository as _observatory_settings
 from storage.timescale.observatory_settings import saved_analytical_time
@@ -52,6 +54,10 @@ def experiment_repository() -> ExperimentRepository:
 
 def habit_test_repository() -> HabitTestRepository:
     return _habit_test_repository
+
+
+def message_repository() -> MessageRepository:
+    return _message_repository
 
 
 def observation_repository() -> ObservationRepository:
@@ -85,6 +91,7 @@ __all__ = [
     "export_repository",
     "experiment_repository",
     "habit_test_repository",
+    "message_repository",
     "observation_repository",
     "observatory_settings_reader",
     "readiness_repository",

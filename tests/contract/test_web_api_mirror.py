@@ -73,6 +73,9 @@ TYPE_TO_MODULES: dict[str, list[str]] = {
     "LabMarkerDetail": ["server.api.v2_labs", "contracts.findings"],
     "YearInHealth": ["server.api.v2_year"],
     "OwnersResponse": ["server.api.v2_owners"],
+    "MessagesView": ["server.api.v2_messages"],
+    "MessagePreview": ["server.api.v2_messages"],
+    "MessageTestAnswer": ["server.api.v2_messages"],
 }
 
 

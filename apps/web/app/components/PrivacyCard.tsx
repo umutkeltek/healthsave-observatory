@@ -73,14 +73,16 @@ function policyReason(row: EgressClass, privacy: Privacy, tr = english): string 
   return tr("Denied by the default-deny egress policy.");
 }
 
-function postureTitle(privacy: Privacy, tr = english): string {
-  if (isNarratorQuiet(privacy)) return tr("On-host only");
+function postureTitle(privacy: Privacy, tr = english, messages: boolean | null = false): string {
+  if (isNarratorQuiet(privacy)) return messages === false ? tr("On-host only") : tr("Only your messages leave");
   if (privacy.is_local) return tr("Local narration");
   if (privacy.cloud_active) return tr("Cloud narration active");
   return tr("Cloud provider configured, egress off");
 }
 
-export function PrivacyCard({ tr = english, privacy }: { privacy: Privacy | null } & { tr?: typeof english }) {
+// messages: whether the messages the person asked for go out as well. Null: not
+// known, and then no sentence here says that nothing leaves.
+export function PrivacyCard({ tr = english, privacy, messages = false }: { privacy: Privacy | null; messages?: boolean | null } & { tr?: typeof english }) {
   if (privacy === null) {
     return (
       <article className="card privacy">
@@ -94,16 +96,21 @@ export function PrivacyCard({ tr = english, privacy }: { privacy: Privacy | null
   const local = narratorOff || privacy.is_local || !privacy.cloud_active;
   const rows = normalizeRows(privacy, tr);
   const leaving = rows.filter((row) => row.leaves_host).map((row) => tr.label(label(row.payload_class)));
+  if (messages) leaving.push(tr("Findings, in your messages"));
   const redaction = privacy.cloud_prompt_redaction ?? true;
   const detail = narratorOff
     ? isNarratorOff(privacy.provider)
       ? tr("No narrator is configured. Findings are computed locally and no prompt is assembled.")
       : tr("AI briefs are off. Findings are computed locally and no prompt is assembled.")
     : privacy.is_local
-      ? tr("Narration runs locally through {0}. No health data leaves this host.", privacy.provider)
+      ? messages === false
+        ? tr("Narration runs locally through {0}. No health data leaves this host.", privacy.provider)
+        : tr("Narration runs locally through {0}. Only the messages you asked for leave this host.", privacy.provider)
       : privacy.cloud_active
         ? tr("Only policy-approved, derived classes leave for {0}. Raw observations remain blocked.", privacy.provider)
-        : tr("{0} is configured, but cloud egress is off. Nothing currently leaves this host.", privacy.provider);
+        : messages === false
+          ? tr("{0} is configured, but cloud egress is off. Nothing currently leaves this host.", privacy.provider)
+          : tr("{0} is configured, but cloud egress is off. Only the messages you asked for leave this host.", privacy.provider);
 
   return (
     <article className="card privacy">
@@ -113,7 +120,7 @@ export function PrivacyCard({ tr = english, privacy }: { privacy: Privacy | null
           <p className="card-subtitle">{detail}</p>
         </div>
         <span className={`badge ${local ? "ready" : "waiting"}`}>
-          {postureTitle(privacy, tr)}
+          {postureTitle(privacy, tr, messages)}
         </span>
       </div>
 

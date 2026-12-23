@@ -137,6 +137,38 @@ write_env_file "db-pass" "grafana-pass" "api-key"
         assert key in body
 
 
+def test_setup_makes_the_key_that_locks_stored_passwords(tmp_path):
+    """Without it Settings cannot store a password or a token for messages."""
+    from cryptography.fernet import Fernet
+
+    script = f"""
+set -euo pipefail
+export HEALTHSAVE_SETUP_TEST=1
+source "{ROOT / "setup.sh"}"
+ENV_FILE="$1"
+write_env_file "db-pass" "grafana-pass" "api-key"
+rand_storage_key
+printf '\\n'
+command() {{ [ "$2" != openssl ] && builtin command "$@"; }}
+rand_storage_key
+"""
+    keys = []
+    for name in ("first.env", "second.env"):
+        done = subprocess.run(
+            ["bash", "-c", script, "bash", str(tmp_path / name)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        body = (tmp_path / name).read_text()
+        keys += [line.split("=", 1)[1] for line in body.splitlines() if "_ENC_KEY=" in line]
+        keys += done.stdout.split()[-2:]
+
+    assert len(keys) == len(set(keys)) == 6
+    for key in keys:
+        assert Fernet(key).decrypt(Fernet(key).encrypt(b"topic")) == b"topic"
+
+
 def test_setup_env_file_includes_home_assistant_mqtt_keys(tmp_path):
     env_path = tmp_path / ".env"
     script = f"""

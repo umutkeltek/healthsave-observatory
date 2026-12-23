@@ -120,6 +120,10 @@ ALLOWLIST: dict[str, str] = {
         "storage.timescale.intelligence) and runs the pure analysis.egress policy — no "
         "raw SQL here."
     ),
+    "apps/api/server/api/v2_messages.py": (
+        "stays — settings, preview and test of the person's own messages. AsyncSession "
+        "typing for Depends(); the SQL lives in storage.timescale.messages, not the route."
+    ),
     "apps/api/server/api/v2_settings.py": (
         "stays — Observatory analytical-time settings API. AsyncSession typing for "
         "Depends(); the route passes the session to the storage-backed observatory "

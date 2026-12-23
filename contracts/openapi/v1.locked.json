@@ -632,6 +632,32 @@
         "title": "DecideResponse",
         "type": "object"
       },
+      "DeliveredView": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered_at": {
+            "format": "date-time",
+            "title": "Delivered At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "weekly",
+              "gap",
+              "habit",
+              "test"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "delivered_at"
+        ],
+        "title": "DeliveredView",
+        "type": "object"
+      },
       "Delta": {
         "additionalProperties": false,
         "description": "The change: current vs baseline.",
@@ -687,6 +713,53 @@
           }
         },
         "title": "Delta",
+        "type": "object"
+      },
+      "DestinationForm": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 20,
+            "title": "Fields",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "DestinationForm",
+        "type": "object"
+      },
+      "DestinationView": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "readable": {
+            "description": "False when no key on this server opens it any more.",
+            "title": "Readable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "hint",
+          "readable"
+        ],
+        "title": "DestinationView",
         "type": "object"
       },
       "DeviceIdentityLinkCreate": {
@@ -3980,6 +4053,151 @@
         "title": "LabsOverview",
         "type": "object"
       },
+      "MessageChoices": {
+        "additionalProperties": false,
+        "properties": {
+          "dashboard_url": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Url"
+          },
+          "feed_reminder": {
+            "default": true,
+            "title": "Feed Reminder",
+            "type": "boolean"
+          },
+          "habit_line": {
+            "default": true,
+            "title": "Habit Line",
+            "type": "boolean"
+          },
+          "include_numbers": {
+            "default": false,
+            "title": "Include Numbers",
+            "type": "boolean"
+          },
+          "note_hour": {
+            "default": 18,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Note Hour",
+            "type": "integer"
+          },
+          "note_weekday": {
+            "default": 6,
+            "description": "0 is Monday, 6 is Sunday",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Note Weekday",
+            "type": "integer"
+          },
+          "weekly_note": {
+            "default": true,
+            "title": "Weekly Note",
+            "type": "boolean"
+          }
+        },
+        "title": "MessageChoices",
+        "type": "object"
+      },
+      "MessagePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "MessagePreview",
+        "type": "object"
+      },
+      "MessagesView": {
+        "additionalProperties": false,
+        "properties": {
+          "can_store_destination": {
+            "title": "Can Store Destination",
+            "type": "boolean"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_delivered": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveredView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_note_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Note At"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/MessageChoices"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "can_store_destination",
+          "destination",
+          "settings",
+          "time_zone",
+          "next_note_at",
+          "last_delivered",
+          "problem"
+        ],
+        "title": "MessagesView",
+        "type": "object"
+      },
       "MomentListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -4324,6 +4542,50 @@
           "model"
         ],
         "title": "PrimaryInput",
+        "type": "object"
+      },
+      "ProblemView": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "weekly",
+              "gap",
+              "habit"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "next_try_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the server has stopped trying.",
+            "title": "Next Try At"
+          }
+        },
+        "required": [
+          "kind",
+          "due_on",
+          "answer",
+          "next_try_at"
+        ],
+        "title": "ProblemView",
         "type": "object"
       },
       "ProgressView": {
@@ -4726,6 +4988,71 @@
           }
         },
         "title": "RunsListResponse",
+        "type": "object"
+      },
+      "SaveMessagesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dashboard_url": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Url"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinationForm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: the saved destination stays."
+          },
+          "feed_reminder": {
+            "default": true,
+            "title": "Feed Reminder",
+            "type": "boolean"
+          },
+          "habit_line": {
+            "default": true,
+            "title": "Habit Line",
+            "type": "boolean"
+          },
+          "include_numbers": {
+            "default": false,
+            "title": "Include Numbers",
+            "type": "boolean"
+          },
+          "note_hour": {
+            "default": 18,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Note Hour",
+            "type": "integer"
+          },
+          "note_weekday": {
+            "default": 6,
+            "description": "0 is Monday, 6 is Sunday",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Note Weekday",
+            "type": "integer"
+          },
+          "weekly_note": {
+            "default": true,
+            "title": "Weekly Note",
+            "type": "boolean"
+          }
+        },
+        "title": "SaveMessagesRequest",
         "type": "object"
       },
       "SessionFusionReconciliationResponse": {
@@ -5181,6 +5508,32 @@
           }
         },
         "title": "TestConnectionRequest",
+        "type": "object"
+      },
+      "TestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delivered",
+          "answer"
+        ],
+        "title": "TestResult",
         "type": "object"
       },
       "TrendResponse": {
@@ -9669,6 +10022,232 @@
           }
         },
         "summary": "Get Lab Marker"
+      }
+    },
+    "/api/v2/messages": {
+      "get": {
+        "operationId": "get_messages_api_v2_messages_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Messages"
+      },
+      "put": {
+        "operationId": "save_messages_api_v2_messages_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMessagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Messages"
+      }
+    },
+    "/api/v2/messages/destination": {
+      "delete": {
+        "operationId": "forget_destination_api_v2_messages_destination_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget Destination"
+      }
+    },
+    "/api/v2/messages/preview": {
+      "get": {
+        "description": "The weekly note as it would go out today; nothing needs to be set up.",
+        "operationId": "preview_note_api_v2_messages_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_numbers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include Numbers"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Note"
+      }
+    },
+    "/api/v2/messages/test": {
+      "post": {
+        "description": "Send one test to the saved destination and pass its answer on.",
+        "operationId": "send_a_test_api_v2_messages_test_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send A Test"
       }
     },
     "/api/v2/meta": {

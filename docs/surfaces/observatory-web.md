@@ -21,6 +21,8 @@ baseline, and where did it come from?
   evidence-linked findings instead of raw rows.
 - **Source coverage and provenance.** Sources shows where readings came from,
   which hardware produced them, and how fresh each stream is.
+- **Messages.** Settings shows the weekly note as it would go out today, and
+  sends it to the service you choose. See [Messages](../messages.md).
 - **Privacy and egress.** Privacy and Intelligence expose the trust boundary:
   default-deny egress, raw rows staying on host, and cloud narration only by
   consent.
@@ -56,7 +58,8 @@ Briefs already saved stay in the language they were written in. A small local
 model may still answer in English; its reply is then kept in English.
 
 Names from your devices, your own notes and original records stay in
-their source language.
+their source language. The [messages](../messages.md) your server sends stay in
+English for now.
 
 The time zone and lab reader work independently of this preview.
 

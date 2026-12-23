@@ -13,10 +13,14 @@ export const revalidate = 30;
 
 export default function PrivacyPage() {
   return (
-    <section className="lead">
-      <Suspense fallback={<CardSkeleton />}>
-        <PrivacySection />
-      </Suspense>
-    </section>
+    <Suspense
+      fallback={
+        <section className="lead">
+          <CardSkeleton />
+        </section>
+      }
+    >
+      <PrivacySection />
+    </Suspense>
   );
 }

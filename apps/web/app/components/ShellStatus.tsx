@@ -7,13 +7,13 @@ import { english } from "../lib/pageText";
 // ("on-host", no sync claim). A privacy read that failed is "posture unknown"
 // (postureChip), not the loading fallback.
 
-import { agoLabel, postureChip, safePrivacy, safeReadiness } from "../lib/load";
+import { agoLabel, messagesLeave, postureChip, safePrivacy, safeReadiness } from "../lib/load";
 
 async function loadStatus() {
   const tr = await getPageText();
-  const [privacy, readiness] = await Promise.all([safePrivacy(), safeReadiness()]);
+  const [privacy, readiness, messages] = await Promise.all([safePrivacy(), safeReadiness(), messagesLeave()]);
   return {
-    posture: postureChip(privacy, tr),
+    posture: postureChip(privacy, tr, messages),
     synced: agoLabel(readiness?.last_ingested_at ?? readiness?.last_observation_at ?? null, tr),
   };
 }

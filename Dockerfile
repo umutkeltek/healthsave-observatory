@@ -24,6 +24,7 @@ COPY contracts/parity.json ./contracts/parity.json
 COPY packages/py/db/ ./db/
 COPY packages/py/plugin_sdk/ ./plugin_sdk/
 COPY packages/py/homeassistant_mqtt/ ./homeassistant_mqtt/
+COPY packages/py/notify/ ./notify/
 COPY packages/py/runtime/ ./runtime/
 COPY packages/py/storage/ ./storage/
 COPY packages/py/normalization/ ./normalization/
