@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
@@ -93,6 +94,26 @@ METRIC_EXPORTS: dict[str, MetricExportSpec] = {
             "source_id",
         ),
         "Daily Activity",
+    ),
+    "habit_tests": MetricExportSpec(
+        "habit_tests",
+        "drawn_at",
+        (
+            "drawn_at",
+            "habit",
+            "label_with",
+            "label_without",
+            "outcome_metric_id",
+            "start_date",
+            "drawn_order",
+            "missed_days",
+            "rule_version",
+            "ended_at",
+            "finished_on",
+            "answer",
+            "result",
+        ),
+        "Habit Tests",
     ),
     "sleep_sessions": MetricExportSpec(
         "sleep_sessions",
@@ -193,6 +214,7 @@ PRIMARY_METRICS: tuple[str, ...] = (
     "workouts",
     "recovery",
     "stress",
+    "habit_tests",
     "quantity_samples",
 )
 
@@ -209,7 +231,18 @@ def _coerce_limit(limit: int | None) -> int:
 def _serialize(value: Any) -> Any:
     if isinstance(value, datetime | date):
         return value.isoformat()
+    if isinstance(value, list):
+        return [_serialize(item) for item in value]
     return value
+
+
+def _csv_cell(value: Any) -> str:
+    """Lists and JSON as JSON text, everything else as it prints."""
+    if value is None:
+        return ""
+    if isinstance(value, list | dict):
+        return json.dumps(_serialize(value), ensure_ascii=False)
+    return str(value)
 
 
 def _fetchall(result) -> list[Any]:
@@ -335,7 +368,7 @@ class TimescaleExportRepository:
         writer = csv.writer(buffer)
         writer.writerow(columns)
         for row in rows:
-            writer.writerow("" if value is None else str(value) for value in row)
+            writer.writerow(_csv_cell(value) for value in row)
         return buffer.getvalue()
 
     async def list_available_metrics(
