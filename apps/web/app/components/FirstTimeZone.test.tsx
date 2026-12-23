@@ -88,3 +88,8 @@ test("the browser saves its zone once, never from the demo and never UTC", async
   expect(await visit("Asia/Kolkata", ["/demo", "/"])).toEqual(["Asia/Kolkata"]);
   expect(await visit("UTC", ["/"])).toEqual([]);
 });
+
+test("a browser that still says Calcutta or Kiev saves the name the server knows", async () => {
+  expect(await visit("Asia/Calcutta", ["/"])).toEqual(["Asia/Kolkata"]);
+  expect(await visit("Europe/Kiev", ["/"])).toEqual(["Europe/Kyiv"]);
+});

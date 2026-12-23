@@ -6,6 +6,7 @@ import type { AnalyticalTimeSettings } from "../lib/api";
 import { updateAnalyticalTimeAction } from "../lib/actions";
 import { dictionaries, fillTemplate, type Dictionary } from "../lib/i18n";
 import { runAction } from "../lib/session";
+import { browserTimeZone, browserTimeZones } from "../lib/zoneName";
 
 const FALLBACK_ZONES = [
   "Europe/Istanbul",
@@ -87,8 +88,8 @@ export function AnalyticalTimeSettingsForm({ initial, copy = dictionaries.en.ana
   }
 
   useEffect(() => {
-    setBrowserZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    if (Intl.supportedValuesOf) setSupported(Intl.supportedValuesOf("timeZone"));
+    setBrowserZone(browserTimeZone());
+    setSupported(browserTimeZones() ?? FALLBACK_ZONES);
   }, []);
 
   const zones = timeZones(initial.time_zone, browserZone, supported);

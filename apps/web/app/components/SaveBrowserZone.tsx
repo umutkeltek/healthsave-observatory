@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { saveFirstTimeZoneAction } from "../lib/actions";
 import { isHomeZone } from "../lib/firstZone";
+import { browserTimeZone } from "../lib/zoneName";
 
 // Shows nothing. FirstTimeZone renders it only while no time zone is saved.
 export function SaveBrowserZone() {
@@ -13,7 +14,7 @@ export function SaveBrowserZone() {
 
   useEffect(() => {
     if (asked.current || inDemo) return;
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timeZone = browserTimeZone();
     if (!isHomeZone(timeZone)) return;
     asked.current = true;
     void saveFirstTimeZoneAction(timeZone).catch(() => {});

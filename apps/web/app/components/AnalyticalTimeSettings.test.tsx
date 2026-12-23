@@ -68,6 +68,7 @@ describe("AnalyticalTimeSettingsForm", () => {
       expect(select.value).toBe("UTC");
       expect(rootElement.textContent).toContain("Days are counted in UTC. Your browser is in America/Sao_Paulo.");
       expect(select.querySelectorAll('option[value="Africa/Nairobi"]').length).toBe(1);
+      expect(select.querySelectorAll('option[value="Asia/Calcutta"]').length).toBe(0);
       await act(async () => button("Use it")!.click());
       expect(select.value).toBe("America/Sao_Paulo");
       expect(save).not.toHaveBeenCalled();
