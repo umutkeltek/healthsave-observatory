@@ -4115,6 +4115,7 @@ label.field-label {
   border-color: var(--line);
 }
 .habit-day.missed {
+  background-origin: border-box;
   background-image: linear-gradient(135deg, transparent 42%, var(--ink) 42%, var(--ink) 58%, transparent 58%);
 }
 .habit-day.now {
