@@ -29,7 +29,7 @@ COPY pairing.sh ./pairing.sh
 # The release this dashboard belongs to, so Settings can say when the dashboard
 # and the server behind it are not the same one. Moved with every release
 # (RELEASING.md, step 1); the release check names it when it was missed.
-ENV OBSERVATORY_VERSION=v1.9.1
+ENV OBSERVATORY_VERSION=v1.9.2
 USER appuser
 EXPOSE 4173
 # Probe the lightweight /api/health route, not `/`: the Today page SSR fans out

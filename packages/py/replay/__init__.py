@@ -9,6 +9,7 @@ from .orchestrator import (
     MetricBackfillReport,
     ReplayReport,
     backfill_metric_from_raw,
+    metric_readings,
     replay_apple_raw_payloads,
 )
 
@@ -16,5 +17,6 @@ __all__ = [
     "MetricBackfillReport",
     "ReplayReport",
     "backfill_metric_from_raw",
+    "metric_readings",
     "replay_apple_raw_payloads",
 ]

@@ -211,12 +211,14 @@ async def supersede_metric_records(
     owner_id: UUID,
     metric_id: str,
     uuids: list[str],
+    raw_id: int,
 ) -> int:
     """Mark ONE canonical metric's active rows superseded for these sample UUIDs.
 
     The back-fill's deletion replay: scoped to ``metric_id`` so it can never
     touch another metric's rows (RMSSD's back-fill never touches SDNN).
-    Idempotent; returns rows changed.
+    ``raw_id`` is the batch the deletions came with; a reading sent again in a
+    later batch stays. Idempotent; returns rows changed.
     """
 
     if not uuids:
@@ -230,9 +232,17 @@ async def supersede_metric_records(
                AND metric_id = :metric_id
                AND status = 'active'
                AND source_record_uid = ANY(:uuids)
+               AND CASE WHEN pg_input_is_valid(provenance->>'raw_payload_ref', 'bigint')
+                        THEN (provenance->>'raw_payload_ref')::bigint <= :raw_id
+                        ELSE true END
             """
         ),
-        {"owner_id": str(owner_id), "metric_id": metric_id, "uuids": list(uuids)},
+        {
+            "owner_id": str(owner_id),
+            "metric_id": metric_id,
+            "uuids": sorted({form for uid in uuids for form in (uid, uid.lower(), uid.upper())}),
+            "raw_id": raw_id,
+        },
     )
     return result.rowcount or 0
 
