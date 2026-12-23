@@ -4558,19 +4558,11 @@ label.field-label {
   text-wrap: balance;
 }
 
-/* Connector — a thin accent bar bridges the claim to its proof chips, so
-   the evidence row reads as belonging to the finding above, not as a
-   separate badge strip. */
 .fc-claim + .fc-fig,
 .fc-claim + .fc-nofig {
   margin-top: 14px;
 }
 
-.fc-claim + .fc-chips {
-  margin-top: 4px;
-  padding-left: 10px;
-  border-left: 2px solid var(--line-glow);
-}
 .fc-fig {
   margin: 2px 0;
 }
@@ -4655,6 +4647,32 @@ label.field-label {
   color: var(--faint);
   font-size: var(--fs-sm);
   line-height: 1.5;
+}
+.fc-drill > .fc-chips {
+  margin-top: 10px;
+}
+.fc-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.fc-rows {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fc-rows a {
+  display: block;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.fc-rows a:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .fc-next {
   border-top: 0.5px solid var(--line-soft);
@@ -5714,44 +5732,6 @@ padding: 16px;
   margin-top: 16px;
 }
 
-/* Compound selector (0,2,0) so the full border beats `.evidence-item:first-child
-   { border-top: none }` — otherwise a first-child cluster loses its top border and
-   the rounded box renders with an open/"weird" top edge. */
-.evidence-item.evidence-cluster {
-  margin: 4px 0;
-  padding: 14px;
-  border: 1px solid var(--accent-line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent-weak) 45%, var(--surface));
-}
-
-.evidence-cluster .count-pill {
-  width: auto;
-  min-width: 28px;
-  height: 24px;
-  padding: 0 8px;
-}
-
-.cluster-list {
-  margin: 12px 0 0;
-  padding-left: 20px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-.cluster-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  border-top: 1px solid var(--line-soft);
-  padding: 6px 0;
-}
-
-.cluster-list li:first-child {
-  border-top: 0;
-}
-
 .intg-grid {
   align-items: stretch;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -5903,11 +5883,6 @@ body {
   /* The desktop min-height only evens out a multi-column row; stacked, it is dead space. */
   .intg-card {
     min-height: 0;
-  }
-
-  .cluster-list li {
-    display: grid;
-    gap: 2px;
   }
 }
 

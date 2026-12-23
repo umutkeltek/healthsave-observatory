@@ -1,5 +1,7 @@
-import { english } from "./pageText";
+import { english, type PageText } from "./pageText";
+import type { AnalyticalTimeBasis } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
+import { findingGroups, type FindingGroup } from "./findingGroups";
 import { groupFindingsForDisplay } from "./findingPresentation";
 import { hasOwnerDailyTotalSemantics } from "./series";
 import { deriveNight, groupSleepNights } from "./sleep";
@@ -207,16 +209,21 @@ export function sleepDurationFromStages(
   };
 }
 
-export function todayFindings(findings: Finding[]): Finding[] {
-  const latest = new Map<string, Finding>();
-  for (const finding of [...findings].sort((a, b) =>
-    (b.created_at ?? "").localeCompare(a.created_at ?? ""),
-  )) {
+export function todayFindings(
+  findings: Finding[],
+  basis: AnalyticalTimeBasis,
+  tr: PageText = english,
+): FindingGroup[] {
+  const latest = new Map<string, FindingGroup>();
+  for (const group of findingGroups(findings, basis, tr)) {
+    const { finding } = group;
     if (finding.finding_type === "recovery_score") continue;
     const key = `${finding.finding_type}:${finding.metric ?? finding.id}`;
-    if (!latest.has(key)) latest.set(key, finding);
+    if (!latest.has(key)) latest.set(key, group);
   }
-  return groupFindingsForDisplay([...latest.values()])
-    .flatMap((group) => group.findings)
-    .slice(0, 3);
+  const groups = [...latest.values()];
+  return groupFindingsForDisplay(groups.map((group) => group.finding))
+    .flatMap((section) => section.findings)
+    .slice(0, 3)
+    .map((finding) => groups.find((group) => group.finding === finding)!);
 }

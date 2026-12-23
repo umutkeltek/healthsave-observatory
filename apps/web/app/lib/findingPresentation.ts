@@ -11,18 +11,6 @@ export type FindingDisplayGroup = {
   findings: Finding[];
 };
 
-export type FindingDisplayItem =
-  | { kind: "finding"; key: string; finding: Finding; count: 1 }
-  | {
-      kind: "cluster";
-      key: string;
-      title: string;
-      summary: string;
-      proof: string;
-      count: number;
-      findings: Finding[];
-    };
-
 const GROUPS: Omit<FindingDisplayGroup, "findings">[] = [
   {
     id: "needs-attention",
@@ -159,12 +147,6 @@ export function userFindingSummary(finding: Finding, tr = english): string {
   const data = finding.structured_data ?? {};
   const type = finding.finding_type ?? "";
 
-  if (type === "anomaly") {
-    const direction = textValue(data.direction) === "down" ? "below" : "above";
-    const magnitude = numberValue(data.magnitude);
-    return tr("Outside your usual range{0}, {1} baseline.", magnitude !== null ? tr(" by {0} z", tr.decimal(Math.abs(magnitude).toFixed(1))) : "", tr.label(direction));
-  }
-
   if (type === "trend") {
     const direction = textValue(data.direction);
     const days = numberValue(data.period_days);
@@ -213,74 +195,6 @@ export function findingProofLine(finding: Finding, tr = english): string {
 
   if (type === "recovery_score") return tr("Derived from the recovery scoring engine.");
   return tr("Period rollup against baseline.");
-}
-
-function dateValue(finding: Finding): number {
-  const value = finding.created_at ? new Date(finding.created_at).getTime() : NaN;
-  return Number.isFinite(value) ? value : 0;
-}
-
-function scoreRange(findings: Finding[]): { latest: number | null; min: number | null; max: number | null } {
-  const ordered = [...findings].sort((a, b) => dateValue(b) - dateValue(a));
-  const scores = findings
-    .map((finding) => numberValue(finding.structured_data?.score))
-    .filter((score): score is number => score !== null);
-
-  return {
-    latest: numberValue(ordered[0]?.structured_data?.score),
-    min: scores.length ? Math.min(...scores) : null,
-    max: scores.length ? Math.max(...scores) : null,
-  };
-}
-
-export function displayItemsForFindings(findings: Finding[], tr = english): FindingDisplayItem[] {
-  const recovery = findings.filter((finding) => finding.finding_type === "recovery_score");
-
-  if (recovery.length < 5) {
-    return findings.map((finding) => ({
-      kind: "finding",
-      key: `finding-${finding.id}`,
-      finding,
-      count: 1,
-    }));
-  }
-
-  const recoveryIds = new Set(recovery.map((finding) => finding.id));
-  const { latest, min, max } = scoreRange(recovery);
-  const range =
-    min !== null && max !== null
-      ? tr("Range {0}-{1}.", Math.round(min), Math.round(max))
-      : tr("Individual snapshots retained.");
-  const summary =
-    latest !== null
-      ? tr("{0} recovery checks. Latest score {1}. {2}", recovery.length, Math.round(latest), range)
-      : tr("{0} recovery checks. {1}", recovery.length, range);
-  const cluster: FindingDisplayItem = {
-    kind: "cluster",
-    key: "cluster-recovery-score",
-    title: tr("Recovery score history"),
-    summary,
-    proof: tr("Derived from the recovery scoring engine. Open details to inspect each snapshot."),
-    count: recovery.length,
-    findings: recovery,
-  };
-
-  const items: FindingDisplayItem[] = [];
-  let inserted = false;
-
-  for (const finding of findings) {
-    if (!recoveryIds.has(finding.id)) {
-      items.push({ kind: "finding", key: `finding-${finding.id}`, finding, count: 1 });
-      continue;
-    }
-
-    if (!inserted) {
-      items.push(cluster);
-      inserted = true;
-    }
-  }
-
-  return items;
 }
 
 export function groupFindingsForDisplay(findings: Finding[]): FindingDisplayGroup[] {

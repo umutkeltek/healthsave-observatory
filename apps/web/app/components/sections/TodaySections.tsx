@@ -5,12 +5,14 @@ import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
 import { type Finding, isNarratorOff, type Privacy, type Readiness } from "../../lib/api";
+import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import { type NarratorState, narratorState } from "../../lib/narrator";
 import {
   agoLabel,
   dataState,
   hasAnyData,
   loadReadinessSparklines,
+  safeAnalyticalTime,
   safeCandidates,
   safeExperiments,
   safeFindings,
@@ -374,8 +376,9 @@ export function briefSummaryLabel(state: NarratorState, tr = english): string {
 export async function TodayStorySection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [latest, findings, privacy, narratives, candidates, experiments, trends] =
+  const [analyticalTime, latest, findings, privacy, narratives, candidates, experiments, trends] =
     await Promise.all([
+      safeAnalyticalTime(),
       safeLatest(),
       safeFindings(),
       safePrivacy(),
@@ -394,7 +397,7 @@ export async function TodayStorySection() {
         aria-label={tr("Trends and recent changes")}
       >
         <TodayTrend options={trends} now={new Date().toISOString()} />
-        <TodayFindings tr={tr} findings={findings} />
+        <TodayFindings tr={tr} findings={findings} basis={analyticalTime ?? UTC_TIME_BASIS} />
       </section>
       <div className="today-secondary">
         {hasBrief ? (

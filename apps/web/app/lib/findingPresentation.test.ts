@@ -4,7 +4,6 @@ import type { Finding, FindingCard } from "./api";
 import {
   cardMetricIsPlottable,
   confidenceTone,
-  displayItemsForFindings,
   effectSizeText,
   findingCardChips,
   groupFindingsForDisplay,
@@ -114,25 +113,6 @@ describe("finding presentation", () => {
         }),
       ),
     ).toBeNull();
-  });
-
-  test("clusters repeated recovery checks into one display item", () => {
-    const items = displayItemsForFindings(
-      [64, 67, 56, 70, 63].map((score, index) =>
-        finding({
-          id: index + 1,
-          finding_type: "recovery_score",
-          metric: "recovery",
-          structured_data: { score },
-          created_at: `2026-07-0${index + 1}T10:00:00Z`,
-        }),
-      ),
-    );
-
-    expect(items).toHaveLength(1);
-    expect(items[0].kind).toBe("cluster");
-    expect(items[0].count).toBe(5);
-    expect(items[0].key).toBe("cluster-recovery-score");
   });
 });
 

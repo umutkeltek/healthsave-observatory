@@ -1,16 +1,13 @@
 import { english } from "../lib/pageText";
 import Link from "next/link";
+import { UTC_TIME_BASIS, type AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { Finding } from "../lib/api";
-import {
-  findingGroupId,
-  userFindingSummary,
-  userFindingTitle,
-} from "../lib/findingPresentation";
+import { findingGroupId, userFindingTitle } from "../lib/findingPresentation";
 import { formatAgo } from "../lib/format";
 import { findingEvidenceHref, todayFindings } from "../lib/todayPresentation";
 
-export function TodayFindings({ tr = english, findings }: { findings: Finding[] | null } & { tr?: typeof english }) {
-  const selected = todayFindings(findings ?? []);
+export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS }: { findings: Finding[] | null; basis?: AnalyticalTimeBasis } & { tr?: typeof english }) {
+  const selected = todayFindings(findings ?? [], basis, tr);
   return (
     <article className="card today-findings">
       <div className="today-section-heading">
@@ -21,7 +18,7 @@ export function TodayFindings({ tr = english, findings }: { findings: Finding[] 
       </div>
       {selected.length > 0 ? (
         <ul className="today-finding-list">
-          {selected.map((finding) => (
+          {selected.map(({ finding, claim }) => (
             <li key={finding.id}>
               <Link
                 className="today-finding-link"
@@ -33,7 +30,7 @@ export function TodayFindings({ tr = english, findings }: { findings: Finding[] 
                 />
                 <div>
                   <h3>{userFindingTitle(finding, tr)}</h3>
-                  <p>{userFindingSummary(finding, tr)}</p>
+                  <p>{claim}</p>
                   <span className="today-finding-time">
                     {finding.finding_type === "anomaly"
                       ? tr("Attention")

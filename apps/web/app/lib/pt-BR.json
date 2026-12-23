@@ -2417,5 +2417,21 @@
   "no new data": "sem dados novos",
   "Or run healthsave pair on the server. The TrueNAS app does not include that command.": "Ou execute healthsave pair no servidor. O app do TrueNAS não inclui esse comando.",
   "The TrueNAS app does not include these commands. If its Postgres Data Storage is a Host Path, back up that dataset with TrueNAS snapshot and replication tasks. If it is an ixVolume, TrueNAS's own screens cannot back it up as of version 25.10.": "O app do TrueNAS não inclui esses comandos. Se o Postgres Data Storage for um Host Path, faça backup desse dataset com as tarefas de snapshot e replicação do TrueNAS. Se for um ixVolume, as telas do próprio TrueNAS não fazem esse backup até a versão 25.10.",
-  "TrueNAS storage guide ↗": "Guia de armazenamento do TrueNAS ↗"
+  "TrueNAS storage guide ↗": "Guia de armazenamento do TrueNAS ↗",
+  "{0} was below your usual range.": "{0}: abaixo da sua faixa habitual.",
+  "{0} was above your usual range.": "{0}: acima da sua faixa habitual.",
+  "Your usual range is {0} to {1}.": "Sua faixa habitual é de {0} a {1}.",
+  "{0} was {1}.": "{0}: {1}.",
+  "{0} was {1} on the night to {2}.": "{0}: {1} na noite para {2}.",
+  "{0} was {1} on {2}.": "{0}: {1} em {2}.",
+  "as low as {0}": "chegou a {0}",
+  "as high as {0}": "chegou a {0}",
+  "{0} went {1} between {2} and {3}.": "{0}: {1} entre {2} e {3}.",
+  "{0} went {1} on the nights to {2} and {3}.": "{0}: {1} nas noites para {2} e {3}.",
+  "{0} went {1} on {2} and {3}.": "{0}: {1} em {2} e {3}.",
+  "Time not recorded": "Horário não registrado",
+  "All {0} readings": "Todas as {0} medições",
+  "Earlier results ({0})": "Resultados anteriores ({0})",
+  "The numbers behind this": "Os números por trás disto",
+  "Your usual range is the average of the days before, give or take one standard deviation (z = 1). The reading is this many standard deviations away from that average.": "Sua faixa habitual é a média dos dias anteriores, mais ou menos um desvio padrão (z = 1). A medição está a essa quantidade de desvios padrão dessa média."
 }

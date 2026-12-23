@@ -6,8 +6,10 @@ import Link from "next/link";
 import { EvidenceCard } from "../EvidenceCard";
 import { FindingCard, PROOF_RANGE } from "../FindingCard";
 import { WeeklyBriefCard } from "../WeeklyBriefCard";
+import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import { catalogMetricId, findingGroups } from "../../lib/findingGroups";
 import { cardMetricIsPlottable } from "../../lib/findingPresentation";
-import { safeFindings, safeLatest, safeSeries, safeSeriesMany } from "../../lib/load";
+import { safeAnalyticalTime, safeFindings, safeLatest, safeSeries, safeSeriesMany } from "../../lib/load";
 
 export async function BriefSection() {
   const tr = await getPageText();
@@ -24,7 +26,8 @@ export async function FindingsEvidenceSection({
   selectedId,
 }: { selectedId?: string } = {}) {
   const tr = await getPageText();
-  const findings = await safeFindings();
+  const [findings, analyticalTime] = await Promise.all([safeFindings(), safeAnalyticalTime()]);
+  const basis = analyticalTime ?? UTC_TIME_BASIS;
 
   if (findings === null) {
     return (
@@ -38,10 +41,15 @@ export async function FindingsEvidenceSection({
     const selected = /^\d+$/.test(selectedId)
       ? findings.find((finding) => String(finding.id) === selectedId)
       : undefined;
+    // The row a card stands for opens as that card; any other row as itself.
+    const group =
+      selected &&
+      (findingGroups(findings, basis, tr).find((item) => item.finding === selected) ??
+        findingGroups([selected], basis, tr)[0]);
     const metric = selected?.card?.metric;
     const series =
       metric && cardMetricIsPlottable(metric)
-        ? await safeSeries(metric, PROOF_RANGE)
+        ? await safeSeries(catalogMetricId(metric), PROOF_RANGE)
         : null;
     return (
       <section className="lead selected-finding" id="selected-finding">
@@ -51,12 +59,13 @@ export async function FindingsEvidenceSection({
             {tr("All findings")} <span aria-hidden>→</span>
           </Link>
         </div>
-        {selected ? (
+        {selected && group ? (
           selected.card ? (
-            <FindingCard tr={tr} finding={selected} series={series} />
+            <FindingCard tr={tr} group={group} basis={basis} series={series} numbersOpen />
           ) : (
             <EvidenceCard tr={tr}
               findings={[selected]}
+              basis={basis}
               title={tr("Finding evidence")}
               subtitle={tr("The recorded finding and its calculation.")}
             />
@@ -75,13 +84,13 @@ export async function FindingsEvidenceSection({
   // (schema_version 1) render as the ONE card grammar, newest first (the API
   // already orders newest-first); legacy findings (card=null, schema_version 0)
   // keep their prior rendering, framed as "Earlier findings".
-  const carded = findings.filter((finding) => finding.card);
+  const carded = findingGroups(findings.filter((finding) => finding.card), basis, tr);
   const legacy = findings.filter((finding) => !finding.card);
 
   if (carded.length === 0) {
     return (
       <section className="lead" id="evidence">
-        <EvidenceCard tr={tr} findings={legacy} />
+        <EvidenceCard tr={tr} findings={legacy} basis={basis} />
       </section>
     );
   }
@@ -93,7 +102,7 @@ export async function FindingsEvidenceSection({
   const proofMetrics = [
     ...new Set(
       carded
-        .map((finding) => finding.card?.metric ?? "")
+        .map(({ finding }) => catalogMetricId(finding.card?.metric ?? ""))
         .filter((metric) => cardMetricIsPlottable(metric)),
     ),
   ];
@@ -108,19 +117,19 @@ export async function FindingsEvidenceSection({
         </p>
       </header>
       <div className="finding-cards">
-        {carded.map((finding) => (
+        {carded.map((group) => (
           <FindingCard tr={tr}
-            key={finding.id}
-            finding={finding}
-            series={
-              (finding.card && seriesByMetric.get(finding.card.metric)) || null
-            }
+            key={group.key}
+            group={group}
+            basis={basis}
+            series={seriesByMetric.get(catalogMetricId(group.finding.card?.metric ?? "")) ?? null}
           />
         ))}
       </div>
       {legacy.length > 0 && (
         <EvidenceCard tr={tr}
           findings={legacy}
+          basis={basis}
           title={tr("Earlier findings")}
           subtitle={tr("Recorded before evidence cards existed — kept exactly as computed (schema v0).")}
         />
