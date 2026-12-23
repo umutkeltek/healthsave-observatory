@@ -3,7 +3,8 @@ import { getPageText } from "../../../lib/i18n.server";
 // API summary. Opt-ins (numbers=1, devices=1) come from the page; without them
 // the card carries the shape of the year and the year itself, nothing else.
 
-import { loadYear } from "../../../lib/load";
+import { yearAtHome } from "../../../lib/analyticalTime";
+import { loadYear, safeTimeBasis } from "../../../lib/load";
 import { parseYearParam } from "../../../lib/year";
 import { parseCardOptions, renderYearCard } from "../../../lib/yearCard";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request, { params }: { params: Promise<{ year: string }> }): Promise<Response> {
   const tr = await getPageText();
   const { year: raw } = await params;
-  const year = parseYearParam(raw);
+  const year = parseYearParam(raw, yearAtHome(await safeTimeBasis()));
   if (year === null) return Response.json({ detail: tr("unknown year") }, { status: 404 });
   const { summary, notStarted } = await loadYear(year);
   if (notStarted) return Response.json({ detail: "year_not_started" }, { status: 404 });
