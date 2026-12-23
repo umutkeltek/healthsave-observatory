@@ -50,6 +50,7 @@ New here? Start with [Zero To Ready](zero-to-ready.md), then [Connect HealthSave
 - [Grafana](surfaces/grafana.md) - bundled SQL-backed power-user dashboard.
 - [Web vs Grafana](surfaces/web-vs-grafana.md) - product UX versus raw dashboard boundary.
 - [Findings & Body Briefs](surfaces/findings-and-body-briefs.md) - deterministic findings and optional local narration.
+- [Test a habit](habit-tests.md) - try one habit for 32 days: how the test is fair, and what it cannot say.
 
 ## Integrations
 

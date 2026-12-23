@@ -24,6 +24,8 @@ import {
   fetchExperiments,
   fetchExportMetrics,
   fetchFindings,
+  fetchHabitTestChoices,
+  fetchHabitTests,
   fetchIntelligence,
   fetchLabMarker,
   fetchLabs,
@@ -42,6 +44,8 @@ import {
   fetchStreams,
   fetchYear,
   type Finding,
+  type HabitTest,
+  type HabitTestChoices,
   type IntelligenceView,
   type LabMarkerDetail,
   type LabsOverview,
@@ -274,6 +278,23 @@ export async function safeExperiments(): Promise<ExperimentList | null> {
     return await fetchExperiments();
   } catch (error) {
     return swallow("loader", error);
+  }
+}
+
+// Not held between requests: after midnight the line on Today must change side.
+export const safeHabitTests = cache(async (): Promise<HabitTest[] | null> => {
+  try {
+    return await fetchHabitTests();
+  } catch (error) {
+    return swallow("habit tests", error);
+  }
+});
+
+export async function safeHabitTestChoices(): Promise<HabitTestChoices | null> {
+  try {
+    return await fetchHabitTestChoices();
+  } catch (error) {
+    return swallow("habit test choices", error);
   }
 }
 

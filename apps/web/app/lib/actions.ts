@@ -14,16 +14,19 @@ import {
   applyIntelligence,
   type ApplyIntelligencePayload,
   type ConsentPayload,
-  createExperiment,
   type CreateMomentPayload,
   createMoment,
   type DetectCandidate,
   fetchDetectLocal,
   fetchOwners,
+  markHabitDay,
   postConsent,
   postInsightsTrigger,
   postTestConnection,
   saveFirstTimeZone,
+  startHabitTest,
+  type StartHabitTestPayload,
+  stopHabitTest,
   type TestConnectionPayload,
   type TestConnectionResult,
   type UpdateAnalyticalTimePayload,
@@ -75,21 +78,6 @@ async function interfaceDictionary(): Promise<Dictionary> {
 
 function failure(error: unknown, fallback: string, pt: boolean): ActionResult {
   return { ok: false, error: !pt && error instanceof Error ? error.message : fallback };
-}
-
-export async function startExperimentAction(
-  leverMetricId: string,
-  outcomeMetricId: string,
-): Promise<ActionResult> {
-  const tr = await getPageText();
-  await assertWebSession();
-  try {
-    await createExperiment({ lever_metric_id: leverMetricId, outcome_metric_id: outcomeMetricId });
-    revalidatePath("/");
-    return { ok: true };
-  } catch (error) {
-    return failure(error, tr("Could not start the experiment."), tr.pt);
-  }
 }
 
 export async function analyzeExperimentAction(id: string): Promise<ActionResult> {
@@ -208,6 +196,35 @@ export async function saveFirstTimeZoneAction(timeZone: string): Promise<void> {
     return;
   }
   revalidatePath("/", "layout");
+}
+
+// ── Habit test actions ──────────────────────────────────────────────
+
+async function changeHabitTest(change: () => Promise<unknown>, fallback: string, pt: boolean): Promise<ActionResult> {
+  await assertWebSession();
+  try {
+    await change();
+  } catch (error) {
+    return failure(error, fallback, pt);
+  }
+  revalidatePath("/");
+  revalidatePath("/experiments");
+  return { ok: true };
+}
+
+export async function startHabitTestAction(payload: StartHabitTestPayload): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => startHabitTest(payload), tr("Could not start the test."), tr.pt);
+}
+
+export async function stopHabitTestAction(id: string): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => stopHabitTest(id), tr("Could not stop the test."), tr.pt);
+}
+
+export async function markHabitDayAction(id: string, day: string, missed: boolean): Promise<ActionResult> {
+  const tr = await getPageText();
+  return changeHabitTest(() => markHabitDay(id, day, missed), tr("Could not save this."), tr.pt);
 }
 
 // ── Moment actions ──────────────────────────────────────────────────

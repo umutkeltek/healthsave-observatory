@@ -98,6 +98,10 @@ ALLOWLIST: dict[str, str] = {
         "stats are the pure analysis.statistical.experiment{_readiness,s}, and the "
         "read→stats→write orchestration is analysis.experiments.ExperimentRunner."
     ),
+    "apps/api/server/api/v2_habit_tests.py": (
+        "stays — v2 habit test API. AsyncSession typing for Depends(); the flow is "
+        "analysis.habit_tests and the SQL lives in storage.timescale.habit_tests."
+    ),
     "apps/api/server/api/v2_agents.py": (
         "stays — Phase 7-E route. AsyncSession typing for Depends() + "
         "sqlalchemy.exc.IntegrityError catch to map FK violations on a "

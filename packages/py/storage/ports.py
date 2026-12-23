@@ -30,6 +30,8 @@ Defined ports:
   experiments + the analysis results the runtime computes against them,
   reading time-series through the port above. Impl:
   ``storage.timescale.experiments.TimescaleExperimentRepository``.
+- :class:`HabitTestRepository` — a fair test of one habit in the person's own
+  words. Impl: ``storage.timescale.habit_tests.TimescaleHabitTestRepository``.
 
 Discipline:
 - Methods are async.
@@ -67,6 +69,7 @@ if TYPE_CHECKING:
     )
     from .timescale.briefings import FindingRow, NarrativeRow, RunStatusRow
     from .timescale.experiments import ExperimentResultRow, ExperimentRow
+    from .timescale.habit_tests import HabitTestRow
     from .timescale.observations import DailyBucket, SeriesPoint
     from .timescale.observatory_settings import ObservatorySettings
     from .timescale.runs import PipelineRun, TriggeredBy
@@ -650,6 +653,70 @@ class ExperimentRepository(Protocol):
         *,
         experiment_id: UUID,
     ) -> dict[str, ExperimentResultRow]: ...
+
+
+# What ``experiments.lever_metric_id`` holds for a test in the person's own
+# words. It is no metric: nothing is ever stored under it.
+OWN_HABIT = "habit.own"
+
+
+@runtime_checkable
+class HabitTestRepository(Protocol):
+    """Start, mark, stop and finish a test of one habit; the caller commits.
+
+    ``start`` returns None while another test runs. ``mark_day``, ``stop`` and
+    ``finish`` return False once the test has ended.
+    """
+
+    async def start(
+        self,
+        session: AsyncSession,
+        *,
+        habit: str,
+        label_with: str,
+        label_without: str,
+        outcome_metric_id: str,
+        start_date: date,
+        drawn_order: str,
+        block_days: int,
+        rule_version: str,
+        could_find: float | None,
+        owner_id: UUID = ...,
+        workspace_id: UUID = ...,
+    ) -> HabitTestRow | None: ...
+
+    async def get(
+        self, session: AsyncSession, *, experiment_id: UUID, owner_id: UUID = ...
+    ) -> HabitTestRow | None: ...
+
+    async def list(
+        self, session: AsyncSession, *, owner_id: UUID = ..., limit: int = 100
+    ) -> list[HabitTestRow]: ...
+
+    async def mark_day(
+        self,
+        session: AsyncSession,
+        *,
+        experiment_id: UUID,
+        day: date,
+        missed: bool,
+        owner_id: UUID = ...,
+    ) -> bool: ...
+
+    async def stop(
+        self, session: AsyncSession, *, experiment_id: UUID, owner_id: UUID = ...
+    ) -> bool: ...
+
+    async def finish(
+        self,
+        session: AsyncSession,
+        *,
+        experiment_id: UUID,
+        finished_on: date,
+        answer: str,
+        result: dict[str, Any],
+        owner_id: UUID = ...,
+    ) -> bool: ...
 
 
 @runtime_checkable

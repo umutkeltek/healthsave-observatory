@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { english } from "../lib/pageText";
 import type {
   Candidate,
@@ -6,11 +8,10 @@ import type {
   ExperimentList,
   ExperimentResult,
 } from "../lib/api";
-import type { ExperimentPrefill } from "../lib/experimentPrefill";
 import { pValueLabel } from "../lib/format";
 import { experimentStatus, pairKey, runningPairKeys } from "../lib/experimentStatus";
+import { habitTestHref, OWN_HABIT } from "../lib/habitTests";
 import { ExperimentActions } from "./ExperimentActions";
-import { StartExperimentButton } from "./StartExperimentButton";
 
 function short(metricId: string | null): string {
   if (!metricId) return "-";
@@ -153,8 +154,8 @@ function ExperimentRow({ tr = english, experiment }: { experiment: Experiment } 
 
 function TestableRow({ tr = english, candidate }: { candidate: Candidate } & { tr?: typeof english }) {
   const r = coeffLabel(candidate);
-  const lever = candidate.readiness.lever;
-  const outcome = candidate.readiness.outcome;
+  const { lever, outcome, rationale } = candidate.readiness;
+  const href = habitTestHref(outcome);
   return (
     <li className="cand-item">
       <div className="cand-head">
@@ -164,10 +165,10 @@ function TestableRow({ tr = english, candidate }: { candidate: Candidate } & { t
         <span className="badge ready">{tr("testable")}</span>
         {r && <span className="cand-strength">r={tr.decimal(r)}</span>}
       </div>
-      {candidate.readiness.suggested_protocol && (
-        <p className="cand-protocol">{tr.report(candidate.readiness.suggested_protocol)}</p>
+      <p className="cand-rationale">{tr.report(rationale)}</p>
+      {href && (
+        <Link className="btn btn-ghost" href={href}>{tr("Test a habit")}</Link>
       )}
-      {lever && outcome && <StartExperimentButton lever={lever} outcome={outcome} />}
     </li>
   );
 }
@@ -188,45 +189,12 @@ function NotTestableRow({ tr = english, candidate }: { candidate: Candidate } & 
   );
 }
 
-// A finding card proposed this exact lever->outcome. Show it pre-aimed at the
-// top, unless it's already running. Reuses StartExperimentButton (no new write
-// path); the prefill is purely read from the URL.
-function ProposedExperiment({ tr = english,
-  prefill,
-  running,
-}: {
-  prefill: ExperimentPrefill;
-  running: boolean;
-} & { tr?: typeof english }) {
-  return (
-    <div className="exp-prefill">
-      <div className="cand-head">
-        <span className="cand-hyp">
-          {tr.label(short(prefill.lever))} → {tr.label(short(prefill.outcome))}
-        </span>
-        <span className="badge ready">{tr("proposed from a finding")}</span>
-      </div>
-      {prefill.protocol && <p className="cand-protocol">{tr.report(prefill.protocol)}</p>}
-      {prefill.requiredDays != null && (
-        <p className="cand-rationale">{tr("Needs about")} {prefill.requiredDays} {tr("days of data to read.")}</p>
-      )}
-      {running ? (
-        <p className="cand-rationale">{tr("You're already running this pair — see it below.")}</p>
-      ) : (
-        <StartExperimentButton lever={prefill.lever} outcome={prefill.outcome} />
-      )}
-    </div>
-  );
-}
-
 export function ExperimentsCard({ tr = english,
   experiments,
   candidates,
-  prefill = null,
 }: {
   experiments: ExperimentList | null;
   candidates: Candidates | null;
-  prefill?: ExperimentPrefill | null;
 } & { tr?: typeof english }) {
   if (experiments === null && candidates === null) {
     return (
@@ -237,10 +205,12 @@ export function ExperimentsCard({ tr = english,
     );
   }
 
-  const exps = experiments?.experiments ?? [];
+  // A habit test has its own card, with words instead of codes.
+  const exps = (experiments?.experiments ?? []).filter((experiment) => experiment.lever_metric_id !== OWN_HABIT);
   const allCandidates = candidates?.candidates ?? [];
-  const testable = allCandidates.filter((c) => c.readiness.verdict === "testable");
-  const notTestable = allCandidates.filter((c) => c.readiness.verdict !== "testable");
+  const isTestable = (c: Candidate) => c.readiness.verdict === "testable" && habitTestHref(c.readiness.outcome) !== null;
+  const testable = allCandidates.filter(isTestable);
+  const notTestable = allCandidates.filter((c) => !isTestable(c));
 
   // Don't offer to start a pair that's still collecting. A completed (or
   // abandoned) experiment does not block testing the same pair again.
@@ -249,15 +219,9 @@ export function ExperimentsCard({ tr = english,
     (c) => !runningPairs.has(pairKey(c.readiness.lever, c.readiness.outcome)),
   );
 
-  const prefillRunning = prefill
-    ? runningPairs.has(pairKey(prefill.lever, prefill.outcome))
-    : false;
-
   return (
     <article className="card experiments">
       <h2>{tr("What to Try Next")}</h2>
-
-      {prefill && <ProposedExperiment tr={tr} prefill={prefill} running={prefillRunning} />}
 
       {exps.length > 0 && (
         <>
@@ -285,7 +249,7 @@ export function ExperimentsCard({ tr = english,
         <p className="empty">
           {exps.length > 0
             ? tr("No new idea to start right now. The strongest patterns are not actions you can choose.")
-            : tr("No simple experiment is ready yet. When a pattern is strong enough, it will appear here as one action.")}
+            : tr("No simple test is ready yet. When a pattern is strong enough, it will appear here. You can test any habit of your own now.")}
         </p>
       )}
 

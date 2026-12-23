@@ -41,6 +41,7 @@ const METRIC_TITLES: Record<string, string> = {
   "activity.steps": "Steps",
   "body.weight": "Body weight",
   recovery: "Recovery score",
+  "sleep.duration": "Sleep duration",
   "sleep.stage": "Sleep stages",
   "vital.blood_oxygen": "Blood oxygen",
   "vital.heart_rate": "Heart rate",
@@ -57,7 +58,7 @@ const METRIC_TITLES: Record<string, string> = {
   respiratory_rate: "Respiratory rate",
 };
 
-function metricTitle(id: string): string {
+export function metricTitle(id: string): string {
   return METRIC_TITLES[id] ?? titleFromId(id);
 }
 
@@ -77,7 +78,7 @@ function titleFromId(id: string): string {
 }
 
 // "Heart rate variability (SDNN)" inside a sentence; a short name such as "VO2" stays.
-function lowerFirst(text: string): string {
+export function lowerFirst(text: string): string {
   return /^\S+[A-Z0-9]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -263,6 +264,12 @@ export function currentCard(card: FindingCard): FindingCard {
     if (question && !question.experiment_candidate) {
       limitations = [...limitations, question.prose];
       question = null;
+    }
+    // And it proposed 28 days of ABAB, which the test of a habit replaced.
+    const pair = question?.experiment_candidate;
+    if (question?.prose.startsWith("Worth an experiment — ") && pair?.lever && pair.outcome) {
+      const name = (id: string) => lowerFirst(metricTitle(id));
+      question = { ...question, prose: `Does your ${name(pair.outcome)} change when you change your ${name(pair.lever)}?` };
     }
   }
   if (question) {

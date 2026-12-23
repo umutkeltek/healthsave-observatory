@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
 from contracts.analytical_time import AnalyticalTime
+from storage.ports import OWN_HABIT
 
 from .statistical import experiment_readiness as readiness
 from .statistical import experiments as stats
@@ -54,6 +55,8 @@ def classify_candidate(metric_a: str, metric_b: str):
 
 
 def metric_short(metric_id: str) -> str:
+    if metric_id == OWN_HABIT:
+        return "your own habit"
     return readiness._short(metric_id)
 
 

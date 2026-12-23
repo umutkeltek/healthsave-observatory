@@ -58,6 +58,7 @@ Key facts for assistants:
 - [Grafana](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/surfaces/grafana.md): Bundled SQL-backed power-user dashboards and what is provisioned.
 - [Web vs Grafana](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/surfaces/web-vs-grafana.md): Which surface to use for what.
 - [Findings & Body Briefs](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/surfaces/findings-and-body-briefs.md): Deterministic findings, optional local narration, and the weekly Body Brief.
+- [Test a habit](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/habit-tests.md): A fair 32-day test of one habit in your own words: how it is fair, how often it is wrong, what it cannot say.
 
 ## Integrations
 

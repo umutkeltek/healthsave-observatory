@@ -23,7 +23,7 @@ import {
   findingCardChips,
   userFindingTitle,
 } from "../lib/findingPresentation";
-import { experimentHref } from "../lib/experimentPrefill";
+import { habitTestHref } from "../lib/habitTests";
 import { BaselineRibbon } from "./BaselineRibbon";
 import { FindingRows } from "./FindingRows";
 
@@ -83,7 +83,7 @@ export function FindingCardView({ tr = english,
   const chips = findingCardChips(card, tr);
   const plottable = values && values.length >= 2 && cardMetricIsPlottable(card.metric);
   const nq = card.next_question;
-  const href = experimentHref(nq?.experiment_candidate ?? null);
+  const href = habitTestHref(nq?.experiment_candidate?.outcome);
   const drilldown = card.limitations.length > 0 || card.confounders.length > 0;
 
   return (
@@ -169,7 +169,7 @@ export function FindingCardView({ tr = english,
           <p className="fc-next-prose">{tr.report(nq.prose)}</p>
           {href && (
             <a className="btn fc-next-cta" href={href}>
-              {tr("Propose an experiment →")}
+              {tr("Test a habit →")}
             </a>
           )}
         </div>
