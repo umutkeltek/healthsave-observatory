@@ -98,12 +98,13 @@ async def test_the_address_is_sealed_and_only_the_sender_opens_it(sessions) -> N
     async with sessions() as session:
         row = (
             await session.execute(
-                text("SELECT message_settings::text AS all FROM message_settings WHERE owner_id = :o"),
+                text("SELECT s::text AS all FROM message_settings s WHERE owner_id = :o"),
                 {"o": str(sessions.owner)},
             )
         ).first()
         assert "secret" not in row.all
-        assert "secret" not in bytes.fromhex(row.all.split("\\\\x")[1].split(",")[0].strip('"')).decode()
+        sealed = row.all.split("\\\\x")[1].split(",")[0].strip('"')
+        assert "secret" not in bytes.fromhex(sealed).decode()
         assert await _repo().open_destination(session, owner_id=sessions.owner) == ADDRESS
         os.environ["HDH_TOKEN_ENC_KEY"] = generate_key()
         from auth import keyring
@@ -161,7 +162,8 @@ async def test_choices_keep_the_destination_and_only_a_new_hour_restarts_the_not
 
     saved = await _saved(sessions)
     async with sessions() as session:
-        numbers = await _repo().save_settings(session, replace(saved, include_numbers=True), now=NOW)
+        with_numbers = replace(saved, include_numbers=True)
+        numbers = await _repo().save_settings(session, with_numbers, now=NOW)
         assert numbers.destination_kind == "telegram"
         assert numbers.active_since == saved.active_since
         hour = await _repo().save_settings(session, replace(numbers, note_hour=9), now=NOW)
