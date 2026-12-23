@@ -49,6 +49,7 @@ from .api import (
     v2_experiments,
     v2_export,
     v2_genetics,
+    v2_habit_tests,
     v2_identity,
     v2_insights,
     v2_intelligence,
@@ -219,6 +220,7 @@ app.include_router(v2_apple_batch.router)
 app.include_router(v2_changes.router)
 app.include_router(v2_experiments.router)
 app.include_router(v2_export.router)
+app.include_router(v2_habit_tests.router)
 app.include_router(v2_identity.router)
 app.include_router(v2_insights.router)
 app.include_router(v2_intelligence.router)

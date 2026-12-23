@@ -37,7 +37,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.defaults import briefing_repository, experiment_repository, saved_analytical_time
-from storage.ports import BriefingRepository, ExperimentRepository
+from storage.ports import OWN_HABIT, BriefingRepository, ExperimentRepository
 
 from .deps import get_session, verify_api_key
 
@@ -390,6 +390,12 @@ async def analyze_experiment(
     row = await _EXPERIMENT_REPO.get_experiment(session, experiment_id=experiment_id)
     if row is None:
         raise HTTPException(status_code=404, detail="experiment not found")
+    if row.lever_metric_id == OWN_HABIT:
+        # Its own rule judges it, once and after the last day. A look on the way
+        # would make "it changed" more likely to be chance.
+        raise HTTPException(
+            status_code=409, detail="A habit test gives its answer when its days are over."
+        )
     if _stored_calendar(row) is None:
         raise HTTPException(
             status_code=422,

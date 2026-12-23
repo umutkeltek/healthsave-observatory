@@ -96,6 +96,10 @@ person adds them. Field detail: [API_REFERENCE.md](../../API_REFERENCE.md).
 | `GET /api/v2/experiments/{experiment_id}` | key | One experiment |
 | `POST /api/v2/experiments/{experiment_id}/analyze` | key | Analyze an experiment's result |
 | `POST /api/v2/experiments/{experiment_id}/abandon` | key | Abandon an experiment |
+| `GET, POST /api/v2/habit-tests` | key | List / start a fair test of one habit in your own words (`409` while another one runs) |
+| `GET /api/v2/habit-tests/choices` | key | Results a habit test can measure, and the difference each could find |
+| `POST /api/v2/habit-tests/{experiment_id}/stop` | key | Stop a habit test; it gives no answer |
+| `PUT, DELETE /api/v2/habit-tests/{experiment_id}/missed-days/{day}` | key | Mark a day "I did not manage it", or take the mark back |
 | `GET /api/v2/agents/proposals` | key | Pending agent action proposals |
 | `POST /api/v2/agents/proposals/{proposal_id}/decide` | key | Approve / reject a proposal |
 
