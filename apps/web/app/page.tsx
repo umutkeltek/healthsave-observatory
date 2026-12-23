@@ -12,6 +12,7 @@ import {
 } from "./components/sections/TodaySections";
 import { DashboardCustomizer } from "./components/DashboardCustomizer";
 import { FirstTimeZoneNote } from "./components/FirstTimeZone";
+import { MessageProblemNote } from "./components/MessageProblemNote";
 import { ExplorePanelCard } from "./components/ExplorePanelCard";
 import {
   CardSkeleton,
@@ -54,6 +55,9 @@ export default async function Home() {
       <div className="today-page">
         <Suspense fallback={null}>
           <FirstTimeZoneNote />
+        </Suspense>
+        <Suspense fallback={null}>
+          <MessageProblemNote />
         </Suspense>
 
         <Suspense fallback={<HeroSkeleton showSignals={sections.signals} />}>

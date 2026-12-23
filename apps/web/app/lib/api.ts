@@ -495,6 +495,72 @@ export async function saveFirstTimeZone(timeZone: string): Promise<boolean> {
   }
 }
 
+// Messages this server sends to its person (/api/v2/messages). The destination
+// goes in and never comes back: an answer has its kind and a masked tail.
+export type MessageSettings = {
+  weekly_note: boolean;
+  feed_reminder: boolean;
+  habit_line: boolean;
+  include_numbers: boolean;
+  note_weekday: number; // 0 is Monday
+  note_hour: number;
+  dashboard_url: string | null;
+};
+
+export type MessageDestinationView = { kind: string; hint: string; readable: boolean };
+
+export type MessageDelivery = { kind: "weekly" | "gap" | "habit" | "test"; delivered_at: string };
+
+export type MessageProblem = {
+  kind: "weekly" | "gap" | "habit";
+  due_on: string;
+  answer: string;
+  // Null when the server has stopped trying.
+  next_try_at: string | null;
+};
+
+export type MessagesView = {
+  can_store_destination: boolean;
+  destination: MessageDestinationView | null;
+  settings: MessageSettings;
+  time_zone: string;
+  next_note_at: string | null;
+  last_delivered: MessageDelivery | null;
+  problem: MessageProblem | null;
+};
+
+export type SaveMessagesPayload = MessageSettings & {
+  destination?: { kind: string; fields: Record<string, string> };
+};
+
+export type MessagePreview = { title: string; lines: string[] };
+
+export type MessageTestAnswer = { delivered: boolean; answer: string | null };
+
+export const MESSAGES_CACHE_KEY = "messages";
+// The server gives the other service a minute to answer.
+const SEND_TIMEOUT_MS = 70_000;
+
+export function fetchMessages(): Promise<MessagesView> {
+  return getJson<MessagesView>("/api/v2/messages");
+}
+
+export function fetchMessagePreview(includeNumbers: boolean): Promise<MessagePreview> {
+  return getJson<MessagePreview>(`/api/v2/messages/preview?include_numbers=${includeNumbers}`);
+}
+
+export function saveMessages(payload: SaveMessagesPayload): Promise<MessagesView> {
+  return putJson<MessagesView>("/api/v2/messages", payload, [MESSAGES_CACHE_KEY]);
+}
+
+export function forgetMessageDestination(): Promise<MessagesView> {
+  return deleteJson<MessagesView>("/api/v2/messages/destination", [MESSAGES_CACHE_KEY]);
+}
+
+export function sendTestMessage(): Promise<MessageTestAnswer> {
+  return postJson<MessageTestAnswer>("/api/v2/messages/test", {}, [MESSAGES_CACHE_KEY], SEND_TIMEOUT_MS);
+}
+
 export type MomentKind =
   | "illness"
   | "alcohol"

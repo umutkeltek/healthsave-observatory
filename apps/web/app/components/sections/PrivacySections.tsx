@@ -1,10 +1,24 @@
-// Privacy page section - one card, one boundary.
+// Privacy page section - what the AI part may send, and the messages the
+// person asked for.
 
+import { currentOwner } from "../../lib/api";
 import { getPageText } from "../../lib/i18n.server";
+import { MessagesPrivacyCard } from "../MessagesPrivacyCard";
 import { PrivacyCard } from "../PrivacyCard";
-import { safePrivacy } from "../../lib/load";
+import { messagesLeave, safeMessages, safePrivacy } from "../../lib/load";
 
 export async function PrivacySection() {
-  const privacy = await safePrivacy();
-  return <PrivacyCard tr={await getPageText()} privacy={privacy} />;
+  const tr = await getPageText();
+  const [privacy, messages, leave, participant] = await Promise.all([
+    safePrivacy(),
+    safeMessages(),
+    messagesLeave(),
+    currentOwner(),
+  ]);
+  return (
+    <>
+      <PrivacyCard tr={tr} privacy={privacy} messages={leave} />
+      {participant === null && <MessagesPrivacyCard tr={tr} view={messages} />}
+    </>
+  );
 }

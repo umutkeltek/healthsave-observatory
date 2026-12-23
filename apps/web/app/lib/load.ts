@@ -28,6 +28,7 @@ import {
   fetchLabMarker,
   fetchLabs,
   fetchLatest,
+  fetchMessages,
   fetchMetrics,
   fetchMoments,
   fetchNarratives,
@@ -46,6 +47,8 @@ import {
   type LabMarkerDetail,
   type LabsOverview,
   type InsightsLatest,
+  MESSAGES_CACHE_KEY,
+  type MessagesView,
   type MetricDaily,
   type MetricSeries,
   type MetricSummary,
@@ -128,6 +131,31 @@ export async function safeAnalyticalTime(): Promise<AnalyticalTimeSettings | nul
   } catch (error) {
     return swallow("analytical-time", error);
   }
+}
+
+export const safeMessages = cache(async (): Promise<MessagesView | null> => {
+  try {
+    return await fetchMessages();
+  } catch (error) {
+    return swallow("messages", error);
+  }
+});
+
+// Whether anything about this person goes out by itself, for the places that
+// say what leaves the server. One of them is on every page, so the answer may
+// be a minute old. Null: it could not be read, so nothing may be claimed.
+export async function messagesLeave(): Promise<boolean | null> {
+  try {
+    return sendsMessages(await ownerSwr(MESSAGES_CACHE_KEY, 60_000, fetchMessages));
+  } catch (error) {
+    // A participant has no messages, and neither has a server older than them.
+    if (error instanceof ApiError && (error.detail === PRIMARY_ONLY || error.status === 404)) return false;
+    return swallow("messages", error);
+  }
+}
+
+export function sendsMessages({ destination, settings }: MessagesView): boolean {
+  return destination !== null && (settings.weekly_note || settings.feed_reminder || settings.habit_line);
 }
 
 // Whose midnight cuts the days on every page. When the zone cannot be read
@@ -485,11 +513,14 @@ export async function loadReadinessSparklines(
 // when data *actually* leaves (a cloud provider with the opt-in active).
 export type PostureChip = { text: string; ok: boolean };
 
-export function postureChip(privacy: Privacy | null, tr = english): PostureChip {
+export function postureChip(privacy: Privacy | null, tr = english, messages: boolean | null = false): PostureChip {
   // The privacy read failed: the posture is unknown. Never show the safe
   // (green) state for something that could not be checked.
   if (!privacy) return { text: tr("posture unknown"), ok: false };
-  if (isNarratorQuiet(privacy)) return { text: tr("on-host · no egress"), ok: true };
+  if (isNarratorQuiet(privacy)) {
+    if (messages === null) return { text: tr("on-host"), ok: true };
+    return { text: messages ? tr("on-host · except your messages") : tr("on-host · no egress"), ok: true };
+  }
   if (privacy.is_local) return { text: tr("local · {0}", privacy.provider), ok: true };
   if (privacy.cloud_active) return { text: tr("cloud · {0}", privacy.provider), ok: false };
   return { text: tr("cloud (off) · {0}", privacy.provider), ok: true };

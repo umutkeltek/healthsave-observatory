@@ -11,6 +11,7 @@ import { cookies } from "next/headers";
 import {
   abandonExperiment,
   analyzeExperiment,
+  ApiError,
   applyIntelligence,
   type ApplyIntelligencePayload,
   type ConsentPayload,
@@ -20,10 +21,15 @@ import {
   type DetectCandidate,
   fetchDetectLocal,
   fetchOwners,
+  forgetMessageDestination,
+  type MessageTestAnswer,
   postConsent,
   postInsightsTrigger,
   postTestConnection,
   saveFirstTimeZone,
+  saveMessages,
+  type SaveMessagesPayload,
+  sendTestMessage,
   type TestConnectionPayload,
   type TestConnectionResult,
   type UpdateAnalyticalTimePayload,
@@ -60,6 +66,7 @@ import {
 import { outcomeOfError } from "./checks";
 import { deserializeExploreState } from "./explore";
 import { FIRST_ZONE_COOKIE } from "./firstZone";
+import type { Message, PageText } from "./pageText";
 import { PARTICIPANT_COOKIE, parseOwnerCookie } from "./participants";
 import { assertWebSession } from "./webSession.server";
 
@@ -501,5 +508,49 @@ export async function triggerAnalysisAction(
     return { ok: true, status: result.status, outcome: result.status === "completed" ? "completed" : "skipped" };
   } catch (error) {
     return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome: outcomeOfError(error) };
+  }
+}
+
+// saved: what was typed is stored, even if the test after it did not go out.
+export type MessageActionResult = ActionResult & { saved?: boolean; test?: MessageTestAnswer };
+
+// A sentence the server wrote for the person, in their language when the page
+// has it. A list of refused fields (FastAPI's 422) is for programs.
+function messageFailure(error: unknown, fallback: Message, tr: PageText): ActionResult {
+  const said = error instanceof ApiError ? error.detail : null;
+  const plain = said && !said.startsWith("[") && !said.startsWith("/api/");
+  return { ok: false, error: tr.error(plain ? said : fallback, fallback) };
+}
+
+export async function sendTestMessageAction(): Promise<MessageActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    return { ok: true, test: await sendTestMessage() };
+  } catch (error) {
+    return messageFailure(error, "The server did not finish the test.", tr);
+  }
+}
+
+// A new destination is tested at once: a wrong password shows now, not on Sunday.
+export async function saveMessagesAction(payload: SaveMessagesPayload): Promise<MessageActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    await saveMessages(payload);
+  } catch (error) {
+    return messageFailure(error, "Could not save.", tr);
+  }
+  return payload.destination ? { ...(await sendTestMessageAction()), saved: true } : { ok: true, saved: true };
+}
+
+export async function forgetMessageDestinationAction(): Promise<ActionResult> {
+  const tr = await getPageText();
+  await assertWebSession();
+  try {
+    await forgetMessageDestination();
+    return { ok: true };
+  } catch (error) {
+    return messageFailure(error, "Could not remove it.", tr);
   }
 }

@@ -10,6 +10,7 @@ import {
   SystemSection,
   WebSignInSection,
 } from "../components/sections/SettingsSections";
+import { MessagesSection } from "../components/sections/MessagesSection";
 import { CardSkeleton, LeadSkeleton, RowSkeleton } from "../components/Skeletons";
 
 // Dynamic: the web sign-in section must show the current setting, not a cached one.
@@ -39,6 +40,9 @@ export default async function SettingsPage() {
       </Suspense>
       <Suspense fallback={<CardSkeleton />}>
         <AnalyticalTimeSection />
+      </Suspense>
+      <Suspense fallback={<CardSkeleton />}>
+        <MessagesSection />
       </Suspense>
       <Suspense fallback={<RowSkeleton />}>
         <ServicesSection />
