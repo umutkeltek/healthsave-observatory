@@ -4,8 +4,9 @@ One version, stated in the places that must agree before a tag ships:
 ``pyproject.toml``, the FastAPI app in ``apps/api/server/main.py`` (which
 ``contracts/openapi/v1.locked.json`` snapshots), the release image tag
 ``docker-compose.yml`` pulls by default, the release the connector setup files
-name (``server.json``, ``llms-install.md``, ``docs/mcp.md``, ``README.md``), and a ``## [X.Y.Z]`` section in
-``CHANGELOG.md`` that becomes the GitHub Release notes.
+name (``server.json``, ``llms-install.md``, ``docs/mcp.md``, ``README.md``), and
+a ``## [X.Y.Z]`` section in ``CHANGELOG.md`` that becomes the GitHub Release
+notes.
 
 Usage:
     python scripts/release_notes.py 1.1.0          # check, then print the notes
