@@ -4031,6 +4031,8 @@ label.field-label {
   text-decoration: underline;
 }
 .habit-back {
+  display: inline-block;
+  margin-bottom: 12px;
   font-size: var(--fs-sm);
   color: var(--muted);
 }

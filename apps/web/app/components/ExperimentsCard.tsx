@@ -206,7 +206,7 @@ export function ExperimentsCard({ tr = english,
   }
 
   // A habit test has its own card, with words instead of codes.
-  const exps = (experiments?.experiments ?? []).filter((experiment) => experiment.lever !== OWN_HABIT);
+  const exps = (experiments?.experiments ?? []).filter((experiment) => experiment.lever_metric_id !== OWN_HABIT);
   const allCandidates = candidates?.candidates ?? [];
   const isTestable = (c: Candidate) => c.readiness.verdict === "testable" && habitTestHref(c.readiness.outcome) !== null;
   const testable = allCandidates.filter(isTestable);

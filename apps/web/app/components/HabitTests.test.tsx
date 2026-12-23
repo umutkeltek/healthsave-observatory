@@ -38,6 +38,7 @@ test("the newest answer stands open, a stopped test has none", () => {
   expect(page).toContain("Earlier tests (1)");
   expect(page).toContain("“early dinner”: started on December 1 and stopped, so without an answer.");
   expect(page).toContain("Test another habit");
+  expect(page).not.toContain("get one plain answer");
 });
 
 test("a test without enough days names the days that lacked a value", () => {
@@ -46,7 +47,7 @@ test("a test without enough days names the days that lacked a value", () => {
     stretches: [{ side: "with", first: "2026-12-01", last: "2026-12-04", with_value: 1, possible: 3 }],
   });
   const page = text(renderToStaticMarkup(<HabitTestsCard tests={[few]} />));
-  expect(page).toContain("Dec 1 – 4, “no coffee after 14:00”: 1 of 3 days had a value");
+  expect(page).toContain("Dec 1 – 4, “no coffee after 14:00”: 1 of 3 counted days had a value");
   expect(page).not.toContain("average per day");
 });
 

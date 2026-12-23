@@ -23,7 +23,7 @@ const OUTCOMES: Record<string, Outcome> = {
   "activity.exercise_minutes": { unit: "minutes", decimals: 0, time: true },
 };
 
-export const OWN_HABIT = "habit.own"; // the "lever" of a habit test in the list of experiments
+export const OWN_HABIT = "habit.own"; // the lever_metric_id of a habit test in the list of experiments
 export const FEWEST_DAYS_PER_SIDE = 6; // the rule in packages/py/analysis/statistical/habit_test.py
 export const MAX_HABIT_LENGTH = 120;
 export const MAX_LABEL_LENGTH = 160;

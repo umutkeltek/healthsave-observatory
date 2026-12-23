@@ -2476,7 +2476,7 @@
   "Counted: {0} days with the habit, {1} without.": "Contados: {0} dias com o hábito, {1} sem.",
   "Day {0} of {1}, until {2}. Counted so far: {3} with the habit, {4} without.": "Dia {0} de {1}, até {2}. Contados até agora: {3} com o hábito, {4} sem.",
   "Result: {0}.": "Resultado: {0}.",
-  "{0}, “{1}”: {2} of {3} days had a value": "{0}, “{1}”: {2} de {3} dias tinham um valor",
+  "{0}, “{1}”: {2} of {3} counted days had a value": "{0}, “{1}”: {2} de {3} dias contados tinham um valor",
   "{0}, average per day": "{0}, média por dia",
   "{0} days counted": "{0} dias contados",
   "This is about you, in these {0} days": "Isto vale para você, nestes {0} dias",

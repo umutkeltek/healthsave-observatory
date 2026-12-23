@@ -100,7 +100,7 @@ export function HabitAnswer({ tr = english, test }: { test: HabitTest } & Text) 
         <ul className="habit-lacking">
           {lacking.map((part) => (
             <li key={part.first}>
-              {tr("{0}, “{1}”: {2} of {3} days had a value", daysName(part.first, part.last, tr), sideLabel(test, part.side), part.with_value, part.possible)}
+              {tr("{0}, “{1}”: {2} of {3} counted days had a value", daysName(part.first, part.last, tr), sideLabel(test, part.side), part.with_value, part.possible)}
             </li>
           ))}
         </ul>
@@ -156,10 +156,13 @@ export function HabitTestsCard({ tr = english, tests }: { tests: HabitTest[] } &
         <RunningTest tr={tr} test={running} />
       ) : (
         <>
-          {newest && <HabitAnswer tr={tr} test={newest} />}
-          <p className="habit-line">
-            {tr("Does one habit change something in your body? Live with it on some days and without it on others, for 32 days, and get one plain answer.")}
-          </p>
+          {newest ? (
+            <HabitAnswer tr={tr} test={newest} />
+          ) : (
+            <p className="habit-line">
+              {tr("Does one habit change something in your body? Live with it on some days and without it on others, for 32 days, and get one plain answer.")}
+            </p>
+          )}
           <Link className="btn" href="/experiments/new">{newest ? tr("Test another habit") : tr("Test a habit")}</Link>
         </>
       )}
