@@ -1,0 +1,133 @@
+"""One request of the app Health Auto Export, read back everywhere it shows.
+
+The example body goes in over HTTP with a person's own key. The same numbers
+must come out of the read API, the AI tools and the Home Assistant bridge.
+
+Skipped unless ``E2E_BASE_URL`` and ``E2E_DATABASE_URL`` are set (``make e2e``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from tests.e2e.test_mcp_e2e import _ask, _mint
+
+BASE_URL = os.getenv("E2E_BASE_URL")
+DATABASE_URL = os.getenv("E2E_DATABASE_URL")
+EXAMPLE = Path(__file__).resolve().parents[1] / "fixtures" / "health_auto_export" / "days.json"
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(
+        not BASE_URL or not DATABASE_URL,
+        reason="set E2E_BASE_URL + E2E_DATABASE_URL to run e2e (see `make e2e`)",
+    ),
+]
+
+
+def _example(today: date) -> dict:
+    """The example's 2 to 4 November, moved so that the 4th is today."""
+    body = EXAMPLE.read_text()
+    for back in range(3):
+        old = date(2026, 11, 4) - timedelta(days=back)
+        body = body.replace(old.isoformat(), f"<{back}>")
+    for back in range(3):
+        body = body.replace(f"<{back}>", (today - timedelta(days=back)).isoformat())
+    return json.loads(body)
+
+
+async def _snapshot(owner: uuid.UUID):
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
+
+    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1))
+    try:
+        async with AsyncSession(engine) as session:
+            return await TimescaleHealthSnapshotRepository(owner).fetch_snapshot(session)
+    finally:
+        await engine.dispose()
+
+
+def test_the_same_numbers_come_out_everywhere():
+    owner = uuid.uuid4()
+    ingest = asyncio.run(_mint(f"e2e-hae-{owner.hex[:8]}", "ingest", owner))
+    read = asyncio.run(_mint(f"e2e-hae-{owner.hex[:8]}", "read", owner))
+    today = datetime.now(UTC).date()
+    yesterday = today - timedelta(days=1)
+    body = _example(today)
+
+    with httpx.Client(base_url=BASE_URL, timeout=30) as client:
+        address = "/api/v2/ingest/health-auto-export"
+        assert client.post(address, json=body, headers={"x-api-key": read}).status_code in (
+            401,
+            403,
+        )
+        for _ in range(2):
+            response = client.post(address, json=body, headers={"x-api-key": ingest})
+            assert response.status_code == 200, response.text
+            answer = response.json()
+            assert answer["received"] == 13
+            assert "example_unknown_metric" in {item["name"] for item in answer["left_out"]}
+
+        def by_day(metric: str) -> dict[str, float]:
+            page = client.get(
+                f"/api/v2/metrics/{metric}/series",
+                params={"range": "30d"},
+                headers={"x-api-key": read},
+            ).json()
+            points = []
+            for point in page["points"]:
+                on_the_phone = datetime.fromisoformat(point["t"]) + timedelta(hours=3)
+                points.append((on_the_phone.date().isoformat(), point["value"]))
+            assert len(dict(points)) == len(points), points
+            return dict(points)
+
+        def value(metric: str) -> float:
+            return by_day(metric)[yesterday.isoformat()]
+
+        assert by_day("activity.steps") == {
+            yesterday.isoformat(): 9120,
+            today.isoformat(): 3480,
+        }
+        assert value("activity.active_energy") == pytest.approx(500, abs=0.01)
+        assert value("activity.distance_walking_running") == pytest.approx(6437.376)
+        assert value("vital.heart_rate") == 68
+        assert value("vital.resting_heart_rate") == 55
+        assert value("vital.blood_oxygen") == 96.5
+        assert value("body.weight") == pytest.approx(72.575, abs=0.001)
+
+        devices = client.get("/api/v2/devices", headers={"x-api-key": read}).json()["devices"]
+        assert [device["device_label"] for device in devices] == ["Health Auto Export"]
+
+    _, _, (sleep, activity, sessions) = asyncio.run(
+        _ask(
+            read,
+            [
+                ("sleep_summary", {"period": "last_7_nights"}),
+                ("activity_summary", {"period": "last_7_days"}),
+                ("workouts", {"period": "last_7_days"}),
+            ],
+        )
+    )
+    assert sleep["summary"]["nights"] == 1
+    assert sleep["summary"]["asleep_h"]["median"] == 7.0
+    steps = activity["totals"]["steps"]
+    assert (steps["total"], steps["today_so_far"]) == (9120, 3480)
+    [run] = sessions["workouts"]
+    assert (run["duration_min"], run["distance_km"], run["active_energy_kcal"]) == (45.0, 7.2, 410)
+    assert (run["avg_heart_rate_bpm"], run["max_heart_rate_bpm"]) == (142, 176)
+    assert run["source"] == "Health Auto Export"
+
+    home = asyncio.run(_snapshot(owner))
+    assert home.steps_today == 3480
+    assert home.last_sleep_hours == 7.0
+    assert home.resting_heart_rate == 55
+    assert home.active_calories == 500

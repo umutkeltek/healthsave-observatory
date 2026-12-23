@@ -32,6 +32,7 @@ PHONE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/apple/status"),
         ("GET", "/api/apple/coverage"),
         ("POST", "/api/v2/apple/batch"),
+        ("POST", "/api/v2/ingest/health-auto-export"),
         ("GET", "/api/v2/sync/runs/latest"),
         ("GET", "/api/v2/sync/runs/{sync_run_id}"),
         ("PUT", "/api/v2/sync/runs/{sync_run_id}/summary"),
