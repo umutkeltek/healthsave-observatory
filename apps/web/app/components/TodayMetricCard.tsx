@@ -1,9 +1,11 @@
 import { english } from "../lib/pageText";
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { MetricSeries } from "../lib/api";
 import { formatAgo, formatValue } from "../lib/format";
 import {
   dailyReadings,
   readingDate,
+  todayKey,
   todayReadings,
   trendWindow,
 } from "../lib/todayPresentation";
@@ -13,11 +15,13 @@ import { TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { Sparkline } from "./MetricCard";
 
 export function TodayMetricCard({ tr = english,
+  basis,
   series,
   id,
   title,
   sourceLabels = {},
 }: {
+  basis: AnalyticalTimeBasis;
   series: MetricSeries | null;
   id: string;
   title: string;
@@ -26,14 +30,13 @@ export function TodayMetricCard({ tr = english,
 } & { tr?: typeof english }) {
   const readings = todayReadings(series);
   const latest = readings.at(-1);
-  const daily = trendWindow(
-    dailyReadings(readings),
-    7,
-    new Date().toISOString(),
-  );
+  const isDailyTotal = hasOwnerDailyTotalSemantics(readings);
+  const today = todayKey(isDailyTotal ? "day-total" : "readings", basis, new Date().toISOString());
+  const days = dailyReadings(readings, basis);
+  const daily = trendWindow(days, 7, today);
+  const latestDay = days.at(-1)?.date ?? today;
   const unit = series?.metric.canonical_unit;
   const isSleep = id === "sleep.duration" && unit === "min";
-  const isDailyTotal = hasOwnerDailyTotalSemantics(readings);
   const recentTotals = daily.slice(-7);
   const largestTotal = Math.max(1, ...recentTotals.map((point) => point.value));
   const sleepMinutes = Math.round(latest?.value ?? 0);
@@ -101,7 +104,7 @@ export function TodayMetricCard({ tr = english,
         ) : daily.length >= 2 ? (
           <Sparkline tr={tr}
             values={daily.map((day) => day.value)}
-            label={tr("Daily median (UTC)")}
+            label={tr("Daily median")}
           />
         ) : (
           <span className="today-metric-empty">
@@ -112,14 +115,19 @@ export function TodayMetricCard({ tr = english,
         )}
       </div>
       <div className="today-metric-footer">
-        {latest ? (
+        {latest && isDailyTotal ? (
+          <>
+            <span>{tr("Daily total")}</span>
+            <time dateTime={latestDay}>
+              {latestDay === today ? tr("Today so far") : readingDate(latestDay, tr)}
+            </time>
+          </>
+        ) : latest ? (
           <>
             <span>
-              {isDailyTotal
-                ? tr("Daily total · {0}", readingDate(latest.t, tr))
-                : shownLabel
-                  ? tr("Latest · {0}", shownLabel)
-                  : tr("Latest reading")}
+              {shownLabel
+                ? tr("Latest · {0}", shownLabel)
+                : tr("Latest reading")}
             </span>
             <time dateTime={latest.t}>{formatAgo(latest.t, tr)}</time>
           </>
@@ -136,7 +144,7 @@ export function TodayMetricCard({ tr = english,
       className={className}
       readingLabel={
         latest
-          ? `${value} ${displayUnit ?? ""}. ${isDailyTotal ? tr("Daily total for {0} UTC", readingDate(latest.t, tr)) : tr("Latest reading {0}", formatAgo(latest.t, tr))}`
+          ? `${value} ${displayUnit ?? ""}. ${!isDailyTotal ? tr("Latest reading {0}", formatAgo(latest.t, tr)) : latestDay === today ? tr("Total for today so far") : tr("Daily total for {0}", readingDate(latestDay, tr))}`
           : tr("No recent readings")
       }
     >

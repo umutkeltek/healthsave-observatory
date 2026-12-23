@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import {
   dailyMedians,
@@ -84,38 +85,38 @@ describe("Today readings", () => {
   test("daily totals keep the latest snapshot instead of adding or averaging it", () => {
     const readings = todayReadings(
       series([
-        point(8000, "2026-10-02T12:00:00Z", "watch", {
+        point(8000, "2026-10-02T00:00:00Z", "watch", {
           aggregation_scope: "owner_all_source_day_total",
         }),
-        point(2000, "2026-10-02T01:00:00Z", "watch", {
+        point(2000, "2026-10-01T22:00:00Z", "ring", {
           aggregation_scope: "owner_all_source_day_total",
         }),
         point(700, "2026-10-02T13:00:00Z", "phone"),
-        point(50, "2026-10-03T01:00:00Z", "watch", {
+        point(50, "2026-10-03T00:00:00Z", "watch", {
           aggregation_scope: "owner_all_source_day_total",
         }),
       ]),
     );
-    expect(dailyReadings(readings)).toEqual([
+    expect(dailyReadings(readings, UTC_TIME_BASIS)).toEqual([
       { date: "2026-10-02", value: 8000 },
       { date: "2026-10-03", value: 50 },
     ]);
   });
 
-  test("seven-day windows include today and six previous UTC dates, without moving to stale data", () => {
+  test("seven-day windows include today and the six dates before it, without moving to stale data", () => {
     const days = [
       { date: "2026-10-09", value: 10 },
       { date: "2026-10-10", value: 20 },
       { date: "2026-10-16", value: 30 },
       { date: "2026-10-17", value: 40 },
     ];
-    expect(trendWindow(days, 7, "2026-10-16T23:59:00Z")).toEqual(
+    expect(trendWindow(days, 7, "2026-10-16")).toEqual(
       days.slice(1, 3),
     );
-    expect(trendWindow(days.slice(0, 1), 7, "2026-10-16T01:00:00Z")).toEqual(
+    expect(trendWindow(days.slice(0, 1), 7, "2026-10-16")).toEqual(
       [],
     );
-    expect(trendWindow(days.slice(0, 1), 30, "2026-10-16T01:00:00Z")).toEqual(
+    expect(trendWindow(days.slice(0, 1), 30, "2026-10-16")).toEqual(
       days.slice(0, 1),
     );
   });
@@ -166,7 +167,7 @@ describe("Today readings", () => {
         point(80, "2026-10-03T02:00:00Z"),
       ]),
     );
-    expect(dailyMedians(points)).toEqual([
+    expect(dailyMedians(points, UTC_TIME_BASIS)).toEqual([
       { date: "2026-10-01", value: 50 },
       { date: "2026-10-03", value: 75 },
     ]);
@@ -184,12 +185,13 @@ describe("Today readings", () => {
         interval_end: "2026-10-02T02:00:00Z",
       }),
     ]);
-    expect(sleepDurationFromStages(stages)?.points.map((p) => p.value)).toEqual(
+    expect(sleepDurationFromStages(stages, UTC_TIME_BASIS)?.points.map((p) => p.value)).toEqual(
       [240],
     );
     expect(
       sleepDurationFromStages(
         series([point(0, "2026-10-01", "watch", { code: "core" })]),
+        UTC_TIME_BASIS,
       )?.points,
     ).toEqual([]);
   });

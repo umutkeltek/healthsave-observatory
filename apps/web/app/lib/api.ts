@@ -179,10 +179,14 @@ async function assertWritable(path: string): Promise<void> {
   }
 }
 
-async function getJson<T>(requestedPath: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+async function getJson<T>(
+  requestedPath: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  scope = ownerScope(requestedPath),
+): Promise<T> {
   // A neutral path reads the same for everyone, so it never asks who is being
   // viewed - which is also what lets participantView read the owner list.
-  const owner = ownerScope(requestedPath) === "neutral" ? null : await currentOwner();
+  const owner = scope === "neutral" ? null : await currentOwner();
   const path = scopePath(requestedPath, owner);
   if (path === null) {
     // Primary-only surface while a participant is selected: no data, not an outage.
@@ -446,7 +450,9 @@ export type UpdateAnalyticalTimePayload = {
 };
 
 export function fetchAnalyticalTime(): Promise<AnalyticalTimeSettings> {
-  return getJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time");
+  // Everyone in the house shares one time zone: a participant's days start when
+  // the primary person's do, as on the server. Only changing it is primary-only.
+  return getJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time", DEFAULT_TIMEOUT_MS, "neutral");
 }
 
 export function updateAnalyticalTime(

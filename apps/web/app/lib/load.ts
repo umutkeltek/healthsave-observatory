@@ -63,6 +63,7 @@ import {
   type YearInHealth,
 } from "./api";
 import { isCutAtRowLimit } from "./dailyView";
+import { type AnalyticalTimeBasis, isReadableZone, UTC_TIME_BASIS } from "./analyticalTime";
 import { formatAgo } from "./format";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
@@ -123,10 +124,17 @@ export const GRID_METRICS: { id: string; title: string }[] = [
 
 export async function safeAnalyticalTime(): Promise<AnalyticalTimeSettings | null> {
   try {
-    return await ownerSwr("analytical-time", 30_000, fetchAnalyticalTime);
+    return await swrCache("analytical-time", 30_000, fetchAnalyticalTime);
   } catch (error) {
     return swallow("analytical-time", error);
   }
+}
+
+// Whose midnight cuts the days on every page. When the zone cannot be read
+// the days are UTC days, and each page names the zone it used.
+export async function safeTimeBasis(): Promise<AnalyticalTimeBasis> {
+  const saved = await safeAnalyticalTime();
+  return saved && isReadableZone(saved.time_zone) ? saved : UTC_TIME_BASIS;
 }
 
 // One series read, three outcomes. The backend's 404 means it does not know

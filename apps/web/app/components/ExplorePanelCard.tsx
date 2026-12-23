@@ -5,7 +5,8 @@ import { getPageText } from "../lib/i18n.server";
 
 import { BaselineRibbon } from "./BaselineRibbon";
 import { deserializeExploreState, fetchRange, filterWindow } from "../lib/explore";
-import { safeSeriesMany } from "../lib/load";
+import { readingDateLabel } from "../lib/analyticalTime";
+import { safeSeriesMany, safeTimeBasis } from "../lib/load";
 import { removeSavedPanelAction } from "../lib/actions";
 import { type Dictionary, fillTemplate } from "../lib/i18n";
 
@@ -41,7 +42,7 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
     );
   }
 
-  const seriesMap = await safeSeriesMany(metricIds, fetchRange(state));
+  const [seriesMap, basis] = await Promise.all([safeSeriesMany(metricIds, fetchRange(state)), safeTimeBasis()]);
 
   return (
     <article className="card explore-panel-card">
@@ -57,9 +58,7 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
             const points = filterWindow(series?.points ?? [], state.from, state.to);
             const values = points.filter((p): p is typeof p & { value: number } => p.value !== null);
             const numeric = values.map((p) => p.value);
-            const hoverLabels = values.map((p) =>
-              new Date(p.t).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
-            );
+            const hoverLabels = values.map((p) => readingDateLabel(p, basis, tr));
 
             return (
               <div key={`${pi}-${metricId}`} className="explore-panel-metric">

@@ -1,5 +1,6 @@
 import { english } from "../lib/pageText";
 import Link from "next/link";
+import { type AnalyticalTimeBasis, localDate, localTime } from "../lib/analyticalTime";
 import type { RecoveryRecency } from "../lib/todayPresentation";
 import { BaselineRibbon } from "./BaselineRibbon";
 import { BodyDial, type DialTone } from "./BodyDial";
@@ -57,6 +58,7 @@ export function RecoveryHero({ tr = english,
   evidenceLabel = null,
   recency = "current",
   computedAt,
+  basis,
   evidenceHref,
   unavailable = false,
 }: {
@@ -71,6 +73,7 @@ export function RecoveryHero({ tr = english,
   evidenceLabel?: string | null;
   recency?: RecoveryRecency;
   computedAt?: string | null;
+  basis: AnalyticalTimeBasis;
   evidenceHref?: string;
   unavailable?: boolean;
 } & { tr?: typeof english }) {
@@ -104,15 +107,7 @@ export function RecoveryHero({ tr = english,
                 {dated ? (
                   <time dateTime={computedAt}>
                     {tr("Computed")}{" "}
-                    {new Date(computedAt).toLocaleString(tr.locale, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hourCycle: "h23",
-                      timeZone: "UTC",
-                    })}{" "}
-                    UTC
+                    {localDate(computedAt, basis, tr, { month: "short", day: "numeric" })}, {localTime(computedAt, basis, tr)}
                   </time>
                 ) : (
                   tr("Calculation date unavailable")

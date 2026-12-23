@@ -1,13 +1,14 @@
 import { english } from "../lib/pageText";
 import type { CSSProperties } from "react";
 
+import { type AnalyticalTimeBasis, localDate } from "../lib/analyticalTime";
 import type { InsightsLatest, Narrative, NarratorRun, NarrativeHistoryItem } from "../lib/api";
 import { BRIEF_NOTE, briefParagraphs, briefRead } from "../lib/textPresentation";
 import { RefreshInsightsButton } from "./RefreshInsightsButton";
 
-function formatDate(iso: string | null, tr = english): string {
+function formatDate(iso: string | null, basis: AnalyticalTimeBasis, tr = english): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(tr.locale, { month: "short", day: "numeric" });
+  return localDate(iso, basis, tr, { month: "short", day: "numeric" });
 }
 
 function hoursOld(iso: string | null, now: number = Date.now()): number | null {
@@ -43,13 +44,13 @@ function lastNarratorRun(latest: InsightsLatest): NarratorRun | null {
   return candidates[0];
 }
 
-function RunStatusLine({ tr = english, run }: { run: NarratorRun | null } & { tr?: typeof english }) {
+function RunStatusLine({ tr = english, run, basis }: { run: NarratorRun | null; basis: AnalyticalTimeBasis } & { tr?: typeof english }) {
   if (!run) return null;
 
   if (run.status === "failed") {
     return (
       <p className="brief-run-status brief-run-failed">
-        {tr("Refresh did not finish")}{run.at ? ` - ${formatDate(run.at, tr)}` : ""}.{" "}
+        {tr("Refresh did not finish")}{run.at ? ` - ${formatDate(run.at, basis, tr)}` : ""}.{" "}
         <a href="/intelligence">{tr("Check Intelligence settings.")}</a>
       </p>
     );
@@ -58,7 +59,7 @@ function RunStatusLine({ tr = english, run }: { run: NarratorRun | null } & { tr
   if (run.status === "skipped") {
     return (
       <p className="brief-run-status">
-        {tr("Brief paused")}{run.at ? ` - ${formatDate(run.at, tr)}` : ""}{tr(". Add a little more history and try again.")}
+        {tr("Brief paused")}{run.at ? ` - ${formatDate(run.at, basis, tr)}` : ""}{tr(". Add a little more history and try again.")}
       </p>
     );
   }
@@ -82,6 +83,7 @@ export function WeeklyBriefCard({ tr = english,
   narratorOff = false,
   history = [],
   evidenceHref,
+  basis,
 }: {
   latest: InsightsLatest | null;
   narratorOff?: boolean;
@@ -89,6 +91,7 @@ export function WeeklyBriefCard({ tr = english,
   // When set (the findings page), the brief links its claim to the evidence
   // cards rendered below it on the same page.
   evidenceHref?: string;
+  basis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   if (!latest) {
     return (
@@ -127,13 +130,13 @@ export function WeeklyBriefCard({ tr = english,
           )}
         </p>
 
-        {!narratorOff && <RunStatusLine tr={tr} run={lastRun} />}
+        {!narratorOff && <RunStatusLine tr={tr} run={lastRun} basis={basis} />}
       </article>
     );
   }
 
   const scope = brief.insight_type === "weekly_summary" ? tr("This week") : tr("Today");
-  const when = brief.created_at ? ` - ${formatDate(brief.created_at, tr)}` : "";
+  const when = brief.created_at ? ` - ${formatDate(brief.created_at, basis, tr)}` : "";
   const age = hoursOld(brief.created_at);
   const staleAfter = brief.insight_type === "weekly_summary" ? WEEKLY_STALE_HOURS : DAILY_STALE_HOURS;
   const stale = age !== null && age > staleAfter;
@@ -155,7 +158,7 @@ export function WeeklyBriefCard({ tr = english,
       </div>
 
       {lastRun?.status === "failed" && brief.created_at !== null && (lastRun.at ?? "") > brief.created_at && (
-        <RunStatusLine tr={tr} run={lastRun} />
+        <RunStatusLine tr={tr} run={lastRun} basis={basis} />
       )}
 
       <section className="brief-main-read" aria-label={tr("Main read")}>
@@ -210,7 +213,7 @@ export function WeeklyBriefCard({ tr = english,
             {previous.map((item) => (
               <li key={`${item.insight_type}-${item.created_at}`}>
                 <span className="brief-history-meta mono">
-                  {item.insight_type === "weekly_summary" ? tr("weekly") : tr("daily")} - {formatDate(item.created_at, tr)}
+                  {item.insight_type === "weekly_summary" ? tr("weekly") : tr("daily")} - {formatDate(item.created_at, basis, tr)}
                 </span>
                 <p>{briefParagraphs(item.narrative).join("\n\n")}</p>
               </li>

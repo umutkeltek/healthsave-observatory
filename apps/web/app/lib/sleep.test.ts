@@ -1,16 +1,20 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 
 import {
   bedtimeDelta,
+  bedtimeLabel,
   consistencyScore,
   deriveNight,
   durationLabel,
+  endedLastNight,
   groupSleepNights,
+  nightLabel,
   nightlyDurations,
   sleepDebt,
   sleepTrends,
   type SleepNight,
 } from "./sleep";
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import type { SeriesPoint } from "./api";
 
 function sp(t: string, code: string): SeriesPoint {
@@ -66,7 +70,7 @@ describe("groupSleepNights", () => {
       sp("2026-06-02T04:00:00Z", "core"),
       sp("2026-06-02T06:30:00Z", "awake"),
     ];
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
     expect(nights.size).toBe(1);
     expect(nights.get("2026-06-01")).toHaveLength(5);
   });
@@ -77,7 +81,7 @@ describe("groupSleepNights", () => {
       sp("2026-06-02T01:00:00Z", "deep"),
       sp("2026-06-02T13:00:00Z", "core"), // afternoon nap — new "night" starts
     ];
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
     expect(nights.size).toBe(2);
   });
 
@@ -88,7 +92,7 @@ describe("groupSleepNights", () => {
       interval("2026-06-02T12:00:00Z", "2026-06-02T14:00:00Z", "rem"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
 
     expect(nights.size).toBe(1);
     expect(nights.get("2026-06-01")).toHaveLength(3);
@@ -102,7 +106,7 @@ describe("groupSleepNights", () => {
       interval("2026-06-02T08:00:00Z", "2026-06-02T09:00:00Z", "core"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
     const derived = [...nights].map(([key, sessionPoints]) => deriveNight(key, sessionPoints));
 
     expect(nights.size).toBe(2);
@@ -120,7 +124,7 @@ describe("groupSleepNights", () => {
       interval("2026-06-02T07:59:01Z", "2026-06-02T08:59:01Z", "core"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
 
     expect(nights.size).toBe(1);
     expect([...nights.values()][0]).toHaveLength(3);
@@ -134,7 +138,7 @@ describe("groupSleepNights", () => {
       interval("2026-06-02T08:00:01Z", "2026-06-02T09:00:01Z", "core"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
 
     expect(nights.size).toBe(2);
   });
@@ -148,7 +152,7 @@ describe("groupSleepNights", () => {
       interval("2026-06-02T09:00:00Z", "2026-06-02T10:00:00Z", "core"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
 
     expect(nights.size).toBe(2);
     expect(nights.has("2026-06-01")).toBe(true);
@@ -168,7 +172,7 @@ describe("groupSleepNights", () => {
       interval("2026-03-08T09:00:00Z", "2026-03-08T13:30:00Z", "rem"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
 
     expect(nights.size).toBe(1);
     expect(nights.get("2026-03-07")).toHaveLength(2);
@@ -186,7 +190,7 @@ describe("deriveNight", () => {
       interval("2026-08-09T17:21:26.000Z", "2026-08-10T00:02:39.000Z", "core"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
     expect(nights.size).toBe(1);
     const night = deriveNight("2026-08-09", nights.get("2026-08-09")!);
 
@@ -203,7 +207,7 @@ describe("deriveNight", () => {
       interval("2026-04-10T02:15:00.000Z", "2026-04-10T06:45:00.000Z", "rem"),
     ];
 
-    const nights = groupSleepNights(points);
+    const nights = groupSleepNights(points, UTC_TIME_BASIS);
     expect(nights.size).toBe(1);
     const night = deriveNight("2026-04-09", nights.get("2026-04-09")!);
 
@@ -252,7 +256,7 @@ describe("deriveNight", () => {
 
     expect(night?.durationMin).toBe(60);
     expect(night?.segments).toHaveLength(1);
-    expect(groupSleepNights([interval("not-a-date", "also-bad", "core")]).size).toBe(0);
+    expect(groupSleepNights([interval("not-a-date", "also-bad", "core")], UTC_TIME_BASIS).size).toBe(0);
   });
 
   it("counts identical intervals from multiple streams once", () => {
@@ -351,13 +355,13 @@ describe("consistencyScore", () => {
   it("returns null for fewer than 3 nights", () => {
     const nights = regularNights(["2026-06-01", "2026-06-02"]);
     const trend = sleepTrends(nights);
-    expect(consistencyScore(trend)).toBeNull();
+    expect(consistencyScore(trend, UTC_TIME_BASIS)).toBeNull();
   });
 
   it("scores 100 for perfectly regular sleep", () => {
     const nights = regularNights(["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04"]);
     const trend = sleepTrends(nights);
-    const score = consistencyScore(trend);
+    const score = consistencyScore(trend, UTC_TIME_BASIS);
     expect(score).toBe(100);
   });
 
@@ -369,8 +373,8 @@ describe("consistencyScore", () => {
       { ...good[1], bedtime: "2026-06-02T01:00:00Z", wakeTime: "2026-06-03T09:00:00Z" },
       { ...good[2], bedtime: "2026-06-03T03:00:00Z", wakeTime: "2026-06-04T11:00:00Z" },
     ];
-    const regularScore = consistencyScore(sleepTrends(good));
-    const variableScore = consistencyScore(sleepTrends(variable));
+    const regularScore = consistencyScore(sleepTrends(good), UTC_TIME_BASIS);
+    const variableScore = consistencyScore(sleepTrends(variable), UTC_TIME_BASIS);
     expect(regularScore).toBeGreaterThan(variableScore!);
     expect(variableScore).toBeLessThan(70);
   });
@@ -383,7 +387,7 @@ describe("consistencyScore", () => {
       { date: "2026-06-03", bedtime: "2026-06-03T23:15:00Z", wakeTime: "2026-06-04T07:00:00Z", durationMin: 480, stageMinutes: { deep: 90, core: 240, rem: 90, awake: 60 }, segments: [] },
     ];
     const trend = sleepTrends(crosser);
-    const score = consistencyScore(trend);
+    const score = consistencyScore(trend, UTC_TIME_BASIS);
     // The circular std should treat 23:00 and 01:00 as ~2h apart, not 22h apart.
     // An old linear approach would give ~600 min std; circular about ~70 min avg.
     // Score should be > 50 (reasonable consistency despite the late night).
@@ -456,7 +460,7 @@ describe("bedtimeDelta", () => {
         segments: [],
       },
     ]);
-    expect(bedtimeDelta(trend)).toEqual({ bedDelta: 15, wakeDelta: 15 });
+    expect(bedtimeDelta(trend, UTC_TIME_BASIS)).toEqual({ bedDelta: 15, wakeDelta: 15 });
   });
 
   it("handles a bedtime that crosses midnight", () => {
@@ -478,7 +482,7 @@ describe("bedtimeDelta", () => {
         segments: [],
       },
     ]);
-    expect(bedtimeDelta(trend)).toEqual({ bedDelta: 20, wakeDelta: 10 });
+    expect(bedtimeDelta(trend, UTC_TIME_BASIS)).toEqual({ bedDelta: 20, wakeDelta: 10 });
   });
 });
 
@@ -509,3 +513,39 @@ describe("nightlyDurations", () => {
   });
 });
 
+
+// The same person asleep from 00:16 to 06:57 on the clock at home, in three
+// homes. The night belongs to the evening of Dec 22 in each of them.
+describe("a night on the clock at home", () => {
+  const homes = [
+    { time_zone: "Europe/Istanbul", asleep: "2026-12-22T21:16:00Z", awake: "2026-12-23T03:57:00Z" },
+    { time_zone: "Asia/Kolkata", asleep: "2026-12-22T18:46:00Z", awake: "2026-12-23T01:27:00Z" },
+    { time_zone: "America/Los_Angeles", asleep: "2026-12-23T08:16:00Z", awake: "2026-12-23T14:57:00Z" },
+  ];
+  for (const { time_zone, asleep, awake } of homes) {
+    test(time_zone, () => {
+      const basis = { time_zone, day_boundary_minutes: 0 };
+      const nights = groupSleepNights([interval(asleep, awake, "core")], basis);
+      expect([...nights.keys()]).toEqual(["2026-12-22"]);
+      const night = deriveNight("2026-12-22", nights.get("2026-12-22")!)!;
+      expect(`${bedtimeLabel(night.bedtime, basis)} to ${bedtimeLabel(night.wakeTime, basis)}`).toBe("00:16 to 06:57");
+      const wokeAt = Date.parse(awake);
+      // 23:30 the same day, 03:30 the next (still up), 06:30 the next.
+      expect(endedLastNight(night, wokeAt + 16.5 * 3_600_000, basis)).toBe(true);
+      expect(endedLastNight(night, wokeAt + 20.5 * 3_600_000, basis)).toBe(true);
+      expect(endedLastNight(night, wokeAt + 23.5 * 3_600_000, basis)).toBe(false);
+      expect(nightLabel(night, wokeAt + 3_600_000, basis)).toBe("Last night");
+      expect(nightLabel(night, wokeAt + 3 * 86_400_000, basis)).toBe("Latest night · Dec 22, 2026");
+    });
+  }
+
+  test("bedtimes either side of a clock change are compared on the clock", () => {
+    // Los Angeles went back an hour on 2026-11-01: 23:00 stays 23:00.
+    const basis = { time_zone: "America/Los_Angeles", day_boundary_minutes: 0 };
+    const trend = sleepTrends([
+      { date: "2026-10-31", bedtime: "2026-11-01T06:00:00Z", wakeTime: "2026-11-01T15:00:00Z", durationMin: 540, stageMinutes: {}, segments: [] },
+      { date: "2026-11-01", bedtime: "2026-11-02T07:00:00Z", wakeTime: "2026-11-02T15:00:00Z", durationMin: 480, stageMinutes: {}, segments: [] },
+    ]);
+    expect(bedtimeDelta(trend, basis)).toEqual({ bedDelta: 0, wakeDelta: 0 });
+  });
+});

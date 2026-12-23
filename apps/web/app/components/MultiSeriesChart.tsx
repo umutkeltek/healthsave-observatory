@@ -12,6 +12,7 @@ import { english } from "../lib/pageText";
 import { dateDomainMs, dateTicks, declutterLabels, valueTicks } from "./chart/axis";
 import { niceTicks } from "./chart/scale";
 import { timedDomain, timedSegments, type TimedPoint } from "./chart/timedSeries";
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import { formatTick } from "../lib/format";
 
 const PALETTE = [
@@ -52,10 +53,14 @@ export function MultiSeriesChart({ tr = english,
   series,
   unit,
   dateDomain,
+  basis,
 }: {
   series: ChartSeries[];
   unit?: string | null;
   dateDomain?: [string, string];
+  // The zone the time axis is read in. UTC_TIME_BASIS when the points carry
+  // calendar dates of the person's own days instead of moments.
+  basis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   const all = series.flatMap((s) => s.points.map((point) => point.value));
   if (all.length < 2) {
@@ -75,7 +80,7 @@ export function MultiSeriesChart({ tr = english,
   const span = hi - lo || 1;
   const yTicks = valueTicks(lo, hi, 4);
 
-  const xTicks = dateTicks(startMs, endMs, undefined, tr);
+  const xTicks = dateTicks(startMs, endMs, basis, undefined, tr);
 
   const direct = !tr.pt && series.length <= 3;
   const yUser = (v: number) => M.t + (1 - (v - lo) / span) * PLOT_H;

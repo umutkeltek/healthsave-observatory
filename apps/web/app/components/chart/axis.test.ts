@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import { dateDomainMs, dateTicks, declutterLabels, valueTicks } from "./axis";
 
 describe("valueTicks", () => {
@@ -30,7 +31,7 @@ describe("dateTicks", () => {
   it("labels months for long windows", () => {
     const start = Date.UTC(2025, 0, 1);
     const end = Date.UTC(2025, 11, 31);
-    const ticks = dateTicks(start, end);
+    const ticks = dateTicks(start, end, UTC_TIME_BASIS);
     expect(ticks.length).toBeGreaterThanOrEqual(3);
     expect(ticks.length).toBeLessThanOrEqual(5);
     expect(ticks[0].frac).toBeCloseTo(0);
@@ -42,7 +43,7 @@ describe("dateTicks", () => {
   it("labels days for short windows", () => {
     const start = Date.UTC(2025, 5, 1);
     const end = Date.UTC(2025, 5, 8); // 7 days
-    const ticks = dateTicks(start, end);
+    const ticks = dateTicks(start, end, UTC_TIME_BASIS);
     expect(ticks.length).toBe(3);
     expect(ticks[0].frac).toBe(0);
     expect(ticks[ticks.length - 1].frac).toBe(1);
@@ -51,21 +52,57 @@ describe("dateTicks", () => {
   });
 
   it("returns nothing for an invalid or degenerate range", () => {
-    expect(dateTicks(100, 100)).toEqual([]);
-    expect(dateTicks(200, 100)).toEqual([]);
-    expect(dateTicks(Number.NaN, 100)).toEqual([]);
+    expect(dateTicks(100, 100, UTC_TIME_BASIS)).toEqual([]);
+    expect(dateTicks(200, 100, UTC_TIME_BASIS)).toEqual([]);
+    expect(dateTicks(Number.NaN, 100, UTC_TIME_BASIS)).toEqual([]);
   });
 
   it("keeps fractions monotonic and within [0,1]", () => {
     const start = Date.UTC(2024, 0, 1);
     const end = Date.UTC(2024, 8, 1);
-    const ticks = dateTicks(start, end);
+    const ticks = dateTicks(start, end, UTC_TIME_BASIS);
     for (const t of ticks) {
       expect(t.frac).toBeGreaterThanOrEqual(0);
       expect(t.frac).toBeLessThanOrEqual(1);
     }
     for (let i = 1; i < ticks.length; i++) {
       expect(ticks[i].frac).toBeGreaterThan(ticks[i - 1].frac);
+    }
+  });
+});
+
+describe("dateTicks on the clock at home", () => {
+  const ticksAt = (time_zone: string, start: string, end: string) =>
+    dateTicks(Date.parse(start), Date.parse(end), { time_zone, day_boundary_minutes: 0 });
+
+  it("starts each month at the person's own midnight", () => {
+    // Domain from local midnight of Jan 1 to local midnight of Jul 1, 2026.
+    const homes: [string, string, string, string][] = [
+      ["Europe/Istanbul", "2025-12-31T21:00:00Z", "2026-06-30T21:00:00Z", "2026-04-30T21:00:00Z"],
+      ["Asia/Kolkata", "2025-12-31T18:30:00Z", "2026-06-30T18:30:00Z", "2026-04-30T18:30:00Z"],
+      // The clocks go forward on Mar 8, so May starts at 07:00Z, January at 08:00Z.
+      ["America/Los_Angeles", "2026-01-01T08:00:00Z", "2026-07-01T07:00:00Z", "2026-05-01T07:00:00Z"],
+    ];
+    for (const [zone, start, end, may] of homes) {
+      const ticks = ticksAt(zone, start, end);
+      expect(ticks[0]).toEqual({ frac: 0, label: "Jan" });
+      const span = Date.parse(end) - Date.parse(start);
+      const at = (Date.parse(may) - Date.parse(start)) / span;
+      expect(ticks.find((tick) => tick.label === "May")?.frac).toBeCloseTo(at, 6);
+    }
+  });
+
+  it("names the local date at both ends of a short window", () => {
+    // 00:30 on Dec 16 to 23:30 on Dec 22, local.
+    const homes: [string, string, string][] = [
+      ["Europe/Istanbul", "2026-12-15T21:30:00Z", "2026-12-22T20:30:00Z"],
+      ["Asia/Kolkata", "2026-12-15T19:00:00Z", "2026-12-22T18:00:00Z"],
+      ["America/Los_Angeles", "2026-12-16T08:30:00Z", "2026-12-23T07:30:00Z"],
+    ];
+    for (const [zone, start, end] of homes) {
+      const ticks = ticksAt(zone, start, end);
+      expect(ticks[0].label).toBe("16 Dec");
+      expect(ticks.at(-1)?.label).toBe("22 Dec");
     }
   });
 });

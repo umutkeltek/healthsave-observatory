@@ -16,10 +16,8 @@ import { useTodayExploration } from "./TodayExploration";
 
 export function TodayTrend({
   options,
-  now,
 }: {
   options: TodayTrendOption[];
-  now: string;
 }) {
   const tr = usePageText();
   const exploration = useTodayExploration();
@@ -28,7 +26,7 @@ export function TodayTrend({
   const option =
     options.find((item) => item.id === exploration?.selectedId) ?? options[0];
   if (!option) return null;
-  const days = trendWindow(option.days, range, now);
+  const days = trendWindow(option.days, range, option.today);
   const dailyTotal = option.kind === "daily-total";
   const sleepMinutes = option.id === "sleep.duration" && option.unit === "min";
   const displayValue = (value: number) =>
@@ -50,7 +48,7 @@ export function TodayTrend({
   const series =
     days.length >= 2
       ? buildScrubSeries({
-          dates: calendarDays(now, range),
+          dates: calendarDays(option.today, range),
           readings: days,
           band: usualBand(days.map((day) => day.value)),
           unit: sleepMinutes ? "" : tr.label(option.unit ?? ""),
@@ -58,7 +56,8 @@ export function TodayTrend({
           incompleteLatest: dailyTotal,
         }, tr)
       : null;
-  const lastReading = option.latestAt ? readingDate(option.latestAt, tr) : null;
+  const lastDay = option.days.at(-1)?.date;
+  const lastReading = lastDay ? readingDate(lastDay, tr) : null;
   const tableId = "today-trend-values";
 
   const card = (
@@ -139,7 +138,7 @@ export function TodayTrend({
           </>
         )}
         <div className="today-trend-meta scrub-soft">
-          <span>{tr.label(option.source)} {tr("· dates in UTC")}</span>
+          <span>{tr.label(option.source)} · {option.dayLabel}</span>
           <span className="today-trend-links">
             <Link href={href}>
               {tr("Full history")} <span aria-hidden>↗</span>
@@ -170,7 +169,7 @@ export function TodayTrend({
           >
             <table>
               <caption>
-                {tr.label(option.title)} · {description.toLowerCase()} {tr("· UTC.")}
+                {tr.label(option.title)} · {description.toLowerCase()} · {option.dayLabel}.
                 {series?.usual
                   ? tr(" Your usual range, {0} to {1}{2}, is the middle half of these days.", series.usual[0], series.usual[1], series.unit ? ` ${series.unit}` : "")
                   : ""}

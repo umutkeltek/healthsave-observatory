@@ -1,4 +1,5 @@
 import { english } from "../lib/pageText";
+import { type AnalyticalTimeBasis, localDate, UTC_TIME_BASIS } from "../lib/analyticalTime";
 import type { Finding } from "../lib/api";
 import {
   displayItemsForFindings,
@@ -48,7 +49,7 @@ function EvidenceRow({ tr = english, finding }: { finding: Finding } & { tr?: ty
   );
 }
 
-function EvidenceCluster({ tr = english, item }: { item: Extract<FindingDisplayItem, { kind: "cluster" }> } & { tr?: typeof english }) {
+function EvidenceCluster({ tr = english, item, basis }: { item: Extract<FindingDisplayItem, { kind: "cluster" }>; basis: AnalyticalTimeBasis } & { tr?: typeof english }) {
   return (
     <li className="evidence-item insight-item evidence-cluster">
       <div className="evidence-head insight-head">
@@ -64,7 +65,7 @@ function EvidenceCluster({ tr = english, item }: { item: Extract<FindingDisplayI
           {item.findings.map((finding) => (
             <li key={finding.id}>
               <span>{userFindingSummary(finding, tr)}</span>
-              {finding.created_at && <span>{new Date(finding.created_at).toLocaleDateString(tr.locale)}</span>}
+              {finding.created_at && <span>{localDate(finding.created_at, basis, tr, {})}</span>}
             </li>
           ))}
         </ol>
@@ -73,19 +74,21 @@ function EvidenceCluster({ tr = english, item }: { item: Extract<FindingDisplayI
   );
 }
 
-function EvidenceItem({ tr = english, item }: { item: FindingDisplayItem } & { tr?: typeof english }) {
-  if (item.kind === "cluster") return <EvidenceCluster tr={tr} item={item} />;
+function EvidenceItem({ tr = english, item, basis }: { item: FindingDisplayItem; basis: AnalyticalTimeBasis } & { tr?: typeof english }) {
+  if (item.kind === "cluster") return <EvidenceCluster tr={tr} item={item} basis={basis} />;
   return <EvidenceRow tr={tr} finding={item.finding} />;
 }
 
 export function EvidenceCard({ tr = english,
   findings,
   compact = false,
+  basis = UTC_TIME_BASIS,
   title = "What changed",
   subtitle = "Important signals first. Calculations stay available when you need proof.",
 }: {
   findings: Finding[] | null;
   compact?: boolean;
+  basis?: AnalyticalTimeBasis;
   // Overridable so the findings page can frame legacy (schema-v0, pre-card)
   // findings honestly as "Earlier findings" beneath the evidence cards.
   title?: string;
@@ -143,7 +146,7 @@ export function EvidenceCard({ tr = english,
               </div>
               <ul className="evidence-list">
                 {shown.map((item) => (
-                  <EvidenceItem tr={tr} key={item.key} item={item} />
+                  <EvidenceItem tr={tr} key={item.key} item={item} basis={basis} />
                 ))}
               </ul>
               {hidden > 0 && <div className="meta">+ {hidden} {tr("more findings in this group")}</div>}

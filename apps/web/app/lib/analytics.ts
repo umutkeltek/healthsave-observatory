@@ -10,11 +10,12 @@
 // It is intentionally standalone - nothing imports it yet.
 
 import {
-  analyticalDayKey,
   analyticalDayOfWeek,
-  analyticalWeekKey,
-  localHour,
   type AnalyticalTimeBasis,
+  analyticalWeekKey,
+  calendarDayKey,
+  localHour,
+  readingDayKey,
   UTC_TIME_BASIS,
 } from "./analyticalTime";
 import type { SeriesPoint } from "./api";
@@ -85,13 +86,18 @@ function reduceStat(values: number[], stat: Stat): number {
 
 export type Grain = "hour" | "day" | "week";
 
-function bucketKey(iso: string, grain: Grain, basis: AnalyticalTimeBasis): string | null {
-  const day = analyticalDayKey(iso, basis);
+// Keys are dates and hours on the person's own clock, not moments: a chart
+// reads them in UTC so they are never shifted a second time.
+function bucketKey(point: SeriesPoint, grain: Grain, basis: AnalyticalTimeBasis): string | null {
+  if (grain === "hour") {
+    // An hour carries the date on the wall, whatever hour the day starts at.
+    const date = calendarDayKey(point.t, basis);
+    const hour = localHour(point.t, basis);
+    return date === null || hour === null ? null : `${date}T${String(hour).padStart(2, "0")}:00Z`;
+  }
+  const day = readingDayKey(point, basis);
   if (!day) return null;
-  if (grain === "day") return day;
-  if (grain === "week") return analyticalWeekKey(day);
-  const hour = localHour(iso, basis);
-  return hour === null ? null : `${day}T${String(hour).padStart(2, "0")}`;
+  return grain === "day" ? day : analyticalWeekKey(day);
 }
 
 export type Bucket = { t: string; value: number; n: number };
@@ -104,7 +110,7 @@ export function bucketBy(
 ): Bucket[] {
   const groups = new Map<string, number[]>();
   for (const p of valued(points)) {
-    const key = bucketKey(p.t, grain, basis);
+    const key = bucketKey(p, grain, basis);
     if (!key) continue;
     const arr = groups.get(key);
     if (arr) arr.push(p.value);
@@ -138,7 +144,7 @@ export function hrZoneHistogram(points: SeriesPoint[], zones: Zone[] = HR_ZONES)
   return out;
 }
 
-// ── Day-of-week pivot (0 = Monday … 6 = Sunday, UTC) ─────────────────────────
+// ── Day-of-week pivot (0 = Monday … 6 = Sunday, the person's own days) ───────
 
 export type DowCell = { dow: number; label: string; value: number; n: number };
 
@@ -151,7 +157,7 @@ export function dayOfWeekPivot(
 ): DowCell[] {
   const buckets: number[][] = [[], [], [], [], [], [], []];
   for (const p of valued(points)) {
-    const day = analyticalDayKey(p.t, basis);
+    const day = readingDayKey(p, basis);
     if (!day) continue;
     const dow = analyticalDayOfWeek(day);
     buckets[dow].push(p.value);
@@ -168,7 +174,7 @@ export function dayOfWeekPivot(
 
 export type HeatCell = { dow: number; hour: number; value: number | null; n: number };
 
-// A 7×24 grid (Mon..Sun × 0..23, UTC) of the stat over points - the "when in
+// A 7×24 grid (Mon..Sun × 0..23, the clock at home) of the stat over points - the "when in
 // the week" heatmap. Empty cells carry value null (rendered blank).
 export function weekHourPivot(
   points: SeriesPoint[],
@@ -177,7 +183,7 @@ export function weekHourPivot(
 ): HeatCell[] {
   const buckets = new Map<string, number[]>();
   for (const p of valued(points)) {
-    const day = analyticalDayKey(p.t, basis);
+    const day = readingDayKey(p, basis);
     const hour = localHour(p.t, basis);
     if (!day || hour === null) continue;
     const dow = analyticalDayOfWeek(day);
@@ -297,7 +303,7 @@ export function detectDivergence(points: SeriesPoint[]): SourceDivergence {
 
 // ── Cross-metric relationship (the Relationships surface) ────────────────────
 //
-// Align two series on shared UTC days (mean per day) and measure how they move
+// Align two series on the days they share (mean per day) and measure how they move
 // together. Both sides stay verbatim - the output is a coefficient over shared
 // days, never a merged number, and the UI must always frame it as correlation,
 // not causation.

@@ -14,6 +14,7 @@ import { isOldReading } from "../lib/dataAge";
 
 import type { ReactNode } from "react";
 
+import { type AnalyticalTimeBasis, localDate, readingDateLabel, UTC_TIME_BASIS } from "../lib/analyticalTime";
 import type { Finding, FindingCard as FindingCardModel, MetricSeries } from "../lib/api";
 import {
   cardMetricIsPlottable,
@@ -28,9 +29,9 @@ import { BaselineRibbon } from "./BaselineRibbon";
 // below) instead of one uncached fetch per card.
 export const PROOF_RANGE = "30d";
 
-function fmtDate(iso: string | null, tr = english): string {
+function fmtDate(iso: string | null, basis: AnalyticalTimeBasis, tr = english): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(tr.locale, { month: "short", day: "numeric" });
+  return localDate(iso, basis, tr, { month: "short", day: "numeric" });
 }
 
 // A per-card label so N proof ribbons are distinguishable to assistive tech
@@ -48,6 +49,7 @@ type ViewProps = {
   unit?: string | null;
   live?: boolean;
   createdAt?: string | null;
+  basis?: AnalyticalTimeBasis;
   // Optional overrides for surfaces whose metric is not an ontology series
   // (e.g. a LOINC lab marker): a caller-supplied title and proof figure.
   title?: string;
@@ -61,6 +63,7 @@ export function FindingCardView({ tr = english,
   unit,
   live,
   createdAt,
+  basis = UTC_TIME_BASIS,
   title,
   figure,
 }: ViewProps & { tr?: typeof english }) {
@@ -76,7 +79,7 @@ export function FindingCardView({ tr = english,
         <span className="fc-metric">
           {title ?? userFindingTitle({ ...FALLBACK_FINDING, metric: card.metric, finding_type: card.finding_type }, tr)}
         </span>
-        {createdAt && <span className="fc-when mono">{fmtDate(createdAt, tr)}</span>}
+        {createdAt && <span className="fc-when mono">{fmtDate(createdAt, basis, tr)}</span>}
       </header>
 
       <h3 className="fc-claim">{tr.report(card.claim)}</h3>
@@ -170,7 +173,7 @@ const FALLBACK_FINDING = {
 // component no longer does its own fetch, so a page of cards costs one series
 // request, not N. A missing series (unreachable backend, correlation-pair
 // metric, or thin window) drops the figure only; the card still renders.
-function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, tr = english) {
+function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, basis: AnalyticalTimeBasis, tr = english) {
   if (!series || !cardMetricIsPlottable(card.metric)) {
     return { values: null as number[] | null, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
   }
@@ -178,18 +181,18 @@ function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, t
   const last = points.at(-1);
   return {
     values: points.map((p) => p.value as number),
-    hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString(tr.locale)),
+    hoverLabels: points.map((p) => readingDateLabel(p, basis, tr, {})),
     unit: series.metric.canonical_unit ?? points.find((p) => p.unit)?.unit ?? null,
     live: !isOldReading(last?.t),
   };
 }
 
 // Pure card: the caller resolves the proof series (batched) and passes it in.
-export function FindingCard({ tr = english, finding, series }: { finding: Finding; series: MetricSeries | null } & { tr?: typeof english }) {
+export function FindingCard({ tr = english, finding, series, basis = UTC_TIME_BASIS }: { finding: Finding; series: MetricSeries | null; basis?: AnalyticalTimeBasis } & { tr?: typeof english }) {
   const card = finding.card;
   if (!card) return null; // legacy findings render via EvidenceCard
 
-  const { values, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
+  const { values, hoverLabels, unit, live } = proofFigureProps(card, series, basis, tr);
 
   return (
     <FindingCardView tr={tr}
@@ -199,6 +202,7 @@ export function FindingCard({ tr = english, finding, series }: { finding: Findin
       unit={unit}
       live={live}
       createdAt={finding.created_at}
+      basis={basis}
     />
   );
 }

@@ -17,7 +17,17 @@ import {
   shortHistoryNote,
   splitDailyGroupKey,
 } from "../../lib/dailyView";
-import { agoLabel, type ChartRead, safeChartForRange, safeFindings, safeMetrics, safeReadiness, safeStreams } from "../../lib/load";
+import { readingDateLabel } from "../../lib/analyticalTime";
+import {
+  agoLabel,
+  type ChartRead,
+  safeChartForRange,
+  safeFindings,
+  safeMetrics,
+  safeReadiness,
+  safeStreams,
+  safeTimeBasis,
+} from "../../lib/load";
 import { METRIC_NOTES } from "../../lib/metricNotes";
 import { getPinnedMetrics } from "../../lib/prefs";
 import { friendlyName, shortId } from "../../lib/provenance";
@@ -67,19 +77,20 @@ export default async function MetricDetailPage({
   const range: Range = RANGES.includes(sp.range as Range) ? (sp.range as Range) : "30d";
 
   const noSeries: ChartRead = { read: { kind: "empty", olderData: "none" }, daily: null, dailyFailed: false };
-  const [chart, metrics, readiness, pinned, findings, streams] = await Promise.all([
+  const [chart, metrics, readiness, pinned, findings, streams, basis] = await Promise.all([
     metricId ? safeChartForRange(metricId, range) : Promise.resolve(noSeries),
     safeMetrics(),
     safeReadiness(),
     getPinnedMetrics(),
     safeFindings(),
     safeStreams(),
+    safeTimeBasis(),
   ]);
 
   // One state for what the chart shows: the requested range, the all-time
   // fallback (labelled as all time, always disclosed), empty, or unreachable.
   const { read, daily, dailyFailed } = chart;
-  const view = rangeSeriesView(read, range, tr);
+  const view = rangeSeriesView(read, range, basis, tr);
   const effective = view.series;
   const metric = metrics?.find((m) => m.id === metricId) ?? effective?.metric;
   const stat = readiness?.metrics.find((m) => m.metric_id === metricId);
@@ -279,7 +290,7 @@ export default async function MetricDetailPage({
               <h2>{isOwnerDailyTotal ? tr("Daily total trace") : multiSource ? tr("Source traces") : tr("Baseline trace")}</h2>
               <p>
                 {isOwnerDailyTotal
-                  ? tr("One all-source total per local calendar day. Its API timestamp is that day's local midnight expressed in UTC.")
+                  ? tr("One total a day over all sources, on the date your phone counted it.")
                   : multiSource
                     ? tr("Each source remains independent.")
                     : tr("The band shows your own P25-P75 range.")}
@@ -303,7 +314,7 @@ export default async function MetricDetailPage({
                 hoverLabels={numericPoints.map((p) =>
                   daily
                     ? dailyDateLabel(p.t, tr)
-                    : new Date(p.t).toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
+                    : readingDateLabel(p, basis, tr),
                 )}
                 unit={metric.canonical_unit}
               />
@@ -312,6 +323,7 @@ export default async function MetricDetailPage({
               <MultiSeriesChart tr={tr}
                 series={perSourceSeries}
                 unit={metric.canonical_unit}
+                basis={basis}
                 dateDomain={
                   numericPoints.length >= 2
                     ? [numericPoints[0].t, numericPoints[numericPoints.length - 1].t]

@@ -2,12 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Hypnogram, SleepStatBox, StageBreakdown } from "./SleepVisuals";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
 import type { SleepNight } from "../lib/sleep";
 
 describe("Hypnogram", () => {
   it("renders recorded intervals with widths proportional to their duration", () => {
     const html = renderToStaticMarkup(
       <Hypnogram
+        basis={UTC_TIME_BASIS}
         segments={[
           {
             t: "2026-06-01T22:00:00Z",
@@ -36,6 +38,7 @@ describe("Hypnogram", () => {
   it("labels shared light and in-bed states explicitly", () => {
     const html = renderToStaticMarkup(
       <Hypnogram
+        basis={UTC_TIME_BASIS}
         segments={[
           { t: "2026-06-01T22:00:00Z", durationMin: 30, stage: "light" },
           { t: "2026-06-01T22:30:00Z", durationMin: 30, stage: "in_bed" },
@@ -126,6 +129,7 @@ describe("SleepStatBox", () => {
   it("carries rounded minutes into the hour", () => {
     const html = renderToStaticMarkup(
       <SleepStatBox
+        basis={UTC_TIME_BASIS}
         bedtime="2026-06-01T22:00:00Z"
         wakeTime="2026-06-02T06:00:00Z"
         durationMin={479.6}

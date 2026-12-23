@@ -258,7 +258,7 @@ export async function ExplorePairSection({
               <div className="rel-stat mono">
                 r = {stat ? tr.decimal(stat.r.toFixed(2)) : "-"} · n = {pairs.length} {tr("shared days · exploratory (no p-value)")}
               </div>
-              <MultiSeriesChart tr={tr} series={overlay} dateDomain={overlayDomain} />
+              <MultiSeriesChart tr={tr} series={overlay} dateDomain={overlayDomain} basis={UTC_TIME_BASIS} />
               <p className="rel-note">
                 {tr("Each curve is scaled to its own range - compare shape and timing, not magnitude.")}
               </p>

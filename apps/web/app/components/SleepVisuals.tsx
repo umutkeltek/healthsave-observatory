@@ -1,4 +1,5 @@
 import { english } from "../lib/pageText";
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 // Shared sleep visualization components used by /sleep and /demo.
 // Extracted to avoid duplicating the hypnogram, stage breakdown, and consistency gauge.
 
@@ -11,12 +12,12 @@ import {
   type SleepSegment,
 } from "../lib/sleep";
 
-export function Hypnogram({ tr = english, segments }: { segments: SleepSegment[] } & { tr?: typeof english }) {
+export function Hypnogram({ tr = english, segments, basis }: { segments: SleepSegment[]; basis: AnalyticalTimeBasis } & { tr?: typeof english }) {
   if (segments.length === 0) return <p className="empty">{tr("No stage data for this night.")}</p>;
   const segmentLabels = segments.map(
     (segment) =>
-      `${tr.label(STAGE_LABEL[segment.stage] ?? segment.stage)} · ${bedtimeLabel(segment.t, tr)}${
-        segment.end ? ` → ${bedtimeLabel(segment.end, tr)}` : ""
+      `${tr.label(STAGE_LABEL[segment.stage] ?? segment.stage)} · ${bedtimeLabel(segment.t, basis, tr)}${
+        segment.end ? ` → ${bedtimeLabel(segment.end, basis, tr)}` : ""
       }`,
   );
   return (
@@ -126,18 +127,20 @@ export function SleepStatBox({ tr = english,
   durationMin,
   bedDelta,
   wakeDelta,
+  basis,
 }: {
   bedtime: string;
   wakeTime: string;
   durationMin: number;
   bedDelta?: number | null;
   wakeDelta?: number | null;
+  basis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   return (
     <div className="sleep-hero-lede">
       <h1>{durationLabel(durationMin, tr)}</h1>
       <p className="sleep-hero-meta">
-        {bedtimeLabel(bedtime, tr)} → {bedtimeLabel(wakeTime, tr)}
+        {bedtimeLabel(bedtime, basis, tr)} → {bedtimeLabel(wakeTime, basis, tr)}
         {(bedDelta != null || wakeDelta != null) && (
           <span className="sleep-delta">
             {" · "}
