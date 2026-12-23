@@ -24,9 +24,16 @@ STOPPED = (
 
 
 def _cli(
-    checkout: Path, bin_dir: Path, *args: str, cwd: Path | str = "/tmp", path: str | None = None
+    checkout: Path,
+    bin_dir: Path,
+    *args: str,
+    cwd: Path | str = "/tmp",
+    path: str | None = None,
+    home: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if k != "WEB_BIND"}
+    if home:
+        env["HOME"] = str(home)
     return subprocess.run(
         [str(checkout / "healthsave"), *args],
         cwd=cwd,
@@ -177,11 +184,19 @@ def test_the_next_step_runs_from_any_folder_when_the_command_is_not_on_path(
 ) -> None:
     checkout, bin_dir = _checkout(tmp_path, None)
     _healthy(bin_dir)
-    proc = _cli(checkout, bin_dir, "setup", "basic", "--no-input")
+    proc = _cli(checkout, bin_dir, "setup", "basic", "--no-input", home=tmp_path / "elsewhere")
     assert proc.returncode == 0, proc.stderr
     assert f"Next step: {checkout.resolve()}/healthsave doctor" in proc.stdout.replace(
         str(checkout), str(checkout.resolve())
     )
+
+
+def test_the_next_step_is_written_from_the_home_folder_when_it_is_in_there(tmp_path: Path) -> None:
+    checkout, bin_dir = _checkout(tmp_path.resolve(), None)
+    _healthy(bin_dir)
+    proc = _cli(checkout, bin_dir, "setup", "basic", "--no-input", home=tmp_path.resolve())
+    assert proc.returncode == 0, proc.stderr
+    assert f"Next step: ~/{checkout.name}/healthsave doctor" in proc.stdout
 
 
 def test_the_next_step_is_short_inside_the_checkout(tmp_path: Path) -> None:
