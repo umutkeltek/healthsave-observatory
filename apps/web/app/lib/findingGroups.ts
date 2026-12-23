@@ -16,6 +16,8 @@ export type FindingGroup = {
   // Every reading of an event, oldest first, or the earlier results, newest
   // first; empty when the card stands for a single row.
   others: Finding[];
+  // When the newest row behind the card was stored: the age a reader is told.
+  storedAt: string | null;
 };
 
 const DAY_MS = 86_400_000;
@@ -215,6 +217,7 @@ export function findingGroups(findings: Finding[], basis: AnalyticalTimeBasis, t
     finding,
     claim: resultClaim(finding, tr),
     others,
+    storedAt: finding.created_at,
   }));
   // The regular check and the daily brief can both store the same reading.
   const seen = new Set<string>();
@@ -236,18 +239,29 @@ export function findingGroups(findings: Finding[], basis: AnalyticalTimeBasis, t
       finding,
       claim: eventClaim(event, tr),
       others: all.length > 1 ? all.map((item) => item.finding) : [],
+      storedAt: newestStored(all.map((item) => item.finding)),
     });
   }
   // Newest first; warnings stored by one upload share a time, so the later day leads.
   const place = new Map(findings.map((finding, index) => [finding.id, index]));
-  const stored = ({ finding, others }: FindingGroup) =>
-    [finding, ...others].reduce((latest, item) => ((item.created_at ?? "") > latest ? item.created_at! : latest), "");
   return groups.sort(
     (a, b) =>
-      stored(b).localeCompare(stored(a)) ||
+      (b.storedAt ?? "").localeCompare(a.storedAt ?? "") ||
       lastDay(b, basis).localeCompare(lastDay(a, basis)) ||
       place.get(a.finding.id)! - place.get(b.finding.id)!,
   );
+}
+
+function newestStored(findings: Finding[]): string | null {
+  return newestFirst(findings)[0].created_at;
+}
+
+// Repeated checks store trends and relationships later than the warning of the
+// same morning, so by date alone a warning of this week would stand last.
+export function warningsFirst(groups: FindingGroup[]): FindingGroup[] {
+  const newest = Math.max(...groups.map((group) => Date.parse(group.storedAt ?? "") || 0));
+  const recent = (group: FindingGroup) => group.kind === "event" && newest - Date.parse(group.storedAt ?? "") <= 7 * DAY_MS;
+  return [...groups.filter(recent), ...groups.filter((group) => !recent(group))];
 }
 
 function lastDay(group: FindingGroup, basis: AnalyticalTimeBasis): string {

@@ -73,6 +73,9 @@ describe("finding presentation", () => {
     expect(userFindingTitle(finding({ metric: "activity.steps~activity.active_energy" }))).toBe(
       "Steps and active energy",
     );
+    expect(userFindingTitle(finding({ metric: "vital.heart_rate~vital.hrv_sdnn" }))).toBe(
+      "Heart rate and heart rate variability (SDNN)",
+    );
   });
 
   test("accepts only evidence-qualified recovery findings for the hero", () => {

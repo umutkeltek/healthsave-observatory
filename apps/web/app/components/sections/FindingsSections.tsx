@@ -8,7 +8,7 @@ import { FindingCard, PROOF_RANGE } from "../FindingCard";
 import { WeeklyBriefCard } from "../WeeklyBriefCard";
 import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import { checksLine } from "../../lib/checks";
-import { catalogMetricId, findingGroups } from "../../lib/findingGroups";
+import { catalogMetricId, findingGroups, warningsFirst } from "../../lib/findingGroups";
 import { cardMetricIsPlottable } from "../../lib/findingPresentation";
 import { safeAnalyticalTime, safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany } from "../../lib/load";
 import { narratorState } from "../../lib/narrator";
@@ -25,7 +25,7 @@ export async function BriefSection() {
         narratorOff={narratorState(privacy) === "off"}
         evidenceHref="#evidence"
       />
-      {latest && <p className="meta">{checksLine(latest.checks, tr)}</p>}
+      {latest && <p className="findings-sub">{checksLine(latest.checks, tr)}</p>}
     </section>
   );
 }
@@ -89,10 +89,10 @@ export async function FindingsEvidenceSection({
   }
 
   // Versioning story stays VISIBLE-honest: findings that carry a computed card
-  // (schema_version 1) render as the ONE card grammar, newest first (the API
-  // already orders newest-first); legacy findings (card=null, schema_version 0)
+  // (schema_version 1) render as the ONE card grammar, this week's
+  // warnings first, then newest first; legacy findings (card=null, schema_version 0)
   // keep their prior rendering, framed as "Earlier findings".
-  const carded = findingGroups(findings.filter((finding) => finding.card), basis, tr);
+  const carded = warningsFirst(findingGroups(findings.filter((finding) => finding.card), basis, tr));
   const legacy = findings.filter((finding) => !finding.card);
 
   if (carded.length === 0) {

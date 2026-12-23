@@ -4542,6 +4542,8 @@ label.field-label {
   text-transform: uppercase;
 }
 .fc-when {
+  flex: none;
+  white-space: nowrap;
   color: var(--faint);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
@@ -7183,6 +7185,10 @@ background: var(--accent);
 
 .brief-head {
 display: grid;
+}
+
+.brief-head .brief-refresh {
+justify-content: flex-start;
 }
 
 .brief-main-read p {

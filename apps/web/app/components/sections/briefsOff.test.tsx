@@ -94,7 +94,7 @@ describe("with AI briefs switched off", () => {
   // The bug: "No brief yet. Sync a few days of data, then refresh." beside "Briefs are off".
   test("Findings says that briefs are off, and when the other checks run", async () => {
     const text = textOf(renderToStaticMarkup(await BriefSection()));
-    expect(text).toContain("Briefs are off.");
+    expect(text).toContain("Briefs are off. Findings work without them.");
     // The page behind the link explains the switch; it cannot flip it.
     expect(text).toContain("How to turn briefs on");
     expect(text).not.toContain("Sync a few days of data");

@@ -18,7 +18,7 @@ export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS }
       </div>
       {selected.length > 0 ? (
         <ul className="today-finding-list">
-          {selected.map(({ finding, claim }) => (
+          {selected.map(({ finding, claim, storedAt }) => (
             <li key={finding.id}>
               <Link
                 className="today-finding-link"
@@ -39,7 +39,7 @@ export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS }
                         : finding.finding_type === "correlation"
                           ? tr("Relationship")
                           : tr("Finding")}{" "}
-                    · {formatAgo(finding.created_at, tr)} {tr("· View evidence")}
+                    · {formatAgo(storedAt, tr)} {tr("· View evidence")}
                   </span>
                 </div>
                 <span className="today-finding-arrow" aria-hidden>

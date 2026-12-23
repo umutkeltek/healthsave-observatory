@@ -76,6 +76,11 @@ function titleFromId(id: string): string {
   return (text[0]?.toUpperCase() ?? "") + text.slice(1);
 }
 
+// "Heart rate variability (SDNN)" inside a sentence; a short name such as "VO2" stays.
+function lowerFirst(text: string): string {
+  return /^\S+[A-Z0-9]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 export function userFindingTitle(finding: Finding, tr = english): string {
   if (finding.finding_type === "recovery_score") return tr("Recovery score");
   const metric = finding.metric;
@@ -83,7 +88,7 @@ export function userFindingTitle(finding: Finding, tr = english): string {
   // A relationship is stored as "a~b": name both sides.
   if (metric.includes("~")) {
     const [a, b] = metric.split("~");
-    return tr("{0} and {1}", tr.label(metricTitle(a)), tr.label(metricTitle(b)).toLowerCase());
+    return tr("{0} and {1}", tr.label(metricTitle(a)), lowerFirst(tr.label(metricTitle(b))));
   }
   return tr.label(metricTitle(metric));
 }

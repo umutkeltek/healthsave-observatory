@@ -47,6 +47,8 @@ type ViewProps = {
   card: FindingCardModel;
   // Proof series (resolved by the async wrapper; omit to render claim-only).
   values?: number[] | null;
+  // The first and the last date the chart draws.
+  axis?: [string, string];
   hoverLabels?: string[];
   unit?: string | null;
   live?: boolean;
@@ -65,6 +67,7 @@ type ViewProps = {
 export function FindingCardView({ tr = english,
   card,
   values,
+  axis,
   hoverLabels,
   unit,
   live,
@@ -99,17 +102,17 @@ export function FindingCardView({ tr = english,
           <BaselineRibbon tr={tr}
             values={values as number[]}
             anomalies={[]}
-            axis={[tr.report(card.baseline_window?.label ?? "baseline"), tr.report(card.current_window?.label ?? "now")]}
+            axis={axis}
             hoverLabels={hoverLabels}
             unit={unit}
             live={live}
             ariaLabel={proofAriaLabel(card, claim, tr)}
           />
         </div>
-      ) : (
+      ) : card.finding_type === "recovery_score" ? null : (
         <p className="fc-nofig">
           {cardMetricIsPlottable(card.metric)
-            ? tr("Proof series not available for this window.")
+            ? tr("The chart for these days could not be drawn.")
             : tr("A relationship between two signals — see the pair on Relationships.")}
         </p>
       )}
@@ -193,12 +196,13 @@ const FALLBACK_FINDING = {
 // metric, or thin window) drops the figure only; the card still renders.
 function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, tr = english) {
   if (!series || !cardMetricIsPlottable(card.metric)) {
-    return { values: null as number[] | null, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
+    return { values: null as number[] | null, axis: undefined as [string, string] | undefined, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
   }
   const points = series.points.filter((p) => p.value !== null);
   const last = points.at(-1);
   return {
     values: points.map((p) => p.value as number),
+    axis: last && ([fmtDate(points[0].t, tr), fmtDate(last.t, tr)] as [string, string]),
     hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString(tr.locale)),
     unit: series.metric.canonical_unit ?? points.find((p) => p.unit)?.unit ?? null,
     live: !isOldReading(last?.t),
@@ -216,12 +220,13 @@ export function FindingCard({ tr = english, group, basis, series, numbersOpen }:
   if (!finding.card) return null; // legacy findings render via EvidenceCard
   const card = currentCard(finding.card);
 
-  const { values, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
+  const { values, axis, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
 
   return (
     <FindingCardView tr={tr}
       card={card}
       values={values}
+      axis={axis}
       hoverLabels={hoverLabels}
       unit={unit}
       live={live}

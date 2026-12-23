@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Finding } from "./api";
-import { findingGroups } from "./findingGroups";
+import { findingGroups, warningsFirst } from "./findingGroups";
 import { pageText } from "./pageText";
 
 const ISTANBUL = { time_zone: "Europe/Istanbul", day_boundary_minutes: 240 };
@@ -233,5 +233,37 @@ describe("a claim counts the days that hold data", () => {
       "They moved together over the last 90 days.",
       "Variaram no mesmo sentido nos últimos 90 dias.",
     ]);
+  });
+});
+
+describe("what a reader sees first", () => {
+  const relation = (id: number, created_at: string): Finding => ({
+    ...reading(id, created_at, 0),
+    finding_type: "correlation",
+    metric: "vital.heart_rate~vital.hrv_sdnn",
+    structured_data: { coefficient: -0.6, period_days: 90, paired_days: 61 },
+    created_at,
+  });
+
+  test("a warning of the last week stands above a newer relationship", () => {
+    const rows = [relation(20, "2026-12-23T10:00:00Z"), reading(1, "2026-12-23T00:40:00Z", 21)];
+    expect(findingGroups(rows, ISTANBUL).map((group) => group.kind)).toEqual(["result", "event"]);
+    expect(warningsFirst(findingGroups(rows, ISTANBUL)).map((group) => group.kind)).toEqual(["event", "result"]);
+  });
+
+  test("a warning older than a week keeps its place by date", () => {
+    const old = reading(1, "2026-12-10T00:40:00Z", 21, { created_at: "2026-12-10T05:00:00Z" });
+    const rows = [relation(20, "2026-12-23T10:00:00Z"), old];
+    expect(warningsFirst(findingGroups(rows, ISTANBUL)).map((group) => group.kind)).toEqual(["result", "event"]);
+  });
+
+  test("the age of an event is that of its newest reading, not of its strongest", () => {
+    const rows = [
+      reading(1, "2026-12-22T00:10:00Z", 21, { created_at: "2026-12-22T05:00:00Z" }),
+      reading(2, "2026-12-23T00:10:00Z", 24, { created_at: "2026-12-23T05:00:00Z" }),
+    ];
+    const [group] = findingGroups(rows, ISTANBUL);
+    expect(group.finding.id).toBe(1);
+    expect(group.storedAt).toBe("2026-12-23T05:00:00Z");
   });
 });

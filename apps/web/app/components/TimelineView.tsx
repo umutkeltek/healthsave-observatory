@@ -135,8 +135,8 @@ function eventsFrom(moments: Moment[], groups: FindingGroup[]): TimelineEvent[] 
     list.push({ kind: "moment", at: moment.start_at, moment });
   }
   for (const group of groups) {
-    if (group.finding.created_at) {
-      list.push({ kind: "finding", at: group.finding.created_at, group });
+    if (group.storedAt) {
+      list.push({ kind: "finding", at: group.storedAt, group });
     }
   }
   list.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
@@ -190,7 +190,7 @@ export function TimelineView({ tr = english,
                   <div>
                     <strong>{userFindingTitle(finding, tr)}</strong>
                     <p className="meta">{claim}</p>
-                    <span className="mono timeline-date">{agoLabel(finding.created_at!, tr)}</span>
+                    <span className="mono timeline-date">{agoLabel(event.at, tr)}</span>
                   </div>
                 </li>
               );

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { UTC_TIME_BASIS } from "../lib/analyticalTime";
-import type { Finding, FindingCard as Card } from "../lib/api";
+import type { Finding, FindingCard as Card, MetricSeries } from "../lib/api";
 import { findingGroups } from "../lib/findingGroups";
 import { EvidenceCard } from "./EvidenceCard";
 import { FindingCard } from "./FindingCard";
@@ -95,4 +95,55 @@ test("with no findings the page says how much data the checks need", () => {
   const html = renderToStaticMarkup(<EvidenceCard findings={[]} />);
   expect(html).toContain("one to three weeks of data");
   expect(html).not.toMatch(/anomal|baseline/i);
+});
+
+describe("what stands under the claim", () => {
+  const series: MetricSeries = {
+    metric: { id: "vital.hrv_sdnn", canonical_unit: "ms" } as MetricSeries["metric"],
+    points: [45, 47, 24, 21].map((value, i) => ({ t: `2026-12-${20 + i}T12:00:00Z`, value }) as MetricSeries["points"][number]),
+  } as MetricSeries;
+
+  test("the chart names the dates it covers", () => {
+    const [group] = findingGroups(ROWS, UTC_TIME_BASIS);
+    const html = visible(renderToStaticMarkup(<FindingCard group={group} basis={UTC_TIME_BASIS} series={series} />));
+    expect(html).toContain("<span>Dec 20</span><span>Dec 23</span>");
+    expect(html).not.toMatch(/baseline|detection window/);
+  });
+
+  test("a missing chart is said in plain words", () => {
+    const [group] = findingGroups(ROWS, UTC_TIME_BASIS);
+    const html = renderToStaticMarkup(<FindingCard group={group} basis={UTC_TIME_BASIS} series={null} />);
+    expect(html).toContain("The chart for these days could not be drawn.");
+    expect(html).not.toContain("Proof series");
+  });
+
+  test("a recovery score has no chart, so none is missing", () => {
+    const row = stored(7, 1, 24);
+    const recovery: Finding = {
+      ...row,
+      finding_type: "recovery_score",
+      metric: "recovery",
+      structured_data: { score: 60, formula_version: 2, input_count: 3, input_total: 5, evidence_level: "partial" },
+      card: { ...row.card!, metric: "recovery", finding_type: "recovery_score", claim: "Recovery score 60" },
+    };
+    const [group] = findingGroups([recovery], UTC_TIME_BASIS);
+    const html = renderToStaticMarkup(<FindingCard group={group} basis={UTC_TIME_BASIS} series={null} />);
+    expect(html).toContain("Recovery score 60");
+    expect(html).not.toContain("could not be drawn");
+  });
+});
+
+test("Today and the timeline date an event by its newest reading", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const rows = [
+    { ...stored(1, 1, 21), created_at: hoursAgo(22) },
+    { ...stored(2, 2, 24), created_at: hoursAgo(1) },
+  ];
+  for (const html of [
+    renderToStaticMarkup(<TodayFindings findings={rows} basis={UTC_TIME_BASIS} />),
+    renderToStaticMarkup(<TimelineView moments={[]} findings={rows} basis={UTC_TIME_BASIS} />),
+  ]) {
+    expect(html).toContain("1h ago");
+    expect(html).not.toContain("22h ago");
+  }
 });

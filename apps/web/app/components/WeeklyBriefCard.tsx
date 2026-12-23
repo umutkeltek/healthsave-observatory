@@ -119,7 +119,7 @@ export function WeeklyBriefCard({ tr = english,
         <p className="empty">
           {narratorOff ? (
             <>
-              {tr("Briefs are off. Your changes still appear in")} <strong>{tr("What changed")}</strong>.{" "}
+              {tr("Briefs are off. Findings work without them.")}{" "}
               <a href="/intelligence">{tr("How to turn briefs on")}</a>.
             </>
           ) : lastRun?.status === "failed" ? (

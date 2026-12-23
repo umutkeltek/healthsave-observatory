@@ -148,7 +148,7 @@ export function scrubValueText(day: ScrubDay, unit: string, tr = english): strin
 }
 
 // The answer line under the ruler, split so only the value is set in ink:
-// "56 ms" + " on Thu, Nov 5 · below your usual 60 to 68".
+// "56 ms" + " on Thu, Nov 5 · below your usual daily range, 60 to 68".
 export function scrubAnswer(
   day: ScrubDay,
   series: Pick<ScrubSeries, "unit" | "usual">, tr = english,
@@ -157,7 +157,7 @@ export function scrubAnswer(
   if (day.exact === null) return { value, rest: tr(" on {0}. The gap stays a gap.", day.label) };
   const usual = series.usual;
   const compared =
-    day.position && usual ? tr(" · {0} your usual {1} to {2}", tr.label(day.position), usual[0], usual[1]) : "";
+    day.position && usual ? tr(" · {0} your usual daily range, {1} to {2}", tr.label(day.position), usual[0], usual[1]) : "";
   return { value, rest: tr(" on {0}{1}{2}", day.label, compared, day.note ? ` · ${day.note}` : "") };
 }
 
