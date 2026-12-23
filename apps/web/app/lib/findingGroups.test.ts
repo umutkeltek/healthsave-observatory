@@ -150,7 +150,7 @@ describe("one warning per event", () => {
 
   test("Portuguese says the same", () => {
     expect(findingGroups(NINE, ISTANBUL, pt)[0].claim).toBe(
-      "Variabilidade da frequência cardíaca: chegou a 21 ms nas noites para 22 e 23 de dez. Sua faixa habitual é de 38 a 55 ms.",
+      "Variabilidade da frequência cardíaca: chegou ao mínimo de 21 ms nas noites para 22 e 23 de dez. Sua faixa habitual é de 38 a 55 ms.",
     );
     expect(findingGroups(NINE.slice(4), ISTANBUL, pt)[0].claim).toBe(
       "Variabilidade da frequência cardíaca: 21 ms na noite para 23 de dez. Sua faixa habitual é de 38 a 55 ms.",
