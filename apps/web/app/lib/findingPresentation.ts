@@ -1,6 +1,7 @@
 import { english } from "./pageText";
 import type { CardEffectSize, Finding, FindingCard } from "./api";
 import { pValueLabel } from "./format";
+import { RECOVERY_SIGNALS, RECOVERY_SIGNALS_NOTE } from "./recoveryState";
 
 export type FindingGroupId = "needs-attention" | "improving" | "watching" | "background";
 
@@ -118,7 +119,8 @@ export function recoveryEvidence(finding: Finding | undefined): RecoveryEvidence
   ) {
     return null;
   }
-  return { score: Math.round(score), inputCount, inputTotal, evidenceLevel };
+  // Stored totals count sleep as a fifth input, which this formula never reads.
+  return { score: Math.round(score), inputCount, inputTotal: RECOVERY_SIGNALS, evidenceLevel };
 }
 
 export function findingGroupId(finding: Finding): FindingGroupId {
@@ -220,10 +222,35 @@ export function groupFindingsForDisplay(findings: Finding[]): FindingDisplayGrou
 const OLD_WARNING_QUESTION =
   /^Does (.+) return toward baseline over the next few days, or is this the start of a new regime\?$/;
 
+const OLD_RECOVERY_LIMITATIONS: Record<string, string[]> = {
+  "sleep_efficiency unavailable": [],
+  "hrv unavailable": ["Heart rate variability was not available for this score."],
+  "resting_heart_rate unavailable": ["Resting heart rate was not available for this score."],
+  "respiratory_rate unavailable": ["Respiratory rate was not available for this score."],
+  "temperature unavailable": ["Temperature was not available for this score."],
+  "Input completeness does not establish clinical validity or calibrated confidence.": [
+    "The score compares you with your own earlier readings. It is not a medical measurement.",
+  ],
+};
+
 // Cards keep the words of the version that stored them. This gives a stored
 // card the words the server writes today; its numbers stay as they are.
 export function currentCard(card: FindingCard): FindingCard {
-  let { current_window: window, limitations, next_question: question } = card;
+  let { current_window: window, coverage, limitations, next_question: question } = card;
+  if (card.finding_type === "recovery_score") {
+    const note = coverage?.note?.replace(/^(\d+) of 5 recovery inputs available$/, `$1 of ${RECOVERY_SIGNALS} signals available`);
+    if (coverage && note) coverage = { ...coverage, note };
+    if (limitations.includes("sleep_efficiency unavailable")) {
+      limitations = [RECOVERY_SIGNALS_NOTE, ...limitations.flatMap((line) => OLD_RECOVERY_LIMITATIONS[line] ?? [line])];
+    }
+    if (question?.prose === "Which input is moving recovery most — sleep, HRV, or resting heart rate?") {
+      question = {
+        ...question,
+        prose:
+          "Which signal moved the score most: heart rate variability, resting heart rate, respiratory rate or temperature?",
+      };
+    }
+  }
   if (card.finding_type === "correlation") {
     // An older version gave the length of the period as the number of days.
     if (window && card.coverage?.days_with_data == null) window = { ...window, n: null };
@@ -240,7 +267,7 @@ export function currentCard(card: FindingCard): FindingCard {
     );
     question = { ...question, prose };
   }
-  return { ...card, current_window: window, limitations, next_question: question };
+  return { ...card, current_window: window, coverage, limitations, next_question: question };
 }
 
 // ── FindingCard presentation (the ONE card grammar) ───────────────────

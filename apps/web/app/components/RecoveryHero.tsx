@@ -1,20 +1,10 @@
 import { english } from "../lib/pageText";
 import Link from "next/link";
+import { RECOVERY_SIGNALS_NOTE, recoveryState } from "../lib/recoveryState";
 import type { RecoveryRecency } from "../lib/todayPresentation";
 import { BaselineRibbon } from "./BaselineRibbon";
 import { BodyDial, type DialTone } from "./BodyDial";
 import { type Contributor, ContributorStack } from "./ContributorStack";
-
-const STATES = [
-  { min: 75, label: "Prime", cls: "state-prime", tone: "good" },
-  { min: 60, label: "Steady", cls: "state-steady", tone: "good" },
-  { min: 45, label: "Caution", cls: "state-caution", tone: "warn" },
-  { min: 0, label: "Suppressed", cls: "state-suppressed", tone: "muted" },
-] as const;
-
-function stateFor(score: number) {
-  return STATES.find((s) => score >= s.min) ?? STATES[STATES.length - 1];
-}
 
 // The lede leads with ONE finding sentence (h1), the rest of the deterministic
 // summary follows as a muted dek. Pure string reshaping — invents nothing.
@@ -75,7 +65,7 @@ export function RecoveryHero({ tr = english,
   unavailable?: boolean;
 } & { tr?: typeof english }) {
   const state =
-    score !== null && recency === "current" ? stateFor(score) : null;
+    score !== null && recency === "current" ? recoveryState(score) : null;
   const tone: DialTone = state ? state.tone : "muted";
   const [headline, dek] = splitSummary(summary);
   const finiteDeltaPct =
@@ -189,10 +179,11 @@ export function RecoveryHero({ tr = english,
           <ContributorStack tr={tr} contributors={contributors} />
         </div>
       )}
-      {dek && (
+      {(dek || score !== null) && (
         <details className="today-recovery-context">
           <summary>{tr("About this reading")}</summary>
-          <p className="hero-lede-dek">{dek}</p>
+          {dek && <p className="hero-lede-dek">{dek}</p>}
+          {score !== null && <p className="hero-lede-dek">{tr.label(RECOVERY_SIGNALS_NOTE)}</p>}
         </details>
       )}
     </section>

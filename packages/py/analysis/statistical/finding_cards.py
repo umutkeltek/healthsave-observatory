@@ -360,12 +360,24 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
     )
 
 
+# What the score uses today, in the order the mapping reads it (``recovery.py``).
+# Sleep has a published weight but never reaches the score.
+RECOVERY_SIGNAL_NAMES: dict[str, str] = {
+    "hrv": "heart rate variability",
+    "resting_heart_rate": "resting heart rate",
+    "respiratory_rate": "respiratory rate",
+    "temperature": "temperature",
+}
+
+
 def _recovery_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None:
     score = _num(sd.get("score"))
     input_count = sd.get("input_count")
     input_total = sd.get("input_total")
     formula_version = sd.get("formula_version")
     missing = sd.get("missing_inputs") or []
+    names = list(RECOVERY_SIGNAL_NAMES.values())
+    signals = f"{', '.join(names[:-1])} or {names[-1]}"
     if (
         score is None
         or not isinstance(input_count, int)
@@ -382,14 +394,20 @@ def _recovery_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None
         coverage=Coverage(
             is_sufficient=True,
             observation_count=input_count,
-            note=f"{input_count} of {input_total} recovery inputs available",
+            note=f"{input_count} of {len(names)} signals available",
         ),
         confidence=None,
-        limitations=[f"{name} unavailable" for name in missing if isinstance(name, str)]
-        + ["Input completeness does not establish clinical validity or calibrated confidence."],
-        next_question=NextQuestion(
-            prose="Which input is moving recovery most — sleep, HRV, or resting heart rate?"
-        ),
+        limitations=[
+            f"The score uses {signals.replace(' or ', ' and ')}. Sleep is not part of it.",
+            *(
+                f"{name.capitalize()} was not available for this score."
+                for key, name in RECOVERY_SIGNAL_NAMES.items()
+                if key in missing
+            ),
+            "The score compares you with your own earlier readings. "
+            "It is not a medical measurement.",
+        ],
+        next_question=NextQuestion(prose=f"Which signal moved the score most: {signals}?"),
     )
 
 
@@ -494,6 +512,7 @@ def build_card(
 
 
 __all__ = [
+    "RECOVERY_SIGNAL_NAMES",
     "build_card",
     "metric_name",
     "metric_unit",

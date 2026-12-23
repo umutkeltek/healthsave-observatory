@@ -89,7 +89,7 @@ describe("finding presentation", () => {
           },
         }),
       ),
-    ).toEqual({ score: 68, inputCount: 3, inputTotal: 5, evidenceLevel: "partial" });
+    ).toEqual({ score: 68, inputCount: 3, inputTotal: 4, evidenceLevel: "partial" });
 
     expect(
       recoveryEvidence(
@@ -260,6 +260,33 @@ describe("finding card presentation", () => {
       }),
     );
     expect(findingCardChips(shown).map(({ label, value }) => [label, value])).toEqual([["days with data", "61"]]);
+  });
+
+  test("a recovery card stored by an older version says in words what it used", () => {
+    const shown = currentCard(
+      card({
+        claim: "Recovery score 80",
+        metric: "recovery",
+        finding_type: "recovery_score",
+        coverage: { is_sufficient: true, observation_count: 3, days_with_data: null, days_until_sufficient: null, note: "3 of 5 recovery inputs available" },
+        limitations: [
+          "temperature unavailable",
+          "sleep_efficiency unavailable",
+          "Input completeness does not establish clinical validity or calibrated confidence.",
+        ],
+        next_question: { prose: "Which input is moving recovery most — sleep, HRV, or resting heart rate?", experiment_candidate: null },
+      }),
+    );
+    expect(shown.coverage?.note).toBe("3 of 4 signals available");
+    expect(shown.limitations).toEqual([
+      "The score uses heart rate variability, resting heart rate, respiratory rate and temperature. Sleep is not part of it.",
+      "Temperature was not available for this score.",
+      "The score compares you with your own earlier readings. It is not a medical measurement.",
+    ]);
+    expect(shown.next_question?.prose).toBe(
+      "Which signal moved the score most: heart rate variability, resting heart rate, respiratory rate or temperature?",
+    );
+    expect(currentCard(shown)).toEqual(shown);
   });
 
   test("a correlation-pair metric is not plottable as one series", () => {

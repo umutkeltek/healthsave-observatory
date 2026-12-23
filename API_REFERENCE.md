@@ -496,14 +496,18 @@ The "honest accounting" surface: how much the app sent vs what was accepted/inse
 ```json
 // GET /api/v2/insights/findings
 { "findings": [ { "id": 1, "finding_type": "recovery_score", "metric": "recovery", "severity": "info",
-    "structured_data": { "score": 71, "method": "v1",
-      "contributors": { "sleep_efficiency": 0.92, "hrv_vs_baseline_pct": 4.0,
-                        "rhr_vs_baseline_pct": -2.0, "temperature_deviation_c": 0.1,
-                        "respiratory_rate_vs_baseline_pct": 0.0 },
-      "missing_inputs": [], "signals_available": ["hrv", "rhr", "sleep"] },
+    "structured_data": { "score": 71, "method": "supplement_v2_available_weight", "formula_version": 2,
+      "signals_available": ["hrv", "resting_heart_rate", "respiratory_rate"],
+      "missing_inputs": ["temperature", "sleep_efficiency"],
+      "input_count": 3, "input_total": 5, "available_weight": 0.65, "evidence_level": "partial",
+      "contributors": { "hrv_vs_baseline_pct": 4.0, "rhr_vs_baseline_pct": -2.0,
+                        "respiratory_rate_vs_baseline_pct": 0.0, "temperature_deviation_c": null,
+                        "sleep_efficiency": null } },
     "created_at": "2026-06-08T07:05:00Z" } ],
   "count": 1 }
 ```
+
+The recovery score uses heart rate variability, resting heart rate, respiratory rate and temperature, and needs three of the four. Sleep is not part of it: `sleep_efficiency` is always `null` and always listed in `missing_inputs`.
 
 ---
 

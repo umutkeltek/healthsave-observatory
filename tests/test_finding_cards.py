@@ -143,10 +143,32 @@ def test_recovery_card_exposes_evidence_completeness_and_missing_inputs():
     assert card is not None
     assert card.claim == "Recovery score 63"
     assert card.coverage.observation_count == 3
-    assert card.coverage.note == "3 of 5 recovery inputs available"
+    assert card.coverage.note == "3 of 4 signals available"
     assert card.confidence is None  # coverage remains in its own field
-    assert "temperature unavailable" in card.limitations
-    assert "sleep_efficiency unavailable" in card.limitations
+    assert card.limitations == [
+        "The score uses heart rate variability, resting heart rate, respiratory rate and "
+        "temperature. Sleep is not part of it.",
+        "Temperature was not available for this score.",
+        "The score compares you with your own earlier readings. It is not a medical measurement.",
+    ]
+    assert "sleep" not in card.next_question.prose.lower()
+
+
+def test_recovery_card_says_which_signals_the_score_uses_as_the_code_does():
+    from analysis.statistical.finding_cards import RECOVERY_SIGNAL_NAMES
+    from analysis.statistical.recovery import recovery_finding_data
+
+    full = {
+        "vital.hrv_sdnn": {"delta_pct_vs_baseline": 1.0},
+        "vital.resting_heart_rate": {"delta_pct_vs_baseline": 1.0},
+        "vital.respiratory_rate": {"delta_pct_vs_baseline": 1.0},
+        "vital.wrist_temperature_deviation": {"avg": 0.1},
+    }
+    sd = recovery_finding_data(full)
+    assert list(RECOVERY_SIGNAL_NAMES) == sd["signals_available"]
+    card = build_card("recovery_score", "recovery", sd, "info")
+    assert card.coverage.note == "4 of 4 signals available"
+    assert not any("not available" in line or "_" in line for line in card.limitations)
 
 
 def test_recovery_card_suppresses_legacy_or_thin_scores():

@@ -27,6 +27,7 @@ import {
   safeStreams,
 } from "../../lib/load";
 import { recoveryEvidence } from "../../lib/findingPresentation";
+import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
 import { TodayTrend } from "../TodayTrend";
 import { friendlyName } from "../../lib/provenance";
@@ -94,7 +95,7 @@ function changeCount(findings: Finding[] | null): number {
   return findings?.filter((finding) => finding.finding_type !== "recovery_score").length ?? 0;
 }
 
-function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null, tr = english): string {
+export function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null, tr = english): string {
   const ready = readyMetricCount(readiness);
   const changes = changeCount(findings);
   const readyLine = ready > 0 ? tr("{0} signals have enough history.", ready) : tr("Your baseline is still building.");
@@ -102,15 +103,16 @@ function todaySummary(score: number | null, findings: Finding[] | null, readines
   if (score === null) {
     return tr("Recovery is still building. {0}", readyLine);
   }
-  if (score >= 60) {
-    return changes > 0
-      ? tr("You look steady. The findings below show what changed. {0}", readyLine)
-      : tr("You look steady. No major changes need attention. {0}", readyLine);
+  switch (recoveryState(score).label) {
+    case "Steady":
+      return changes > 0
+        ? tr("You look steady. The findings below show what changed. {0}", readyLine)
+        : tr("You look steady. No major changes need attention. {0}", readyLine);
+    case "Worth watching":
+      return tr("Some signals are worth watching today. Start with the first change below. {0}", readyLine);
+    default:
+      return tr("Recovery is low today. The signal bars show what pulled it down. {0}", readyLine);
   }
-  if (score >= 45) {
-    return tr("Some signals are worth watching today. Start with the first change below. {0}", readyLine);
-  }
-  return tr("Recovery is low today. Focus on rest, sleep, and heart-rate signals first. {0}", readyLine);
 }
 
 // The Today vault's posture. A privacy read that failed is "unknown": it never

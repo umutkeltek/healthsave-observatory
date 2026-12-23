@@ -1376,11 +1376,6 @@ html {
   margin-bottom: 9px;
   white-space: nowrap;
 }
-.state-prime {
-  color: var(--up);
-  background: rgba(56, 217, 150, 0.12);
-  border: 1px solid rgba(56, 217, 150, 0.3);
-}
 .state-steady {
   color: var(--signal);
   background: var(--signal-weak);
