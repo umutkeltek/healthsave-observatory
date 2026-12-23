@@ -130,9 +130,9 @@ print_web_password() {
 }
 
 print_pairing_block() {
-    # print_pairing_block <server_url> <api_key> - what the HealthSave app needs,
-    # plus a scannable code when qrencode is installed. Prints the full key, so
-    # only call it from commands that exist to show it (setup, pair).
+    # print_pairing_block <server_url> <api_key> [participant] - what the
+    # HealthSave app needs, plus a scannable code. Prints the full key, so only
+    # call it from commands that exist to show it (setup, pair).
     local server_url="$1"
     local api_key="$2"
     echo "  HealthSave app → Settings → Server Sync"
@@ -142,13 +142,56 @@ print_pairing_block() {
     else
         log_warn "No API key is set: anyone who can reach this server can read and write your health data. Run '${CLI} pair --new-key'."
     fi
-    if command -v qrencode >/dev/null 2>&1; then
-        echo
-        echo "  Or scan with the iPhone Camera to fill both (needs a HealthSave version with QR pairing):"
-        qrencode -t ANSIUTF8 -m 2 "$(build_pairing_url "$server_url" "$api_key")"
+    local code
+    code="$(draw_pairing_code "$(build_pairing_url "$server_url" "$api_key")" || true)"
+    echo
+    if [ -n "$code" ]; then
+        echo "  Or scan this with the iPhone Camera. It opens HealthSave with both filled in."
+        printf '%s\n' "$code"
+    elif [ "${3:-}" != "participant" ] && web_is_open; then
+        echo "  To scan a code instead, sign in at $(web_url)/settings/pair on another screen."
     else
-        log_info "Install qrencode for a scannable pairing code (brew install qrencode, or apt install qrencode)."
+        echo "  Type the two values into the app. To scan a code instead, start the dashboard"
+        echo "  with '${CLI} up' or install qrencode, then run this again."
     fi
+}
+
+draw_pairing_code() {
+    # draw_pairing_code <payload> - a code for the terminal, or nothing. The payload
+    # holds the API key, so it travels over stdin: arguments are in the process list.
+    if command -v qrencode >/dev/null 2>&1; then
+        printf '%s' "$1" | qrencode -t ANSIUTF8 -m 2 2>/dev/null && return 0
+    fi
+    command -v docker >/dev/null 2>&1 || return 1
+    running_services | grep -qx web || return 1
+    printf '%s' "$1" | run_with_timeout 15 docker compose exec -T web node -e "$(pairing_code_js)" 2>/dev/null
+}
+
+pairing_code_js() {
+    # Runs in the dashboard container, with the QR library that npm itself brings in
+    # the Node image. Two modules per character, dark on white whatever the theme.
+    cat <<'JS'
+const payload = require("fs").readFileSync(0, "utf8");
+const library = "/usr/local/lib/node_modules/npm/node_modules/qrcode-terminal/vendor/QRCode";
+const QRCode = require(library);
+const levels = require(library + "/QRErrorCorrectLevel");
+const code = new QRCode(-1, levels.L);
+code.addData(payload);
+code.make();
+const size = code.getModuleCount();
+const edge = 4;
+const dark = (row, column) =>
+  row >= 0 && column >= 0 && row < size && column < size && code.modules[row][column];
+for (let row = -edge; row < size + edge; row += 2) {
+  let line = "";
+  for (let column = -edge; column < size + edge; column++) {
+    const top = dark(row, column);
+    const bottom = dark(row + 1, column);
+    line += top ? (bottom ? "\u2588" : "\u2580") : bottom ? "\u2584" : " ";
+  }
+  console.log("\u001b[38;5;16m\u001b[48;5;231m" + line + "\u001b[0m");
+}
+JS
 }
 
 default_server_url() {

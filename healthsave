@@ -200,8 +200,8 @@ print_pair_usage() {
 HealthSave pair
 
 Shows what the HealthSave app needs to connect: the server URL, the API key, and
-a QR code you can scan with the iPhone Camera (when qrencode is installed). Also
-shows the web dashboard sign-in password when one is set.
+a QR code you can scan with the iPhone Camera. Also shows the address of the web
+dashboard and its sign-in password when one is set.
 
 Usage:
   healthsave pair
@@ -1686,7 +1686,7 @@ cmd_participants_add() {
     echo
     if [ "$scope" = "ingest" ]; then
         echo "  For ${stored_label}'s phone. Shown once; only its hash is stored."
-        print_pairing_block "$server_url" "$key"
+        print_pairing_block "$server_url" "$key" participant
     else
         echo "  Read-only key for ${stored_label}'s own tools. Shown once; only its hash is stored."
         echo "    Server URL:  ${server_url}"
