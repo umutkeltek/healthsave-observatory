@@ -62,12 +62,16 @@ export function DayScrub({
   children: ReactNode;
 }) {
   const last = series.days.length - 1;
-  const [index, setIndex] = useState(series.initial);
+  // The picked day is kept as a date: the days move at midnight and when the
+  // time zone changes. With none picked, the newest reading is shown.
+  const [picked, setPicked] = useState<string | null>(null);
+  const kept = picked === null ? -1 : series.days.findIndex((day) => day.date === picked);
+  const index = kept < 0 ? series.initial : kept;
   const [dragging, setDragging] = useState(false);
   const ruler = useRef<HTMLDivElement>(null);
   const select = useCallback(
-    (next: number) => setIndex(Math.min(last, Math.max(0, Math.round(next)))),
-    [last],
+    (next: number) => setPicked(series.days[Math.min(last, Math.max(0, Math.round(next)))]?.date ?? null),
+    [series, last],
   );
   return (
     <ScrubContext.Provider
