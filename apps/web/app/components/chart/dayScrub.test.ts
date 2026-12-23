@@ -133,9 +133,14 @@ describe("day ruler series", () => {
     expect(week.days.map((day) => day.tick)).toEqual(["Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"]);
   });
 
+  test("two weeks of days are needed before a range is called usual", () => {
+    expect(usualBand(Array(13).fill(60))).toBeNull();
+    expect(usualBand([...Array(13).fill(60), NaN])).toBeNull();
+    expect(usualBand(Array(14).fill(60))).toEqual([60, 60]);
+  });
+
   test("usual range is the middle half, and the handle shortens big numbers", () => {
-    expect(usualBand([1, 2, 3, 4, 5])).toEqual([2, 4]);
-    expect(usualBand([7])).toBeNull();
+    expect(usualBand(Array.from({ length: 17 }, (_, i) => i))).toEqual([4, 12]);
     expect(compactValue(8_357, "8,357")).toBe("8.4k");
     expect(compactValue(12_400, "12,400")).toBe("12k");
     expect(compactValue(53.7, "53.7")).toBe("53.7");

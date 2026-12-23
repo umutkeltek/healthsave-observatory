@@ -139,7 +139,7 @@ async function StepsTimeline() {
             values={[]}
             scrub={steps}
             height={132}
-            ariaLabel={tr("Steps for each of the last 30 days, with your usual range as a band")}
+            ariaLabel={steps.usual ? tr("Steps for each of the last 30 days, with your usual range as a band") : tr("Steps for each of the last 30 days")}
           />
           <DayRuler label={tr("Steps, day")} />
           <ScrubAnswer />

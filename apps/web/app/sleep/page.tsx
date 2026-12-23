@@ -233,7 +233,7 @@ export default async function SleepPage() {
                 values={[]}
                 scrub={nightly}
                 height={132}
-                ariaLabel={tr("Sleep duration for each of the last 30 nights, with your usual range as a band")}
+                ariaLabel={nightly.usual ? tr("Sleep duration for each of the last 30 nights, with your usual range as a band") : tr("Sleep duration for each of the last 30 nights")}
               />
               <DayRuler label={tr("Sleep duration, night")} />
               <ScrubAnswer />

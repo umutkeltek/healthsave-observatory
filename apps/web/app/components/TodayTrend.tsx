@@ -50,7 +50,7 @@ export function TodayTrend({
       ? buildScrubSeries({
           dates: calendarDays(option.today, range),
           readings: days,
-          band: usualBand(days.map((day) => day.value)),
+          band: usualBand(trendWindow(option.days, 30, option.today).map((day) => day.value)),
           unit: sleepMinutes ? "" : tr.label(option.unit ?? ""),
           format: bareValue,
           incompleteLatest: dailyTotal,
@@ -108,7 +108,11 @@ export function TodayTrend({
               values={[]}
               scrub={series}
               height={150}
-              ariaLabel={tr("{0}: {1} over {2} days, with your usual range as a band", tr.label(option.title), description.toLowerCase(), range)}
+              ariaLabel={
+                series.usual
+                  ? tr("{0}: {1} over {2} days, with your usual range as a band", tr.label(option.title), description.toLowerCase(), range)
+                  : tr("{0}: {1} over {2} days", tr.label(option.title), description.toLowerCase(), range)
+              }
             />
           </div>
         ) : (
@@ -171,7 +175,7 @@ export function TodayTrend({
               <caption>
                 {tr.label(option.title)} · {description.toLowerCase()} · {option.dayLabel}.
                 {series?.usual
-                  ? tr(" Your usual range, {0} to {1}{2}, is the middle half of these days.", series.usual[0], series.usual[1], series.unit ? ` ${series.unit}` : "")
+                  ? tr(" Your usual range, {0} to {1}{2}, is the middle half of your last 30 days.", series.usual[0], series.usual[1], series.unit ? ` ${series.unit}` : "")
                   : ""}
                 {dailyTotal ? tr(" The latest day may be incomplete.") : ""}
               </caption>

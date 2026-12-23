@@ -29,7 +29,7 @@ export type ScrubDay = {
 export type ScrubSeries = {
   days: ScrubDay[];
   unit: string; // "" when the value carries its own unit (sleep "7h 4m")
-  band: [number, number] | null; // usual range, P25 to P75 of the days shown
+  band: [number, number] | null; // usual range, null while there are too few days
   usual: [string, string] | null; // the same range, formatted
   initial: number; // the latest day with a reading
 };
@@ -44,11 +44,14 @@ export function calendarDays(today: string, count: number): string[] {
   );
 }
 
-// Your usual range: the middle half (P25 to P75) of the days shown. The same
-// quantile BaselineRibbon draws as its band.
+// Fewer days than this say nothing about what is usual for a person.
+const USUAL_BAND_MIN_DAYS = 14;
+
+// Your usual range: the middle half (P25 to P75) of the last 30 days, or null
+// while there are too few of them.
 export function usualBand(values: number[]): [number, number] | null {
   const finite = values.filter(Number.isFinite);
-  if (finite.length < 2) return null;
+  if (finite.length < USUAL_BAND_MIN_DAYS) return null;
   const sorted = [...finite].sort((a, b) => a - b);
   return [quantile(sorted, 0.25), quantile(sorted, 0.75)];
 }
