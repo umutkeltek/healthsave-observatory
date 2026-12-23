@@ -4,6 +4,7 @@ import type { Finding, FindingCard } from "./api";
 import {
   cardMetricIsPlottable,
   confidenceTone,
+  currentCard,
   effectSizeText,
   findingCardChips,
   groupFindingsForDisplay,
@@ -232,6 +233,33 @@ describe("finding card presentation", () => {
     expect(chip(-1.7, null)).toBe("-1.7%");
     expect(chip(4.2, null)).toBe("+4.2%");
     expect(chip(0, null)).toBe("0%");
+  });
+
+  test("an old relationship card loses its false day count and its non-question", () => {
+    const rationale = "Both metrics are behaviors you control directly, so there's no independent outcome to measure the change against.";
+    const old = card({
+      metric: "activity.steps~activity.active_energy",
+      finding_type: "correlation",
+      current_window: { label: "last 90 days", start: null, end: null, n: 90 },
+      limitations: ["correlation is not causation"],
+      next_question: { prose: rationale, experiment_candidate: null },
+    });
+    const shown = currentCard(old);
+    expect(findingCardChips(shown)).toEqual([]);
+    expect(shown.next_question).toBeNull();
+    expect(shown.limitations).toEqual(["correlation is not causation", rationale]);
+  });
+
+  test("the days with data are a number of their own", () => {
+    const shown = currentCard(
+      card({
+        metric: "activity.steps~activity.active_energy",
+        finding_type: "correlation",
+        current_window: { label: "last 90 days", start: null, end: null, n: 61 },
+        coverage: { is_sufficient: null, observation_count: null, days_with_data: 61, days_until_sufficient: null, note: null },
+      }),
+    );
+    expect(findingCardChips(shown).map(({ label, value }) => [label, value])).toEqual([["days with data", "61"]]);
   });
 
   test("a correlation-pair metric is not plottable as one series", () => {

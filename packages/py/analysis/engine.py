@@ -39,6 +39,8 @@ from .statistical.finding_cards import (
     build_card,
     metric_name,
     metric_unit,
+    moved_phrase,
+    period_phrase,
     reading_and_usual_range,
 )
 from .statistical.recovery import RECOVERY_INPUT_METRICS, recovery_finding_data
@@ -885,9 +887,10 @@ def _format_trends_for_prompt(trends: list[Any]) -> str:
     for trend in trends:
         data = trend.structured_data
         metric = trend.metric or data.get("metric")
-        line = f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
-        if data.get("period_days"):
-            line += f" over the last {data.get('period_days')} days"
+        line = (
+            f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
+            f"{period_phrase(data)}"
+        )
         details = []
         slope = data.get("slope")
         if isinstance(slope, int | float):
@@ -909,17 +912,12 @@ def _format_correlations_for_prompt(correlations: list[Any]) -> str:
         coefficient = data.get("coefficient")
         if not isinstance(coefficient, int | float):
             continue
-        together = "inversely" if coefficient < 0 else "together"
-        line = (
+        method = f"{data.get('method')} " if data.get("method") else ""
+        lines.append(
             f"- {metric_name(data.get('metric_a'), start=True)} and "
-            f"{metric_name(data.get('metric_b'))}: moved {together}, "
-            f"correlation {coefficient:.2f}"
+            f"{metric_name(data.get('metric_b'))}: {moved_phrase(coefficient)}"
+            f"{period_phrase(data)} ({method}correlation {coefficient:.2f})"
         )
-        if data.get("method"):
-            line += f" ({data.get('method')})"
-        if data.get("period_days"):
-            line += f" over {data.get('period_days')} days"
-        lines.append(line)
     return "\n".join(lines) if lines else "no notable correlations detected"
 
 

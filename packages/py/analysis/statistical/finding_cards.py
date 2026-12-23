@@ -18,8 +18,8 @@ Field provenance (all deterministic, from existing math):
 * coverage             → the ``gates.py`` sufficiency thresholds the finding cleared.
 * confounders          → the detectors' context suppressions (post-workout HRV
   downgrade, etc.).
-* next_question        → rule-generated per type; correlations additionally carry
-  a promotable :class:`ExperimentCandidateRef` via the readiness classifier.
+* next_question        → rule-generated per type; a correlation has one only when
+  the readiness classifier finds a promotable :class:`ExperimentCandidateRef`.
 """
 
 from __future__ import annotations
@@ -145,6 +145,28 @@ def reading_and_usual_range(
     )
 
 
+def period_phrase(sd: dict[str, Any]) -> str:
+    """``, on 61 days with data in the last 90``; the period alone when an older
+    row does not say how many of its days held data."""
+    period, days = sd.get("period_days"), sd.get("days_with_data")
+    if not period:
+        return ""
+    if not isinstance(days, int):
+        return f" over the last {period} days"
+    return f", on {days} days with data in the last {period}"
+
+
+def moved_phrase(coefficient: float) -> str:
+    return "moved in opposite directions" if coefficient < 0 else "moved together"
+
+
+def _days_coverage(sd: dict[str, Any], **fields: Any) -> Coverage | None:
+    days = sd.get("days_with_data")
+    if isinstance(days, int):
+        fields["days_with_data"] = days
+    return Coverage(**fields) if fields else None
+
+
 def _amount(value: float) -> str:
     """``8357.0`` → ``8,357``; ``73.24`` → ``73.2``."""
     return f"{value:,.0f}" if abs(value) >= 100 else f"{value:.1f}"
@@ -248,22 +270,16 @@ def _trend_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None:
     period_days = sd.get("period_days")
     p_value = _num(sd.get("p_value"))
 
-    claim = (
-        f"{_name(metric, start=True)} is trending {direction or 'flat'} "
-        f"over the last {period_days} days"
-    )
+    claim = f"{_name(metric, start=True)} is trending {direction or 'flat'}{period_phrase(sd)}"
     req = MINIMUM_DATA_REQUIREMENTS["trend_analysis"]
     return FindingCard(
         claim=claim,
         metric=metric,
         finding_type="trend",
-        # The Trend model carries only the regression *span* (period_days), not
-        # the count of observations the fit ran on — a 30-day span may hold ~21
-        # points. Reporting the span as ``n`` would overstate coverage, so ``n``
-        # is left null and the span lives in the label only.
-        current_window=WindowRef(label=f"last {period_days} days"),
+        current_window=WindowRef(label=f"last {period_days} days", n=sd.get("days_with_data")),
         effect_size=EffectSize(value=slope, kind="slope_per_day", p_value=p_value),
-        coverage=Coverage(
+        coverage=_days_coverage(
+            sd,
             is_sufficient=True,
             note=(
                 f"cleared ≥{int(req['min_observations'])} observations over "
@@ -293,13 +309,14 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
         return None
     period_days = sd.get("period_days")
     p_value = _num(sd.get("p_value"))
-    together = "inversely" if coefficient < 0 else "together"
 
     claim = (
-        f"{_name(metric_a, start=True)} and {_name(metric_b)} moved {together} "
-        f"(ρ={coefficient:.2f}) over {period_days} days"
+        f"{_name(metric_a, start=True)} and {_name(metric_b)} "
+        f"{moved_phrase(coefficient)}{period_phrase(sd)}"
     )
 
+    next_q = None
+    no_experiment = []
     verdict = readiness.classify_candidate(metric_a, metric_b)
     if verdict.verdict == readiness.TESTABLE:
         next_q = NextQuestion(
@@ -315,7 +332,7 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
             ),
         )
     else:
-        next_q = NextQuestion(prose=verdict.rationale)
+        no_experiment = [verdict.rationale]
 
     return FindingCard(
         claim=claim,
@@ -323,8 +340,9 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
         finding_type="correlation",
         current_window=WindowRef(
             label=f"last {period_days} days",
-            n=int(period_days) if isinstance(period_days, int) else None,
+            n=sd.get("days_with_data"),
         ),
+        coverage=_days_coverage(sd),
         effect_size=EffectSize(
             value=coefficient,
             kind="spearman_rho",
@@ -336,6 +354,7 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
             "correlation is not causation; same-day alignment only (no lag modeled yet)",
             "Exploratory p-value; repeated tests and serial dependence are not accounted for. "
             "Medical significance is not assessed.",
+            *no_experiment,
         ],
         next_question=next_q,
     )
@@ -474,4 +493,11 @@ def build_card(
     return builder(metric, sd, severity)
 
 
-__all__ = ["build_card", "metric_name", "metric_unit", "reading_and_usual_range"]
+__all__ = [
+    "build_card",
+    "metric_name",
+    "metric_unit",
+    "moved_phrase",
+    "period_phrase",
+    "reading_and_usual_range",
+]

@@ -60,6 +60,21 @@ async def test_analyze_uses_injected_daily_value_fetcher_without_session():
 
 
 @pytest.mark.asyncio
+async def test_a_trend_counts_the_days_that_hold_a_value():
+    rows = _daily_rows(
+        start=date(2026, 3, 1),
+        values=[60.0 + (index * 0.5) for index in range(30)],
+    )
+    rows = [row for index, row in enumerate(rows) if index not in (3, 9)]
+    rows[5].value = None
+
+    trend = await TrendAnalyzer(_DailyValueFetcher([rows])).analyze("heart_rate", days=30)
+
+    assert trend is not None
+    assert (trend.days_with_data, trend.period_days) == (27, 30)
+
+
+@pytest.mark.asyncio
 async def test_analyze_detects_significant_upward_heart_rate_trend():
     rows = _daily_rows(
         start=date(2026, 3, 1),

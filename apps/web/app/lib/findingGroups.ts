@@ -182,7 +182,11 @@ function eventClaim(event: EventDay[], tr: PageText): string {
 }
 
 function resultClaim(finding: Finding, tr: PageText): string {
-  const stored = finding.card?.claim ?? finding.structured_data?.claim;
+  const data = finding.structured_data ?? {};
+  // The title names the signals already, so these two say only what happened.
+  if (finding.finding_type === "trend" && data.direction) return userFindingSummary(finding, tr);
+  if (finding.finding_type === "correlation" && data.coefficient != null) return userFindingSummary(finding, tr);
+  const stored = finding.card?.claim ?? data.claim;
   return typeof stored === "string" ? tr.report(stored) : userFindingSummary(finding, tr);
 }
 

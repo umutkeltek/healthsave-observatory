@@ -143,19 +143,32 @@ export function findingGroupId(finding: Finding): FindingGroupId {
   return "background";
 }
 
+// The days that hold data, not only the length of the period. Rows stored by
+// an older version do not say how many there were.
+function periodPhrase(data: Record<string, unknown>, tr = english): string {
+  const period = numberValue(data.period_days);
+  const days = numberValue(data.days_with_data);
+  if (period === null) return "";
+  return days === null
+    ? tr(" over the last {0} days", period)
+    : tr(", on {0} days with data in the last {1}", days, period);
+}
+
 export function userFindingSummary(finding: Finding, tr = english): string {
   const data = finding.structured_data ?? {};
   const type = finding.finding_type ?? "";
 
-  if (type === "trend") {
-    const direction = textValue(data.direction);
-    const days = numberValue(data.period_days);
-    return tr("{0} movement{1}.", direction === "down" ? tr("Downward") : tr("Upward"), days ? tr(" over {0} days", Math.round(days)) : "");
+  const direction = textValue(data.direction);
+  const coefficient = numberValue(data.coefficient);
+  if (type === "trend" && direction) {
+    return tr("{0}{1}.", direction === "down" ? tr("Went down") : tr("Went up"), periodPhrase(data, tr));
   }
-
-  if (type === "correlation") {
-    const coefficient = numberValue(data.coefficient);
-    return tr("Moves with another signal{0}.", coefficient !== null ? `, r=${tr.decimal(coefficient.toFixed(2))}` : "");
+  if (type === "correlation" && coefficient !== null) {
+    return tr(
+      "{0}{1}.",
+      coefficient < 0 ? tr("They moved in opposite directions") : tr("They moved together"),
+      periodPhrase(data, tr),
+    );
   }
 
   if (type === "recovery_score") {
@@ -210,13 +223,24 @@ const OLD_WARNING_QUESTION =
 // Cards keep the words of the version that stored them. This gives a stored
 // card the words the server writes today; its numbers stay as they are.
 export function currentCard(card: FindingCard): FindingCard {
-  const question = card.next_question;
-  if (!question) return card;
-  const prose = question.prose.replace(
-    OLD_WARNING_QUESTION,
-    "Does $1 return to your usual range over the next few days?",
-  );
-  return { ...card, next_question: { ...question, prose } };
+  let { current_window: window, limitations, next_question: question } = card;
+  if (card.finding_type === "correlation") {
+    // An older version gave the length of the period as the number of days.
+    if (window && card.coverage?.days_with_data == null) window = { ...window, n: null };
+    // It also asked "next question" with the reason why there is no test to run.
+    if (question && !question.experiment_candidate) {
+      limitations = [...limitations, question.prose];
+      question = null;
+    }
+  }
+  if (question) {
+    const prose = question.prose.replace(
+      OLD_WARNING_QUESTION,
+      "Does $1 return to your usual range over the next few days?",
+    );
+    question = { ...question, prose };
+  }
+  return { ...card, current_window: window, limitations, next_question: question };
 }
 
 // ── FindingCard presentation (the ONE card grammar) ───────────────────
@@ -318,7 +342,10 @@ export function findingCardChips(card: FindingCard, tr = english): CardChip[] {
     }
   }
 
-  if (card.current_window?.n != null) {
+  const days = card.coverage?.days_with_data;
+  if (days != null) {
+    chips.push({ key: "days", label: "days with data", value: String(days), tone: "neutral" });
+  } else if (card.current_window?.n != null) {
     chips.push({
       key: "n",
       label: "window",

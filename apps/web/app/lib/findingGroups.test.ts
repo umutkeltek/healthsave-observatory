@@ -201,3 +201,37 @@ describe("one card per result, however often it was refreshed", () => {
     ]);
   });
 });
+
+describe("a claim counts the days that hold data", () => {
+  const claim = (overrides: Partial<Finding>, tr = pt) =>
+    [undefined, tr].map((text) => findingGroups([result(1, "2026-12-23T10:00:00Z", overrides)], ISTANBUL, text)[0].claim);
+
+  test("a relationship says how it moved and on how many days", () => {
+    expect(claim({ structured_data: { coefficient: 0.88, period_days: 90, days_with_data: 61 } })).toEqual([
+      "They moved together, on 61 days with data in the last 90.",
+      "Variaram no mesmo sentido, em 61 dias com dados nos últimos 90.",
+    ]);
+    expect(claim({ structured_data: { coefficient: -0.7, period_days: 90, days_with_data: 61 } })).toEqual([
+      "They moved in opposite directions, on 61 days with data in the last 90.",
+      "Variaram em sentidos opostos, em 61 dias com dados nos últimos 90.",
+    ]);
+  });
+
+  test("a trend says its direction and on how many days", () => {
+    expect(
+      claim({ finding_type: "trend", metric: "hrv", structured_data: { direction: "down", period_days: 30, days_with_data: 28 } }),
+    ).toEqual(["Went down, on 28 days with data in the last 30.", "Em queda, em 28 dias com dados nos últimos 30."]);
+  });
+
+  test("a row stored without the count names only the period, in the same words", () => {
+    const stored = {
+      claim: "Steps and active energy moved together (ρ=0.88) over 90 days",
+      metric: "activity.steps~activity.active_energy",
+      finding_type: "correlation",
+    } as Finding["card"];
+    expect(claim({ card: stored, structured_data: { coefficient: 0.88, period_days: 90 } })).toEqual([
+      "They moved together over the last 90 days.",
+      "Variaram no mesmo sentido nos últimos 90 dias.",
+    ]);
+  });
+});

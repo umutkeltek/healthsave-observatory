@@ -34,8 +34,6 @@ const reportTemplates = [
   "{0} was below your usual range.",
   "{0} was above your usual range.",
   "Does {0} return to your usual range over the next few days?",
-  "{0} is trending {1} over the last {2} days",
-  "{0} and {1} moved {2} (ρ={3}) over {4} days",
   "Is this {0} trend tied to a recent change worth pinning on your timeline?",
   "last {0} days",
 ] satisfies Message[];

@@ -1017,6 +1017,8 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
                 "direction": "down",
                 "slope": -0.5,
                 "p_value": 0.01,
+                "period_days": 30,
+                "days_with_data": 28,
             },
             created_at=datetime(2026, 5, 1),
         )
@@ -1031,6 +1033,8 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
                 "metric_b": "vital.resting_heart_rate",
                 "coefficient": -0.8,
                 "method": "spearman",
+                "period_days": 90,
+                "days_with_data": 61,
             },
             created_at=datetime(2026, 5, 1),
         )
@@ -1053,8 +1057,11 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
     await engine.run_daily_briefing()
 
     prompt = llm_mock.generate_insight.await_args.args[0]
-    assert "Heart rate: trending down" in prompt
-    assert "Heart rate variability (SDNN) and resting heart rate: moved" in prompt
+    assert "Heart rate: trending down, on 28 days with data in the last 30" in prompt
+    assert (
+        "Heart rate variability (SDNN) and resting heart rate: moved in opposite directions, "
+        "on 61 days with data in the last 90" in prompt
+    )
 
 
 @pytest.mark.asyncio

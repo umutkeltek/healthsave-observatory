@@ -83,8 +83,7 @@ def test_trend_card_does_not_promote_legacy_heuristic_confidence():
     assert card.effect_size.kind == "slope_per_day"
     assert card.effect_size.value == -0.8
     assert card.effect_size.p_value == 0.004
-    # The span lives in the label; n stays null (the model carries no point
-    # count, and the span would overstate coverage — a 30-day fit ≈ 21 points).
+    # A row stored before the day count was kept: the span would overstate it.
     assert card.current_window.label == "last 30 days"
     assert card.current_window.n is None
     assert card.confidence is None
@@ -103,7 +102,7 @@ def test_correlation_card_testable_pair_carries_experiment_candidate():
     card = build_card("correlation", "activity.steps~vital.resting_heart_rate", sd, "info")
     assert card.effect_size.kind == "spearman_rho"
     assert card.effect_size.label == "moderate"
-    assert "inversely" in card.claim
+    assert "in opposite directions" in card.claim
     ec = card.next_question.experiment_candidate
     assert ec is not None
     # Vocabulary matches /api/v2/experiments/candidates (lever = the behavior).
@@ -115,7 +114,7 @@ def test_correlation_card_testable_pair_carries_experiment_candidate():
     assert card.confidence is None  # a small p-value does not establish confidence
 
 
-def test_correlation_card_non_controllable_pair_has_prose_only():
+def test_correlation_card_without_a_testable_side_asks_nothing():
     sd = {
         "metric_a": "vital.hrv_sdnn",
         "metric_b": "vital.resting_heart_rate",
@@ -125,8 +124,8 @@ def test_correlation_card_non_controllable_pair_has_prose_only():
         "p_value": 0.0001,
     }
     card = build_card("correlation", "vital.hrv_sdnn~vital.resting_heart_rate", sd, "info")
-    assert card.next_question.experiment_candidate is None
-    assert card.next_question.prose  # rationale from the readiness classifier
+    assert card.next_question is None
+    assert any(line.startswith("Both metrics are physiological") for line in card.limitations)
 
 
 def test_recovery_card_exposes_evidence_completeness_and_missing_inputs():
@@ -233,8 +232,54 @@ def test_claims_use_catalog_names_in_sentence_case():
         },
         "info",
     )
-    assert pair.claim == "Steps and active energy moved together (ρ=0.88) over 90 days"
-    assert pair.next_question.prose.startswith("Both metrics are behaviors")
+    assert pair.claim == "Steps and active energy moved together over the last 90 days"
+
+
+def test_claims_count_the_days_that_hold_data_not_the_window():
+    pair = build_card(
+        "correlation",
+        "activity.steps~activity.active_energy",
+        {
+            "metric_a": "activity.steps",
+            "metric_b": "activity.active_energy",
+            "coefficient": 0.88,
+            "period_days": 90,
+            "days_with_data": 61,
+        },
+        "info",
+    )
+    assert pair.claim == (
+        "Steps and active energy moved together, on 61 days with data in the last 90"
+    )
+    assert pair.current_window.n == 61
+    assert pair.coverage.days_with_data == 61
+
+    trend = build_card(
+        "trend",
+        "hrv",
+        {"slope": -0.3, "direction": "down", "period_days": 30, "days_with_data": 28},
+        "info",
+    )
+    assert trend.claim == (
+        "Heart rate variability (SDNN) is trending down, on 28 days with data in the last 30"
+    )
+    assert trend.current_window.n == 28
+    assert trend.coverage.days_with_data == 28
+
+
+def test_an_old_relationship_does_not_pass_its_window_off_as_a_day_count():
+    pair = build_card(
+        "correlation",
+        "activity.steps~activity.active_energy",
+        {
+            "metric_a": "activity.steps",
+            "metric_b": "activity.active_energy",
+            "coefficient": 0.88,
+            "period_days": 90,
+        },
+        "info",
+    )
+    assert pair.current_window.n is None
 
 
 def test_summary_average_reads_like_a_number_a_person_writes():

@@ -64,6 +64,7 @@ class TrendAnalyzer:
             slope=float(result.slope),
             direction="up" if result.slope > 0 else "down",
             period_days=days,
+            days_with_data=len({day for day, _ in points}),
             p_value=float(result.pvalue),
             confidence="high" if result.pvalue < _HIGH_CONFIDENCE_P else "medium",
         )
