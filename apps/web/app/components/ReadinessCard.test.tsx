@@ -97,6 +97,14 @@ describe("old data on the readiness card", () => {
     expect(html).not.toContain("healthsave.app");
   });
 
+  test("a stopped Health Auto Export is warned about without HealthSave's instructions", () => {
+    const html = render(readiness(72 * HOUR, ["health-auto-export"]));
+    expect(html).toContain(OLD);
+    expect(html).toContain('href="/sources"');
+    expect(html).not.toContain("Sync Latest Changes");
+    expect(render(readiness(HOUR, ["health-auto-export"]))).not.toContain(OLD);
+  });
+
   test("one outside link, tagged, that sends no address and loads nothing", () => {
     const html = render(readiness(72 * HOUR));
     const outside = [...html.matchAll(/<a [^>]*href="https?:[^>]*>/g)].map((m) => m[0]);
