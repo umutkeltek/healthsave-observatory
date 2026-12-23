@@ -33,7 +33,7 @@ export function MessagesPrivacyCard({ tr = english, view }: { view: MessagesView
             text={
               view.settings.include_numbers
                 ? tr("Which measures were outside your usual range and their values, the names of your devices and your habit, and the days on which data arrived.")
-                : tr("Which measures were outside your usual range, without their values, and the days on which data arrived. No name you gave a device or a habit.")
+                : tr("How many things left your usual range, but not which ones, and the days on which data arrived. No name you gave a device or a habit.")
             }
           />
         </div>

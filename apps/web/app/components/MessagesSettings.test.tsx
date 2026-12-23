@@ -262,11 +262,19 @@ describe("what leaves this server", () => {
     const text = await privacyPage();
     expect(text).toContain("Where to Telegram ••••7Qx2");
     expect(text).toContain("How often One note a week: Sunday, 18:00 · One reminder each time your phone stops sending · One line on the day a habit test changes sides");
-    expect(text).toContain("without their values");
+    expect(text).toContain("How many things left your usual range, but not which ones");
     expect(text).toContain("Only the messages you asked for leave this host.");
     expect(text).not.toContain("No health data leaves this host");
     view = { ...SET_UP, settings: { ...SET_UP.settings, include_numbers: true } };
     expect(await privacyPage()).toContain("and their values, the names of your devices");
+  });
+
+  test("both cards of the page say the same, also in the minute after messages were turned on", async () => {
+    expect(await privacyPage()).toContain("No health data leaves this host.");
+    view = SET_UP;
+    const text = words(await inRequest("", PrivacySection));
+    expect(text).toContain("Where to Telegram ••••7Qx2");
+    expect(text).toContain("Only the messages you asked for leave this host.");
   });
 
   test("without messages it still says that nothing leaves", async () => {

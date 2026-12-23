@@ -196,7 +196,7 @@ export function MessagesSettingsForm({ view, lines, previews }: Props) {
           on={settings.include_numbers}
           set={(on) => set("include_numbers", on)}
           text={tr("Include numbers")}
-          hint={tr("A message passes through the service you choose, and that service can read it. Without numbers it says what was outside your usual range, but not the value, and it leaves out the names you gave a device or a habit.")}
+          hint={tr("A message passes through the service you choose, and that service can read it. Without numbers it says how many things left your usual range, but not which ones, and it leaves out the names you gave a device or a habit.")}
         />
         <label className="field">
           <span className="field-label">{tr("Address of this dashboard (optional)")}</span>
