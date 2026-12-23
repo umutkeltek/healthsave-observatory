@@ -114,6 +114,17 @@ def test_update_moves_to_newest_release_after_a_backup(tmp_path: Path) -> None:
     assert (checkout / ".env").read_text() == "API_KEY=k\n"
 
 
+def test_update_works_after_an_old_release_tag_was_moved(tmp_path: Path) -> None:
+    origin = _origin(tmp_path, ["v1.1.0"])
+    checkout, bin_dir, _ = _install(tmp_path, origin)
+    _git(origin, "tag", "-f", "v1.0.0", "HEAD")
+
+    proc = _update(checkout, bin_dir, "--yes")
+
+    assert proc.returncode == 0, proc.stderr
+    assert _git(checkout, "describe", "--tags", "--exact-match") == "v1.1.0"
+
+
 def test_update_to_a_named_tag(tmp_path: Path) -> None:
     origin = _origin(tmp_path, ["v1.1.0", "v1.2.0"])
     checkout, bin_dir, _ = _install(tmp_path, origin)

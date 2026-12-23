@@ -2053,7 +2053,7 @@ cmd_update() {
     fi
 
     log_info "Checking for releases..."
-    if ! git -C "$CLI_DIR" fetch --tags --quiet origin; then
+    if ! git -C "$CLI_DIR" fetch --tags --force --quiet origin; then
         log_error "Could not reach the release server. Check your connection and try again."
         exit 1
     fi
