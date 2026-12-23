@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Finding } from "../lib/api";
-import type { TodayTrendOption } from "../lib/todayPresentation";
+import { openingTrend, type TodayTrendOption } from "../lib/todayPresentation";
 import { TodayExploration, TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { TodayTrend } from "./TodayTrend";
 import { TodayFindings } from "./TodayFindings";
@@ -80,6 +81,33 @@ describe("Today exploration", () => {
     expect(html).toContain('<time dateTime="2026-10-16">');
     expect(html).toContain("23 steps");
     expect(html).toContain('href="/library/activity.steps?range=30d"');
+  });
+
+  test("the chart opens on a reading that draws a line, until the person picks one", () => {
+    const reading = (id: string, dates: string[]): TodayTrendOption => ({
+      ...option, id, title: id, days: dates.map((date) => ({ date, value: 60 })),
+    });
+    const hrv = reading("vital.hrv_sdnn", []);
+    const sleep = reading("sleep.duration", ["2026-10-16"]);
+    const old = reading("vital.resting_heart_rate", ["2026-08-01", "2026-08-02"]);
+    const steps = reading("activity.steps", ["2026-10-15", "2026-10-16"]);
+    const opens = (...options: TodayTrendOption[]) => openingTrend(options, hrv, 30).id;
+    expect(opens(sleep, old, hrv, steps)).toBe("activity.steps");
+    expect(opens(old, hrv, sleep)).toBe("sleep.duration");
+    expect(opens(old, hrv)).toBe("vital.hrv_sdnn");
+    expect(openingTrend([steps, sleep, hrv], reading("vital.hrv_sdnn", ["2026-10-14", "2026-10-16"]), 30).id).toBe("vital.hrv_sdnn");
+
+    const page = (query: string) =>
+      renderToStaticMarkup(
+        <SearchParamsContext.Provider value={new URLSearchParams(query)}>
+          <TodayExploration enabled>
+            <TodayTrend options={[hrv, steps]} />
+          </TodayExploration>
+        </SearchParamsContext.Provider>,
+      );
+    expect(page("")).toContain('<span id="today-trend-title">activity.steps</span>');
+    expect(page("")).not.toContain("No readings in this window");
+    expect(page("metric=vital.hrv_sdnn")).toContain('<span id="today-trend-title">vital.hrv_sdnn</span>');
   });
 
   test("the day ruler is a keyboard slider over every day in the window", () => {

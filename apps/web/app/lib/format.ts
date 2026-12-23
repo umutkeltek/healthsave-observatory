@@ -23,6 +23,10 @@ export function normalizeUnit(unit: string | null | undefined, tr = english): st
   return tr.label(unit);
 }
 
+export function daysCovered(days: number, tr = english): string {
+  return days === 1 ? tr("1 day covered") : tr("{0} days covered", days);
+}
+
 // Join a formatted number to its unit with the conventional spacing: no space
 // before "%" or a degree sign ("5%", "0.3°C"), one space otherwise ("60 bpm").
 export function joinUnit(body: string, unit: string | null | undefined, tr = english): string {

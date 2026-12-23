@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useMemo, useState } from "react";
 
+import { daysCovered } from "../lib/format";
 import { PinButton } from "./PinButton";
 
 // Distinct per-category dot colours. --signal collapsed onto --accent, so
@@ -195,7 +196,7 @@ export function LibraryBrowser({
                   <div className="lib-row-meta">
                     <span>{tr.label(row.valueType)}</span>
                     <span>{row.count > 0 ? tr("last {0}", row.lastLabel) : tr("not observed yet")}</span>
-                    <span>{row.days} {tr("days covered")}</span>
+                    <span>{daysCovered(row.days, tr)}</span>
                   </div>
                   <div className="lib-row-track" style={coverageStyle(row)} aria-hidden>
                     <span />

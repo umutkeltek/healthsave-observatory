@@ -125,6 +125,22 @@ export function trendWindow(
   );
 }
 
+// What the big chart shows before the person picks a reading: the usual first
+// one if it draws a line, else the first reading that does, else any with a day.
+export function openingTrend(
+  options: TodayTrendOption[],
+  usual: TodayTrendOption,
+  count: number,
+): TodayTrendOption {
+  const inOrder = [usual, ...options];
+  const recorded = (item: TodayTrendOption) => trendWindow(item.days, count, item.today).length;
+  return (
+    inOrder.find((item) => recorded(item) >= 2) ??
+    inOrder.find((item) => recorded(item) === 1) ??
+    usual
+  );
+}
+
 export type WeekSummary = {
   latest: { value: number; when: string } | null;
   average: number | null;
