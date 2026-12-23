@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from contracts._base import DEFAULT_OWNER_ID
 from server.api.ingest import _write_canonical_observations
@@ -20,6 +22,7 @@ class _OkSession:
 
     async def execute(self, statement, params=None):
         self.calls.append((statement, params))
+        return SimpleNamespace(scalar=lambda: None)
 
     async def commit(self) -> None:
         self.committed += 1
@@ -49,8 +52,9 @@ async def test_canonical_write_persists_mapped_observations_without_committing()
         session, metric="heart_rate", samples=_HR_SAMPLES, owner_id=DEFAULT_OWNER_ID, raw_log_id=7
     )
     assert session.committed == 0
-    assert len(session.calls) == 1
-    _, params = session.calls[0]
+    writes = [call for call in session.calls if "INSERT" in str(call[0])]
+    assert len(writes) == 1
+    _, params = writes[0]
     assert len(params) == 2
     assert {p["metric_id"] for p in params} == {"vital.heart_rate"}
 

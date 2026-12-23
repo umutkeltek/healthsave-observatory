@@ -20,6 +20,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
+from storage.timescale.health_auto_export import day_totals_received_at
+from storage.timescale.sync_readiness import build_decision_readiness
 from storage.timescale.sync_receipts import sync_coverage
 
 
@@ -257,6 +259,9 @@ class TimescaleHealthSnapshotRepository:
                 )
             )
         ).scalar_one_or_none()
+        received = await day_totals_received_at(session, self._owner_id)
+        if "step_count" in received:
+            steps_today_synced_at = received["step_count"]
         active_calories = int_or_none(
             (
                 await session.execute(
@@ -412,7 +417,9 @@ class TimescaleHealthSnapshotRepository:
                     )
                 )
             ).scalar_one_or_none()
-        metric_readiness = await self._metric_readiness(session) if medication_table_exists else {}
+        metric_readiness = (
+            await self._metric_readiness(session, received) if medication_table_exists else {}
+        )
 
         snapshot = HealthSnapshot(
             collected_at=collected_at,
@@ -457,9 +464,29 @@ class TimescaleHealthSnapshotRepository:
             metric_readiness=snapshot.metric_readiness,
         )
 
-    async def _metric_readiness(self, session: AsyncSession) -> dict[str, MetricReadinessSnapshot]:
+    async def _metric_readiness(
+        self, session: AsyncSession, received: dict[str, datetime]
+    ) -> dict[str, MetricReadinessSnapshot]:
         coverage = await sync_coverage(session, owner_id=self._owner_id)
         rows = coverage.get("decision_readiness", {}).get("per_metric", [])
+        if received:
+            # A day total carries the day's midnight: only its arrival says how
+            # fresh it is. The receipts describe HealthSave's older days here.
+            described = [
+                {
+                    **row,
+                    "newest_receipt_at": received[row["metric"]],
+                    "receipt_sample_window": {},
+                    "batches_seen": 1,
+                    "batches_processed": 1,
+                    "batches_failed": 0,
+                    "freshness_state": "fresh",
+                }
+                if row["metric"] in received
+                else row
+                for row in coverage["metrics"]
+            ]
+            rows = build_decision_readiness(described)["per_metric"]
         readiness: dict[str, MetricReadinessSnapshot] = {}
         for row in rows:
             metric = str(row.get("metric") or "")

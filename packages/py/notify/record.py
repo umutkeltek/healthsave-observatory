@@ -32,6 +32,7 @@ _PLUGIN_NAMES = (
     (re.compile(r"oura", re.I), "Oura"),
     (re.compile(r"amazfit|zepp", re.I), "Zepp"),
     (re.compile(r"garmin", re.I), "Garmin"),
+    (re.compile(r"health.?auto.?export", re.I), "Health Auto Export"),
 )
 # Streams that carry the phone's own totals and are no device of their own.
 _NOT_A_DEVICE = frozenset({"healthkit statistics", "healthsave"})

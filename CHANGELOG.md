@@ -7,6 +7,41 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.0] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.0`. On TrueNAS, update the app when the
+  catalogue offers 1.9.0. The update adds no tables and changes nothing that is
+  already stored.
+
+### Added
+
+- **Health Auto Export can send to your server.** Point its REST API automation
+  at `/api/v2/ingest/health-auto-export` with your key. The answer says what was
+  stored, what was left out and why. See
+  [the setup guide](docs/capture/health-auto-export.md) for the settings and
+  for what is not kept.
+- Send a period again and it is replaced. If HealthSave has the same day,
+  HealthSave's data is used and nothing counts twice.
+- Each person's own key works for Health Auto Export.
+- **Gemini CLI:** `gemini extensions install https://github.com/umutkeltek/healthsave-observatory`
+  connects it to your server, read-only. See [Give your AI a body](docs/mcp.md).
+- Health Auto Export has its own name in Sources, Devices and data freshness,
+  and you see a warning when its data is more than a day old.
+
+### Changed
+
+- The reminder for a phone that stopped sending watches the app that sent last,
+  and names it.
+- Home Assistant shows when the steps of today arrived, whichever app sent them.
+
+### Known limits
+
+- This was tested with made-up exports in the app's documented format, not yet
+  with a real iPhone. If something of yours is left out, please open an issue
+  with the answer your server gave, without your health numbers.
+
 ## [1.8.0] - 2026-12-23
 
 ### Upgrade

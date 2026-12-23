@@ -2518,6 +2518,38 @@
         "title": "HabitTestView",
         "type": "object"
       },
+      "HealthAutoExportAnswer": {
+        "description": "What was kept. One record can hold several values, as blood pressure does.",
+        "properties": {
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "received",
+          "stored",
+          "left_out"
+        ],
+        "title": "HealthAutoExportAnswer",
+        "type": "object"
+      },
       "InsightsLatestResponse": {
         "properties": {
           "daily_briefing": {
@@ -4051,6 +4083,29 @@
           "result_count"
         ],
         "title": "LabsOverview",
+        "type": "object"
+      },
+      "LeftOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "reason"
+        ],
+        "title": "LeftOut",
         "type": "object"
       },
       "MessageChoices": {
@@ -6675,7 +6730,7 @@
   },
   "info": {
     "title": "HealthSave Observatory",
-    "version": "1.8.0"
+    "version": "1.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8926,6 +8981,47 @@
           }
         },
         "summary": "Stop Habit Test"
+      }
+    },
+    "/api/v2/ingest/health-auto-export": {
+      "post": {
+        "description": "Take in one request of the app Health Auto Export (JSON, export version 2).\n\nSending the same days again replaces them. A day HealthSave has sent too\nkeeps HealthSave's data.",
+        "operationId": "ingest_health_auto_export_api_v2_ingest_health_auto_export_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthAutoExportAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ingest Health Auto Export"
       }
     },
     "/api/v2/insights/correlations": {

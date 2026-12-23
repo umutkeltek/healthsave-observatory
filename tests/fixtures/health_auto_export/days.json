@@ -1,0 +1,52 @@
+{
+  "data": {
+    "metrics": [
+      {"name": "step_count", "units": "count", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 9120, "source": "Example Watch|Example Phone"},
+        {"date": "2026-11-04 00:00:00 +0300", "qty": 3480, "source": "Example Watch"}
+      ]},
+      {"name": "active_energy", "units": "kJ", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 2092, "source": "Example Watch"}
+      ]},
+      {"name": "walking_running_distance", "units": "mi", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 4, "source": "Example Watch"}
+      ]},
+      {"name": "heart_rate", "units": "count/min", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "Min": 49, "Avg": 68, "Max": 151, "source": "Example Watch"}
+      ]},
+      {"name": "resting_heart_rate", "units": "count/min", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 55, "source": "Example Watch"}
+      ]},
+      {"name": "blood_oxygen_saturation", "units": "%", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 96.5, "source": "Example Watch"}
+      ]},
+      {"name": "weight_body_mass", "units": "lb", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 160, "source": "Example Scale"}
+      ]},
+      {"name": "blood_pressure", "units": "mmHg", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "systolic": 121, "diastolic": 78, "source": "Example Cuff"}
+      ]},
+      {"name": "blood_glucose", "units": "mmol/L", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 5.5, "mealTime": "Before Meal", "source": "Example Meter"}
+      ]},
+      {"name": "sleep_analysis", "units": "hr", "data": [
+        {"date": "2026-11-03 00:00:00 +0300",
+         "inBedStart": "2026-11-02 23:00:00 +0300", "inBedEnd": "2026-11-03 06:30:00 +0300",
+         "sleepStart": "2026-11-02 23:00:00 +0300", "sleepEnd": "2026-11-03 06:30:00 +0300",
+         "totalSleep": 7, "asleep": 0, "core": 4, "deep": 1, "rem": 2, "awake": 0.5, "inBed": 0,
+         "source": "Example Watch"}
+      ]},
+      {"name": "example_unknown_metric", "units": "count", "data": [
+        {"date": "2026-11-03 00:00:00 +0300", "qty": 1}
+      ]}
+    ],
+    "workouts": [
+      {"id": "00000000-0000-4000-8000-0000000000a1", "name": "Outdoor Run",
+       "start": "2026-11-03 08:00:00 +0300", "end": "2026-11-03 08:45:00 +0300", "duration": 2700,
+       "distance": {"qty": 7.2, "units": "km"},
+       "activeEnergyBurned": {"qty": 410, "units": "kcal"},
+       "avgHeartRate": {"qty": 142, "units": "bpm"}, "maxHeartRate": {"qty": 176, "units": "bpm"},
+       "route": [{"latitude": 0.0, "longitude": 0.0, "timestamp": "2026-11-03 08:00:00 +0300"}]}
+    ]
+  }
+}

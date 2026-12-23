@@ -349,6 +349,23 @@ def test_after_that_it_names_the_days_a_short_send_leaves_out() -> None:
     )
 
 
+def test_another_app_is_named_and_gets_its_own_advice() -> None:
+    due = feed_stop(
+        at(15, 18), last_phone_send=SENT, note_hour=18, zone=ISTANBUL, app="Health Auto Export"
+    )
+    assert due is not None
+    assert feed_message(due).lines == (
+        "Nothing has arrived from Health Auto Export since Thursday.",
+        "Open the app and check that its automation is on. "
+        "Its Manual Upload sends the days in between.",
+    )
+
+
+@pytest.mark.parametrize("label", ["Health Auto Export", None])
+def test_the_other_app_keeps_its_name_in_a_private_message(label) -> None:
+    assert source_name("health-auto-export", label, private=True) == "Health Auto Export"
+
+
 def test_a_phone_that_never_sent_or_was_put_away_gets_no_reminder() -> None:
     assert feed_stop(at(20, 18), last_phone_send=None, note_hour=18, zone=ISTANBUL) is None
     assert stop(datetime(2027, 1, 20, 18, tzinfo=ISTANBUL), SENT) is None

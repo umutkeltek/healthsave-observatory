@@ -26,6 +26,13 @@ describe("integration source cards", () => {
   test("a source seen recently is connected", () => {
     expect(sourceCard(source(hoursAgo(1)), undefined).state).toBe("connected");
   });
+
+  test("Health Auto Export has its own name and turns stale when it stops", () => {
+    const feed = { ...source(hoursAgo(24 * 10)), plugin_id: "health-auto-export", display_name: "health-auto-export" };
+    const card = sourceCard(feed, undefined);
+    expect(card.name).toBe("Health Auto Export");
+    expect(card.state).toBe("stale");
+  });
 });
 
 // The server cannot tell whether these two run, so the page says how they are

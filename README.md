@@ -198,6 +198,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 | Source | How it connects | Status |
 |---|---|---|
 | **Apple Health**: Apple Watch, iPhone, and apps that write to it, such as Oura, Withings and many Garmin watches | [HealthSave](https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&ct=github-observatory&mt=8) iPhone app | Ready |
+| **Apple Health**, sent by the app Health Auto Export | Its REST API automation ([guide](docs/capture/health-auto-export.md)) | Ready |
 | **Whoop**, **Amazfit / Zepp** | Direct plugins ([guide](docs/capture/plugins-whoop-amazfit.md)) | Early |
 | **Garmin Connect**, **Samsung / Huawei Health** | File importers ([guide](docs/capture/importers-garmin-samsung.md)) | Ready |
 | **Polar**, **Google Health** | Direct plugins ([`plugins/sources`](plugins/sources)) | Experimental |
@@ -270,7 +271,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.8.0 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.9.0 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:

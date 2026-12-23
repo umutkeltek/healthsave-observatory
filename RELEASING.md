@@ -42,10 +42,11 @@ Plugins carry their own versions, independent of the server.
    the dashboard image (`apps/web/Dockerfile`) and the image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
    pinned environment). The lock diff should be the `info.version` line plus
    any surface change you meant to make.
-   Move the release named in these four files to `vX.Y.Z` as well:
-   `server.json` (`version` and the image tag), `llms-install.md`,
+   Move the release named in these five files to `vX.Y.Z` as well:
+   `server.json` (`version` and the image tag), `gemini-extension.json`
+   (`version`), `llms-install.md`,
    `docs/mcp.md` and `README.md` (the `npx` command). People and AI agents copy these lines as they are, so an old
-   tag sends them to an old server. `grep -n 'v[0-9]' server.json llms-install.md docs/mcp.md README.md`
+   tag sends them to an old server. `grep -nE 'v[0-9]|"version"' server.json gemini-extension.json llms-install.md docs/mcp.md README.md`
    lists them; the release check names any you missed.
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to the top of `CHANGELOG.md`. Write
    it for the person running the server: how to upgrade, what was fixed, what

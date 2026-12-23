@@ -1,0 +1,28 @@
+{
+  "name": "healthsave-observatory",
+  "version": "1.9.0",
+  "description": "Ask Gemini about the Apple Health data on your own HealthSave Observatory. Read-only: sleep, activity, workouts, trends and lab results.",
+  "mcpServers": {
+    "healthsave": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/umutkeltek/healthsave-observatory@v1.9.0#subdirectory=packages/mcp",
+        "healthsave-mcp"
+      ]
+    }
+  },
+  "settings": [
+    {
+      "name": "Observatory address",
+      "description": "Where this computer reaches your Observatory, for example http://192.168.1.20:8000",
+      "envVar": "HEALTHSAVE_URL"
+    },
+    {
+      "name": "Read key",
+      "description": "The read-only key. './healthsave mcp key' prints it in the Observatory folder on your server. Never use the admin key.",
+      "envVar": "HEALTHSAVE_API_KEY",
+      "sensitive": true
+    }
+  ]
+}

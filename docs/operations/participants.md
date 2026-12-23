@@ -72,7 +72,7 @@ read key for you, the primary person ([Give your AI a body](../mcp.md)).
 
 | Key | Can call | Whose data |
 |---|---|---|
-| `ingest` (default, the phone) | `POST /api/apple/batch`, `POST /api/v2/apple/batch`, `GET /api/apple/status`, `GET /api/apple/coverage`, `/api/v2/sync/runs/*` | its own person, always |
+| `ingest` (default, the phone) | `POST /api/apple/batch`, `POST /api/v2/apple/batch`, `POST /api/v2/ingest/health-auto-export`, `GET /api/apple/status`, `GET /api/apple/coverage`, `/api/v2/sync/runs/*` | its own person, always |
 | `read` (`--read`) | GETs on the above, plus series, export, sources, devices, streams and readiness | its own person, always |
 | `read` for you (`healthsave mcp key`) | the same reads, plus findings, lab results and the time setting | the primary person only |
 | the `.env` key (admin) | everything | the primary person; any person with `?owner=` |

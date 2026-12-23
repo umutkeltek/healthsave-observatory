@@ -19,6 +19,7 @@ from typing import Any
 from uuid import UUID
 
 from auth import DEFAULT_OWNER_ID, TokenEncryptionError, seal, unseal
+from normalization.health_auto_export import PLUGIN_ID, SOURCE_LABEL
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +70,14 @@ class SourceDay:
     plugin_id: str
     device_label: str | None
     day: date
+
+
+@dataclass(frozen=True, slots=True)
+class AppSend:
+    """The last send of an app other than HealthSave."""
+
+    name: str
+    at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -479,6 +488,22 @@ class TimescaleMessageRepository:
         )
         row = result.first()
         return None if row is None else row.sent_until
+
+    async def last_other_app_send(
+        self, session: AsyncSession, *, owner_id: UUID = DEFAULT_OWNER_ID
+    ) -> AppSend | None:
+        """When Health Auto Export last sent something. It leaves no sync receipt."""
+        result = await session.execute(
+            text(
+                """
+                SELECT max(last_seen_at) AS at FROM source_device_streams
+                WHERE owner_id = :owner_id AND source_plugin_id = :plugin_id
+                """
+            ),
+            {"owner_id": str(owner_id), "plugin_id": PLUGIN_ID},
+        )
+        at = result.scalar_one_or_none()
+        return None if at is None else AppSend(SOURCE_LABEL, at)
 
     async def warnings_since(
         self, session: AsyncSession, *, since: datetime, owner_id: UUID = DEFAULT_OWNER_ID

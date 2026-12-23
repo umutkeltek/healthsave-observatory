@@ -70,6 +70,7 @@ export function shortId(id: string): string {
 // Friendly label for a source plugin id / display name. Real registries store
 // the plugin id (e.g. "apple-healthkit-ios"); show the human name instead.
 const SOURCE_NAMES: { match: RegExp; name: string }[] = [
+  { match: /health.auto.export/i, name: "Health Auto Export" },
   { match: /apple|healthkit/i, name: "Apple Health" },
   { match: /whoop/i, name: "WHOOP" },
   { match: /oura/i, name: "Oura" },

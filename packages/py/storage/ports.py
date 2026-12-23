@@ -72,7 +72,13 @@ if TYPE_CHECKING:
     from .timescale.briefings import FindingRow, NarrativeRow, RunStatusRow
     from .timescale.experiments import ExperimentResultRow, ExperimentRow
     from .timescale.habit_tests import HabitTestRow
-    from .timescale.messages import MessageLogRow, MessageSettings, SourceDay, StoredReading
+    from .timescale.messages import (
+        AppSend,
+        MessageLogRow,
+        MessageSettings,
+        SourceDay,
+        StoredReading,
+    )
     from .timescale.observations import DailyBucket, SeriesPoint
     from .timescale.observatory_settings import ObservatorySettings
     from .timescale.runs import PipelineRun, TriggeredBy
@@ -450,6 +456,10 @@ class MessageRepository(Protocol):
     async def last_phone_send(
         self, session: AsyncSession, *, owner_id: UUID
     ) -> datetime | None: ...
+
+    async def last_other_app_send(
+        self, session: AsyncSession, *, owner_id: UUID
+    ) -> AppSend | None: ...
 
     async def warnings_since(
         self, session: AsyncSession, *, since: datetime, owner_id: UUID

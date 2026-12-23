@@ -214,11 +214,15 @@ async def _gap_due(session: Any, person: MessageSettings, present: Clock) -> Due
     if not person.feed_reminder:
         return None
     repository = message_repository()
+    sent = await repository.last_phone_send(session, owner_id=person.owner_id)
+    app = await repository.last_other_app_send(session, owner_id=person.owner_id)
+    # Whoever changed apps hears about the one that sent last, not the one they left.
+    if app is not None and (sent is None or app.at > sent):
+        sent, name = app.at, app.name
+    else:
+        name = None
     stop = feed_stop(
-        present.now,
-        last_phone_send=await repository.last_phone_send(session, owner_id=person.owner_id),
-        note_hour=person.note_hour,
-        zone=present.zone,
+        present.now, last_phone_send=sent, note_hour=person.note_hour, zone=present.zone, app=name
     )
     if stop is None or _before_setup(person, stop.due_at):
         return None
