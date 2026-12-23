@@ -55,6 +55,7 @@ Key facts for assistants:
 ## Integrations
 
 - [Home Assistant & MQTT](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/integrations/home-assistant.md): Publishing health signals to Home Assistant through MQTT discovery and state topics.
+- [Messages](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/messages.md): The weekly note, the reminder when the phone stops sending and the habit test line: exact steps for ntfy, Telegram, e-mail, Home Assistant and Discord, what a message holds, and how to turn it off.
 - [Home Assistant pack](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/integrations/home-assistant-pack.md): Automation blueprints and a Body dashboard built on the MQTT bridge's entities.
 
 ## Operations

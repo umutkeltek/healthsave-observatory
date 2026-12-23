@@ -41,10 +41,11 @@ OAuth-based poll plugin against the [Whoop developer API](https://developer.whoo
    WHOOP_CLIENT_ID=fc25041a-...
    WHOOP_CLIENT_SECRET=...
    WHOOP_REDIRECT_URI=https://your-host/api/v2/whoop/callback
-   HDH_TOKEN_ENC_KEY=<run the generate_key command below>
+   HDH_TOKEN_ENC_KEY=<keep yours, or run the generate_key command below>
    ```
 
-   Generate the token encryption key:
+   If `HDH_TOKEN_ENC_KEY` already has a value, keep it: a new install gets one
+   from setup. Otherwise generate it:
 
    ```bash
    docker compose run --rm --no-deps --build api python -c "from auth import generate_key; print(generate_key())"
