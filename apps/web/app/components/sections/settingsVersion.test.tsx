@@ -57,4 +57,10 @@ describe("the version in Settings", () => {
     expect(out).not.toMatch(/<(script|img|iframe|link)\b/);
     expect(asked).toEqual([]);
   });
+
+  test("says where to write, because the server reports nothing by itself", () => {
+    const html = renderToStaticMarkup(<VersionInfo api="1.8.0" web="1.8.0" />);
+    expect(html).toContain("https://github.com/umutkeltek/healthsave-observatory/issues/new/choose");
+    expect(html).toContain("This server tells nobody how it is used.");
+  });
 });

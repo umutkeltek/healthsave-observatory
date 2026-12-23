@@ -374,6 +374,8 @@ set -euo pipefail
 
 Guides for the iPhone app, a metric reference and free in-browser tools are at **[healthsave.app](https://healthsave.app/?utm_source=github-observatory)**: [Observatory](https://healthsave.app/observatory/?utm_source=github-observatory) · [export guide](https://healthsave.app/export-health-data.html?utm_source=github-observatory) · [metric reference](https://healthsave.app/metrics/?utm_source=github-observatory) · [Apple Health XML to CSV converter](https://healthsave.app/tools/health-export-to-csv/?utm_source=github-observatory), which runs in your browser.
 
+**Running it for a week, or stopped?** The server reports nothing about you, so please [say what you look at or what made you stop](https://github.com/umutkeltek/healthsave-observatory/issues/new?template=still-running.yml). One sentence is enough, in any language.
+
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security reports: [SECURITY.md](SECURITY.md) · Releases: [CHANGELOG.md](CHANGELOG.md)
 
 ## License

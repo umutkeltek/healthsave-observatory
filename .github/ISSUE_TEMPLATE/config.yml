@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installing or connecting the iPhone app
+    url: https://github.com/umutkeltek/healthsave-observatory/blob/main/docs/operations/troubleshooting.md
+    about: The usual stops and what to do about each.

@@ -222,6 +222,7 @@ export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
 
 const UPDATE_COMMAND = "./healthsave update";
 const RELEASES_URL = "https://github.com/umutkeltek/healthsave-observatory/releases";
+const FEEDBACK_URL = "https://github.com/umutkeltek/healthsave-observatory/issues/new/choose";
 
 // "v1.6.15" or "1.6.15" → "v1.6.15"; anything else is not a release.
 function release(version: string | undefined): string | null {
@@ -251,6 +252,12 @@ export function VersionInfo({ tr = english, api, web }: { api?: string; web?: st
         {tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}{" "}
         <a href={RELEASES_URL} target="_blank" rel="noreferrer">
           {tr("Releases and what changed ↗")}
+        </a>
+      </p>
+      <p>
+        {tr("This server tells nobody how it is used. If a number looks wrong, or after a week you want to say what helps and what doesn't, write it here in any language:")}{" "}
+        <a href={FEEDBACK_URL} target="_blank" rel="noreferrer">
+          {tr("Tell how it goes ↗")}
         </a>
       </p>
     </>

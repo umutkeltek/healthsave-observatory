@@ -1,0 +1,35 @@
+name: Still running it? Or stopped?
+description: You had Observatory for a week or more. Two minutes, in any language.
+title: "After a week: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Observatory doesn't report anything about you to anyone, so this form is how I learn whether it is useful.
+        Please leave out health values, addresses, keys and passwords. This page is public.
+  - type: dropdown
+    id: state
+    attributes:
+      label: Are you still using it?
+      options:
+        - Yes, I open it at least once a week
+        - It runs, but I hardly open it
+        - No, I stopped
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What do you look at, or what made you stop?
+      description: One sentence is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What did you expect that wasn't there?
+  - type: input
+    id: machine
+    attributes:
+      label: Where does it run?
+      placeholder: TrueNAS, Raspberry Pi 5, old laptop with Debian
