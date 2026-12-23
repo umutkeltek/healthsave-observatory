@@ -399,20 +399,19 @@ _DAILY_BUCKETS_SQL = text(
       WHERE owner_id = :owner_id
         AND workspace_id = :workspace_id
         AND metric_id = :metric_id
-        AND interval_start >= CAST(:start AS timestamptz) - interval '12 hours'
+        AND interval_start >= CAST(:start AS timestamptz)
+              - make_interval(hours => 12, mins => :day_boundary_minutes)
         AND interval_start < :end
         AND status = 'active'
     ),
     fused AS (
       SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
              aggregation_scope, recorded_at, created_at,
-             date_trunc(
-               'day',
-               (interval_start + CASE
-                  WHEN aggregation_scope <> 'interval_component' THEN interval '12 hours'
-                  ELSE interval '0 hours'
-                END) AT TIME ZONE :time_zone
-             )::date AS day
+             CASE WHEN aggregation_scope = 'interval_component'
+                  THEN ((interval_start AT TIME ZONE :time_zone)
+                        - make_interval(mins => :day_boundary_minutes))::date
+                  ELSE ((interval_start + interval '12 hours') AT TIME ZONE :time_zone)::date
+             END AS day
       FROM ranked
       WHERE fusion_rank = 1
     )
@@ -429,7 +428,8 @@ _DAILY_BUCKETS_SQL = text(
            min(interval_start) AS first_at,
            max(interval_start) AS last_at
     FROM fused
-    WHERE day >= (CAST(:start AS timestamptz) AT TIME ZONE :time_zone)::date
+    WHERE day >= ((CAST(:start AS timestamptz) AT TIME ZONE :time_zone)
+                  - make_interval(mins => :day_boundary_minutes))::date
     GROUP BY day, source_id, stream_id, aggregation_scope, canonical_unit
     ORDER BY day, source_id, stream_id NULLS FIRST, aggregation_scope, canonical_unit
     """
@@ -660,16 +660,18 @@ class CanonicalObservationRepository:
         start: datetime,
         end: datetime,
         time_zone: str,
+        day_boundary_minutes: int = 0,
     ) -> list[DailyBucket]:
         """Read one bucket per local day, source, stream, scope and unit in [start, end).
 
         No row limit: the answer grows with the number of days, not readings.
-        A reading belongs to the ``time_zone`` calendar day it starts on. A day
-        total (any scope but ``interval_component``) is stored at its local
-        midnight, so it is read at midnight + 12 h and stays on its own day,
-        whatever the phone's UTC offset. ``start`` should be a local midnight:
-        only days from its local date on are returned, and readings up to 12 h
-        before it are read so a day total stored a little earlier still lands
+        A reading belongs to the ``time_zone`` day it starts on; days begin
+        ``day_boundary_minutes`` after midnight. A day total (any scope but
+        ``interval_component``) is stored at its local midnight, so it is read
+        at midnight + 12 h and stays on its own day, whatever the phone's UTC
+        offset. ``start`` should be the start of a local day: only days from
+        its date on are returned, and readings up to 12 h before that day's
+        midnight are read so a day total stored a little earlier still lands
         on its day. Ascending by day.
         """
         result = await session.execute(
@@ -681,6 +683,7 @@ class CanonicalObservationRepository:
                 "start": start,
                 "end": end,
                 "time_zone": time_zone,
+                "day_boundary_minutes": day_boundary_minutes,
             },
         )
         return [row_to_daily_bucket(dict(row)) for row in result.mappings().all()]
