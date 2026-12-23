@@ -32,6 +32,7 @@ Nothing. With the settings of a new install it opens no connection to the intern
 | connect a wearable that has its own cloud, such as Whoop | that company |
 | add genetic data | the public ClinVar files. Your data is not sent |
 | choose a cloud AI for the written brief | that AI provider, with findings only, never raw readings. Off until you agree |
+| switch on [messages](../messages.md) | the service you chose for them, such as ntfy or your mail account. No health numbers unless you ask for them |
 | set up Tailscale, off-site backups or another route | the service you chose |
 
 You can check this yourself: after the install, block the computer's internet access in your router. The dashboard, the findings and the sending from your phone at home keep working.

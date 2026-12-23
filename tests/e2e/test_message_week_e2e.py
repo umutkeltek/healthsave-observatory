@@ -441,7 +441,7 @@ async def test_a_real_habit_test_is_told_in_the_persons_words(sessions) -> None:
     notes = {when.date(): body for when, body in post.sent if "From today" not in body}
     sunday = date(2026, 11, 22)
     assert f"Your test: “{words[sides[sunday].side]}” until " in notes[sunday]
-    assert "Your test is over. Not enough days: " in notes[date(2026, 12, 20)]
+    assert "Your test is finished. Not enough days: " in notes[date(2026, 12, 20)]
 
 
 async def test_a_line_about_today_is_not_sent_tomorrow(sessions, monkeypatch) -> None:
