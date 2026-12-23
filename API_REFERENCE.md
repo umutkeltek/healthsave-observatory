@@ -567,6 +567,14 @@ Other typed shapes: `AnomaliesListResponse {count, anomalies[{id,metric,severity
   "results": {} }
 ```
 
+**Habit tests** (one habit in your own words, 32 days, one answer; how it works: `docs/habit-tests.md`):
+- `GET /api/v2/habit-tests` → `{tests[HabitTestView], count}`. A view holds the sides up to today, never the days to come; `answer` and `result` stay `null` until the test is over.
+- `GET /api/v2/habit-tests/choices` → `{choices[{metric_id, days, enough, could_find}], days_needed, days_looked_at}`
+- `POST /api/v2/habit-tests` — body `{habit*, label_with*, label_without*, outcome_metric_id*}` → `201 HabitTestView`; `409` while another test runs, `422` when the result has too few days
+- `POST /api/v2/habit-tests/{experiment_id}/stop` → `HabitTestView`; a stopped test gives no answer
+- `PUT /api/v2/habit-tests/{experiment_id}/missed-days/{day}` · `DELETE /api/v2/habit-tests/{experiment_id}/missed-days/{day}` → `HabitTestView`; marks a day as not managed, or takes the mark back
+- A habit test also appears in `GET /api/v2/experiments` with `lever_metric_id` `habit.own`; its `/analyze` answers `409`.
+
 **Agents** (proposed actions awaiting a human decision):
 - `GET /api/v2/agents/proposals` → `{count, undecided_only, proposals[ProposalView]}`
 - `POST /api/v2/agents/proposals/{proposal_id}/decide` — body `DecideRequest {decision*, rationale}` → `DecideResponse {proposal_id, decision, decided_by, decision_id}`
