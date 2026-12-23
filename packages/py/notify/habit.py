@@ -15,7 +15,6 @@ from .message import Message, near_day, one_line
 
 _MODULE = "analysis.habit_tests"
 ANSWER_STAYS = timedelta(days=7)
-OVER = "Your test is over."
 
 
 class HabitTest(Protocol):
@@ -25,8 +24,6 @@ class HabitTest(Protocol):
     def habit(self) -> str: ...
     @property
     def side_today(self) -> str | None: ...
-    @property
-    def label_today(self) -> str | None: ...
     @property
     def side_until(self) -> date | None: ...
     @property
@@ -54,8 +51,18 @@ def side_change(test: HabitTest, *, today: date, include_numbers: bool) -> Messa
     title = "Your habit test"
     if not include_numbers:
         return Message(title, ("Your test changes sides today.",))
-    until = f", until {near_day(test.side_until, today)}" if test.side_until else ""
+    until = f", until {_last_day(test.side_until, today)}" if test.side_until else ""
     return Message(title, (f"From today: {_side(test)}{until}.",))
+
+
+def _side(test: HabitTest) -> str:
+    """Today's side in the person's words for it. "Without no coffee" is not one."""
+    label = getattr(test, "label_today", None)
+    return f"“{one_line(label)}”" if label else f"{test.side_today} {one_line(test.habit)}"
+
+
+def _last_day(day: date, today: date) -> str:
+    return "tonight" if day == today else near_day(day, today)
 
 
 def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> str | None:
@@ -68,10 +75,10 @@ def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> 
         return _answer(test, include_numbers=include_numbers)
     if test.side_today is None:
         return None
-    until = near_day(test.side_until, today) if test.side_until else None
+    until = _last_day(test.side_until, today) if test.side_until else None
     if include_numbers:
-        side = f"Your test: today {_side(test)}"
-        return f"{side}, until {until}." if until else f"{side}."
+        side = f"Your test: {_side(test)}"
+        return f"{side} until {until}." if until else f"{side}."
     return (
         f"Your test is running. This part lasts until {until}."
         if until
@@ -79,15 +86,11 @@ def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> 
     )
 
 
-def _side(test: HabitTest) -> str:
-    """The person's own words for this side: "without no coffee" says nothing."""
-    return f"“{one_line(test.label_today or '')}”"
-
-
 def _answer(test: HabitTest, *, include_numbers: bool) -> str:
     answer = (test.answer_with_numbers or test.answer) if include_numbers else test.answer
     # The person's own words for the habit stay out while the switch is off.
     named = not include_numbers and test.habit.strip().lower() in (answer or "").lower()
     if not answer or named:
-        return f"{OVER} The answer is on your dashboard."
-    return f"{OVER} {' '.join(answer.split()).removeprefix(OVER).lstrip()}"
+        return "Your test is finished. The answer is on your dashboard."
+    told = " ".join(answer.split())
+    return told if told.startswith("Your test is ") else f"Your test is finished. {told}"
