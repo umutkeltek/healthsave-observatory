@@ -12,7 +12,7 @@ Plugins carry their own versions.
 ### Upgrade
 
 - Run `healthsave update --to v1.8.0`. On TrueNAS, update the app when the
-  catalogue offers 1.8.0. The update adds two new tables and changes nothing
+  catalogue offers 1.8.0. The update adds three new tables and changes nothing
   that is already stored.
 - Your recovery score can change once. The daily resting heart rate of a watch
   now keeps its own date.
