@@ -4,9 +4,9 @@ import { resolveWebAuth } from "../../lib/webAuthStore.server";
 import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
-import { type Finding, isNarratorOff, type Privacy, type Readiness } from "../../lib/api";
+import type { Finding, Privacy, Readiness } from "../../lib/api";
 import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
-import { type NarratorState, narratorState } from "../../lib/narrator";
+import { isNarratorQuiet, type NarratorState, narratorState } from "../../lib/narrator";
 import {
   agoLabel,
   dataState,
@@ -141,7 +141,7 @@ export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | nul
     };
   }
   const cloudActive = privacy.cloud_active;
-  const briefs: VaultStep = isNarratorOff(privacy.provider)
+  const briefs: VaultStep = isNarratorQuiet(privacy)
     ? { label: tr("Briefs"), meta: tr("off") }
     : { label: privacy.is_local ? tr("Private briefs") : tr("Cloud briefs"), meta: privacy.is_local ? "local" : privacy.provider };
   return {

@@ -7,17 +7,25 @@ import { EvidenceCard } from "../EvidenceCard";
 import { FindingCard, PROOF_RANGE } from "../FindingCard";
 import { WeeklyBriefCard } from "../WeeklyBriefCard";
 import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import { checksLine } from "../../lib/checks";
 import { catalogMetricId, findingGroups } from "../../lib/findingGroups";
 import { cardMetricIsPlottable } from "../../lib/findingPresentation";
-import { safeAnalyticalTime, safeFindings, safeLatest, safeSeries, safeSeriesMany } from "../../lib/load";
+import { safeAnalyticalTime, safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany } from "../../lib/load";
+import { narratorState } from "../../lib/narrator";
 
 export async function BriefSection() {
   const tr = await getPageText();
-  const latest = await safeLatest();
+  const [latest, privacy] = await Promise.all([safeLatest(), safePrivacy()]);
   // Link "evidence" to the finding cards below (same page anchor).
   return (
     <section className="lead">
-      <WeeklyBriefCard tr={tr} latest={latest} evidenceHref="#evidence" />
+      <WeeklyBriefCard
+        tr={tr}
+        latest={latest}
+        narratorOff={narratorState(privacy) === "off"}
+        evidenceHref="#evidence"
+      />
+      {latest && <p className="meta">{checksLine(latest.checks, tr)}</p>}
     </section>
   );
 }

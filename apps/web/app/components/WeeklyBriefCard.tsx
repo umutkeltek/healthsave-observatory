@@ -109,9 +109,11 @@ export function WeeklyBriefCard({ tr = english,
         <div className="brief-head">
           <div>
             <h2>{tr("Weekly Brief")}</h2>
-            <p className="brief-kicker">{tr("A short read appears here once enough data is synced.")}</p>
+            {!narratorOff && (
+              <p className="brief-kicker">{tr("A short read appears here once enough data is synced.")}</p>
+            )}
           </div>
-          <RefreshInsightsButton />
+          <RefreshInsightsButton briefsOff={narratorOff} />
         </div>
 
         <p className="empty">
@@ -151,7 +153,7 @@ export function WeeklyBriefCard({ tr = english,
             {stale && <span className="brief-stale">{tr("Refresh suggested")}</span>}
           </p>
         </div>
-        <RefreshInsightsButton />
+        <RefreshInsightsButton briefsOff={narratorOff} />
       </div>
 
       {lastRun?.status === "failed" && brief.created_at !== null && (lastRun.at ?? "") > brief.created_at && (

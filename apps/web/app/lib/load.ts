@@ -41,7 +41,6 @@ import {
   fetchSources,
   fetchStreams,
   fetchYear,
-  isNarratorOff,
   type Finding,
   type IntelligenceView,
   type LabMarkerDetail,
@@ -64,6 +63,7 @@ import {
 } from "./api";
 import { isCutAtRowLimit } from "./dailyView";
 import { formatAgo } from "./format";
+import { isNarratorQuiet } from "./narrator";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
 import { forgetSwrValue, swrCache } from "./ttlCache";
@@ -481,7 +481,7 @@ export function postureChip(privacy: Privacy | null, tr = english): PostureChip 
   // The privacy read failed: the posture is unknown. Never show the safe
   // (green) state for something that could not be checked.
   if (!privacy) return { text: tr("posture unknown"), ok: false };
-  if (isNarratorOff(privacy.provider)) return { text: tr("on-host · no egress"), ok: true };
+  if (isNarratorQuiet(privacy)) return { text: tr("on-host · no egress"), ok: true };
   if (privacy.is_local) return { text: tr("local · {0}", privacy.provider), ok: true };
   if (privacy.cloud_active) return { text: tr("cloud · {0}", privacy.provider), ok: false };
   return { text: tr("cloud (off) · {0}", privacy.provider), ok: true };

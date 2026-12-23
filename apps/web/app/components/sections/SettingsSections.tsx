@@ -6,7 +6,7 @@ import { english } from "../../lib/pageText";
 
 import Link from "next/link";
 
-import { fetchAnalyticalTime, fetchMeta, isNarratorOff } from "../../lib/api";
+import { fetchAnalyticalTime, fetchMeta } from "../../lib/api";
 import { AnalyticalTimeSettingsForm } from "../AnalyticalTimeSettings";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { PinButton } from "../PinButton";
@@ -14,6 +14,7 @@ import { StandaloneDensityToggle } from "../DensityToggle";
 import { getDictionary } from "../../lib/i18n";
 import { getAvailableLocales, getLocale } from "../../lib/i18n.server";
 import { safeIntelligence, safeMetrics, safePrivacy, safeSources } from "../../lib/load";
+import { narratorState } from "../../lib/narrator";
 import { getDensity, getPinnedMetrics } from "../../lib/prefs";
 import { MIN_WEB_PASSWORD_LENGTH, resolveWebAuth } from "../../lib/webAuthStore.server";
 import { WebSignInSettingsForm } from "../WebSignInSettings";
@@ -128,7 +129,7 @@ export async function ServicesSection() {
     safePrivacy(),
     safeSources(),
   ]);
-  const narratorOff = isNarratorOff(privacy?.provider);
+  const narratorOff = narratorState(privacy) === "off";
   return (
     <div className="row-2">
       <article className="card">

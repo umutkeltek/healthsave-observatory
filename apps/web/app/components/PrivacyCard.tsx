@@ -1,5 +1,6 @@
 import { english } from "../lib/pageText";
-import { isNarratorOff, type EgressClass, type Privacy } from "../lib/api";
+import type { EgressClass, Privacy } from "../lib/api";
+import { isNarratorOff, isNarratorQuiet } from "../lib/narrator";
 
 const CLASS_LABELS: Record<string, string> = {
   raw_observations: "Raw observations",
@@ -73,7 +74,7 @@ function policyReason(row: EgressClass, privacy: Privacy, tr = english): string 
 }
 
 function postureTitle(privacy: Privacy, tr = english): string {
-  if (isNarratorOff(privacy.provider)) return tr("On-host only");
+  if (isNarratorQuiet(privacy)) return tr("On-host only");
   if (privacy.is_local) return tr("Local narration");
   if (privacy.cloud_active) return tr("Cloud narration active");
   return tr("Cloud provider configured, egress off");
@@ -89,13 +90,15 @@ export function PrivacyCard({ tr = english, privacy }: { privacy: Privacy | null
     );
   }
 
-  const narratorOff = isNarratorOff(privacy.provider);
+  const narratorOff = isNarratorQuiet(privacy);
   const local = narratorOff || privacy.is_local || !privacy.cloud_active;
   const rows = normalizeRows(privacy, tr);
   const leaving = rows.filter((row) => row.leaves_host).map((row) => tr.label(label(row.payload_class)));
   const redaction = privacy.cloud_prompt_redaction ?? true;
   const detail = narratorOff
-    ? tr("No narrator is configured. Findings are computed locally and no prompt is assembled.")
+    ? isNarratorOff(privacy.provider)
+      ? tr("No narrator is configured. Findings are computed locally and no prompt is assembled.")
+      : tr("AI briefs are off. Findings are computed locally and no prompt is assembled.")
     : privacy.is_local
       ? tr("Narration runs locally through {0}. No health data leaves this host.", privacy.provider)
       : privacy.cloud_active
