@@ -7,6 +7,7 @@ the phone is told once, and a service that does not answer is asked five times.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import socket
 import sys
@@ -104,6 +105,34 @@ async def _phone_sends(sessions, when: datetime) -> None:
         await session.commit()
 
 
+async def _warning(sessions, when: datetime, metric: str, value: float, usual: float) -> None:
+    """One reading outside the usual range, as the detector stores it."""
+    from sqlalchemy import text
+
+    reading = {
+        "metric": metric,
+        "magnitude": (value - usual) / 2,
+        "direction": "up" if value > usual else "down",
+        "detected_at": when.isoformat(),
+        "context": {"value": value, "baseline_mean": usual, "baseline_stddev": 2.0},
+    }
+    async with sessions() as session:
+        await session.execute(
+            text(
+                "INSERT INTO analysis_findings"
+                " (finding_type, metric, severity, structured_data, owner_id, created_at)"
+                " VALUES ('anomaly', :metric, 'alert', CAST(:reading AS jsonb), :owner, :at)"
+            ),
+            {
+                "metric": metric,
+                "reading": json.dumps(reading),
+                "owner": str(sessions.owner),
+                "at": when + timedelta(minutes=30),
+            },
+        )
+        await session.commit()
+
+
 async def _ticks(
     sessions,
     post: Post | Callable,
@@ -140,6 +169,29 @@ async def test_a_week_of_ticks_sends_one_note_at_its_hour(sessions) -> None:
     assert seen.problem is None
     assert seen.last_delivered.delivered_at == at(20, 18)
     assert seen.next_note_at == at(27, 18)
+
+
+@pytest.mark.parametrize("numbers", [False, True])
+async def test_a_warning_is_told_in_one_note_and_named_only_with_numbers(sessions, numbers) -> None:
+    await _set_up(sessions, since=at(7, 9), include_numbers=numbers)
+    await _warning(sessions, at(9, 3), "resting_heart_rate", 71, 56)
+    post = Post()
+    await _ticks(sessions, post, at(13, 17), at(13, 19))
+    await _warning(sessions, at(16, 3), "hrv", 21, 46)
+    await _warning(sessions, at(18, 3), "respiratory_rate", 19, 13)
+    await _ticks(sessions, post, at(20, 17), at(20, 19))
+    first, second = (body.split("\n") for _, body in post.sent)
+    assert "1 thing left your usual range this week." in first
+    assert "2 things left your usual range this week." in second
+    told = [[line for line in note if line.startswith("•")] for note in (first, second)]
+    if not numbers:
+        assert told == [[], []]
+        assert not any(value in "".join(first + second) for value in ("71", "21 ", "19 "))
+        return
+    assert [len(lines) for lines in told] == [1, 2]
+    assert "71" in told[0][0]
+    assert "19" in told[1][0]
+    assert "21" in told[1][1]
 
 
 async def test_two_workers_send_one_note(sessions) -> None:

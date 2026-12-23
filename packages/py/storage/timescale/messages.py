@@ -508,12 +508,16 @@ class TimescaleMessageRepository:
         ]
 
     async def usual_range_checked_at(self, session: AsyncSession) -> datetime | None:
-        """When readings were last compared with the usual range, successfully."""
+        """When readings were last compared with the usual range, successfully.
+
+        A check that found nothing new is stored as skipped; a briefing is skipped
+        before it compares anything."""
         result = await session.execute(
             text(
                 """
                 SELECT max(completed_at) AS checked_at FROM analysis_runs
-                WHERE run_type IN ('anomaly_check', 'daily_briefing') AND status = 'completed'
+                WHERE (run_type = 'anomaly_check' AND status IN ('completed', 'skipped'))
+                   OR (run_type = 'daily_briefing' AND status = 'completed')
                 """
             )
         )

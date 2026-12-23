@@ -38,6 +38,7 @@ async def sessions(own_key):
             "message_settings",
             "observatory_settings",
             "healthsave_sync_run_summaries",
+            "analysis_findings",
         ):
             await session.execute(
                 text(f"DELETE FROM {table} WHERE owner_id = :owner"), {"owner": str(factory.owner)}

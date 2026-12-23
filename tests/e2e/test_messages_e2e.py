@@ -169,3 +169,33 @@ async def test_the_days_and_the_last_send_are_read_from_what_the_server_holds(se
         await _repo().usual_range_checked_at(session)
         await _repo().with_destination(session)
     assert all(date(2026, 12, 14) <= row.day < date(2026, 12, 21) for row in days)
+
+
+@pytest.mark.parametrize(
+    ("run_type", "status", "counts"),
+    [
+        ("anomaly_check", "completed", True),
+        # It looked and found nothing new: the usual end of a calm day.
+        ("anomaly_check", "skipped", True),
+        ("anomaly_check", "failed", False),
+        ("daily_briefing", "completed", True),
+        # The briefing is skipped before it compares anything, when a day has no data.
+        ("daily_briefing", "skipped", False),
+    ],
+)
+async def test_a_check_that_found_nothing_is_still_a_check(
+    sessions, run_type, status, counts
+) -> None:
+    from sqlalchemy import text
+
+    later = datetime(2099, 1, 1, tzinfo=UTC)
+    async with sessions() as session:
+        await session.execute(
+            text(
+                "INSERT INTO analysis_runs (run_type, status, started_at, completed_at)"
+                " VALUES (:run_type, :status, :at, :at)"
+            ),
+            {"run_type": run_type, "status": status, "at": later},
+        )
+        assert (await _repo().usual_range_checked_at(session) == later) is counts
+        await session.rollback()
