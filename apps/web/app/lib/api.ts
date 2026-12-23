@@ -262,9 +262,15 @@ async function postJson<T>(
 }
 
 // Server-side PUT - mirrors postJson. Used by the Intelligence settings apply.
-async function putJson<T>(path: string, body: unknown, changed: Invalidation, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+async function putJson<T>(
+  path: string,
+  body: unknown,
+  changed: Invalidation,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  conditions: Record<string, string> = {},
+): Promise<T> {
   await assertWritable(path);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...conditions };
   if (API_KEY) headers["X-API-Key"] = API_KEY;
   let res: Response;
   try {
@@ -460,6 +466,26 @@ export function updateAnalyticalTime(
 ): Promise<AnalyticalTimeSettings> {
   // The time basis decides day buckets, so any cached read can change.
   return putJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time", payload, "all");
+}
+
+// Save the time zone only while none was ever saved. The server decides, so two
+// browsers at once, or a cached "nothing saved", can never replace a choice.
+// False: somebody saved one before.
+export async function saveFirstTimeZone(timeZone: string): Promise<boolean> {
+  try {
+    await putJson<AnalyticalTimeSettings>(
+      "/api/v2/settings/analytical-time",
+      { time_zone: timeZone, day_boundary_minutes: 0 },
+      "all",
+      DEFAULT_TIMEOUT_MS,
+      { "If-None-Match": "*" },
+    );
+    return true;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 412) throw error;
+    invalidate("all");
+    return false;
+  }
 }
 
 export type MomentKind =

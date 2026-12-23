@@ -1435,6 +1435,8 @@
   "most days {0}–{1}": "na maioria dos dias, {0}–{1}",
   "One source": "Uma fonte",
   "{0}, {1}: {2} this year, too few for a number (needs 7).": "{0}, {1}: {2} neste ano. São necessários 7 para calcular um valor.",
+  "Days now start at midnight in {0}.": "Agora os dias começam à meia-noite em {0}.",
+  "Change it in Settings.": "Altere em Configurações.",
   "Days are counted in {0}, and each day starts at {1}. Change this in Settings.": "Os dias são contados em {0} e começam às {1}. Altere em Configurações.",
   "A day counts as recorded when it holds at least one reading of that kind. It says nothing about how complete the day is.": "Um dia conta quando há pelo menos uma medição desse tipo. Isso não indica se o dia está completo.",
   "The year is not over: this view runs to {0}.": "O ano ainda não terminou. Esta página vai até {0}.",

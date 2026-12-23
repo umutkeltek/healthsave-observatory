@@ -3998,6 +3998,17 @@ label.field-label {
   max-width: 560px;
 }
 
+.first-zone {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.first-zone a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .set-toggle-row {
   max-width: 260px;
 }

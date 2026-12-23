@@ -24,6 +24,7 @@ import {
   postConsent,
   postInsightsTrigger,
   postTestConnection,
+  saveFirstTimeZone,
   type TestConnectionPayload,
   type TestConnectionResult,
   type UpdateAnalyticalTimePayload,
@@ -58,6 +59,7 @@ import {
   TEMPLATES,
 } from "./prefs";
 import { deserializeExploreState } from "./explore";
+import { FIRST_ZONE_COOKIE } from "./firstZone";
 import { PARTICIPANT_COOKIE, parseOwnerCookie } from "./participants";
 import { assertWebSession } from "./webSession.server";
 
@@ -181,14 +183,31 @@ export async function updateAnalyticalTimeAction(
   await assertWebSession();
   try {
     await updateAnalyticalTime(payload);
-    revalidatePath("/settings");
-    revalidatePath("/data");
-    revalidatePath("/explore");
-    revalidatePath("/relationships");
+    // Every page counts days with it.
+    revalidatePath("/", "layout");
     return { ok: true };
   } catch (error) {
     return failure(error, tr("Could not save analytical time settings."), tr.pt);
   }
+}
+
+// The browser's time zone, on the first visit to a server where none was saved.
+// Quiet when it fails: the days stay UTC days and Settings still offers the zone.
+export async function saveFirstTimeZoneAction(timeZone: string): Promise<void> {
+  await assertWebSession();
+  try {
+    if (await saveFirstTimeZone(timeZone)) {
+      (await cookies()).set(FIRST_ZONE_COOKIE, timeZone, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 3,
+        sameSite: "lax",
+        httpOnly: true,
+      });
+    }
+  } catch {
+    return;
+  }
+  revalidatePath("/", "layout");
 }
 
 // ── Moment actions ──────────────────────────────────────────────────

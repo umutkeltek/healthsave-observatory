@@ -11,6 +11,7 @@ import {
   VaultSection,
 } from "./components/sections/TodaySections";
 import { DashboardCustomizer } from "./components/DashboardCustomizer";
+import { FirstTimeZoneNote } from "./components/FirstTimeZone";
 import { ExplorePanelCard } from "./components/ExplorePanelCard";
 import {
   CardSkeleton,
@@ -51,6 +52,10 @@ export default async function Home() {
       initialMetricId={pinnedMetrics[0] ?? "vital.hrv_sdnn"}
     >
       <div className="today-page">
+        <Suspense fallback={null}>
+          <FirstTimeZoneNote />
+        </Suspense>
+
         <Suspense fallback={<HeroSkeleton showSignals={sections.signals} />}>
           <HeroSection showSignals={sections.signals} />
         </Suspense>
