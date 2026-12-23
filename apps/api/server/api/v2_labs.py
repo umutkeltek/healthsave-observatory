@@ -15,13 +15,14 @@ only fetches and shapes (typed, additive v2).
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
 from analysis.statistical import labs as engine
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, V2Model
-from contracts.analytical_time import analytical_day
+from contracts.analytical_time import AnalyticalTime, analytical_day
 from contracts.findings import FindingCard
 from fastapi import APIRouter, Depends, HTTPException
 from normalization.labs import FLAG_DATE_ONLY, display_unit, is_valid_loinc, metric_id_for
@@ -297,6 +298,23 @@ async def get_lab_marker(loinc: str, session: Any = Depends(get_session)) -> Lab
     )
 
 
+def _drawn_at_home(row: LabResultRow, time_basis: AnalyticalTime) -> datetime:
+    """When the sample was taken, on the calendar at home.
+
+    A sample dated by day is stored at midnight UTC and keeps its printed date:
+    here it stands for the start of that day at home. The result carries the
+    home zone, so "30 days before" counts days on the wall, also across a clock
+    change.
+    """
+    if row.specimen_at.year == 1:
+        return row.specimen_at
+    if FLAG_DATE_ONLY in row.quality_flags:
+        hours, minutes = divmod(time_basis.day_boundary_minutes, 60)
+        start = time(hours, minutes, tzinfo=time_basis.zone)
+        return datetime.combine(row.specimen_at.date(), start)
+    return row.specimen_at.astimezone(time_basis.zone)
+
+
 async def _cross_match(
     session: Any, loinc: str, marker_name: str, rows: list[LabResultRow]
 ) -> LabCrossMatchView | None:
@@ -308,17 +326,18 @@ async def _cross_match(
     seen: set[tuple[str, datetime]] = set()
     window = timedelta(days=engine.WINDOW_DAYS)
     time_basis = await saved_analytical_time(session)
-    for row in rows:
-        if not _point(row).interpretable or row.value_comparator:
+    draws = [replace(_point(row), specimen_at=_drawn_at_home(row, time_basis)) for row in rows]
+    for draw in draws:
+        if not draw.interpretable or draw.censored:
             continue
         points = await observation_repository.query_series(
             session,
             owner_id=DEFAULT_OWNER_ID,
             workspace_id=DEFAULT_WORKSPACE_ID,
             metric_id=pairing.metric_id,
-            start=row.specimen_at
-            - min(window, row.specimen_at - datetime.min.replace(tzinfo=row.specimen_at.tzinfo)),
-            end=row.specimen_at,
+            start=draw.specimen_at
+            - min(window, draw.specimen_at - datetime.min.replace(tzinfo=draw.specimen_at.tzinfo)),
+            end=draw.specimen_at,
         )
         for point in points:
             if point.value is None or point.stream_id is None:
@@ -336,7 +355,7 @@ async def _cross_match(
     match = engine.cross_match_card(
         loinc=loinc,
         marker_name=marker_name,
-        points=[_point(row) for row in rows],
+        points=draws,
         pairing=pairing,
         wearable=wearable,
         stream_labels=labels,
