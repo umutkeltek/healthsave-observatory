@@ -287,7 +287,7 @@
   "Quality, exclusions and interpretation limits": "Qualidade, exclusões e limites de interpretação",
   "Report versions": "Versões do relatório",
   "Saved report": "Relatório salvo",
-  "UTC · ClinVar": "UTC · ClinVar",
+  "· ClinVar": "· ClinVar",
   "Reanalyze retained file with current reference": "Reanalisar o arquivo guardado com a referência atual",
   "The original is not retained. Upload it again to analyze a newer reference.": "O original não foi guardado. Envie-o novamente para analisar com uma referência mais recente.",
   "Matched variant annotations": "Anotações de variantes correspondentes",

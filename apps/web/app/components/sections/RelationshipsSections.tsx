@@ -21,10 +21,10 @@ import {
 import type { Correlation, MetricSeries, MetricSummary } from "../../lib/api";
 import {
   agoLabel,
-  safeAnalyticalTime,
   safeCorrelations,
   safeMetrics,
   safeSeries,
+  safeTimeBasis,
   viewingParticipant,
 } from "../../lib/load";
 
@@ -188,8 +188,7 @@ export async function ExplorePairSection({
   range: string;
 }) {
   const tr = await getPageText();
-  const [{ unreachable, catalog }, analyticalTime] = await Promise.all([loadCatalog(), safeAnalyticalTime()]);
-  const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
+  const [{ unreachable, catalog }, timeBasis] = await Promise.all([loadCatalog(), safeTimeBasis()]);
 
   // Pair series are read live. With the backend unreachable there is nothing
   // to read, and the section says so instead of drawing a demo pair.

@@ -4,6 +4,7 @@ import { usePageText } from "./I18nProvider";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { type AnalyticalTimeBasis, localDate, localDateTime } from "../lib/analyticalTime";
 import { newUploadId } from "../lib/uploadIdentity";
 import type {
   GeneticDocument, GeneticDocumentDetail, GeneticIndex, GeneticReference,
@@ -159,7 +160,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   uncertain: "Uncertain significance", conflicting: "Conflicting classifications", other: "Other classifications",
 };
 
-export function GeneticDocumentView({ documentId }: { documentId: string }) {
+export function GeneticDocumentView({ documentId, basis }: { documentId: string; basis: AnalyticalTimeBasis }) {
   const tr = usePageText();
   const router = useRouter();
   const [detail, setDetail] = useState<GeneticDocumentDetail | null>(null);
@@ -237,7 +238,7 @@ export function GeneticDocumentView({ documentId }: { documentId: string }) {
       <details><summary>{tr("Quality, exclusions and interpretation limits")}</summary><ul>{[...report.warnings, ...report.limitations].map((line, index) => <li key={index}>{tr.report(line)}</li>)}</ul></details>
     </section>
     <section className="card genetic-versions lab-no-print"><h3>{tr("Report versions")}</h3>
-      <label>{tr("Saved report")}<select value={report.id} disabled={busy} onChange={event => void version(event.target.value)}>{detail.reports.map(item => <option key={item.id} value={item.id}>{tr.date(item.created_at.slice(0, 19).replace("T", " "))} {tr.pt ? "UTC" : `${tr("UTC · ClinVar")} ${item.reference_release} · ${item.engine_version}`}</option>)}</select></label>
+      <label>{tr("Saved report")}<select value={report.id} disabled={busy} onChange={event => void version(event.target.value)}>{detail.reports.map(item => <option key={item.id} value={item.id}>{localDateTime(item.created_at, basis, tr)} {tr.pt ? "" : `${tr("· ClinVar")} ${item.reference_release} · ${item.engine_version}`}</option>)}</select></label>
       {tr.pt && <p>ClinVar {tr.date(report.reference.release_date)} · {report.engine_version}</p>}
       {detail.document.original_retained ? <button className="btn btn-ghost" disabled={busy} onClick={() => void reanalyze()}>{busy ? tr("Working…") : tr("Reanalyze retained file with current reference")}</button> : <p>{tr("The original is not retained. Upload it again to analyze a newer reference.")}</p>}
     </section>
@@ -263,7 +264,7 @@ export function GeneticDocumentView({ documentId }: { documentId: string }) {
       </section>)}
       <div className="lab-import-actions lab-no-print"><button className="btn btn-ghost" disabled={page === 0} onClick={() => setPage(value => value - 1)}>{tr("Previous 50")}</button><button className="btn btn-ghost" disabled={(page + 1) * 50 >= filtered.length} onClick={() => setPage(value => value + 1)}>{tr("Next 50")}</button></div>
     </section>
-    <section className="card"><h3>{tr("Evidence provenance")}</h3><p>{tr("Created")} {tr.date(report.created_at)} {tr("· Analysis")} {report.engine_version} {tr("· Index")} {report.reference.index_version}</p>
+    <section className="card"><h3>{tr("Evidence provenance")}</h3><p>{tr("Created")} {localDate(report.created_at, basis, tr)} {tr("· Analysis")} {report.engine_version} {tr("· Index")} {report.reference.index_version}</p>
       <p>{tr("Input format:")} {report.input_format} {tr("· Assembly")} {report.assembly_in_file ? tr("verified against the file header") : tr("supplied by the importer")}</p>
       <p className="genetic-hash">{tr("Input SHA-256:")} {report.input_sha256}</p><p className="genetic-hash">{tr("ClinVar download SHA-256:")} {report.reference.sha256}</p>
       <p><a href="https://www.ncbi.nlm.nih.gov/clinvar/docs/review_status/" target="_blank" rel="noreferrer">{tr("What ClinVar review stars mean ↗")}</a></p>

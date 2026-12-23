@@ -4,6 +4,7 @@ import { usePageText } from "./I18nProvider";
 
 import { useMemo } from "react";
 
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { IntelligenceView, IntelMode, Privacy } from "../lib/api";
 import { isNarratorOff } from "../lib/narrator";
 import { ConsentPanel } from "./intelligence/ConsentPanel";
@@ -70,9 +71,11 @@ function runtimeDetail(
 export function IntelligenceSettings({
   initial,
   privacy,
+  basis,
 }: {
   initial: IntelligenceView | null;
   privacy: Privacy | null;
+  basis: AnalyticalTimeBasis;
 }) {
   const tr = usePageText();
   const view = initial ?? EMPTY_VIEW;
@@ -113,7 +116,7 @@ export function IntelligenceSettings({
         <div className="assurance">{tr("Raw observations never leave host in any mode.")}</div>
       </section>
 
-      {savedCloud && <ConsentPanel form={form} view={editableView} />}
+      {savedCloud && <ConsentPanel form={form} view={editableView} basis={basis} />}
 
       {form.mode === "cloud" && !savedCloud && (
         <div className="intel-note">

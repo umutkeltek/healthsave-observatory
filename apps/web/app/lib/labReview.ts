@@ -1,3 +1,4 @@
+import { type AnalyticalTimeBasis, localDate, localDateTime, UTC_TIME_BASIS } from "./analyticalTime";
 import { english, type PageText } from "./pageText";
 import type { LabImportDraft, ReviewRow } from "./labImportTypes";
 
@@ -40,7 +41,9 @@ export function pdfReviewExcerpt(rowId: string, pages: LabImportDraft["pages"]):
   return page?.text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)[Number(location[2]) - 1]?.trim() || null;
 }
 
-export function reportSpecimenDate(timestamp: string, flags: string[]): string {
-  if (flags.includes("date_only")) return timestamp.slice(0, 10);
-  return new Date(timestamp).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+// A sample dated by day keeps its printed date. One with a time shows the date
+// and clock at home.
+export function reportSpecimenDate(timestamp: string, flags: string[], basis: AnalyticalTimeBasis, tr = english): string {
+  if (flags.includes("date_only")) return localDate(timestamp, UTC_TIME_BASIS, tr);
+  return localDateTime(timestamp, basis, tr);
 }
