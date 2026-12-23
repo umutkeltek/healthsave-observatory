@@ -4007,6 +4007,238 @@ label.field-label {
   text-decoration: underline;
 }
 
+/* ── A test of one habit (/experiments, /experiments/new, the line on Today) ── */
+.habit-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin: 0 0 var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--accent-weak);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+.habit-today p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.habit-today a,
+.habit-back {
+  color: inherit;
+  text-decoration: underline;
+}
+.habit-back {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-missed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-small {
+  padding: 6px 11px;
+  font-size: var(--fs-sm);
+}
+.habit-running,
+.habit-answer {
+  display: grid;
+  justify-items: start;
+  gap: var(--s3);
+}
+.habit-answer {
+  margin-bottom: var(--s5);
+}
+.habit-words {
+  margin: 0;
+  font-size: var(--fs-xl);
+  overflow-wrap: anywhere;
+}
+.habit-verdict {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+}
+.habit-line {
+  margin: 0;
+  max-width: 68ch;
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.habit-tests > .habit-line {
+  margin-bottom: var(--s4);
+}
+.habit-note,
+.habit-stopped,
+.habit-lacking {
+  margin: 0;
+  max-width: 68ch;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.habit-lacking {
+  padding-left: var(--s5);
+}
+.habit-ask {
+  font-size: var(--fs-sm);
+}
+.habit-days {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 3px;
+  width: 100%;
+  max-width: 520px;
+}
+.habit-day {
+  height: 18px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.habit-day.with {
+  background: var(--accent);
+}
+.habit-day.without {
+  background: var(--ghost);
+}
+.habit-day.to-come {
+  border-color: var(--line);
+}
+.habit-day.missed {
+  background-image: linear-gradient(135deg, transparent 42%, var(--ink) 42%, var(--ink) 58%, transparent 58%);
+}
+.habit-day.now {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.habit-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.habit-key .habit-day {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.habit-key .habit-day.missed {
+  border-color: var(--line);
+}
+.habit-averages {
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.habit-averages caption {
+  padding-bottom: var(--s1);
+  text-align: left;
+  color: var(--muted);
+}
+.habit-averages th,
+.habit-averages td {
+  padding: 4px var(--s4) 4px 0;
+  text-align: left;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.habit-averages td:nth-child(2) {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.habit-averages td:last-child {
+  color: var(--muted);
+}
+.habit-form {
+  display: grid;
+  gap: var(--s4);
+  max-width: 640px;
+  margin-top: var(--s3);
+}
+.habit-field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-form .field-input {
+  font-size: 16px; /* under 16 px a phone zooms in on the field */
+}
+.habit-outcomes {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.habit-outcomes legend {
+  padding: 0 0 var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-outcomes label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px var(--s2);
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.habit-outcomes label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.habit-outcomes label.not-yet {
+  color: var(--muted);
+  cursor: default;
+}
+.habit-outcomes input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.habit-hint {
+  grid-column: 2;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.habit-how h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-md);
+}
+.habit-how ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: var(--s5);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+.habit-form .note {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
 .set-toggle-row {
   max-width: 260px;
 }
@@ -4724,17 +4956,6 @@ label.field-label {
   margin: 0;
   font-size: var(--fs-xs);
   color: var(--muted);
-}
-
-/* Experiment proposed from a finding (read-only URL prefill). */
-.exp-prefill {
-  margin-bottom: 12px;
-  padding: 14px 16px;
-  border: 0.5px solid color-mix(in srgb, var(--accent) 32%, var(--line));
-  border-radius: 14px;
-  background: var(--accent-weak);
-  display: grid;
-  gap: 8px;
 }
 /* === end instrument grammar === */
 

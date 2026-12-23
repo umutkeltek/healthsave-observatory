@@ -65,6 +65,7 @@ describe("ownerScope", () => {
       "/api/v2/insights/findings?type=anomaly",
       "/api/v2/experiments",
       "/api/v2/experiments/candidates",
+      "/api/v2/habit-tests",
       "/api/v2/moments?limit=50",
       "/api/v2/receipts?limit=20",
       "/api/v2/settings/analytical-time",
