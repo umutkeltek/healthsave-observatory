@@ -260,7 +260,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.6.14 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.7.0 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:

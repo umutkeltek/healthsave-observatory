@@ -261,7 +261,7 @@ run_basic_setup() {
 
 # ---- Releases up to v1.6.14 cannot open the dashboard themselves. This file is
 # read from main, so for some hours it installs the release before its own. The
-# rules are those of open_dashboard in setup.sh. Remove once v1.6.15 is out.
+# rules are those of open_dashboard in setup.sh. Remove once v1.7.0 is out.
 
 stays_closed() {
   warn "$* The dashboard stays on this machine."

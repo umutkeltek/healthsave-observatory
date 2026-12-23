@@ -1,6 +1,6 @@
 """The first days after a time zone is saved, on real Postgres.
 
-Before v1.6.15 a server without a saved time zone cut every day in UTC. These
+Before v1.7.0 a server without a saved time zone cut every day in UTC. These
 tests send readings the way a phone does, read the days in UTC, save the
 person's zone and read again: every reading is in exactly one day, no day is
 missing or there twice, and a day total stays on the date the phone gave it.

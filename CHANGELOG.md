@@ -7,6 +7,72 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.7.0] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.7.0`. On TrueNAS, update the app when
+  the catalogue offers 1.7.0. No migration is needed, your settings stay,
+  and a dashboard that was closed to your network stays closed.
+- Open the dashboard once after the update. It saves the time zone of your
+  browser and says so on Today. Change it in Settings.
+- Your recovery score can change once. The readings are the same, but the
+  days and nights it compares are now cut at your own midnight.
+- Scheduled checks now run by the clock at home. Until a time zone is saved
+  they follow the clock of the server, as before.
+
+### Added
+
+- **One command from nothing to a dashboard you can open.** Paste the line
+  from the README. It says before any download when Docker is missing,
+  stopped or not allowed for your user, and what to do then.
+- **`healthsave lan on` and `healthsave lan off`** open and close the
+  dashboard for your home network. It stays closed unless you choose
+  otherwise, and it opens only when it asks for a password.
+- The pairing code now shows in the terminal without installing anything,
+  and the pairing page is easier to use on a phone.
+- **Resting heart rate is checked for unusual days too.** The check starts
+  once there are 14 earlier values.
+- Settings shows the installed version and how to update.
+- The Findings page says which checks run by themselves and when, and when
+  AI briefs are switched off.
+- The guides say what the server needs, what is free, what HealthSave Pro
+  costs, and how to remove everything.
+
+### Fixed
+
+- **Days start at your own midnight** on every page, in briefings, findings
+  and experiments, and for "steps today" in Home Assistant. They were cut at
+  midnight UTC, so a workout or a night could stand on the wrong day.
+- **A day that is not over is marked "today so far"** and no longer pulls
+  down the 7-day step average.
+- **One plain warning per event and one card per result.** The same event
+  used to appear several times, in numbers that were hard to read.
+- A range is called "usual" only after 14 days of readings. A red dot no
+  longer marks a normal day on the small charts.
+- The recovery score says which signals it uses, and that sleep is not one
+  of them. Trends and relationships say how many days hold data.
+- The AI brief never calls a higher heart rate or a lower heart rate
+  variability better recovery or fitness.
+- Refresh says what it did.
+- **The dashboard says what really brings new readings.** When the newest
+  reading is more than a day old, it shows the free way first: scan the
+  pairing code and tap Sync Latest Changes to send the last 7 days. It then
+  says what HealthSave Pro does by itself. The old text said that opening the
+  app was enough, which is true only with Pro. The empty Sleep page no longer
+  points to a setting that needs Pro.
+- `healthsave update` works again on copies that were installed without git,
+  and on early copies that said "Could not reach the release server".
+- Setup, status and backup print less, and the next step they name works in
+  the folder you are in.
+- The sign-in page says where the web password is for every way to install: a
+  command or Docker Compose, an app catalog such as TrueNAS, or a password
+  changed later in Settings.
+- The Backups card tells TrueNAS users how to back up. Their app does not
+  include the `healthsave` commands.
+- The demo page says that its numbers are samples.
+- The API guide explains the sleep format and the `sha256:` prefix.
+
 ## [1.6.14] - 2026-12-22
 
 ### Upgrade
