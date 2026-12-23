@@ -113,6 +113,8 @@ class _TwoOwnerSession:
 
         if "to_regclass" in sql:
             return _Result([(True,)])
+        if "captured_at" in sql:
+            return _Result([])
         if "WITH receipt_coverage" in sql:
             return _Result([])  # coverage rows carry no payload of their own here
         if "WITH recent_sources" in sql:
@@ -202,8 +204,9 @@ async def test_every_bridge_query_filters_every_data_table_by_the_bound_owner(ow
     _, session = await _publish_for(owner)
 
     data_queries = [(sql, bound) for sql, bound in session.statements if "to_regclass" not in sql]
-    # 12 + source_model + medication status + 4 per-source + coverage (readiness): 19 distinct reads
-    assert len({sql for sql, _ in data_queries}) == 19
+    # 12 + day totals received + source_model + medication status + 4 per-source
+    # + coverage (readiness): 20 distinct reads
+    assert len({sql for sql, _ in data_queries}) == 20
     for sql, bound in data_queries:
         tables = _FROM_DATA_TABLE.findall(sql)
         assert tables, sql

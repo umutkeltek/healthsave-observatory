@@ -754,3 +754,40 @@ async def store(
             owner_id=owner_id,
         )
     return len(mapped.rows) - len(beaten) + len(mapped.stand_hours)
+
+
+# ── when it last arrived ───────────────────────────────────────────
+
+
+async def day_totals_received_at(session: AsyncSession, owner_id: UUID) -> dict[str, datetime]:
+    """When each day total that counts now came in, for metrics whose newest
+    total is from this app. Its requests leave no HealthSave sync receipt."""
+    wires = {
+        metric.id: wire
+        for wire in DAILY_ACTIVITY_QUANTITY_FIELDS
+        if (metric := apple_wire_metric(wire)) is not None
+    }
+    result = await session.execute(
+        text(
+            """
+            SELECT metric_id, received_at
+              FROM (SELECT DISTINCT ON (metric_id) metric_id, source_id,
+                           (provenance->>'captured_at')::timestamptz AS received_at
+                      FROM canonical_observations
+                     WHERE owner_id = CAST(:owner_id AS UUID) AND workspace_id = :workspace_id
+                       AND metric_id = ANY(:metric_ids) AND status = 'active'
+                       AND aggregation_scope = :scope
+                       AND interval_start >= now() - interval '2 days'
+                     ORDER BY metric_id, interval_start DESC) AS newest
+             WHERE source_id = :source_id AND received_at IS NOT NULL
+            """
+        ),
+        {
+            "owner_id": str(owner_id),
+            "workspace_id": str(DEFAULT_WORKSPACE_ID),
+            "metric_ids": sorted(wires),
+            "scope": AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL.value,
+            "source_id": str(identity.source_uuid(owner_id, PLUGIN_ID)),
+        },
+    )
+    return {wires[metric_id]: received_at for metric_id, received_at in result.all()}

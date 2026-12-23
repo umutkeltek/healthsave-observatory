@@ -125,6 +125,8 @@ class _FakeSession:
         self.executed_queries.append(sql)
         if "WITH recent_sources" in sql:
             return _FakeResult([(self._source_model,)] if self._source_model is not None else [])
+        if "captured_at" in sql:
+            return _FakeResult([])
         if "FROM quantity_samples" in sql:
             if params and (metric_name := params.get("metric_name")) in self._quantity_values:
                 return _FakeResult([(self._quantity_values[metric_name],)])

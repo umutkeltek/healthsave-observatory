@@ -132,6 +132,10 @@ def test_the_same_numbers_come_out_everywhere():
     assert home.last_sleep_hours == 7.0
     assert home.resting_heart_rate == 55
     assert home.active_calories == 500
+    age = datetime.now(UTC) - home.steps_today_synced_at
+    assert timedelta(0) <= age < timedelta(minutes=5)
+    steps_state = home.metric_readiness["step_count"]
+    assert (steps_state.ready, steps_state.status) == (True, "ready")
 
 
 def test_both_apps_sending_at_the_same_moment_count_a_day_once():
