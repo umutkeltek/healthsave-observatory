@@ -1058,6 +1058,43 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
 
 
 @pytest.mark.asyncio
+async def test_prompt_reads_each_stored_result_once_however_often_it_was_refreshed():
+    def correlation(row_id: int, a: str, b: str, coefficient: float, period_days: int = 90):
+        return _Row(
+            id=row_id,
+            metric=f"{a}~{b}",
+            severity=None,
+            structured_data={
+                "metric_a": a,
+                "metric_b": b,
+                "coefficient": coefficient,
+                "method": "spearman",
+                "period_days": period_days,
+            },
+            created_at=datetime(2026, 12, 23),
+        )
+
+    hrv, rhr, steps = "vital.hrv_sdnn", "vital.resting_heart_rate", "activity.steps"
+    refreshed = [correlation(9 - i, hrv, rhr, -0.8 + i / 100) for i in range(6)]
+    session = _FakeSession(
+        run_queue=[],
+        select_queue=[
+            [
+                *refreshed,
+                correlation(3, rhr, hrv, -0.7),
+                correlation(2, steps, rhr, -0.5),
+                correlation(1, hrv, rhr, -0.6, period_days=30),
+            ]
+        ],
+    )
+    engine = _make_engine(session, PeriodSummary(period="daily", metrics={}), AsyncMock())
+
+    rows = await engine._fetch_recent_findings(session, "correlation")
+
+    assert [row.id for row in rows] == [9, 2, 1]
+
+
+@pytest.mark.asyncio
 async def test_run_weekly_summary_success_writes_run_finding_and_insight():
     session = _FakeSession(run_queue=[700, 701])  # run_id=700, finding_id=701
     summary = PeriodSummary(

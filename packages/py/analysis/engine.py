@@ -755,6 +755,9 @@ class AnalysisEngine:
     async def _fetch_recent_findings(self, session, finding_type: str, limit: int = 5) -> list[Any]:
         """Best-effort read of the latest persisted findings of a type, for prompt context.
 
+        Each run stores its results again, so only the newest per subject and
+        period is kept; otherwise a few refreshes fill the prompt with copies.
+
         Trends and correlations are produced by separate Brain-1 runs; a briefing
         surfaces the most recent ones as narrative context. A read hiccup must
         never kill the briefing, so failures degrade to an empty list (the
@@ -763,10 +766,16 @@ class AnalysisEngine:
         briefings = _briefings()
         try:
             if finding_type == "trend":
-                return await briefings.fetch_trends(session, limit=limit)
-            if finding_type == "correlation":
-                return await briefings.fetch_correlations(session, limit=limit)
-            return []
+                rows = await briefings.fetch_trends(session)
+            elif finding_type == "correlation":
+                rows = await briefings.fetch_correlations(session)
+            else:
+                return []
+            newest: dict[tuple, Any] = {}
+            for row in rows:
+                subject = tuple(sorted((row.metric or "").split("~")))
+                newest.setdefault((subject, row.structured_data.get("period_days")), row)
+            return list(newest.values())[:limit]
         except Exception as exc:  # pragma: no cover - defensive
             log.warning("fetch of recent %s findings failed; continuing: %s", finding_type, exc)
             return []
