@@ -8,6 +8,7 @@ import server.api.v2_settings as route
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from server.api.deps import get_session
+from server.api.swr import SwrCache
 from server.api.v2_settings import (
     UpdateAnalyticalTimeRequest,
     get_analytical_time,
@@ -119,3 +120,23 @@ def test_settings_can_still_be_changed_by_hand(client) -> None:
     _save(client, "Europe/Istanbul", **FIRST_ONLY)
 
     assert _save(client, "America/Los_Angeles").json()["time_zone"] == "America/Los_Angeles"
+
+
+async def test_counts_kept_from_before_are_read_again_after_a_change() -> None:
+    kept = SwrCache()
+    days = iter([62, 61])
+
+    async def days_covered() -> int:
+        return next(days)
+
+    async def shown() -> int:
+        return await kept.get("canonical_coverage", days_covered, ttl_seconds=60)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(route, "default_repository", _Repo())
+        patch.setattr(route, "v2_read_cache", kept, raising=False)
+        assert [await shown(), await shown()] == [62, 62]
+        await update_analytical_time(
+            UpdateAnalyticalTimeRequest(time_zone="Asia/Tokyo", day_boundary_minutes=0), _Session()
+        )
+        assert await shown() == 61

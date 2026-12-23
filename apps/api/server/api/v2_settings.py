@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from storage.timescale.observatory_settings import default_repository
 
 from .deps import get_session, verify_api_key
+from .swr import v2_read_cache
 
 router = APIRouter(prefix="/api/v2/settings", dependencies=[Depends(verify_api_key)])
 
@@ -87,4 +88,5 @@ async def update_analytical_time(
     if settings is None:
         raise HTTPException(status_code=412, detail="a time zone is already saved")
     await session.commit()
+    v2_read_cache.clear()
     return _view(settings.time_zone, settings.day_boundary_minutes, settings.revision)
