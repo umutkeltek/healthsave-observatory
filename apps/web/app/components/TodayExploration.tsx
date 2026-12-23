@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import {
@@ -20,6 +21,8 @@ import {
 
 const Exploration = createContext<{
   selectedId: string;
+  picked: boolean;
+  open: (id: string) => void;
   range: TodayRange;
   select: (id: string, focusDetail?: boolean) => void;
   setRange: (range: TodayRange) => void;
@@ -38,11 +41,11 @@ export function TodayExploration({
   children: ReactNode;
 }) {
   const params = useSearchParams();
-  const { selectedId, range } = todaySelection(
-    params,
-    metricIds,
-    initialMetricId,
-  );
+  // Until the person picks a reading, the chart may open on another one than
+  // the usual first: it alone knows which readings hold data.
+  const [opened, open] = useState(initialMetricId);
+  const { selectedId, range } = todaySelection(params, metricIds, opened);
+  const picked = metricIds.includes(params?.get("metric") ?? "");
   const detail = useRef<HTMLElement | null>(null);
   const focusPending = useRef(false);
   const focusDetail = useCallback(() => {
@@ -89,6 +92,8 @@ export function TodayExploration({
         enabled
           ? {
               selectedId,
+              picked,
+              open,
               range,
               select,
               setRange: (days) => update(selectedId, days),

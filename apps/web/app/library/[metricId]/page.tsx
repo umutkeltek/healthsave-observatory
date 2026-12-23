@@ -6,7 +6,7 @@ import Link from "next/link";
 import { detectDivergence, groupBySource } from "../../lib/analytics";
 import { anomalyPinIndices } from "../../lib/annotations";
 import { quantile } from "../../components/chart/scale";
-import { formatValue } from "../../lib/format";
+import { daysCovered, formatValue } from "../../lib/format";
 import { comparability } from "../../lib/healthOpinion";
 import {
   chartViewLabel,
@@ -277,7 +277,7 @@ export default async function MetricDetailPage({
               <strong>{(stat?.observation_count ?? daily?.reading_count ?? values.length).toLocaleString(tr.locale)}</strong>
               <small>
                 {stat
-                  ? tr("{0} days covered", stat.days_with_data)
+                  ? daysCovered(stat.days_with_data, tr)
                   : tr("{0} in {1}", (daily?.reading_count ?? values.length).toLocaleString(tr.locale), view.windowLabel.toLowerCase())}
               </small>
             </div>

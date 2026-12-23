@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { formatPValue, pValueLabel } from "./format";
+import { daysCovered, formatPValue, pValueLabel } from "./format";
+
+test("one day is written as one day", () => {
+  expect([0, 1, 2].map((days) => daysCovered(days))).toEqual(["0 days covered", "1 day covered", "2 days covered"]);
+});
 
 describe("p-values", () => {
   test("three decimals while they fit", () => {

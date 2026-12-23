@@ -2,9 +2,10 @@
 import { usePageText } from "./I18nProvider";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatValue } from "../lib/format";
 import {
+  openingTrend,
   readingDate,
   trendWindow,
   type TodayTrendOption,
@@ -23,8 +24,19 @@ export function TodayTrend({
   const exploration = useTodayExploration();
   const [tableOpen, setTableOpen] = useState(false);
   const range = exploration?.range ?? 30;
-  const option =
+  const selected =
     options.find((item) => item.id === exploration?.selectedId) ?? options[0];
+  const option =
+    selected && exploration && !exploration.picked
+      ? openingTrend(options, selected, range)
+      : selected;
+  const shownId = option?.id;
+  const open = exploration?.picked ? undefined : exploration?.open;
+  // The tiles above mark the reading the chart opened on. A picked one is in the
+  // address, so Back returns to the opening one.
+  useEffect(() => {
+    if (shownId) open?.(shownId);
+  }, [shownId, open]);
   if (!option) return null;
   const days = trendWindow(option.days, range, option.today);
   const dailyTotal = option.kind === "daily-total";

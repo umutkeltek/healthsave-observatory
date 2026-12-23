@@ -24,6 +24,58 @@ def test_db_healthcheck_waits_for_tcp_not_the_init_socket() -> None:
     assert "db:\n        condition: service_healthy" in migrate
 
 
+def _first_start_memory(tmp_path: Path, files: dict[str, str], preset: str = "") -> str:
+    """What the database image's tuning script sees after our first-start file is sourced."""
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    for name, text in files.items():
+        (cgroup / name).write_text(text, encoding="utf-8")
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:        3884492 kB\nMemFree:  100 kB\n", encoding="utf-8")
+    script = (ROOT / "db" / "first-start-memory.sh").read_text(encoding="utf-8")
+    script = script.replace("/sys/fs/cgroup", str(cgroup)).replace("/proc/meminfo", str(meminfo))
+    sourced = tmp_path / "first-start-memory.sh"
+    sourced.write_text(script, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "TS_TUNE_MEMORY"}
+    if preset:
+        env["TS_TUNE_MEMORY"] = preset
+    return subprocess.run(
+        ["bash", "-c", f'set -Eeo pipefail; . "{sourced}"; printenv TS_TUNE_MEMORY || true'],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    ).stdout.strip()
+
+
+def test_first_start_without_a_memory_controller_uses_the_machine_memory(tmp_path: Path) -> None:
+    """Raspberry Pi OS ships with the memory controller off: cgroup v2 has no memory.max,
+    the image's tuning script then reads 0 bytes, panics, and the install stops."""
+    assert _first_start_memory(tmp_path, {"cgroup.controllers": "cpuset cpu io pids\n"}) == "3793MB"
+
+
+def test_first_start_leaves_other_machines_and_own_values_alone(tmp_path: Path) -> None:
+    for number, (files, preset) in enumerate(
+        [
+            ({"cgroup.controllers": "cpu memory\n", "memory.max": "max\n"}, ""),
+            ({}, ""),
+            ({"cgroup.controllers": "cpu\n"}, "1GB"),
+        ]
+    ):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        assert _first_start_memory(folder, files, preset) == preset
+
+
+def test_first_start_memory_is_set_before_the_image_tunes() -> None:
+    text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    folder = "/docker-entrypoint-initdb.d/"
+    line = next(row for row in text.splitlines() if "./db/first-start-memory.sh:" in row)
+    name = line.split(folder, 1)[1].split(":", 1)[0]
+    assert name < "001_timescaledb_tune.sh"
+    assert not _mode(ROOT / "db" / "first-start-memory.sh") & 0o111, "sourced, so its value stays"
+
+
 def _setup_snippet(workdir: Path, snippet: str) -> str:
     script = f"""
 set -euo pipefail

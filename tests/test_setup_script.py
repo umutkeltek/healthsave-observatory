@@ -90,6 +90,65 @@ def test_detect_lan_ip_prefers_windows_host_ip_under_wsl(tmp_path):
     assert "InterfaceMetric" in command
 
 
+def _lan_ip(tmp_path: Path, tools: dict[str, str]) -> str:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for name, body in {"uname": "echo Linux", **tools}.items():
+        (fake_bin / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        (fake_bin / name).chmod(0o755)
+    script = f"""
+    set -euo pipefail
+    export HEALTHSAVE_SETUP_TEST=1
+    export PATH="{fake_bin}:$PATH"
+    source "{ROOT / "setup.sh"}"
+    detect_lan_ip
+    """
+    return subprocess.run(
+        ["bash", "-c", script], text=True, capture_output=True, check=True
+    ).stdout.strip()
+
+
+def test_detect_lan_ip_skips_docker_bridges_listed_first(tmp_path):
+    """The address goes into the pairing code: a phone cannot reach a Docker bridge."""
+    addresses = (
+        "3: docker0    inet 172.17.0.1/16 scope global docker0\n"
+        "4: br-f9f6e41436c6    inet 172.18.0.1/16 scope global br-f9f6e41436c6\n"
+        "9: eth0    inet 192.168.1.20/24 scope global eth0"
+    )
+    tools = {
+        "hostname": "echo '172.18.0.1 192.168.1.20 '",
+        "ip": f"cat <<'EOF'\n{addresses}\nEOF",
+    }
+    assert _lan_ip(tmp_path, tools) == "192.168.1.20"
+
+
+def test_detect_lan_ip_keeps_a_home_bridge(tmp_path):
+    """A bridge someone made, such as br-lan, carries the home address."""
+    addresses = (
+        "2: br-lan    inet 192.168.1.5/24 scope global br-lan\n"
+        "3: docker0    inet 172.17.0.1/16 scope global docker0"
+    )
+    ip = f"cat <<'EOF'\n{addresses}\nEOF"
+    for listed in ("echo '172.17.0.1 192.168.1.5 2001:db8::5 '", "exit 1"):
+        tmp = tmp_path / str(len(listed))
+        tmp.mkdir()
+        assert _lan_ip(tmp, {"hostname": listed, "ip": ip}) == "192.168.1.5"
+
+
+def test_detect_lan_ip_never_offers_a_bare_ipv6_address(tmp_path):
+    """`http://2001:db8::5:8000` is no address a phone can open."""
+    tools = {
+        "hostname": "echo '172.17.0.1 2001:db8::5 '",
+        "ip": "echo '3: docker0    inet 172.17.0.1/16 scope global docker0'",
+    }
+    assert ":" not in _lan_ip(tmp_path, tools)
+
+
+def test_detect_lan_ip_uses_hostname_when_ip_shows_nothing(tmp_path):
+    tools = {"hostname": "echo '192.168.1.20 172.17.0.1 '", "ip": "exit 1"}
+    assert _lan_ip(tmp_path, tools) == "192.168.1.20"
+
+
 def test_setup_helpers_toggle_anomaly_detection_with_ai(tmp_path):
     config_path = tmp_path / "config.yaml"
     script = f"""
