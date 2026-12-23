@@ -1,5 +1,5 @@
 import { english } from "../lib/pageText";
-// Day-aligned scatter for the Relationships explorer: one dot per shared UTC
+// Day-aligned scatter for the Relationships explorer: one dot per shared
 // day, x = metric A's day mean, y = metric B's. Pure presentational - the page
 // computes the pairs (lib/analytics alignDaily); this only draws them. Now on a
 // calibrated frame: real x/y axes (niceTicks), hairline gridlines, and value

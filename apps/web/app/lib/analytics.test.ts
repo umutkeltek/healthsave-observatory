@@ -85,9 +85,41 @@ describe("bucketBy", () => {
   });
   it("buckets by hour and week deterministically (UTC)", () => {
     const pts = [pt("2026-06-03T08:15:00Z", 5), pt("2026-06-03T08:45:00Z", 7)];
-    expect(bucketBy(pts, "hour", "mean")).toEqual([{ t: "2026-06-03T08", value: 6, n: 2 }]);
+    expect(bucketBy(pts, "hour", "mean")).toEqual([{ t: "2026-06-03T08:00Z", value: 6, n: 2 }]);
     // 2026-06-03 is a Wednesday → week anchors to Monday 2026-06-01.
     expect(bucketBy(pts, "week", "mean")[0].t).toBe("2026-06-01");
+  });
+  it("hours are the hours on the clock at home, also half an hour off and before the day starts", () => {
+    const kolkata = { time_zone: "Asia/Kolkata", day_boundary_minutes: 240 };
+    // 23:10, 00:05, 00:50 and 04:10 at home on the night of 22 to 23 December.
+    const pts = [
+      pt("2026-12-22T17:40:00Z", 1),
+      pt("2026-12-22T18:35:00Z", 2),
+      pt("2026-12-22T19:20:00Z", 4),
+      pt("2026-12-22T22:40:00Z", 8),
+    ];
+    expect(bucketBy(pts, "hour", "mean", kolkata)).toEqual([
+      { t: "2026-12-22T23:00Z", value: 1, n: 1 },
+      { t: "2026-12-23T00:00Z", value: 3, n: 2 },
+      { t: "2026-12-23T04:00Z", value: 8, n: 1 },
+    ]);
+    expect(bucketBy(pts, "day", "sum", kolkata)).toEqual([
+      { t: "2026-12-22", value: 7, n: 3 },
+      { t: "2026-12-23", value: 8, n: 1 },
+    ]);
+  });
+  it("days in three homes hold the readings of the day on the wall", () => {
+    // Half past midnight and half past eleven at night on 23 December, at home.
+    const homes = [
+      ["America/Los_Angeles", "2026-12-23T08:30:00Z", "2026-12-24T07:30:00Z"],
+      ["Europe/Istanbul", "2026-12-22T21:30:00Z", "2026-12-23T20:30:00Z"],
+      ["Asia/Kolkata", "2026-12-22T19:00:00Z", "2026-12-23T18:00:00Z"],
+    ];
+    for (const [time_zone, first, last] of homes) {
+      expect(bucketBy([pt(first, 1), pt(last, 3)], "day", "sum", { time_zone, day_boundary_minutes: 0 })).toEqual([
+        { t: "2026-12-23", value: 4, n: 2 },
+      ]);
+    }
   });
   it("returns [] for empty input", () => {
     expect(bucketBy([], "day", "mean")).toEqual([]);

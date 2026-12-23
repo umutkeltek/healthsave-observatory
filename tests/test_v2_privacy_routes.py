@@ -34,8 +34,8 @@ def _identity_resolver(monkeypatch):
     monkeypatch.setattr(v2_privacy, "resolve_llm_config", identity)
 
 
-def _request(llm: dict):
-    config = AnalysisConfig.model_validate({"llm": llm})
+def _request(llm: dict, analysis: dict | None = None):
+    config = AnalysisConfig.model_validate({"llm": llm, "analysis": analysis or {}})
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(analysis_config=config)))
 
 
@@ -54,6 +54,23 @@ async def test_local_ollama_default_keeps_everything_on_host():
     assert result["raw_observations_leave_host"] is False
     # Local destination is inside the boundary — nothing leaves the host.
     assert all(entry["leaves_host"] is False for entry in result["egress"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("analysis", "enabled"),
+    [
+        ({}, False),
+        ({"daily_briefing": {"enabled": True}}, True),
+        ({"weekly_summary": {"enabled": True}}, True),
+        # The checks that use no AI say nothing about briefs.
+        ({"recovery": {"enabled": True}, "anomaly_detection": {"enabled": True}}, False),
+    ],
+)
+async def test_posture_says_whether_any_ai_brief_can_run(analysis, enabled):
+    result = await privacy(_request({"provider": "ollama"}, analysis), session=_SESSION)
+
+    assert result["briefs_enabled"] is enabled
 
 
 @pytest.mark.asyncio

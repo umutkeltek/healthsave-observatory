@@ -6,7 +6,13 @@ import { getPageText } from "../../lib/i18n.server";
 // interactive bits are client islands (ExploreControls / PanelToolbar); the
 // charts are server-rendered and re-run whenever the URL state changes.
 
-import { currentAnalyticalDayOfWeek, timeBasisLabel, UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import {
+  type AnalyticalTimeBasis,
+  currentAnalyticalDayOfWeek,
+  localDate,
+  timeBasisLabel,
+  UTC_TIME_BASIS,
+} from "../../lib/analyticalTime";
 import { bucketBy, dayOfWeekPivot, hrZoneHistogram, weekHourPivot, type Stat } from "../../lib/analytics";
 import type { SeriesPoint } from "../../lib/api";
 import {
@@ -17,7 +23,7 @@ import {
   type ExploreState,
   type GrainOpt,
 } from "../../lib/explore";
-import { safeAnalyticalTime, safeMetrics, safeSeries } from "../../lib/load";
+import { safeMetrics, safeSeries, safeTimeBasis } from "../../lib/load";
 import { DayOfWeekChart } from "../DayOfWeekChart";
 import { ExploreControls, PanelToolbar, type MetricOpt } from "../ExploreControls";
 import { HeatmapChart } from "../HeatmapChart";
@@ -57,13 +63,7 @@ function computeDensity(
   return { totalPoints: total, metricsWithData, metricsTotal, earliest, latest };
 }
 
-function DataDensityHint({ tr = english, density, range }: { density: Density; range: string } & { tr?: typeof english }) {
-  const fmt = (iso: string): string => {
-    const d = new Date(iso);
-    return Number.isFinite(d.getTime())
-      ? d.toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
-      : iso;
-  };
+function DataDensityHint({ tr = english, density, range, timeBasis }: { density: Density; range: string; timeBasis: AnalyticalTimeBasis } & { tr?: typeof english }) {
   return (
     <p className="explore-density mono">
       {density.totalPoints.toLocaleString(tr.locale)} {tr("samples across")}{" "}
@@ -71,7 +71,7 @@ function DataDensityHint({ tr = english, density, range }: { density: Density; r
       {density.earliest && density.latest && (
         <>
           {" · "}
-          {fmt(density.earliest)} → {fmt(density.latest)}
+          {localDate(density.earliest, timeBasis, tr)} → {localDate(density.latest, timeBasis, tr)}
           {range === "all" ? tr(" (entire history)") : ""}
         </>
       )}
@@ -85,7 +85,7 @@ function metricPoints(
   points: SeriesPoint[],
   grain: GrainOpt,
   stat: Stat,
-  timeBasis: typeof UTC_TIME_BASIS,
+  timeBasis: AnalyticalTimeBasis,
 ): { t: string; value: number }[] {
   if (grain === "raw") {
     return points
@@ -108,7 +108,7 @@ function PanelChart({ tr = english,
   pointsById: Map<string, SeriesPoint[]>;
   nameById: Map<string, string>;
   unitById: Map<string, string>;
-  timeBasis: typeof UTC_TIME_BASIS;
+  timeBasis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   const { grain, stat } = state;
 
@@ -128,7 +128,7 @@ function PanelChart({ tr = english,
     const unit = overlay ? null : unitById.get(panel.metrics[0]) || null;
     return (
       <>
-        <MultiSeriesChart tr={tr} series={series} unit={unit} />
+        <MultiSeriesChart tr={tr} series={series} unit={unit} basis={grain === "raw" ? timeBasis : UTC_TIME_BASIS} />
         {overlay && <p className="panel-note">{tr("Overlaid signals are normalized to their own 0–1 range.")}</p>}
       </>
     );
@@ -144,9 +144,8 @@ function PanelChart({ tr = english,
 
 export async function ExploreSections({ state }: { state: ExploreState }) {
   const tr = await getPageText();
-  const [loadedMetrics, analyticalTime] = await Promise.all([safeMetrics(), safeAnalyticalTime()]);
+  const [loadedMetrics, timeBasis] = await Promise.all([safeMetrics(), safeTimeBasis()]);
   const metrics = loadedMetrics ?? [];
-  const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
   const metricOpts: MetricOpt[] = metrics.map((m) => ({
     id: m.id,
     display_name: m.display_name,
@@ -175,7 +174,7 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
   return (
     <>
       <ExploreControls state={state} metrics={metricOpts} />
-      {density && <DataDensityHint tr={tr} density={density} range={range} />}
+      {density && <DataDensityHint tr={tr} density={density} range={range} timeBasis={timeBasis} />}
       {state.panels.length === 0 ? (
         <p className="empty">{tr("No panels yet — add a signal above to start building your view.")}</p>
       ) : (

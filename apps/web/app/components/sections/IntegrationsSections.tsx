@@ -10,7 +10,7 @@ import { freshness, friendlyName } from "../../lib/provenance";
 
 // "connected" only while the source keeps syncing; past the provenance stale
 // threshold (lib/provenance.ts freshness) it is "stale", whatever it once was.
-type CardState = "connected" | "stale" | "available" | "host" | "narrator";
+type CardState = "connected" | "stale" | "available" | "optional" | "narrator";
 
 type IntegrationCard = {
   key: string;
@@ -80,17 +80,17 @@ export async function IntegrationsSection() {
       key: "ha-mqtt",
       name: "Home Assistant",
       kind: "destination · MQTT",
-      state: "host",
-      detail: tr("Publishes canonical streams to your broker from the host bridge."),
-      meta: tr("configured in compose"),
+      state: "optional",
+      detail: tr("Publishes your readings to your own MQTT broker, once you set it up."),
+      meta: tr("Off until you start it on the server: {0}", "./healthsave up --home-assistant"),
     },
     {
       key: "grafana",
       name: "Grafana",
       kind: "destination · dashboards",
-      state: "host",
+      state: "optional",
       detail: tr("Optional power-user dashboards over the same canonical store."),
-      meta: tr("bundled service · port 3300"),
+      meta: tr("port 3000 in the standard setup, on the server itself only"),
     },
     {
       key: "export",
@@ -165,11 +165,11 @@ function IntegrationTile({ tr = english, card }: { card: IntegrationCard } & { t
     card.state === "connected"
       ? { label: "connected", cls: "intg-on" }
       : card.state === "stale"
-        ? { label: tr("not syncing"), cls: "intg-stale" }
+        ? { label: tr("no new data"), cls: "intg-stale" }
       : card.state === "narrator"
         ? { label: "manageable", cls: "intg-manage" }
-        : card.state === "host"
-          ? { label: tr("on host"), cls: "intg-host" }
+        : card.state === "optional"
+          ? { label: tr("optional"), cls: "intg-host" }
           : { label: "coming", cls: "intg-soon" };
 
   return (

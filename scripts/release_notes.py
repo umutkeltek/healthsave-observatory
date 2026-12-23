@@ -2,10 +2,11 @@
 
 One version, stated in the places that must agree before a tag ships:
 ``pyproject.toml``, the FastAPI app in ``apps/api/server/main.py`` (which
-``contracts/openapi/v1.locked.json`` snapshots), the release image tag
-``docker-compose.yml`` pulls by default, the release the connector setup files
-name (``server.json``, ``llms-install.md``, ``docs/mcp.md``), and a ``## [X.Y.Z]`` section in
-``CHANGELOG.md`` that becomes the GitHub Release notes.
+``contracts/openapi/v1.locked.json`` snapshots), the dashboard image
+(``apps/web/Dockerfile``), the release image tag ``docker-compose.yml`` pulls
+by default, the release the connector setup files name (``server.json``,
+``llms-install.md``, ``docs/mcp.md``, ``README.md``), and a ``## [X.Y.Z]``
+section in ``CHANGELOG.md`` that becomes the GitHub Release notes.
 
 Usage:
     python scripts/release_notes.py 1.1.0          # check, then print the notes
@@ -71,12 +72,25 @@ def mcp_versions(root: Path = REPO_ROOT) -> dict[str, str]:
     return found
 
 
-# The connector setup files name a release by hand: the MCP Registry entry, the
-# install guide AI agents read, and the MCP page. A pinned image or git tag
-# (``healthsave-observatory:vX.Y.Z``, ``healthsave-observatory@vX.Y.Z``) or a
-# release written as `vX.Y.Z` in backticks counts.
-SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md")
-SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|`)v(\d+\.\d+\.\d+)")
+WEB_VERSION = re.compile(r"^ENV OBSERVATORY_VERSION=v(\S+)$", re.M)
+
+
+def web_versions(root: Path = REPO_ROOT) -> dict[str, str]:
+    """The release the dashboard image says it is (Settings shows it)."""
+    dockerfile = root / "apps/web/Dockerfile"
+    if not dockerfile.exists():
+        return {}
+    match = WEB_VERSION.search(dockerfile.read_text())
+    return {"apps/web/Dockerfile": match.group(1) if match else "nothing"}
+
+
+# The setup files name a release by hand: the MCP Registry entry, the install
+# guide AI agents read, the MCP page, and the npx command in the README. A pinned
+# image or git tag (``healthsave-observatory:vX.Y.Z``,
+# ``healthsave-observatory@vX.Y.Z``), ``--ref vX.Y.Z`` or a release written as
+# `vX.Y.Z` in backticks counts.
+SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md", "README.md")
+SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|--ref |`)v(\d+\.\d+\.\d+)")
 
 
 def setup_file_versions(root: Path = REPO_ROOT) -> dict[str, set[str]]:
@@ -138,6 +152,7 @@ def problems(version: str, root: Path = REPO_ROOT) -> list[str]:
         "apps/api/server/main.py": app_version(root),
         "contracts/openapi/v1.locked.json": lock_version(root),
         **mcp_versions(root),
+        **web_versions(root),
     }
     for where, value in stated.items():
         if value != version:

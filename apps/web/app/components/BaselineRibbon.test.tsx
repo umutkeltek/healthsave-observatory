@@ -95,3 +95,22 @@ test("inside a day ruler's scope the chart carries the layer that drives the han
   expect(alone).toContain("ribbon-edge-label is-above");
 });
 
+
+test("per-day ribbon draws no usual range while there are too few days for one", () => {
+  const draw = (band: [number, number] | null) =>
+    renderToStaticMarkup(
+      <BaselineRibbon
+        values={[]}
+        scrub={buildScrubSeries({
+          dates: ["2026-11-02", "2026-11-03"],
+          readings: [{ date: "2026-11-02", value: 60 }, { date: "2026-11-03", value: 62 }],
+          band,
+          unit: "ms",
+          format: (v) => String(v),
+        })}
+      />,
+    );
+  expect(draw([59, 61])).toContain("ribbon-band");
+  expect(draw(null)).not.toContain("ribbon-band");
+  expect(draw(null)).not.toContain("ribbon-median");
+});

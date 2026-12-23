@@ -41,7 +41,6 @@ import {
   fetchSources,
   fetchStreams,
   fetchYear,
-  isNarratorOff,
   type Finding,
   type IntelligenceView,
   type LabMarkerDetail,
@@ -63,7 +62,9 @@ import {
   type YearInHealth,
 } from "./api";
 import { isCutAtRowLimit } from "./dailyView";
+import { type AnalyticalTimeBasis, isReadableZone, UTC_TIME_BASIS } from "./analyticalTime";
 import { formatAgo } from "./format";
+import { isNarratorQuiet } from "./narrator";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
 import { forgetSwrValue, swrCache } from "./ttlCache";
@@ -123,10 +124,17 @@ export const GRID_METRICS: { id: string; title: string }[] = [
 
 export async function safeAnalyticalTime(): Promise<AnalyticalTimeSettings | null> {
   try {
-    return await ownerSwr("analytical-time", 30_000, fetchAnalyticalTime);
+    return await swrCache("analytical-time", 30_000, fetchAnalyticalTime);
   } catch (error) {
     return swallow("analytical-time", error);
   }
+}
+
+// Whose midnight cuts the days on every page. When the zone cannot be read
+// the days are UTC days, and each page names the zone it used.
+export async function safeTimeBasis(): Promise<AnalyticalTimeBasis> {
+  const saved = await safeAnalyticalTime();
+  return saved && isReadableZone(saved.time_zone) ? saved : UTC_TIME_BASIS;
 }
 
 // One series read, three outcomes. The backend's 404 means it does not know
@@ -481,7 +489,7 @@ export function postureChip(privacy: Privacy | null, tr = english): PostureChip 
   // The privacy read failed: the posture is unknown. Never show the safe
   // (green) state for something that could not be checked.
   if (!privacy) return { text: tr("posture unknown"), ok: false };
-  if (isNarratorOff(privacy.provider)) return { text: tr("on-host · no egress"), ok: true };
+  if (isNarratorQuiet(privacy)) return { text: tr("on-host · no egress"), ok: true };
   if (privacy.is_local) return { text: tr("local · {0}", privacy.provider), ok: true };
   if (privacy.cloud_active) return { text: tr("cloud · {0}", privacy.provider), ok: false };
   return { text: tr("cloud (off) · {0}", privacy.provider), ok: true };

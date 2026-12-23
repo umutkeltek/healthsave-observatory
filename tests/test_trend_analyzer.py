@@ -27,7 +27,7 @@ class _DailyValueFetcher:
         self._batches = list(batches)
         self.calls: list[tuple[str, object, object]] = []
 
-    async def __call__(self, metric, start, end):
+    async def __call__(self, metric, start, end, time_basis):
         self.calls.append((metric, start, end))
         return self._batches.pop(0) if self._batches else []
 
@@ -47,7 +47,7 @@ async def test_analyze_uses_injected_daily_value_fetcher_without_session():
     )
     calls: list[tuple[str, object, object]] = []
 
-    async def fetch_daily_values(metric, start, end):
+    async def fetch_daily_values(metric, start, end, time_basis):
         calls.append((metric, start, end))
         return rows
 
@@ -57,6 +57,21 @@ async def test_analyze_uses_injected_daily_value_fetcher_without_session():
     assert trend.metric == "heart_rate"
     assert trend.slope == pytest.approx(0.5, rel=1e-6)
     assert [call[0] for call in calls] == ["heart_rate"]
+
+
+@pytest.mark.asyncio
+async def test_a_trend_counts_the_days_that_hold_a_value():
+    rows = _daily_rows(
+        start=date(2026, 3, 1),
+        values=[60.0 + (index * 0.5) for index in range(30)],
+    )
+    rows = [row for index, row in enumerate(rows) if index not in (3, 9)]
+    rows[5].value = None
+
+    trend = await TrendAnalyzer(_DailyValueFetcher([rows])).analyze("heart_rate", days=30)
+
+    assert trend is not None
+    assert (trend.days_with_data, trend.period_days) == (27, 30)
 
 
 @pytest.mark.asyncio

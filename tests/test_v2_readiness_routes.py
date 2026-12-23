@@ -42,6 +42,9 @@ class _Result:
     def fetchall(self):
         return list(self._rows)
 
+    def first(self):
+        return self._rows[0] if self._rows else None
+
 
 class _QueueSession:
     """Async session whose successive ``execute`` calls return queued results."""
@@ -158,10 +161,10 @@ async def test_readiness_repo_queries_canonical_store_scoped_to_active_rows():
     instead of via the route, since the route itself is DB-free by design now.
     """
     coverage_session = _QueueSession(
-        [_Result([_raw_coverage_row("vital.heart_rate", count=600, days=30)])]
+        [_Result([]), _Result([_raw_coverage_row("vital.heart_rate", count=600, days=30)])]
     )
     await v2_readiness._READINESS_REPO.fetch_canonical_coverage(coverage_session)
-    coverage_sql, _ = coverage_session.calls[0]
+    coverage_sql, _ = coverage_session.calls[-1]
     assert "FROM canonical_observations" in coverage_sql
     assert "status = 'active'" in coverage_sql
     assert "GROUP BY metric_id" in coverage_sql

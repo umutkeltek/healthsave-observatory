@@ -1,9 +1,52 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 
 import { createSessionToken, sessionCredential } from "../../lib/webAuth";
 import { GET } from "./route";
+
+async function pairPage(host: string, signedIn = true) {
+  const original = { ...process.env };
+  try {
+    Object.assign(process.env, {
+      WEB_AUTH_FILE: "/nonexistent/pair-route-test.json", WEB_PASSWORD: "local-test-password",
+      API_KEY: "test-key", API_HOST_PORT: "8000", API_BASE: "http://api:8000",
+    });
+    const cookie = signedIn ? "hs_session=" + (await createSessionToken(sessionCredential())) : "";
+    const response = await GET(new NextRequest("http://server.example/settings/pair", { headers: { host, cookie } }));
+    return { response, body: await response.text() };
+  } finally {
+    for (const key of ["WEB_AUTH_FILE", "WEB_PASSWORD", "API_KEY", "API_HOST_PORT", "API_BASE"]) {
+      if (original[key] === undefined) delete process.env[key];
+      else process.env[key] = original[key];
+    }
+  }
+}
+
+test("the pair page's own style is the only one its headers allow", async () => {
+  for (const signedIn of [true, false]) {
+    const { response, body } = await pairPage("nas.example.com:4173", signedIn);
+    const style = body.match(/<style>([^]*?)<\/style>/)?.[1] ?? "";
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(style).toContain("max-width");
+    expect(policy).toContain(`style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'`);
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).not.toContain("unsafe-inline");
+    expect(body).not.toContain("style=");
+  }
+});
+
+test("an address only the server itself can reach gives the way out, not a dead code", async () => {
+  for (const host of ["localhost:4173", "127.0.0.1:4173", "[::1]:4173", "LOCALHOST"]) {
+    const { body } = await pairPage(host);
+    expect(body).not.toContain("healthsave://");
+    expect(body).not.toContain("data:image/png");
+    expect(body).toContain("healthsave lan on");
+    expect(body).toContain("healthsave pair");
+  }
+  expect((await pairPage("192.0.2.10:4173")).body).toContain("data:image/png;base64,");
+});
 
 test("only a password session gets the CLI pairing payload", async () => {
   const original = { ...process.env };
@@ -19,7 +62,10 @@ test("only a password session gets the CLI pairing payload", async () => {
       process.env.WEB_PASSWORD = password;
       const response = await GET(request());
       expect(response.status).toBe(403);
-      expect(await response.text()).not.toContain("healthsave://");
+      const refused = await response.text();
+      expect(refused).not.toContain("healthsave://");
+      expect(refused).toContain('href="/settings"');
+      expect(refused).toContain("healthsave pair");
     }
     const token = await createSessionToken(sessionCredential());
     const response = await GET(request("hs_session=" + token));

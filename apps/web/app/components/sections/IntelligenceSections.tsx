@@ -2,9 +2,9 @@
 // boundary (the form needs both reads before it can render its initial state).
 
 import { IntelligenceSettings } from "../IntelligenceSettings";
-import { safeIntelligence, safePrivacy } from "../../lib/load";
+import { safeIntelligence, safePrivacy, safeTimeBasis } from "../../lib/load";
 
 export async function IntelligenceSection() {
-  const [intelligence, privacy] = await Promise.all([safeIntelligence(), safePrivacy()]);
-  return <IntelligenceSettings initial={intelligence} privacy={privacy} />;
+  const [intelligence, privacy, basis] = await Promise.all([safeIntelligence(), safePrivacy(), safeTimeBasis()]);
+  return <IntelligenceSettings initial={intelligence} privacy={privacy} basis={basis} />;
 }

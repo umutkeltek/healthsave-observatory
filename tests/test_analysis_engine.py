@@ -18,11 +18,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analysis.config import AnalysisConfig  # noqa: E402
-from analysis.engine import AnalysisEngine  # noqa: E402
+from analysis.engine import AnalysisEngine, _format_anomalies_for_prompt  # noqa: E402
 from analysis.llm.client import InsightResult, LLMUnavailableError  # noqa: E402
 from analysis.statistical.aggregator import DataAggregator  # noqa: E402
 from analysis.statistical.finding_cards import build_card  # noqa: E402
 from analysis.types import Anomaly, Correlation, Finding, PeriodSummary, Trend  # noqa: E402
+from contracts.analytical_time import AnalyticalTime  # noqa: E402
 from contracts.findings import FINDING_CARD_SCHEMA_VERSION, FindingCard  # noqa: E402
 
 
@@ -37,6 +38,9 @@ class _Result:
         self._rows = list(rows) if rows is not None else ([] if row is None else [row])
 
     def fetchone(self):
+        return self._row
+
+    def first(self):
         return self._row
 
     def fetchall(self):
@@ -345,6 +349,54 @@ async def test_run_daily_briefing_persists_anomaly_findings_and_includes_them_in
     prompt_arg = llm_mock.generate_insight.await_args.args[0]
     assert "Heart rate variability (SDNN): below your usual range" in prompt_arg
     assert "(severity alert)" in prompt_arg
+
+
+def test_prompt_names_each_signal_once_however_many_readings_were_unusual():
+    readings = [(-2.2, "info", 28.0), (-2.9, "watch", 21.4), (-2.4, "info", 26.0)]
+    anomalies = [
+        Anomaly(
+            metric="hrv",
+            magnitude=z,
+            direction="down",
+            severity=severity,
+            detected_at=datetime(2026, 12, 23, hour, tzinfo=UTC),
+            context={"value": value, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+        )
+        for hour, (z, severity, value) in enumerate(readings, start=1)
+    ]
+    anomalies.append(
+        Anomaly(metric="heart_rate", magnitude=3.4, direction="up", severity="alert", context={})
+    )
+
+    block = _format_anomalies_for_prompt(anomalies)
+
+    assert block.splitlines() == [
+        "- Heart rate: above your usual range (severity alert)",
+        "- Heart rate variability (SDNN): below your usual range, "
+        "lowest 21 ms where 38 to 55 ms is usual, 3 readings (severity watch)",
+    ]
+
+
+def test_prompt_never_calls_a_normal_reading_the_lowest_of_the_unusual_ones():
+    anomalies = [
+        Anomaly(
+            metric="hrv",
+            magnitude=z,
+            direction=direction,
+            severity="info",
+            context={"value": value, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+        )
+        for z, direction, value in [(-2.2, "down", 28.0), (2.3, "up", 66.6)]
+    ]
+
+    lines = _format_anomalies_for_prompt(anomalies).splitlines()
+
+    assert lines == [
+        "- Heart rate variability (SDNN): above your usual range, "
+        "67 ms where 38 to 55 ms is usual (severity info)",
+        "- Heart rate variability (SDNN): below your usual range, "
+        "28 ms where 38 to 55 ms is usual (severity info)",
+    ]
 
 
 @pytest.mark.asyncio
@@ -934,11 +986,11 @@ async def test_fetch_trend_daily_values_falls_back_to_raw_heart_rate(monkeypatch
     calls: list[str] = []
     raw_rows = [_Row(day=date(2026, 5, 1), value=72.0, sample_count=24)]
 
-    async def fake_hourly(session, start, end):
+    async def fake_hourly(session, start, end, **days):
         calls.append("hourly")
         return []
 
-    async def fake_raw(session, start, end):
+    async def fake_raw(session, start, end, **days):
         calls.append("raw")
         return raw_rows
 
@@ -949,7 +1001,7 @@ async def test_fetch_trend_daily_values_falls_back_to_raw_heart_rate(monkeypatch
     start = datetime(2026, 5, 1, tzinfo=UTC)
     end = datetime(2026, 6, 1, tzinfo=UTC)
 
-    rows = await engine._fetch_trend_daily_values("heart_rate", start, end)
+    rows = await engine._fetch_trend_daily_values("heart_rate", start, end, AnalyticalTime())
 
     assert rows == raw_rows
     assert calls == ["hourly", "raw"]
@@ -969,6 +1021,8 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
                 "direction": "down",
                 "slope": -0.5,
                 "p_value": 0.01,
+                "period_days": 30,
+                "days_with_data": 28,
             },
             created_at=datetime(2026, 5, 1),
         )
@@ -983,6 +1037,8 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
                 "metric_b": "vital.resting_heart_rate",
                 "coefficient": -0.8,
                 "method": "spearman",
+                "period_days": 90,
+                "days_with_data": 61,
             },
             created_at=datetime(2026, 5, 1),
         )
@@ -1005,8 +1061,48 @@ async def test_run_daily_briefing_folds_recent_trends_and_correlations_into_prom
     await engine.run_daily_briefing()
 
     prompt = llm_mock.generate_insight.await_args.args[0]
-    assert "Heart rate: trending down" in prompt
-    assert "Heart rate variability (SDNN) and resting heart rate: moved" in prompt
+    assert "Heart rate: trending down, on 28 days with data in the last 30" in prompt
+    assert (
+        "Heart rate variability (SDNN) and resting heart rate: moved in opposite directions, "
+        "on 61 days with data in the last 90" in prompt
+    )
+
+
+@pytest.mark.asyncio
+async def test_prompt_reads_each_stored_result_once_however_often_it_was_refreshed():
+    def correlation(row_id: int, a: str, b: str, coefficient: float, period_days: int = 90):
+        return _Row(
+            id=row_id,
+            metric=f"{a}~{b}",
+            severity=None,
+            structured_data={
+                "metric_a": a,
+                "metric_b": b,
+                "coefficient": coefficient,
+                "method": "spearman",
+                "period_days": period_days,
+            },
+            created_at=datetime(2026, 12, 23),
+        )
+
+    hrv, rhr, steps = "vital.hrv_sdnn", "vital.resting_heart_rate", "activity.steps"
+    refreshed = [correlation(9 - i, hrv, rhr, -0.8 + i / 100) for i in range(6)]
+    session = _FakeSession(
+        run_queue=[],
+        select_queue=[
+            [
+                *refreshed,
+                correlation(3, rhr, hrv, -0.7),
+                correlation(2, steps, rhr, -0.5),
+                correlation(1, hrv, rhr, -0.6, period_days=30),
+            ]
+        ],
+    )
+    engine = _make_engine(session, PeriodSummary(period="daily", metrics={}), AsyncMock())
+
+    rows = await engine._fetch_recent_findings(session, "correlation")
+
+    assert [row.id for row in rows] == [9, 2, 1]
 
 
 @pytest.mark.asyncio

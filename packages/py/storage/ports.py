@@ -346,6 +346,7 @@ class DailyBucketQuery(Protocol):
         start: datetime,
         end: datetime,
         time_zone: str,
+        day_boundary_minutes: int = 0,
     ) -> list[DailyBucket]: ...
 
 

@@ -26,7 +26,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypeVar
 
-from contracts.analytical_time import AnalyticalTime, analytical_day_bounds
+from contracts.analytical_time import AnalyticalTime, analytical_day, analytical_day_bounds
 
 from .change_phrasing import percent_change_phrase
 from .llm.client import HealthLLMClient
@@ -35,7 +35,15 @@ from .llm.prompts.weekly_summary import WEEKLY_SUMMARY_PROMPT_TEMPLATE
 from .statistical.aggregator import DataAggregator
 from .statistical.anomaly import AnomalyDetector
 from .statistical.correlations import CorrelationAnalyzer
-from .statistical.finding_cards import build_card, metric_name, metric_unit
+from .statistical.finding_cards import (
+    build_card,
+    metric_name,
+    metric_unit,
+    moved_phrase,
+    period_phrase,
+    reading_and_usual_range,
+)
+from .statistical.metric_days import metric_window
 from .statistical.recovery import RECOVERY_INPUT_METRICS, recovery_finding_data
 from .statistical.trends import TrendAnalyzer
 from .types import Anomaly, Finding, Insight
@@ -95,6 +103,12 @@ class _TimescaleAnomalyDataSource:
         async with self._session_factory() as session:
             return await _sql().fetch_hrv_observations(session, start, end)
 
+    async def fetch_resting_hr_observations(
+        self, start: datetime, end: datetime
+    ) -> list[tuple[datetime, float]]:
+        async with self._session_factory() as session:
+            return await _sql().fetch_resting_hr_observations(session, start, end)
+
     async def fetch_workouts(self, start: datetime, end: datetime) -> list[dict[str, datetime]]:
         async with self._session_factory() as session:
             return await _sql().fetch_workouts(session, start, end)
@@ -114,11 +128,15 @@ class AnalysisEngine:
         self.session_factory = session_factory
         self.config = config
         self.llm_client = llm_client
-        self.aggregator = DataAggregator(self._summarize_metric_window)
-        self.anomaly_detector = AnomalyDetector(
-            _TimescaleAnomalyDataSource(session_factory), config
+        self.aggregator = DataAggregator(
+            self._summarize_metric_window, analytical_time=self._saved_time
         )
-        self.trend_analyzer = TrendAnalyzer(self._fetch_trend_daily_values)
+        self.anomaly_detector = AnomalyDetector(
+            _TimescaleAnomalyDataSource(session_factory), config, analytical_time=self._saved_time
+        )
+        self.trend_analyzer = TrendAnalyzer(
+            self._fetch_trend_daily_values, analytical_time=self._saved_time
+        )
         self.correlation_analyzer = CorrelationAnalyzer(self._fetch_metric_daily_series)
 
     async def _record_failover_audit(self, session, insight_result) -> None:
@@ -536,14 +554,13 @@ class AnalysisEngine:
                 return run_id
 
     async def _analytical_time(self, session) -> AnalyticalTime:
-        from storage.timescale.observatory_settings import default_repository
+        from storage.timescale.observatory_settings import saved_analytical_time
 
-        settings = await default_repository.get(session)
-        return (
-            AnalyticalTime(settings.time_zone, settings.day_boundary_minutes)
-            if settings
-            else AnalyticalTime()
-        )
+        return await saved_analytical_time(session)
+
+    async def _saved_time(self) -> AnalyticalTime:
+        async with self.session_factory() as session:
+            return await self._analytical_time(session)
 
     async def _fetch_metric_daily_series(self, metric_id: str, days: int) -> dict[date, float]:
         """Daily-series fetcher injected into :class:`CorrelationAnalyzer`.
@@ -555,9 +572,8 @@ class AnalysisEngine:
         """
         async with self.session_factory() as session:
             time_basis = await self._analytical_time(session)
-            today = datetime.now(tz=UTC).astimezone(time_basis.zone).date()
-            end, _ = analytical_day_bounds(today, time_basis)
-            start = end - timedelta(days=days)
+            today = analytical_day(datetime.now(tz=UTC), time_basis)
+            start, end = metric_window(metric_id, today - timedelta(days=days), today, time_basis)
             rows = await _sql().fetch_metric_daily_series(
                 session,
                 metric_id,
@@ -580,16 +596,23 @@ class AnalysisEngine:
             return await _sql().summarize_metric_window(session, metric_id, start, end)
 
     async def _fetch_trend_daily_values(
-        self, metric: str, start: datetime, end: datetime
+        self, metric: str, start: datetime, end: datetime, time_basis: AnalyticalTime
     ) -> list[Any]:
         """Daily-value fetcher injected into :class:`TrendAnalyzer`."""
+        days = {
+            "time_zone": time_basis.time_zone,
+            "day_boundary_minutes": time_basis.day_boundary_minutes,
+        }
         async with self.session_factory() as session:
             if metric == "heart_rate":
-                rows = await _sql().fetch_heart_rate_daily_from_hourly(session, start, end)
-                if rows:
-                    return rows
-                return await _sql().fetch_heart_rate_daily_from_raw(session, start, end)
-            return await _sql().fetch_hrv_daily(session, start, end)
+                if _days_start_on_whole_hours(start, end, time_basis):
+                    rows = await _sql().fetch_heart_rate_daily_from_hourly(
+                        session, start, end, **days
+                    )
+                    if rows:
+                        return rows
+                return await _sql().fetch_heart_rate_daily_from_raw(session, start, end, **days)
+            return await _sql().fetch_hrv_daily(session, start, end, **days)
 
     # ──────────────────────────────────────────────────────────────
     #  Internals
@@ -750,6 +773,9 @@ class AnalysisEngine:
     async def _fetch_recent_findings(self, session, finding_type: str, limit: int = 5) -> list[Any]:
         """Best-effort read of the latest persisted findings of a type, for prompt context.
 
+        Each run stores its results again, so only the newest per subject and
+        period is kept; otherwise a few refreshes fill the prompt with copies.
+
         Trends and correlations are produced by separate Brain-1 runs; a briefing
         surfaces the most recent ones as narrative context. A read hiccup must
         never kill the briefing, so failures degrade to an empty list (the
@@ -758,10 +784,16 @@ class AnalysisEngine:
         briefings = _briefings()
         try:
             if finding_type == "trend":
-                return await briefings.fetch_trends(session, limit=limit)
-            if finding_type == "correlation":
-                return await briefings.fetch_correlations(session, limit=limit)
-            return []
+                rows = await briefings.fetch_trends(session)
+            elif finding_type == "correlation":
+                rows = await briefings.fetch_correlations(session)
+            else:
+                return []
+            newest: dict[tuple, Any] = {}
+            for row in rows:
+                subject = tuple(sorted((row.metric or "").split("~")))
+                newest.setdefault((subject, row.structured_data.get("period_days")), row)
+            return list(newest.values())[:limit]
         except Exception as exc:  # pragma: no cover - defensive
             log.warning("fetch of recent %s findings failed; continuing: %s", finding_type, exc)
             return []
@@ -777,11 +809,23 @@ class AnalysisEngine:
         if not self.config.analysis.anomaly_detection.enabled:
             return []
         try:
-            end = datetime.now(tz=UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            time_basis = await self._saved_time()
+            today = analytical_day(datetime.now(tz=UTC), time_basis)
+            end, _ = analytical_day_bounds(today, time_basis)
             return await self.anomaly_detector.detect(lookback_days=1, end_at=end)
         except Exception as exc:  # pragma: no cover - defensive
             log.warning("anomaly detection failed; continuing briefing: %s", exc)
             return []
+
+
+def _days_start_on_whole_hours(start: datetime, end: datetime, time_basis: AnalyticalTime) -> bool:
+    """Whether hourly averages can be added up to local days without cutting an hour in two."""
+    day, last = analytical_day(start, time_basis), analytical_day(end, time_basis)
+    while day <= last:
+        if analytical_day_bounds(day, time_basis)[0].minute:
+            return False
+        day += timedelta(days=1)
+    return True
 
 
 # The narrator gets plain, rounded lines with the catalog's names. Raw floats
@@ -825,16 +869,36 @@ def _format_period_summary(metrics: dict[str, dict]) -> str:
     return "\n".join(lines) if lines else "no readings in this period"
 
 
+_SEVERITY_ORDER = ("info", "watch", "alert")
+
+
 def _format_anomalies_for_prompt(anomalies: list[Anomaly]) -> str:
-    """Turn an anomaly list into a short bullet block for the LLM prompt."""
+    """One line per signal and direction, from its strongest reading.
+
+    A single restless night leaves many unusual readings; a line for each made
+    the brief repeat itself.
+    """
     if not anomalies:
         return "no unusual readings vs baseline"
-    return "\n".join(
-        f"- {metric_name(a.metric, start=True)}: "
-        f"{'above' if a.direction == 'up' else 'below'} your usual range, "
-        f"z = {abs(a.magnitude):.1f} (severity {a.severity})"
-        for a in anomalies
-    )
+    groups: dict[tuple[str, str], list[Anomaly]] = {}
+    for anomaly in anomalies:
+        groups.setdefault((anomaly.metric, anomaly.direction), []).append(anomaly)
+    lines = []
+    for (metric, direction), readings in sorted(
+        groups.items(), key=lambda item: -max(abs(a.magnitude) for a in item[1])
+    ):
+        strongest = max(readings, key=lambda a: abs(a.magnitude))
+        up = direction == "up"
+        line = f"- {metric_name(metric, start=True)}: {'above' if up else 'below'} your usual range"
+        plain = reading_and_usual_range(metric, strongest.context)
+        if plain is not None:
+            extreme = f"{'highest' if up else 'lowest'} " if len(readings) > 1 else ""
+            line += f", {extreme}{plain[0]} where {plain[1]} is usual"
+        if len(readings) > 1:
+            line += f", {len(readings)} readings"
+        severity = max((a.severity for a in readings), key=_SEVERITY_ORDER.index)
+        lines.append(f"{line} (severity {severity})")
+    return "\n".join(lines)
 
 
 def _format_trends_for_prompt(trends: list[Any]) -> str:
@@ -845,9 +909,10 @@ def _format_trends_for_prompt(trends: list[Any]) -> str:
     for trend in trends:
         data = trend.structured_data
         metric = trend.metric or data.get("metric")
-        line = f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
-        if data.get("period_days"):
-            line += f" over the last {data.get('period_days')} days"
+        line = (
+            f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
+            f"{period_phrase(data)}"
+        )
         details = []
         slope = data.get("slope")
         if isinstance(slope, int | float):
@@ -869,17 +934,12 @@ def _format_correlations_for_prompt(correlations: list[Any]) -> str:
         coefficient = data.get("coefficient")
         if not isinstance(coefficient, int | float):
             continue
-        together = "inversely" if coefficient < 0 else "together"
-        line = (
+        method = f"{data.get('method')} " if data.get("method") else ""
+        lines.append(
             f"- {metric_name(data.get('metric_a'), start=True)} and "
-            f"{metric_name(data.get('metric_b'))}: moved {together}, "
-            f"correlation {coefficient:.2f}"
+            f"{metric_name(data.get('metric_b'))}: {moved_phrase(coefficient)}"
+            f"{period_phrase(data)} ({method}correlation {coefficient:.2f})"
         )
-        if data.get("method"):
-            line += f" ({data.get('method')})"
-        if data.get("period_days"):
-            line += f" over {data.get('period_days')} days"
-        lines.append(line)
     return "\n".join(lines) if lines else "no notable correlations detected"
 
 

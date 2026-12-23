@@ -103,6 +103,7 @@ async def test_daily_heart_rate_from_hourly_unchanged_for_one_owner() -> None:
 async def test_every_raw_reader_filters_by_owner() -> None:
     readers = (
         analysis.fetch_hrv_observations,
+        analysis.fetch_resting_hr_observations,
         analysis.fetch_workouts,
         analysis.fetch_heart_rate_daily_from_raw,
         analysis.fetch_hrv_daily,

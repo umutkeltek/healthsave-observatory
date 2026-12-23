@@ -68,6 +68,7 @@ describe("AnalyticalTimeSettingsForm", () => {
       expect(select.value).toBe("UTC");
       expect(rootElement.textContent).toContain("Days are counted in UTC. Your browser is in America/Sao_Paulo.");
       expect(select.querySelectorAll('option[value="Africa/Nairobi"]').length).toBe(1);
+      expect(select.querySelectorAll('option[value="Asia/Calcutta"]').length).toBe(0);
       await act(async () => button("Use it")!.click());
       expect(select.value).toBe("America/Sao_Paulo");
       expect(save).not.toHaveBeenCalled();
@@ -91,6 +92,31 @@ describe("AnalyticalTimeSettingsForm", () => {
       save.mockRestore();
       browser.mockRestore();
       zones.mockRestore();
+      for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, key);
+      await window.happyDOM.close();
+    }
+  });
+
+  test("a zone saved while the form is open replaces what was not edited", async () => {
+    const window = new Window();
+    const rootElement = window.document.createElement("div");
+    Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
+    const root = createRoot(rootElement as never);
+    const values = () => Array.from(rootElement.querySelectorAll("select")).map((select) => select.value);
+    try {
+      const never = { ...BASE_SETTINGS, time_zone: "UTC", revision: 0 };
+      await act(async () => root.render(<AnalyticalTimeSettingsForm initial={never} />));
+      const boundary = rootElement.querySelectorAll("select")[1]!;
+      await act(async () => {
+        boundary.value = "360";
+        boundary.dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+      await act(async () => root.render(
+        <AnalyticalTimeSettingsForm initial={{ ...BASE_SETTINGS, day_boundary_minutes: 0, revision: 1 }} />,
+      ));
+      expect(values()).toEqual(["Europe/Istanbul", "360"]);
+    } finally {
+      await act(async () => root.unmount());
       for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, key);
       await window.happyDOM.close();
     }

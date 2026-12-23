@@ -2,7 +2,9 @@ import { english } from "../../lib/pageText";
 // Per-day series for the day ruler (DayRuler.tsx). Pure and serializable, so a
 // server page can build it and hand it to the client ruler as plain data.
 //
-// One entry per calendar day in the window, in UTC. A day with no reading
+// One entry per calendar day in the window. The days are dates, already cut at
+// the person's own midnight by the caller, so no time zone enters here (a date
+// is read and written as UTC only to keep it unshifted). A day with no reading
 // stays empty: it is never filled, interpolated, or averaged from neighbours.
 
 import { joinUnit } from "../../lib/format";
@@ -13,7 +15,7 @@ const DAY_MS = 86_400_000;
 export type ScrubPosition = "above" | "below" | "inside";
 
 export type ScrubDay = {
-  date: string; // YYYY-MM-DD, UTC
+  date: string; // YYYY-MM-DD, the person's own calendar
   label: string; // "Thu, Nov 5"
   tick: string | null; // axis caption under the ruler, if this day gets one
   weekStart: boolean; // Monday: taller tick, week line in the chart
@@ -27,26 +29,29 @@ export type ScrubDay = {
 export type ScrubSeries = {
   days: ScrubDay[];
   unit: string; // "" when the value carries its own unit (sleep "7h 4m")
-  band: [number, number] | null; // usual range, P25 to P75 of the days shown
+  band: [number, number] | null; // usual range, null while there are too few days
   usual: [string, string] | null; // the same range, formatted
   initial: number; // the latest day with a reading
 };
 
 const utc = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00Z`);
 
-// The `count` UTC calendar days that end on `end`'s date, oldest first.
-export function calendarDays(end: string, count: number): string[] {
-  const last = utc(end).getTime();
+// The `count` calendar days that end on `today` (YYYY-MM-DD), oldest first.
+export function calendarDays(today: string, count: number): string[] {
+  const last = utc(today).getTime();
   return Array.from({ length: count }, (_, i) =>
     new Date(last - (count - 1 - i) * DAY_MS).toISOString().slice(0, 10),
   );
 }
 
-// Your usual range: the middle half (P25 to P75) of the days shown. The same
-// quantile BaselineRibbon draws as its band.
+// Fewer days than this say nothing about what is usual for a person.
+const USUAL_BAND_MIN_DAYS = 14;
+
+// Your usual range: the middle half (P25 to P75) of the last 30 days, or null
+// while there are too few of them.
 export function usualBand(values: number[]): [number, number] | null {
   const finite = values.filter(Number.isFinite);
-  if (finite.length < 2) return null;
+  if (finite.length < USUAL_BAND_MIN_DAYS) return null;
   const sorted = [...finite].sort((a, b) => a - b);
   return [quantile(sorted, 0.25), quantile(sorted, 0.75)];
 }
@@ -75,7 +80,7 @@ export function buildScrubSeries({
   band: [number, number] | null;
   unit: string | null;
   format: (value: number) => string; // exact value without its unit
-  incompleteLatest?: boolean; // daily totals: the newest day may still be counting
+  incompleteLatest?: boolean; // daily totals: today, the last day, is still counting
 }, tr = english): ScrubSeries {
   const byDate = new Map<string, number>();
   const notes = new Map<string, string>();
@@ -107,8 +112,8 @@ export function buildScrubSeries({
     const value = byDate.get(date);
     const has = value !== undefined;
     const exact = has ? format(value) : null;
-    // Only a recent total can still be counting (a day total is stamped at
-    // local midnight, so today's may carry yesterday's UTC date).
+    // Today's total is still counting. Yesterday's may be a copy sent before
+    // the evening, until the phone sends again.
     const counting = has && incompleteLatest && i === latest && i >= dates.length - 2;
     return {
       date,
@@ -126,7 +131,7 @@ export function buildScrubSeries({
               ? "below"
               : "inside"
           : null,
-      note: counting ? tr("latest day, may be incomplete") : (notes.get(date) ?? null),
+      note: counting ? (i === dates.length - 1 ? tr("today so far") : tr("latest day, may be incomplete")) : (notes.get(date) ?? null),
     };
   });
   return {
@@ -148,7 +153,7 @@ export function scrubValueText(day: ScrubDay, unit: string, tr = english): strin
 }
 
 // The answer line under the ruler, split so only the value is set in ink:
-// "56 ms" + " on Thu, Nov 5 · below your usual 60 to 68".
+// "56 ms" + " on Thu, Nov 5 · below your usual daily range, 60 to 68".
 export function scrubAnswer(
   day: ScrubDay,
   series: Pick<ScrubSeries, "unit" | "usual">, tr = english,
@@ -157,7 +162,7 @@ export function scrubAnswer(
   if (day.exact === null) return { value, rest: tr(" on {0}. The gap stays a gap.", day.label) };
   const usual = series.usual;
   const compared =
-    day.position && usual ? tr(" · {0} your usual {1} to {2}", tr.label(day.position), usual[0], usual[1]) : "";
+    day.position && usual ? tr(" · {0} your usual daily range, {1} to {2}", tr.label(day.position), usual[0], usual[1]) : "";
   return { value, rest: tr(" on {0}{1}{2}", day.label, compared, day.note ? ` · ${day.note}` : "") };
 }
 

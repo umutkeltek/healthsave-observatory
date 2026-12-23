@@ -1,5 +1,6 @@
 import { getPageText } from "../../lib/i18n.server";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import QRCode from "qrcode";
@@ -9,36 +10,60 @@ import { resolveWebAuth } from "../../lib/webAuthStore.server";
 
 export const dynamic = "force-dynamic";
 
+// The look of the sign-in page. This page holds the server's key, so it loads
+// nothing; its headers allow this one style by its hash.
+const style = `
+*{box-sizing:border-box}
+body{margin:0;background:#f2f2f7;color:#1d1d1f;font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{display:grid;place-items:center;min-height:100vh;padding:24px 16px}
+.card{width:100%;max-width:360px;padding:24px;background:#fff;border:1px solid rgba(60,60,67,.18);border-radius:20px;box-shadow:0 1px 1px rgba(0,0,0,.04),0 12px 28px rgba(60,60,67,.08)}
+h1{margin:0 0 12px;font-size:20px;line-height:1.25;letter-spacing:-.01em}
+p{margin:0 0 12px;overflow-wrap:anywhere}
+.quiet{color:#6e6e73;font-size:13px}
+img{display:block;width:100%;height:auto;margin:0 0 12px}
+a{color:#0066cc}
+.back,.open{display:flex;align-items:center;min-height:44px;font-size:14px}
+.back{margin:-12px 0 0;width:max-content;text-decoration:none}
+.open{justify-content:center;margin:0;padding:10px 16px;border-radius:12px;background:#0066cc;color:#fff;font-weight:600;text-align:center;text-decoration:none}
+a:focus-visible{outline:2px solid #0066cc;outline-offset:2px}
+`;
+const styleHash = createHash("sha256").update(style).digest("base64");
+
 const headers = {
   "Cache-Control": "private, no-store",
-  "Content-Security-Policy": "default-src 'none'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": `default-src 'none'; img-src data:; style-src 'sha256-${styleHash}'; frame-ancestors 'none'; base-uri 'none'`,
   "Referrer-Policy": "no-referrer",
   "Content-Type": "text/html; charset=utf-8",
 };
+
+const isLoopback = (hostname: string) => /^(?:localhost|.+\.localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(hostname);
 
 export async function GET(request: NextRequest) {
   const tr = await getPageText();
   function page(body: string, status = 200) {
     const title = tr("Pair an iPhone");
-    return new Response(`<!doctype html><html lang="${tr.locale}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><main><a href="/settings">${tr("Settings")}</a><h1>${title}</h1>${body}</main></html>`, { status, headers });
+    return new Response(`<!doctype html><html lang="${tr.locale}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HealthSave Observatory</title><style>${style}</style><main><div class="card"><a class="back" href="/settings">← ${tr("Settings")}</a><h1>${title}</h1>${body}</div></main></html>`, { status, headers });
   }
   const auth = await resolveWebAuth();
   if (auth.mode !== "password" || !await isValidSessionToken(request.cookies.get(SESSION_COOKIE)?.value, auth.credential)) {
-    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair an iPhone.")}</p>`, 403);
+    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair an iPhone.")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`, 403);
   }
   const host = request.headers.get("host") ?? "";
   if (!/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?$/i.test(host)) return page(`<p>${tr("Invalid server address.")}</p>`, 400);
   try {
     const api = new URL(process.env.API_BASE || "http://localhost:8000");
     const server = new URL(api.protocol + "//" + host);
+    if (isLoopback(server.hostname)) {
+      return page(`<p>${tr("You opened the dashboard at an address that works only on this computer, so a phone cannot send there.")}</p><p>${tr("Open the dashboard at the server's address in your home network, then come back to this page. If it does not answer there, open it with this command on the server: healthsave lan on")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`);
+    }
     server.port = process.env.API_HOST_PORT || api.port;
     const result = spawnSync("bash", [resolve("pairing.sh")], {
       env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, PAIR_SERVER_URL: server.origin, API_KEY: process.env.API_KEY ?? "" },
       encoding: "utf8",
     });
     if (result.status !== 0) throw new Error();
-    const qr = await QRCode.toDataURL(result.stdout, { width: 320 });
-    return page(`<p>${tr("Scan with your iPhone Camera, then confirm this server in HealthSave.")}</p><p>${server.origin}</p><img width="320" height="320" alt="${tr("iPhone pairing QR code")}" src="${qr}"><p><a href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this iPhone")}</a></p>`);
+    const qr = await QRCode.toDataURL(result.stdout, { width: 640, margin: 2 });
+    return page(`<p>${tr("Scan with your iPhone Camera, then confirm this server in HealthSave.")}</p><img width="640" height="640" alt="${tr("iPhone pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this iPhone")}</a>`);
   } catch {
     return page(`<p>${tr("Could not create the pairing code. Check the server address in your installation settings.")}</p>`, 503);
   }

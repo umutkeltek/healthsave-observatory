@@ -3,6 +3,7 @@
 // requested range's label. No module mocks (see year/yearPage.test.tsx).
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import type { MetricSeries } from "./api";
 import { safeSeriesForRange } from "./load";
 import { rangeSeriesView } from "./ranges";
@@ -96,20 +97,20 @@ describe("safeSeriesForRange", () => {
 
 describe("rangeSeriesView", () => {
   test("the fallback is labelled all time and always disclosed", () => {
-    const view = rangeSeriesView({ kind: "fallback", series: series("all", [61, 64, 70]) }, "30d");
+    const view = rangeSeriesView({ kind: "fallback", series: series("all", [61, 64, 70]) }, "30d", UTC_TIME_BASIS);
     expect(view.windowLabel).toBe("All time");
     expect(view.note).toContain("No readings in the 30 days range");
     expect(view.note).toContain("all 3 available readings");
   });
 
   test("the requested range keeps its own label and needs no disclosure", () => {
-    const view = rangeSeriesView({ kind: "requested", series: series("30d", [61, 64, 70]) }, "30d");
+    const view = rangeSeriesView({ kind: "requested", series: series("30d", [61, 64, 70]) }, "30d", UTC_TIME_BASIS);
     expect(view.windowLabel).toBe("30 days");
     expect(view.note).toBeNull();
   });
 
   test("unreachable says the API did not answer and offers no series", () => {
-    const view = rangeSeriesView({ kind: "unreachable" }, "30d");
+    const view = rangeSeriesView({ kind: "unreachable" }, "30d", UTC_TIME_BASIS);
     expect(view.series).toBeNull();
     expect(view.note).toContain("did not answer");
   });

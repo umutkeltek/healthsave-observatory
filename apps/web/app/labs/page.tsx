@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 
 import { FindingCardView } from "../components/FindingCard";
 import { LabChart } from "../components/LabChart";
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { LabMarker, LabMarkerDetail, LabSource } from "../lib/api";
 import {
   BAND_LABEL,
@@ -12,14 +13,14 @@ import {
   changeSentence,
   gapSentence,
   historySentence,
-  labDate,
   labRange,
   labSeriesIndex,
   labValue,
   latestResult,
+  specimenDate,
   streakSentence,
 } from "../lib/labs";
-import { safeLabMarker, safeLabs } from "../lib/load";
+import { safeLabMarker, safeLabs, safeTimeBasis } from "../lib/load";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tr = await getPageText();
@@ -49,10 +50,12 @@ function MarkerRow({ tr = english,
   marker,
   selected,
   streamOrder,
+  basis,
 }: {
   marker: LabMarker;
   selected: boolean;
   streamOrder: string[];
+  basis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   const latest = latestResult(marker);
   if (!latest) return null;
@@ -66,7 +69,7 @@ function MarkerRow({ tr = english,
         <span className="labs-row-name">
           <span className="labs-row-title">{tr.label(marker.name)}</span>
           <span className="labs-row-sub">
-            {latest.lab} · {labDate(latest.specimen_at, tr)}
+            {latest.lab} · {specimenDate(latest, basis, tr)}
           </span>
         </span>
         <span className="labs-row-value mono">{labValue(latest, tr)}</span>
@@ -74,6 +77,7 @@ function MarkerRow({ tr = english,
         <span className="labs-row-spark">
           <LabChart tr={tr}
             results={marker.results}
+            basis={basis}
             streamOrder={streamOrder}
             height={34}
             compact
@@ -89,17 +93,19 @@ function MarkerDetail({ tr = english,
   detail,
   labs,
   streamOrder,
+  basis,
 }: {
   detail: LabMarkerDetail;
   labs: LabSource[];
   streamOrder: string[];
+  basis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   const latest = latestResult(detail);
   if (!latest) return null;
   const assessment = detail.assessment;
   const notes = assessment
     ? [
-        changeSentence(assessment, detail.display_unit, tr),
+        changeSentence(assessment, detail, basis, tr),
         historySentence(assessment, detail.display_unit, tr),
         streakSentence(assessment, tr),
       ].filter((line): line is string => Boolean(line))
@@ -120,7 +126,7 @@ function MarkerDetail({ tr = english,
               <span className={`labs-verdict labs-verdict-${bandTone(latest.band)}`}>{tr.label(BAND_LABEL[latest.band])}</span>
             </p>
             <p className="labs-detail-meta">
-              {latest.lab} · {labDate(latest.specimen_at, tr)} {tr("· lab range")} {labRange(latest, tr)}
+              {latest.lab} · {specimenDate(latest, basis, tr)} {tr("· lab range")} {labRange(latest, tr)}
             </p>
           </div>
         </header>
@@ -135,6 +141,7 @@ function MarkerDetail({ tr = english,
 
         <LabChart tr={tr}
           results={detail.results}
+          basis={basis}
           streamOrder={streamOrder}
           ariaLabel={tr("{0} over time, each result against its own lab's range", tr.label(detail.name))}
         />
@@ -192,7 +199,7 @@ function MarkerDetail({ tr = english,
               <tbody>
                 {[...detail.results].reverse().map((result) => (
                   <tr key={result.id}>
-                    <td className="mono">{labDate(result.specimen_at, tr)}</td>
+                    <td className="mono">{specimenDate(result, basis, tr)}</td>
                     <td className="mono">{labValue(result, tr)}</td>
                     <td className="mono">{labRange(result, tr)}</td>
                     <td>{result.lab}</td>
@@ -216,10 +223,12 @@ function MarkerDetail({ tr = english,
           {match.card ? (
             <FindingCardView tr={tr}
               card={match.card}
+              basis={basis}
               title={tr("Read together, {0}", match.stream_label ?? tr("one wearable source"))}
               figure={
                 <LabChart tr={tr}
                   results={detail.results}
+                  basis={basis}
                   streamOrder={streamOrder}
                   height={64}
                   compact
@@ -240,7 +249,7 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
   const tr = await getPageText();
   const sp = await searchParams;
   const requested = Array.isArray(sp.marker) ? sp.marker[0] : sp.marker;
-  const overview = await safeLabs();
+  const [overview, basis] = await Promise.all([safeLabs(), safeTimeBasis()]);
 
   const intro = (
     <div className="prov-intro labs-intro">
@@ -298,12 +307,13 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
                 marker={marker}
                 selected={marker.loinc === selected.loinc}
                 streamOrder={streamOrder}
+                basis={basis}
               />
             ))}
           </ul>
         </section>
         {detail ? (
-          <MarkerDetail tr={tr} detail={detail} labs={overview.labs} streamOrder={streamOrder} />
+          <MarkerDetail tr={tr} detail={detail} labs={overview.labs} streamOrder={streamOrder} basis={basis} />
         ) : (
           <p className="card labs-empty">{tr("This marker could not be loaded right now.")}</p>
         )}

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 import yaml
+from contracts._base import Provenance
+from normalization import normalize_apple_batch
+from storage.timescale.measurements import sleep_session_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -265,3 +271,41 @@ def test_capture_doc_lists_shipped_importers():
     assert "scripts/import_garmin.py" in importers
     assert "scripts/import_samsung.py" in importers
     assert "Health Sync" in importers
+
+
+def _sleep_section() -> str:
+    return (ROOT / "API.md").read_text().split("### Sleep Samples", 1)[1].split("\n### ", 1)[0]
+
+
+def test_the_documented_sleep_batch_becomes_one_session():
+    batch = json.loads(re.search(r"```json\n(.*?)```", _sleep_section(), re.S).group(1))
+    [session] = sleep_session_rows(1, batch["samples"])
+    assert (session["light"], session["deep"]) == (150 * 60_000, 75 * 60_000)
+
+
+def test_documented_sleep_stage_names_are_the_ones_the_server_counts():
+    counted = {}
+    for names, meaning in re.findall(r"^\| (`.*?`) \| (.*?) \|$", _sleep_section(), re.M):
+        for name in re.findall(r"`([^`]+)`", names):
+            counted[name] = meaning
+    counted.pop("value", None)
+    assert len(counted) == 9
+    start = datetime(2026, 4, 9, 22, tzinfo=UTC)
+    for name, meaning in counted.items():
+        sample = {
+            "startDate": start.isoformat(),
+            "endDate": (start + timedelta(hours=1)).isoformat(),
+            "value": name,
+        }
+        normalized = normalize_apple_batch(
+            {"metric": "sleep_analysis", "samples": [sample]},
+            source_id=UUID("11111111-1111-1111-1111-111111111111"),
+            provenance=Provenance(
+                source_plugin_id="apple_health", sdk_version="0.1.0", captured_at=start
+            ),
+        )
+        assert normalized.rejected == 0, name
+        totals = [row for row in sleep_session_rows(1, [sample])]
+        for part in ("deep", "rem", "light", "awake"):
+            shown = meaning.lower().startswith(part)
+            assert bool(totals and totals[0][part]) is shown, (name, part)

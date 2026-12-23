@@ -16,7 +16,6 @@ import {
   DEMO_RELATE_METRICS,
 } from "./demoSeries";
 import {
-  displayItemsForFindings,
   findingCardChips,
   groupFindingsForDisplay,
   recoveryEvidence,
@@ -203,23 +202,5 @@ describe("Finding presentation: recovery evidence contract", () => {
       schema_version: 0,
     } as any;
     expect(recoveryEvidence(v1Legacy)).toBeNull();
-  });
-
-  test("clusters repeated recovery checks into one display item", () => {
-    const items = displayItemsForFindings(
-      [64, 67, 56, 70, 63].map((score, index) => ({
-        id: index + 1,
-        finding_type: "recovery_score",
-        metric: "recovery",
-        severity: "info",
-        structured_data: { score },
-        created_at: `2026-07-0${index + 1}T10:00:00Z`,
-        card: null,
-        schema_version: 0,
-      })) as any[],
-    );
-    expect(items).toHaveLength(1);
-    expect(items[0].kind).toBe("cluster");
-    expect(items[0].count).toBe(5);
   });
 });

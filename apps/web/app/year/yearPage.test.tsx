@@ -77,7 +77,7 @@ describe("/year/[year] page", () => {
   test("a year outside 1970..now is not found", async () => {
     await expect(page("1969")).rejects.toThrow();
     await expect(page("abcd")).rejects.toThrow();
-    expect(requested).toEqual([]);
+    expect(requested.filter((url) => url.includes("/api/v2/year/"))).toEqual([]);
   });
 });
 

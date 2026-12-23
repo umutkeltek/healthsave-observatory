@@ -175,7 +175,7 @@ set -euo pipefail
 export HEALTHSAVE_SETUP_TEST=1
 source "{ROOT / "setup.sh"}"
 
-compose() {{
+compose_up() {{
     printf '%s\\n' "$*"
 }}
 

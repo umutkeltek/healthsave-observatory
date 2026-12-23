@@ -11,7 +11,6 @@ import { cookies } from "next/headers";
 import {
   abandonExperiment,
   analyzeExperiment,
-  ApiError,
   applyIntelligence,
   type ApplyIntelligencePayload,
   type ConsentPayload,
@@ -24,6 +23,7 @@ import {
   postConsent,
   postInsightsTrigger,
   postTestConnection,
+  saveFirstTimeZone,
   type TestConnectionPayload,
   type TestConnectionResult,
   type UpdateAnalyticalTimePayload,
@@ -57,7 +57,9 @@ import {
   type TemplateId,
   TEMPLATES,
 } from "./prefs";
+import { outcomeOfError } from "./checks";
 import { deserializeExploreState } from "./explore";
+import { FIRST_ZONE_COOKIE } from "./firstZone";
 import { PARTICIPANT_COOKIE, parseOwnerCookie } from "./participants";
 import { assertWebSession } from "./webSession.server";
 
@@ -181,14 +183,31 @@ export async function updateAnalyticalTimeAction(
   await assertWebSession();
   try {
     await updateAnalyticalTime(payload);
-    revalidatePath("/settings");
-    revalidatePath("/data");
-    revalidatePath("/explore");
-    revalidatePath("/relationships");
+    // Every page counts days with it.
+    revalidatePath("/", "layout");
     return { ok: true };
   } catch (error) {
     return failure(error, tr("Could not save analytical time settings."), tr.pt);
   }
+}
+
+// The browser's time zone, on the first visit to a server where none was saved.
+// Quiet when it fails: the days stay UTC days and Settings still offers the zone.
+export async function saveFirstTimeZoneAction(timeZone: string): Promise<void> {
+  await assertWebSession();
+  try {
+    if (await saveFirstTimeZone(timeZone)) {
+      (await cookies()).set(FIRST_ZONE_COOKIE, timeZone, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 3,
+        sameSite: "lax",
+        httpOnly: true,
+      });
+    }
+  } catch {
+    return;
+  }
+  revalidatePath("/", "layout");
 }
 
 // ── Moment actions ──────────────────────────────────────────────────
@@ -460,14 +479,15 @@ export async function removeSavedPanelAction(id: string): Promise<ActionResult> 
 }
 
 // What a trigger did, from the server's own answer (v2_insights.py):
-// completed / skipped (200, nothing new produced) / disabled (409) / failed.
+// completed / skipped (200, nothing new produced) / disabled (409) / failed;
+// running when it was still at work after the time the page waits, which is also
+// what happens while the same check is already running for somebody else.
 // Callers decide on this, never on the wording of an error.
-export type TriggerOutcome = "completed" | "skipped" | "disabled" | "failed";
+export type TriggerOutcome = "completed" | "skipped" | "disabled" | "running" | "failed";
 export type TriggerAnalysisResult = ActionResult & { status?: string; outcome?: TriggerOutcome };
 
 // On-demand narration/analysis refresh (the Weekly Brief card's button). A
-// 409 means the analysis block is disabled - the card surfaces that calmly
-// with a link to /intelligence instead of an error tone.
+// 409 means the analysis block is disabled - said calmly, not as an error.
 export async function triggerAnalysisAction(
   type: "correlation_analysis" | "recovery_check" | "daily_briefing" | "weekly_summary",
 ): Promise<TriggerAnalysisResult> {
@@ -480,7 +500,6 @@ export async function triggerAnalysisAction(
     revalidatePath("/relationships");
     return { ok: true, status: result.status, outcome: result.status === "completed" ? "completed" : "skipped" };
   } catch (error) {
-    const outcome: TriggerOutcome = error instanceof ApiError && error.status === 409 ? "disabled" : "failed";
-    return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome };
+    return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome: outcomeOfError(error) };
   }
 }

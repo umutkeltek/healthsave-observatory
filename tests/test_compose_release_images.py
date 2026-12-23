@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,12 @@ EXTERNAL_DB_OVERRIDE = ROOT / "deploy" / "remote-vm" / "docker-compose.external-
 IMAGE_REF = re.compile(
     r"^ghcr\.io/(?P<owner>[a-z0-9-]+)/(?P<name>[a-z0-9-]+):\$\{HEALTHSAVE_VERSION:-(?P<tag>v\d+\.\d+\.\d+)\}$"
 )
+
+
+def test_the_web_image_knows_the_release_it_belongs_to() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    dockerfile = (ROOT / "apps" / "web" / "Dockerfile").read_text()
+    assert f"ENV OBSERVATORY_VERSION=v{version}\n" in dockerfile.split("AS runtime")[1]
 
 
 class _ComposeLoader(yaml.SafeLoader):

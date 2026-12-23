@@ -16,6 +16,12 @@ export HEALTHSAVE_SETUP_TEST=1
 # shellcheck source=./setup.sh disable=SC1091
 source "$CLI_DIR/setup.sh"
 
+if called_from_checkout; then
+    GIT_HERE="git"
+else
+    GIT_HERE="git -C $(checkout_path)"
+fi
+
 print_cli_usage() {
     cat <<'EOF'
 HealthSave Observatory CLI
@@ -57,6 +63,7 @@ Commands:
   doctor                    Check platform, config, services, and URLs
   pair [--new-key]          Show the server URL, API key and pairing QR for the app
   participants add|list|revoke  One key per participant (coach or clinic, one Observatory)
+  lan on|off|status         Open the dashboard to your home network, or close it
   mcp [key|--check]         Let your own AI client (Claude Code, Claude Desktop) read your record
   update [--to TAG] [--yes] Move to the newest release (takes a backup first)
   update --rollback [--yes] Care: go back to the release before the last update
@@ -94,6 +101,7 @@ Examples:
   healthsave setup
   healthsave setup basic
   healthsave setup advanced
+  healthsave setup basic --no-input --lan
   healthsave setup basic --dry-run --no-input
 
 Usage:
@@ -106,6 +114,9 @@ Modes:
             and model. Existing .env and config.yaml are preserved.
 
 Flags:
+  --lan      Open the dashboard to other devices on your home network. It asks
+             for a password. Works for `setup basic`; `healthsave lan off`
+             closes it again.
   --dry-run  Preview what would happen; do not write files or start Docker.
   --no-input Never prompt. Works for `setup basic`; advanced requires prompts.
   -h, --help Show help
@@ -189,8 +200,8 @@ print_pair_usage() {
 HealthSave pair
 
 Shows what the HealthSave app needs to connect: the server URL, the API key, and
-a QR code you can scan with the iPhone Camera (when qrencode is installed). Also
-shows the web dashboard sign-in password when one is set.
+a QR code you can scan with the iPhone Camera. Also shows the address of the web
+dashboard and its sign-in password when one is set.
 
 Usage:
   healthsave pair
@@ -205,6 +216,26 @@ Options:
   -h, --help      Show this help
 
 The key and password are printed in full. Treat this output like a password.
+EOF
+}
+
+print_lan_usage() {
+    cat <<'EOF'
+HealthSave lan
+
+The dashboard answers only on the machine it runs on until you open it to the
+other devices on your home network.
+
+Usage:
+  healthsave lan on       Open it (it asks for a password; one is made if there is none)
+  healthsave lan off      Only this machine again
+  healthsave lan status   Show who can open it now, and the address
+
+The dashboard uses plain HTTP. That is fine at home; never forward port 4173 on
+your router. On Linux, Docker opens the port past a firewall such as ufw.
+'lan on' refuses on a machine whose own address is public. A rented server can
+have a public address it does not know of: use Tailscale there
+(docs/operations/remote-access.md).
 EOF
 }
 
@@ -568,13 +599,6 @@ platform_note() {
     esac
 }
 
-require_docker() {
-    if ! docker_available; then
-        log_error "Docker is not running. Start Docker Desktop or Docker daemon first."
-        exit 1
-    fi
-}
-
 DOCKER_AVAILABLE_CACHE=""
 COMPOSE_PS_CACHE=""
 COMPOSE_PS_CACHE_LOADED=0
@@ -601,7 +625,7 @@ compose_ps_lines() {
         printf '%s\n' "$COMPOSE_PS_CACHE"
         return 0
     fi
-    COMPOSE_PS_CACHE="$(run_with_timeout 0.5 docker compose ps -a --format '{{.Service}}|{{.State}}|{{.ExitCode}}' 2>/dev/null || true)"
+    COMPOSE_PS_CACHE="$(run_with_timeout 15 docker compose ps -a --format '{{.Service}}|{{.State}}|{{.ExitCode}}' 2>/dev/null || true)"
     COMPOSE_PS_CACHE_LOADED=1
     printf '%s\n' "$COMPOSE_PS_CACHE"
 }
@@ -698,19 +722,24 @@ print_connection_summary() {
 
     echo
     log_ok "HealthSave Observatory ready."
-    echo "  Observatory web: ${WEB_URL_DEFAULT}"
+    print_web_address
     echo "  API health:      ${API_URL_DEFAULT}/ready"
     echo "  Grafana:         ${GRAFANA_URL_DEFAULT} (user: ${grafana_user}, pass: ${grafana_pass_text})"
+    if [ "$show_key" = "1" ] && web_is_open; then
+        print_open_dashboard_notes
+    fi
     echo
     if [ "$show_key" = "1" ]; then
         print_web_password
         print_pairing_block "$server_url" "$(read_env_value API_KEY)"
     else
         echo "  HealthSave app server URL: ${server_url}"
-        echo "  Run 'healthsave pair' to show the API key and pairing QR."
+        echo "  Run '${CLI} pair' to show the API key and pairing QR."
     fi
-    echo
-    log_info "Next step: healthsave doctor"
+    if [ "$show_key" = "1" ]; then
+        echo
+        log_info "Next step: ${CLI} doctor"
+    fi
 }
 
 preview_basic_setup() {
@@ -724,7 +753,8 @@ Would:
    (anomalies, trends, correlations, recovery) on. These need no AI model.
 4. Keep local AI disabled unless already configured.
 5. Start default layers: database, migrations, API, worker, Observatory web, Grafana.
-6. Wait for the API and Grafana to answer.
+6. Wait for the API and Grafana to answer. The dashboard opens to your other
+   devices only with --lan, or if you say yes when asked.
 7. Print the HealthSave app server URL and API key, Observatory web URL, and Grafana login.
 
 No files would be changed, and Docker would not be started.
@@ -748,7 +778,11 @@ EOF
 }
 
 cmd_setup_basic() {
+    # cmd_setup_basic <dry_run> [no_input] [open the dashboard to the home network]
     local dry_run="$1"
+    local no_input="${2:-0}"
+    local open_web="${3:-0}"
+    QUIET_DOCKER="$no_input"
 
     if [ "$dry_run" = "1" ]; then
         preview_basic_setup
@@ -757,6 +791,7 @@ cmd_setup_basic() {
 
     log_info "[1/5] Checking Docker"
     require_docker
+    require_compose
 
     log_info "[2/5] Preparing local config"
     if [ -f "$ENV_FILE" ]; then
@@ -785,13 +820,25 @@ cmd_setup_basic() {
     check_config_key
     ensure_env_value "ANALYSIS_CONFIG_FILE" "./config.yaml"
 
+    if [ "$open_web" = "1" ]; then
+        local public_address
+        public_address="$(public_address_for 0.0.0.0)"
+        if [ -n "$public_address" ]; then
+            explain_public_address "$public_address"
+            log_warn "Setup goes on; the dashboard stays on this machine."
+            open_web=0
+        fi
+    elif [ "$no_input" != "1" ] && ask_open_dashboard; then
+        open_web=1
+    fi
+
     log_info "[3/5] Using Basic mode"
     log_info "Starting DB, API, worker, Observatory web, and Grafana. Local AI questions are skipped."
 
     log_info "[4/5] Starting Docker services"
     make_mounted_files_readable
-    docker compose up -d
-    wait_for_services_ready
+    compose_up up -d
+    wait_for_services_ready "$open_web"
 
     log_info "[5/5] Setup summary"
     print_connection_summary 1
@@ -807,12 +854,12 @@ cmd_setup_advanced() {
     fi
 
     if [ "$no_input" = "1" ]; then
-        log_error "Advanced setup needs prompts. Use 'healthsave setup basic --no-input' or remove --no-input."
+        log_error "Advanced setup needs prompts. Use '${CLI} setup basic --no-input' or remove --no-input."
         exit 2
     fi
 
     if [ ! -t 0 ]; then
-        log_error "Advanced setup needs an interactive terminal. Use 'healthsave setup basic --no-input' for automation."
+        log_error "Advanced setup needs an interactive terminal. Use '${CLI} setup basic --no-input' for automation."
         exit 2
     fi
 
@@ -827,6 +874,7 @@ cmd_setup_cli() {
     local mode="${1:-}"
     local dry_run=0
     local no_input=0
+    local open_web=0
 
     if [ "$mode" = "-h" ] || [ "$mode" = "--help" ] || [ "$mode" = "help" ]; then
         print_setup_usage
@@ -847,6 +895,9 @@ cmd_setup_cli() {
             --no-input)
                 no_input=1
                 ;;
+            --lan)
+                open_web=1
+                ;;
             -h|--help)
                 print_setup_usage
                 return 0
@@ -860,9 +911,14 @@ cmd_setup_cli() {
         shift
     done
 
+    if [ "$open_web" = "1" ] && [ "$mode" != "basic" ]; then
+        log_error "--lan goes with 'setup basic'. Advanced setup asks; '${CLI} lan on' opens the dashboard later."
+        exit 2
+    fi
+
     if [ -z "$mode" ]; then
         if [ "$no_input" = "1" ] || [ ! -t 0 ]; then
-            log_error "Choose setup mode: healthsave setup basic or healthsave setup advanced."
+            log_error "Choose setup mode: ${CLI} setup basic or ${CLI} setup advanced."
             print_setup_usage
             exit 2
         fi
@@ -872,7 +928,7 @@ cmd_setup_cli() {
 
     case "$mode" in
         basic)
-            cmd_setup_basic "$dry_run"
+            cmd_setup_basic "$dry_run" "$no_input" "$open_web"
             ;;
         advanced)
             cmd_setup_advanced "$dry_run" "$no_input"
@@ -889,7 +945,7 @@ Default stack:
   migrations      service migrate            Schema migration job
   api             service api                FastAPI ingest/read API at ${API_URL_DEFAULT}
   worker          service worker             Findings, summaries, recovery jobs
-  web             service web                Observatory web surface at ${WEB_URL_DEFAULT}
+  web             service web                Observatory web surface at $(web_url)
   grafana         service grafana            Power-user dashboard at ${GRAFANA_URL_DEFAULT}
 
 Optional profiles:
@@ -936,7 +992,7 @@ cmd_layers_json() {
     printf ','
     json_layer_static "worker" "Worker" "worker" 1 "" "" "Findings, summaries, and recovery jobs"
     printf ','
-    json_layer_static "web" "Observatory web" "web" 1 "" "$WEB_URL_DEFAULT" "Primary insight-first web surface"
+    json_layer_static "web" "Observatory web" "web" 1 "" "$(web_url)" "Primary insight-first web surface"
     printf ','
     json_layer_static "grafana" "Grafana" "grafana" 1 "" "$GRAFANA_URL_DEFAULT" "Power-user dashboard"
     printf ','
@@ -975,7 +1031,7 @@ layer_health_flag() {
             service_is_running worker && printf '1' || printf '0'
             ;;
         web)
-            service_is_running web && endpoint_ok "${WEB_URL_DEFAULT}/" && printf '1' || printf '0'
+            service_is_running web && endpoint_ok "$(web_local_url)/" && printf '1' || printf '0'
             ;;
         grafana)
             service_is_running grafana && endpoint_ok "${GRAFANA_URL_DEFAULT}/" && printf '1' || printf '0'
@@ -1031,7 +1087,7 @@ cmd_status_json() {
     printf ','
     json_layer_status "worker" "worker" 1 "" ""
     printf ','
-    json_layer_status "web" "web" 1 "" "$WEB_URL_DEFAULT"
+    json_layer_status "web" "web" 1 "" "$(web_url)"
     printf ','
     json_layer_status "grafana" "grafana" 1 "" "$GRAFANA_URL_DEFAULT"
     printf ','
@@ -1048,12 +1104,17 @@ cmd_status_json() {
 cmd_status_human() {
     require_docker
     prime_compose_status_cache
+    local migrate_state
+    migrate_state="$(service_state migrate)"
+    if [ "$migrate_state" = "exited" ] && migration_is_ok; then
+        migrate_state="done"
+    fi
     printf '%-18s %-22s %-14s %s\n' "Layer" "Service" "State" "URL"
     printf '%-18s %-22s %-14s %s\n' "database" "db" "$(service_state db)" "127.0.0.1:5432"
-    printf '%-18s %-22s %-14s %s\n' "migrations" "migrate" "$(service_state migrate)" ""
+    printf '%-18s %-22s %-14s %s\n' "migrations" "migrate" "$migrate_state" ""
     printf '%-18s %-22s %-14s %s\n' "api" "api" "$(service_state api)" "$API_URL_DEFAULT"
     printf '%-18s %-22s %-14s %s\n' "worker" "worker" "$(service_state worker)" ""
-    printf '%-18s %-22s %-14s %s\n' "web" "web" "$(service_state web)" "$WEB_URL_DEFAULT"
+    printf '%-18s %-22s %-14s %s\n' "web" "web" "$(service_state web)" "$(web_url)"
     printf '%-18s %-22s %-14s %s\n' "grafana" "grafana" "$(service_state grafana)" "$GRAFANA_URL_DEFAULT"
     printf '%-18s %-22s %-14s %s\n' "local-ai" "ollama" "$(service_state ollama)" "optional"
     printf '%-18s %-22s %-14s %s\n' "agents" "agents" "$(service_state agents)" "optional"
@@ -1067,6 +1128,8 @@ cmd_status() {
         cmd_status_json
     else
         cmd_status_human
+        echo
+        print_web_address
     fi
 }
 
@@ -1086,6 +1149,7 @@ cmd_doctor_human() {
     local docker_cli
     local docker_daemon
     local docker_compose
+    local docker_why=""
     local curl_ok
 
     docker_cli="$(docker_cli_flag)"
@@ -1100,7 +1164,12 @@ cmd_doctor_human() {
     print_check_line "$docker_cli" "Docker CLI"
     [ "$docker_cli" = "1" ] || failures=$((failures + 1))
     print_check_line "$docker_daemon" "Docker daemon"
-    [ "$docker_daemon" = "1" ] || failures=$((failures + 1))
+    if [ "$docker_daemon" != "1" ]; then
+        failures=$((failures + 1))
+        [ "$docker_cli" = "1" ] || docker_why="missing"
+        docker_why="${docker_why:-$(docker_problem)}"
+        [ -z "$docker_why" ] || explain_docker_problem "$docker_why"
+    fi
     print_check_line "$docker_compose" "Docker Compose plugin"
     [ "$docker_compose" = "1" ] || failures=$((failures + 1))
     print_check_line "$curl_ok" "curl"
@@ -1109,7 +1178,7 @@ cmd_doctor_human() {
     if [ -f "$ENV_FILE" ]; then
         log_ok "config .env"
     else
-        log_error "config .env missing - run 'healthsave setup basic'"
+        log_error "config .env missing - run '${CLI} setup basic'"
         failures=$((failures + 1))
     fi
 
@@ -1117,19 +1186,27 @@ cmd_doctor_human() {
         if [ -n "$(read_env_value API_KEY)" ]; then
             log_ok "API key set"
         else
-            log_warn "API key not set - anyone on your network can read and write your health data. Run 'healthsave pair --new-key'."
+            log_warn "API key not set - anyone on your network can read and write your health data. Run '${CLI} pair --new-key'."
         fi
-        local web_bind
-        web_bind="$(read_env_value WEB_BIND)"
-        if [ -n "$(read_env_value WEB_PASSWORD)" ]; then
+        local sign_in="none"
+        local public_address
+        if [ "$docker_daemon" = "1" ] && service_is_running web; then
+            sign_in="$(web_sign_in_state)"
+        fi
+        if [ "$sign_in" = "password" ] || { [ "$sign_in" != "off" ] && [ -n "$(compose_env_value WEB_PASSWORD)" ]; }; then
             log_ok "web sign-in on"
             if [ -z "$(read_env_value API_KEY)" ]; then
-                log_warn "The web dashboard has a password but the API (port 8000) has no key, so the same data is readable there. Run 'healthsave pair --new-key'."
+                log_warn "The web dashboard has a password but the API (port 8000) has no key, so the same data is readable there. Run '${CLI} pair --new-key'."
             fi
-        elif bind_is_loopback "${web_bind:-127.0.0.1}"; then
+        elif ! web_is_open; then
             log_info "web sign-in off (dashboard only reachable from this machine)"
         else
-            log_warn "Web dashboard listens on ${web_bind} with no password - anyone who can reach it sees your data. Set WEB_PASSWORD in .env and run 'healthsave up'."
+            log_warn "Web dashboard listens on $(web_bind) with no password - anyone who can reach it sees your data. Close it with '${CLI} lan off'; '${CLI} lan on' opens it again with a password."
+        fi
+        public_address="$(public_address_for "$(web_bind)")"
+        if [ -n "$public_address" ]; then
+            explain_public_address "$public_address"
+            log_warn "The dashboard is open there now. Close it with '${CLI} lan off'."
         fi
     fi
 
@@ -1137,7 +1214,7 @@ cmd_doctor_human() {
         log_ok "config config.yaml"
         check_config_key permissions
     else
-        log_error "config config.yaml missing - run 'healthsave setup basic'"
+        log_error "config config.yaml missing - run '${CLI} setup basic'"
         failures=$((failures + 1))
     fi
 
@@ -1165,10 +1242,10 @@ cmd_doctor_human() {
             log_error "API /ready"
             failures=$((failures + 1))
         fi
-        if endpoint_ok "${WEB_URL_DEFAULT}/"; then
-            log_ok "Observatory web ${WEB_URL_DEFAULT}"
+        if endpoint_ok "$(web_local_url)/"; then
+            log_ok "Observatory web $(web_url)"
         else
-            log_error "Observatory web ${WEB_URL_DEFAULT}"
+            log_error "Observatory web $(web_url)"
             failures=$((failures + 1))
         fi
         if endpoint_ok "${GRAFANA_URL_DEFAULT}/"; then
@@ -1191,7 +1268,7 @@ cmd_doctor_human() {
 
     echo
     if [ "$failures" -gt 0 ]; then
-        log_error "Doctor found ${failures} issue(s). Try 'healthsave logs api' or 'healthsave logs web' for details."
+        log_error "Doctor found ${failures} issue(s). Try '${CLI} logs api' or '${CLI} logs web' for details."
         exit 1
     fi
 
@@ -1229,7 +1306,7 @@ cmd_doctor_json() {
     [ -n "$(read_env_value API_KEY)" ] && api_key_set=1
     [ -f "$CONFIG_FILE" ] && config_file=1
     endpoint_ok "${API_URL_DEFAULT}/ready" && api_ready=1
-    endpoint_ok "${WEB_URL_DEFAULT}/" && web_ready=1
+    endpoint_ok "$(web_local_url)/" && web_ready=1
     endpoint_ok "${GRAFANA_URL_DEFAULT}/" && grafana_ready=1
 
     service_is_running db || required_ok=0
@@ -1363,20 +1440,13 @@ cmd_up() {
   fi
 
   make_mounted_files_readable
-  docker compose "${compose_args[@]}" up -d
+  compose_up ${compose_args[@]+"${compose_args[@]}"} up -d
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
         log_ok "API ready."
     else
-        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api'."
+        log_warn "API did not become ready within 120 seconds. Run '${CLI} logs api'."
     fi
-}
-
-bind_is_loopback() {
-    case "$1" in
-        127.*|localhost|::1|"[::1]") return 0 ;;
-        *) return 1 ;;
-    esac
 }
 
 print_mosquitto_login() {
@@ -1391,6 +1461,72 @@ print_mosquitto_login() {
     else
         log_warn "Bundled MQTT broker allows anonymous access: anyone who can reach port 1883 can read your health topics. Set MOSQUITTO_USERNAME and MOSQUITTO_PASSWORD in .env, then rerun."
     fi
+}
+
+cmd_lan() {
+    local action="${1:-status}"
+    local listens
+    case "$action" in
+        -h|--help|help)
+            print_lan_usage
+            return 0
+            ;;
+        on|off|status) ;;
+        *)
+            log_error "Unknown lan command: ${action}"
+            print_lan_usage
+            exit 2
+            ;;
+    esac
+    if [ ! -f "$ENV_FILE" ]; then
+        log_error "$ENV_FILE missing - run '${CLI} setup basic' first."
+        exit 1
+    fi
+
+    case "$action" in
+        on)
+            require_docker
+            open_dashboard || exit 1
+            if [ -z "$(compose_env_value API_KEY)" ]; then
+                log_warn "The API (port 8000) has no key, so the same data is readable there without a password. Run '${CLI} pair --new-key'."
+            fi
+            echo "  '${CLI} pair' shows the sign-in password."
+            print_open_dashboard_notes
+            ;;
+        off)
+            web_is_open && ensure_env_value WEB_BIND 127.0.0.1
+            if ! docker_available; then
+                log_warn "Docker does not answer. The dashboard stays on this machine from the next '${CLI} up' on."
+            elif running_services | grep -qx web; then
+                apply_web_bind || log_warn "The dashboard does not answer yet. Look at '${CLI} logs web'."
+                listens="$(web_listens_on)"
+                if [ -n "$listens" ] && ! bind_is_loopback "$listens"; then
+                    log_error "The dashboard still listens on ${listens}. Something other than .env sets this, for example a docker-compose.override.yml."
+                    exit 1
+                fi
+                log_ok "Only this machine can open the dashboard now: $(web_url)"
+            else
+                log_ok "The dashboard will open only on this machine: $(web_url)"
+            fi
+            ;;
+        status)
+            if web_is_open; then
+                echo "Other devices on your network can open the dashboard: $(web_url)"
+                echo "Close it: ${CLI} lan off"
+            else
+                echo "The dashboard only opens on this machine: $(web_url)"
+                echo "Open it to your home network: ${CLI} lan on"
+            fi
+            docker_available || return 0
+            listens="$(web_listens_on)"
+            [ -n "$listens" ] || return 0
+            if web_is_open && bind_is_loopback "$listens"; then
+                log_warn "The running dashboard still listens on ${listens} only. '${CLI} up' applies .env."
+            elif ! web_is_open && ! bind_is_loopback "$listens"; then
+                log_warn "The running dashboard still listens on ${listens}. '${CLI} up' applies .env."
+            fi
+            ;;
+    esac
 }
 
 cmd_pair() {
@@ -1424,7 +1560,7 @@ cmd_pair() {
     done
 
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE missing - run '${CLI} setup basic' first."
         exit 1
     fi
 
@@ -1441,11 +1577,14 @@ cmd_pair() {
         fi
         ensure_env_value "API_KEY" "$(rand_api_key)"
         log_ok "Wrote a new API key to $ENV_FILE."
-        if docker_available; then
+        local problem
+        problem="$(docker_available || docker_problem)"
+        if [ -z "$problem" ]; then
             docker compose up -d api web
             log_ok "Restarted the API and web with the new key."
         else
-            log_warn "Docker is not running; the new key applies the next time you run 'healthsave up'."
+            explain_docker_problem "$problem"
+            log_warn "The new key applies the next time you run '${CLI} up'."
         fi
     fi
 
@@ -1454,6 +1593,7 @@ cmd_pair() {
     fi
 
     echo
+    print_web_address
     print_web_password
     print_pairing_block "$server_url" "$(read_env_value API_KEY)"
 }
@@ -1467,7 +1607,7 @@ participants_exec() {
 require_api_running() {
     require_docker
     if ! running_services | grep -qx api; then
-        log_error "The API is not running. Start the stack with 'healthsave up' first."
+        log_error "The API is not running. Start the stack with '${CLI} up' first."
         exit 1
     fi
 }
@@ -1512,7 +1652,7 @@ cmd_participants_add() {
         exit 2
     fi
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE is missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE is missing - run '${CLI} setup basic' first."
         exit 1
     fi
     require_api_running
@@ -1546,7 +1686,7 @@ cmd_participants_add() {
     echo
     if [ "$scope" = "ingest" ]; then
         echo "  For ${stored_label}'s phone. Shown once; only its hash is stored."
-        print_pairing_block "$server_url" "$key"
+        print_pairing_block "$server_url" "$key" participant
     else
         echo "  Read-only key for ${stored_label}'s own tools. Shown once; only its hash is stored."
         echo "    Server URL:  ${server_url}"
@@ -1629,6 +1769,12 @@ like a password. What your AI reads goes to that AI's provider: see docs/mcp.md.
 EOF
 }
 
+checkout_release_tag() {
+    # The default image tag in docker-compose.yml: the release these files belong to.
+    grep -oE 'healthsave-observatory:\$\{HEALTHSAVE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\}' docker-compose.yml 2>/dev/null \
+        | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true
+}
+
 mcp_release_tag() {
     # The release this checkout runs: HEALTHSAVE_VERSION in .env, else the
     # default image tag in docker-compose.yml. The MCP server comes from the
@@ -1636,8 +1782,7 @@ mcp_release_tag() {
     local tag=""
     tag="$(read_env_value HEALTHSAVE_VERSION)"
     if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-        tag="$(grep -oE 'healthsave-observatory:\$\{HEALTHSAVE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\}' docker-compose.yml 2>/dev/null \
-            | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true)"
+        tag="$(checkout_release_tag)"
     fi
     printf '%s' "${tag:-v1.6.6}"
 }
@@ -1651,11 +1796,11 @@ mcp_mint_key() {
     local field value
     output="$(participants_exec add "$MCP_KEY_LABEL" --scope read --primary)" || rc=$?
     if [ "$rc" -eq 2 ]; then
-        log_error "A read key for your AI client already exists but is not in .env. Replace it: healthsave mcp key --rotate"
+        log_error "A read key for your AI client already exists but is not in .env. Replace it: ${CLI} mcp key --rotate"
         exit 2
     fi
     if [ "$rc" -ne 0 ]; then
-        log_error "Could not make the read key (exit $rc). Is this stack 1.4.0 or newer? Run 'healthsave update'."
+        log_error "Could not make the read key (exit $rc). Is this stack 1.4.0 or newer? Run '${CLI} update'."
         exit "$rc"
     fi
     while IFS='=' read -r field value; do
@@ -1696,7 +1841,7 @@ mcp_check() {
     # The key travels on stdin, never on a command line.
     printf '%s\n' "$key" | docker compose exec -T api sh -c '
         if [ ! -x '"$MCP_IN_IMAGE"' ]; then
-            echo "This stack'"'"'s API image has no MCP server. Run: healthsave update (1.4.0 or newer)." >&2
+            echo "This stack'"'"'s API image has no MCP server. Run: '"$CLI"' update (1.4.0 or newer)." >&2
             exit 3
         fi
         IFS= read -r HEALTHSAVE_API_KEY
@@ -1751,8 +1896,8 @@ EOF
         echo "  this Observatory open to the internet. This release runs on your own computer only."
     fi
     echo
-    echo "Uninstall any time: claude mcp remove healthsave. Revoke the key: healthsave mcp key --rotate."
-    echo "Check it: healthsave mcp --check. More: docs/mcp.md"
+    echo "Uninstall any time: claude mcp remove healthsave. Revoke the key: ${CLI} mcp key --rotate."
+    echo "Check it: ${CLI} mcp --check. More: docs/mcp.md"
 }
 
 cmd_mcp() {
@@ -1804,11 +1949,11 @@ cmd_mcp() {
     done
 
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE is missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE is missing - run '${CLI} setup basic' first."
         exit 1
     fi
     if [ "$rotate" = "1" ] && [ "$sub" != "key" ]; then
-        log_error "--rotate goes with 'healthsave mcp key'."
+        log_error "--rotate goes with '${CLI} mcp key'."
         exit 2
     fi
 
@@ -1844,6 +1989,26 @@ newest_release_tag() {
     git -C "$CLI_DIR" tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1
 }
 
+join_release_history() {
+    # install.sh downloads an archive where git is missing. This makes that copy the
+    # git checkout an update needs; it changes no file of the copy.
+    local version
+    version="$(checkout_release_tag)"
+    if ! command -v git >/dev/null 2>&1; then
+        log_error "Updates need git, which is not installed. Install it (Debian and Ubuntu: sudo apt install git), then run '${CLI} update' again."
+        exit 1
+    fi
+    log_info "This copy came as an archive. Connecting it to the release history..."
+    if [ -n "$version" ] && git init --quiet . \
+        && git remote add origin "${HEALTHSAVE_OBSERVATORY_REPO:-https://github.com/umutkeltek/healthsave-observatory.git}" \
+        && git fetch --quiet --tags origin && git reset --quiet "$version"; then
+        return 0
+    fi
+    rm -rf .git
+    log_error "Could not get the release history, so nothing was changed. Check your connection and try again."
+    exit 1
+}
+
 cmd_update() {
     local target=""
     local assume_yes=0
@@ -1873,10 +2038,7 @@ cmd_update() {
         shift
     done
 
-    if ! git -C "$CLI_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        log_error "This copy was not installed with git, so it cannot update itself. Download the newest release from GitHub, or reinstall with the installer."
-        exit 1
-    fi
+    [ -e .git ] || join_release_history
     if [ -n "$(git -C "$CLI_DIR" status --porcelain --untracked-files=no)" ]; then
         log_error "This checkout has local changes to tracked files. Commit or undo them first (git status shows them); .env, config.yaml and backups/ are not affected."
         exit 1
@@ -1891,7 +2053,7 @@ cmd_update() {
     fi
 
     log_info "Checking for releases..."
-    if ! git -C "$CLI_DIR" fetch --tags --quiet origin; then
+    if ! git -C "$CLI_DIR" fetch --tags --force --quiet origin; then
         log_error "Could not reach the release server. Check your connection and try again."
         exit 1
     fi
@@ -1945,7 +2107,7 @@ cmd_update() {
     log_ok "Checked out ${target}."
 
     if [ -z "${running// /}" ]; then
-        log_info "The stack was not running. Start it with 'healthsave up'."
+        log_info "The stack was not running. Start it with '${CLI} up'."
         return 0
     fi
 
@@ -1953,11 +2115,11 @@ cmd_update() {
     # profile-gated service (mqtt, ollama, ...) starts it without its --profile flag.
     make_mounted_files_readable
     # shellcheck disable=SC2086
-    if ! docker compose up -d --build $running; then
+    if ! compose_up up -d --build $running; then
         log_error "The new release did not start. To go back:"
-        log_error "  git checkout ${current_label} && healthsave up"
-        log_error "  (with Observatory Care, 'healthsave update --rollback' does this for you)"
-        [ -n "$safety" ] && log_error "  and, only if data looks wrong: healthsave restore ${safety} --yes"
+        log_error "  ${GIT_HERE} checkout ${current_label} && ${CLI} up"
+        log_error "  (with Observatory Care, '${CLI} update --rollback' does this for you)"
+        [ -n "$safety" ] && log_error "  and, only if data looks wrong: ${CLI} restore ${safety} --yes"
         exit 1
     fi
     if printf ' %s ' "$running" | grep -q ' api '; then
@@ -1965,7 +2127,7 @@ cmd_update() {
         if wait_for_api_ready; then
             log_ok "Updated to ${target}."
         else
-            log_warn "The API is not ready yet. Check 'healthsave logs api'. To go back: git checkout ${current_label} && healthsave up"
+            log_warn "The API is not ready yet. Check '${CLI} logs api'. To go back: ${GIT_HERE} checkout ${current_label} && ${CLI} up"
             exit 1
         fi
     else
@@ -2010,7 +2172,7 @@ cmd_update_rollback() {
     local record
     record="$(update_record_file)"
     if [ ! -f "$record" ] || [ "$(manifest_value "$record" format)" != "$UPDATE_RECORD_FORMAT" ]; then
-        log_error "There is no update to roll back: 'healthsave update' has not moved this checkout yet (or the last one was already rolled back)."
+        log_error "There is no update to roll back: '${CLI} update' has not moved this checkout yet (or the last one was already rolled back)."
         exit 1
     fi
     local from_commit from_label to_tag to_commit services backup head
@@ -2023,7 +2185,7 @@ cmd_update_rollback() {
     head="$(git -C "$CLI_DIR" rev-parse HEAD)"
     if [ "$head" != "$to_commit" ]; then
         log_error "This checkout is no longer on ${to_tag}, which the last update installed, so the rollback record does not apply."
-        log_error "Go back by hand if you need to: git checkout ${from_label} && healthsave up"
+        log_error "Go back by hand if you need to: ${GIT_HERE} checkout ${from_label} && ${CLI} up"
         exit 1
     fi
     if ! git -C "$CLI_DIR" cat-file -e "${from_commit}^{commit}" 2>/dev/null; then
@@ -2051,26 +2213,26 @@ cmd_update_rollback() {
     log_ok "Checked out ${from_label}."
 
     if [ -z "$services" ]; then
-        log_info "The stack was not running before the update. Start it with 'healthsave up'."
+        log_info "The stack was not running before the update. Start it with '${CLI} up'."
         return 0
     fi
     make_mounted_files_readable
     # shellcheck disable=SC2086
-    if ! docker compose up -d --build $services; then
-        log_error "${from_label} did not start. Check 'healthsave logs'."
+    if ! compose_up up -d --build $services; then
+        log_error "${from_label} did not start. Check '${CLI} logs'."
         exit 1
     fi
     if printf ' %s ' "$services" | grep -q ' api '; then
         log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
         if ! wait_for_api_ready; then
-            log_warn "The API is not ready yet. Check 'healthsave logs api'."
+            log_warn "The API is not ready yet. Check '${CLI} logs api'."
             exit 1
         fi
     fi
     log_ok "Rolled back to ${from_label}."
     log_info "Data written since the update stays: migrations only add tables and columns, so ${from_label} reads it."
     if [ -n "$backup" ]; then
-        log_info "If the data itself has to go back too: healthsave restore ${backup} --yes"
+        log_info "If the data itself has to go back too: ${CLI} restore ${backup} --yes"
     fi
 }
 
@@ -2093,10 +2255,6 @@ ORDER BY 1"
 BACKUP_LAUNCHD_LABEL="com.healthsave.observatory.backup"
 # Services that hold database connections; a restore stops the running ones.
 DB_CLIENT_SERVICES="api worker web grafana homeassistant-mqtt agents"
-
-running_services() {
-    docker compose ps --status running --services 2>/dev/null || true
-}
 
 db_query() {
     # db_query <database> <sql> - one unaligned value from psql inside the db container.
@@ -2143,9 +2301,34 @@ backup_dump_intact() {
 
 require_db_running() {
     if ! running_services | grep -qx db; then
-        log_error "The database is not running. Start the stack with 'healthsave up' first."
+        log_error "The database is not running. Start the stack with '${CLI} up' first."
         exit 1
     fi
+}
+
+without_circular_key_warning() {
+    # pg_dump warns about three of TimescaleDB's own catalog tables on every healthy
+    # dump. 'restore' loads the whole dump, so the warning does not apply. Only that
+    # exact four-line message is dropped; anything else passes unchanged.
+    awk '
+        BEGIN {
+            want[1] = "pg_dump: warning: there are circular foreign-key constraints on this table:"
+            want[3] = "pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints."
+            want[4] = "pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem."
+            harmless["pg_dump: detail: hypertable"]
+            harmless["pg_dump: detail: chunk"]
+            harmless["pg_dump: detail: continuous_agg"]
+        }
+        function release(  i) { for (i = 1; i <= held; i++) print line[i]; held = 0 }
+        {
+            fits = (held == 1) ? ($0 in harmless) : ($0 == want[held + 1])
+            if (!fits) { release(); fits = ($0 == want[1]) }
+            if (!fits) { print; next }
+            line[++held] = $0
+            if (held == 4) held = 0
+        }
+        END { release() }
+    '
 }
 
 write_backup() {
@@ -2162,11 +2345,14 @@ write_backup() {
     # 'restore --drill'. A table that changed while pg_dump ran gets a range.
     local rows_before rows_after
     rows_before="$(db_query healthsave "$TABLE_COUNT_SQL" 2>/dev/null || true)"
-    if ! (umask 077 && docker compose exec -T db pg_dump -U healthsave -d healthsave -Fc >"$work/db.dump"); then
+    if ! (umask 077 && docker compose exec -T db pg_dump -U healthsave -d healthsave -Fc \
+        >"$work/db.dump" 2>"$work/pg_dump.err"); then
+        cat "$work/pg_dump.err" >&2
         rm -rf "$work"
         log_error "pg_dump failed; no backup was written."
         return 1
     fi
+    without_circular_key_warning <"$work/pg_dump.err" >&2
     rows_after="$(db_query healthsave "$TABLE_COUNT_SQL" 2>/dev/null || true)"
     ts_version="$(db_query healthsave "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'")"
     migrations="$(db_query healthsave "SELECT CASE WHEN to_regclass('schema_migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM schema_migrations) END")"
@@ -2294,7 +2480,7 @@ open_backup_archive() {
     fi
     require_openssl
     if [ -z "$(backup_passphrase)" ]; then
-        log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' healthsave restore $file"
+        log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' ${CLI} restore $file"
         return 1
     fi
     if ! decrypt_file "$file" "$work/decrypted.tar" || ! is_tar_archive "$work/decrypted.tar"; then
@@ -2339,7 +2525,7 @@ require_care_feature() {
     file="$(license_file)"
     if [ ! -f "$file" ]; then
         log_error "'healthsave ${what}' is part of Observatory Care, and no licence is installed."
-        log_error "Activate one with: healthsave license activate CODE (or the licence FILE). Everything free keeps working without one."
+        log_error "Activate one with: ${CLI} license activate CODE (or the licence FILE). Everything free keeps working without one."
         exit 1
     fi
     if ! licensing_run check "$feature" --file - <"$file"; then
@@ -2825,7 +3011,7 @@ cmd_restore() {
         else
             log_error "The database could not be prepared, so pg_restore did not run."
         fi
-        log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
+        log_error "Your previous database is saved in ${safety}. Undo with: ${CLI} restore ${safety} --yes"
         exit 1
     fi
     restore_cleanup
@@ -2951,7 +3137,7 @@ cmd_license_fetch() {
             ;;
     esac
     if ! command -v curl >/dev/null 2>&1; then
-        log_error "Fetching a licence needs curl. Download the file from your purchase page and run: healthsave license activate FILE"
+        log_error "Fetching a licence needs curl. Download the file from your purchase page and run: ${CLI} license activate FILE"
         exit 1
     fi
 
@@ -2974,7 +3160,7 @@ cmd_license_fetch() {
             ;;
         000)
             rm -rf "$work"
-            log_error "Could not reach ${base}. Check the connection, or download the file from your purchase page and run: healthsave license activate FILE"
+            log_error "Could not reach ${base}. Check the connection, or download the file from your purchase page and run: ${CLI} license activate FILE"
             exit 1
             ;;
         *)
@@ -3019,7 +3205,7 @@ cmd_license_activate() {
         shift
     done
     if [ -z "$file" ]; then
-        log_error "Name the licence file or code: healthsave license activate FILE|CODE"
+        log_error "Name the licence file or code: ${CLI} license activate FILE|CODE"
         exit 2
     fi
     local path
@@ -3052,7 +3238,7 @@ cmd_license_status() {
     if [ ! -f "$file" ]; then
         log_info "No licence installed. This is Observatory Community: every free feature works."
         log_info "Observatory Care adds encrypted off-site and scheduled backups, restore drills and update rollback."
-        log_info "Activate a licence with: healthsave license activate CODE (or the licence FILE)"
+        log_info "Activate a licence with: ${CLI} license activate CODE (or the licence FILE)"
         return 0
     fi
     log_info "Licence file: ${file}"
@@ -3361,7 +3547,7 @@ cmd_labs() {
 
     require_docker
     if ! running_services | grep -qx api; then
-        log_error "The API is not running. Start the stack with 'healthsave up' and run this again."
+        log_error "The API is not running. Start the stack with '${CLI} up' and run this again."
         exit 75
     fi
 
@@ -3756,7 +3942,7 @@ tui_profile_menu() {
                 [ "$agents" = "1" ] && args+=(--agents)
                 [ "$mqtt" = "1" ] && args+=(--mqtt)
                 [ "$ha" = "1" ] && args+=(--home-assistant)
-                tui_run cmd_up "${args[@]}"
+                tui_run cmd_up ${args[@]+"${args[@]}"}
                 ;;
             *) return 0 ;;
         esac
@@ -3765,11 +3951,21 @@ tui_profile_menu() {
 
 tui_stack_menu() {
     local choice
+    local lan_label
+    local lan_action
     while true; do
+        if web_is_open; then
+            lan_label="Close the dashboard to other devices"
+            lan_action="off"
+        else
+            lan_label="Open the dashboard to your home network"
+            lan_action="on"
+        fi
         tui_select "Stack Control" \
             "Start default stack" \
             "Start with optional layers" \
             "Show status" \
+            "$lan_label" \
             "Stop stack" \
             "Back"
         choice="$TUI_CHOICE"
@@ -3777,7 +3973,8 @@ tui_stack_menu() {
             0) tui_run cmd_up ;;
             1) tui_profile_menu ;;
             2) tui_run cmd_status 0 ;;
-            3) tui_run cmd_down ;;
+            3) tui_run cmd_lan "$lan_action" ;;
+            4) tui_run cmd_down ;;
             *) return 0 ;;
         esac
     done
@@ -3945,6 +4142,13 @@ case "$cmd" in
             exit 2
         fi
         cmd_pair "$@"
+        ;;
+    lan)
+        if [ "$json_mode" = "1" ]; then
+            log_error "--json is not supported for lan."
+            exit 2
+        fi
+        cmd_lan "$@"
         ;;
     update)
         if [ "$json_mode" = "1" ]; then

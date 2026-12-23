@@ -14,9 +14,15 @@ This guide takes a clean machine from no checkout to a running HealthSave Observ
 
 ## 2. Open Onboarding
 
-With Node.js, follow the [README Quick start](../README.md#quick-start). It installs the stack and runs Basic setup.
+Docker needs to be installed and running first. Then one command installs the newest release and runs Basic setup without questions:
 
-Server or clean-machine installer. Docker Compose v2 still needs to be installed and running:
+```bash
+curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash -s -- --basic --lan
+```
+
+It ends with the dashboard's address, its password and a QR code for the iPhone app. `--lan` lets the other devices on your home network open the dashboard, behind the password; leave it out to keep the dashboard on this machine.
+
+To choose passwords, local AI or optional layers in a menu, leave the options out:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash
@@ -28,7 +34,9 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.ps1 | iex
 ```
 
-The shell and PowerShell installers open the guided control center. Use the arrow keys and Enter to choose Basic setup or configure custom passwords, local AI or optional layers.
+In the menu, use the arrow keys and Enter.
+
+Run every command below from `~/healthsave-observatory`.
 
 ## 3. Basic Setup
 
@@ -55,26 +63,26 @@ Optional layers:
 
 | Layer | Start from CLI |
 |---|---|
-| Local AI / Ollama | `healthsave up --ai` |
-| Agents | `healthsave up --agents` |
-| MQTT broker | `healthsave up --mqtt` |
-| Home Assistant bridge | `healthsave up --home-assistant` |
+| Local AI / Ollama | `./healthsave up --ai` |
+| Agents | `./healthsave up --agents` |
+| MQTT broker | `./healthsave up --mqtt` |
+| Home Assistant bridge | `./healthsave up --home-assistant` |
 
 ## 4. Verify Local Health
 
 ```bash
-healthsave doctor
-healthsave status
-healthsave layers
+./healthsave doctor
+./healthsave status
+./healthsave layers
 ```
 
 Expected local URLs:
 
-- Observatory web: `http://localhost:4173`
+- Observatory web: `http://localhost:4173`; from your other devices the address `./healthsave lan status` prints, once `./healthsave lan on` has opened it
 - API readiness: `localhost:8000/ready`
 - Grafana: `http://localhost:3000`
 
-`healthsave doctor` also prints the LAN URL to use from the iPhone, for example:
+`./healthsave doctor` also prints the LAN URL to use from the iPhone, for example:
 
 ```text
 http://<server-lan-ip>:8000
@@ -84,9 +92,9 @@ Do not use `localhost` from the phone.
 
 ## 5. Connect HealthSave iOS
 
-From your Observatory checkout, run `./healthsave pair` and scan the QR code with the iPhone Camera. If the code is missing, install `qrencode` and run the command again. HealthSave opens Server Sync with the URL and key filled in. Tap **Sync Latest Changes** to send the last 7 days (no Pro needed), or **Backfill Past Data** for your whole history (needs Pro).
+From your Observatory checkout, run `./healthsave pair` and scan the QR code with the iPhone Camera. HealthSave opens Server Sync with the URL and key filled in. Tap **Sync Latest Changes** to send the last 7 days (no Pro needed), or **Backfill Past Data** for your whole history (needs Pro).
 
-To type it in instead (needs HealthSave Pro):
+To type it in instead:
 
 1. Open HealthSave on iPhone.
 2. Go to Settings -> Server Sync.
@@ -94,7 +102,7 @@ To type it in instead (needs HealthSave Pro):
 4. Set the API key that `./healthsave pair` prints (setup generates one).
 5. Tap **Sync Latest Changes**.
 
-Automatic sync needs Pro. See [Connect HealthSave](connect-healthsave.md#free-and-pro).
+Without Pro, send at least every 6 days and [no day goes missing](connect-healthsave.md#keep-every-day-without-pro). Automatic sync needs Pro. See [Free and Pro](connect-healthsave.md#free-and-pro).
 
 The iOS app sends Apple Health data through the frozen v1 ingest contract. The backend normalizes readings into the canonical record used by web, Grafana, findings, integrations, and exports.
 
@@ -119,7 +127,7 @@ The web app explains what changed, what data exists, and where it came from. Gra
 Run Advanced setup from the control center, or use:
 
 ```bash
-healthsave setup advanced
+./healthsave setup advanced
 ```
 
 Advanced setup detects RAM/GPU, recommends an Ollama model, starts the local AI layer, and pulls the model. Local AI narrates already-computed findings; it does not compute medical facts. See [Local LLM](operations/local-llm.md).
@@ -129,7 +137,7 @@ Advanced setup detects RAM/GPU, recommends an Ollama model, starts the local AI 
 If you already run an MQTT broker:
 
 ```bash
-HA_MQTT_ENABLED=true HA_MQTT_BROKER=mqtt.home.arpa healthsave up --home-assistant
+HA_MQTT_ENABLED=true HA_MQTT_BROKER=mqtt.home.arpa ./healthsave up --home-assistant
 ```
 
 Put `HA_MQTT_USERNAME` and `HA_MQTT_PASSWORD` in `.env` instead of shell history when the broker requires credentials.
@@ -137,7 +145,7 @@ Put `HA_MQTT_USERNAME` and `HA_MQTT_PASSWORD` in `.env` instead of shell history
 If you want HealthSave to run a bundled broker too:
 
 ```bash
-HA_MQTT_ENABLED=true healthsave up --mqtt --home-assistant
+HA_MQTT_ENABLED=true ./healthsave up --mqtt --home-assistant
 ```
 
 The bridge publishes MQTT discovery and state topics so Home Assistant can create entities without database credentials. See [Home Assistant & MQTT](integrations/home-assistant.md).
@@ -148,18 +156,18 @@ Agents and CI should use scriptable commands instead of the TUI:
 
 ```bash
 set -euo pipefail
-healthsave setup basic --no-input
-healthsave doctor --json
-healthsave status --json
-healthsave layers --json
-healthsave logs api
+./healthsave setup basic --no-input
+./healthsave doctor --json
+./healthsave status --json
+./healthsave layers --json
+./healthsave logs api
 ```
 
-On a fresh machine, the [README Quick start](../README.md#quick-start) shows the npm command for unattended Basic setup.
+On a fresh machine, the command in [step 2](#2-open-onboarding) installs and sets up without questions.
 
 ## 10. Manual Checkout
 
-Use this when npm is unavailable or you want to inspect the checkout first:
+Use this when you want to read the code before you run it:
 
 ```bash
 git clone https://github.com/umutkeltek/healthsave-observatory.git
@@ -167,19 +175,21 @@ cd healthsave-observatory
 ./healthsave onboard
 ```
 
-`./healthsave` is the repo-local launcher. The installed command is `healthsave`.
+`./healthsave` works in this folder. `./healthsave install-cli` adds a `healthsave` command that works from every folder.
 
 ## 11. Stop Or Inspect
 
 ```bash
-healthsave logs api
-healthsave logs web
-healthsave down
+./healthsave logs api
+./healthsave logs web
+./healthsave down
 ```
 
 If anything fails, start with:
 
 ```bash
-healthsave doctor
-healthsave logs api
+./healthsave doctor
+./healthsave logs api
 ```
+
+To remove Observatory, see [Remove it](../README.md#remove-it).

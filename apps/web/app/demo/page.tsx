@@ -4,7 +4,9 @@ import type { Metadata } from "next";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { LocalVaultReceipt, type VaultStep } from "../components/LocalVaultReceipt";
 import { ConsistencyGauge, Hypnogram, StageBreakdown } from "../components/SleepVisuals";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
 import { hasAnyData } from "../lib/load";
+import { recoveryState } from "../lib/recoveryState";
 import {
   bedtimeDelta,
   bedtimeLabel,
@@ -37,9 +39,13 @@ const HRV_ANOMALIES = [27, 28];
 const CONTRIBUTORS = [
   { name: "HRV", val: "−18%", pct: 78, dir: "down" as const },
   { name: "Resting HR", val: "+6 bpm", pct: 54, dir: "down" as const },
-  { name: "Deep sleep", val: "−42 min", pct: 46, dir: "down" as const },
-  { name: "Training load", val: "+31%", pct: 33, dir: "down" as const },
+  { name: "Resp. rate", val: "+6%", pct: 33, dir: "down" as const },
+  { name: "Wrist temp", val: "+0.3 °C", pct: 24, dir: "down" as const },
 ];
+
+// What the open formula gives for the four changes above.
+const DEMO_RECOVERY = 22;
+const demoState = recoveryState(DEMO_RECOVERY);
 
 const VAULT: VaultStep[] = [
   { label: "Apple Watch → ingest", meta: "07:42" },
@@ -51,8 +57,8 @@ const VAULT: VaultStep[] = [
 
 const EVIDENCE = [
   {
-    title: "HRV anomaly",
-    calc: "42 ms vs expected 55-71 ms · z = −2.1",
+    title: "HRV below your usual range",
+    calc: "42 ms. Your usual range is 55 to 71 ms.",
     conf: "confidence high · source: Apple Watch",
   },
   {
@@ -145,16 +151,16 @@ const DEMO_STRAIN = Math.round(((DEMO_WALK_HR - DEMO_RHR) / DEMO_RHR) * 100); //
 
 export default async function DemoToday() {
   const tr = await getPageText();
-  // If the live backend already has data, the demo should be a courtesy, not
-  // a trap: paint a thin banner at the top so the user can return to live.
+  // The banner always says these numbers are samples, and offers the way back;
+  // with data on the server it adds that the person's own readings are there.
   const live = await hasAnyData();
 
   // ─── Compute sleep demo metrics ───────────────────────────────────────
   const sleepTrend = sleepTrends(DEMO_SLEEP_NIGHTS);
   const lastNight = DEMO_SLEEP_NIGHTS[DEMO_SLEEP_NIGHTS.length - 1];
-  const consistency = consistencyScore(sleepTrend);
+  const consistency = consistencyScore(sleepTrend, UTC_TIME_BASIS);
   const debt = sleepDebt(sleepTrend);
-  const { bedDelta, wakeDelta } = bedtimeDelta(sleepTrend);
+  const { bedDelta, wakeDelta } = bedtimeDelta(sleepTrend, UTC_TIME_BASIS);
 
   const durationValues = sleepTrend.durations;
   const sortedDurations = [...durationValues].sort((a, b) => a - b);
@@ -168,23 +174,24 @@ export default async function DemoToday() {
 
   return (
     <>
-      {live && (
-        <div className="route-note demo-return" role="status">
-          <span>{tr("Live data is available.")}</span>
-          <a className="btn btn-ghost" href="/">
-            {tr("Return to Today")}
-          </a>
-        </div>
-      )}
+      <div className="route-note demo-return" role="note">
+        <span>
+          <strong>{tr("Sample data. These are not your readings.")}</strong>
+          {live ? <> {tr("Live data is available.")}</> : null}
+        </span>
+        <a className="btn btn-ghost" href="/">
+          {tr("Return to Today")}
+        </a>
+      </div>
       <div className="today-grid">
         <section className="hero col-8">
           <div className="hero-eyebrow">{tr("Today · this morning")}</div>
           <div className="recovery">
-            <div className="recovery-score">63</div>
-            <div className="recovery-state state-caution">{tr("Caution")}</div>
+            <div className="recovery-score">{DEMO_RECOVERY}</div>
+            <div className={`recovery-state ${demoState.cls}`}>{tr.label(demoState.label)}</div>
           </div>
           <p className="recovery-line">
-            {tr("Below your baseline.")} <strong>{tr("Three independent signals agree")}</strong> {tr("- HRV is down, resting heart rate is up, and deep sleep fell.")}
+            {tr("Below your baseline.")} <strong>{tr("Three independent signals agree")}</strong> {tr("- HRV is down, and resting heart rate and respiratory rate are up.")}
           </p>
           <BaselineRibbon tr={tr}
             values={HRV_30D}
@@ -243,7 +250,7 @@ export default async function DemoToday() {
             <div className="sleep-hero-lede">
               <h1>{durationLabel(lastNight.durationMin, tr)}</h1>
               <p className="sleep-hero-meta">
-                {bedtimeLabel(lastNight.bedtime, tr)} → {bedtimeLabel(lastNight.wakeTime, tr)}
+                {bedtimeLabel(lastNight.bedtime, UTC_TIME_BASIS, tr)} → {bedtimeLabel(lastNight.wakeTime, UTC_TIME_BASIS, tr)}
                 {(bedDelta != null || wakeDelta != null) && (
                   <span className="sleep-delta">
                     {" · "}
@@ -254,7 +261,7 @@ export default async function DemoToday() {
                   </span>
                 )}
               </p>
-              <Hypnogram tr={tr} segments={lastNight.segments} />
+              <Hypnogram tr={tr} segments={lastNight.segments} basis={UTC_TIME_BASIS} />
             </div>
             <div className="sleep-hero-side">
               <StageBreakdown tr={tr} night={lastNight} />

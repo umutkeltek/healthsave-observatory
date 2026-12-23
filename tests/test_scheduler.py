@@ -15,7 +15,6 @@ from analysis.scheduler import AnalysisScheduler  # noqa: E402
 
 def _install_fake_apscheduler(monkeypatch):
     scheduler_module = ModuleType("apscheduler.schedulers.asyncio")
-    trigger_module = ModuleType("apscheduler.triggers.cron")
 
     class FakeScheduler:
         instances = []
@@ -43,15 +42,8 @@ def _install_fake_apscheduler(monkeypatch):
         def shutdown(self, wait=False):
             self.started = False
 
-    class FakeCronTrigger:
-        @classmethod
-        def from_crontab(cls, cron):
-            return {"cron": cron}
-
     scheduler_module.AsyncIOScheduler = FakeScheduler
-    trigger_module.CronTrigger = FakeCronTrigger
     monkeypatch.setitem(sys.modules, "apscheduler.schedulers.asyncio", scheduler_module)
-    monkeypatch.setitem(sys.modules, "apscheduler.triggers.cron", trigger_module)
     return FakeScheduler
 
 
@@ -70,7 +62,7 @@ def test_scheduler_registers_trend_analysis_when_explicitly_enabled(monkeypatch)
     assert len(instance.jobs) == 1
     assert instance.jobs[0]["id"] == "trend_analysis"
     assert instance.jobs[0]["func"] == engine.run_trend_analysis
-    assert instance.jobs[0]["trigger"] == {"cron": "0 9 * * 1"}
+    assert instance.jobs[0]["trigger"].cron == "0 9 * * 1"
 
 
 def test_scheduler_registers_correlation_analysis_when_explicitly_enabled(monkeypatch):
@@ -88,7 +80,7 @@ def test_scheduler_registers_correlation_analysis_when_explicitly_enabled(monkey
     assert len(instance.jobs) == 1
     assert instance.jobs[0]["id"] == "correlation_analysis"
     assert instance.jobs[0]["func"] == engine.run_correlation_analysis
-    assert instance.jobs[0]["trigger"] == {"cron": "0 10 1 * *"}
+    assert instance.jobs[0]["trigger"].cron == "0 10 1 * *"
 
 
 def test_scheduler_registers_weekly_summary_when_explicitly_enabled(monkeypatch):
@@ -106,7 +98,7 @@ def test_scheduler_registers_weekly_summary_when_explicitly_enabled(monkeypatch)
     assert len(instance.jobs) == 1
     assert instance.jobs[0]["id"] == "weekly_summary"
     assert instance.jobs[0]["func"] == engine.run_weekly_summary
-    assert instance.jobs[0]["trigger"] == {"cron": "0 8 * * 1"}
+    assert instance.jobs[0]["trigger"].cron == "0 8 * * 1"
 
 
 def test_scheduler_registers_recovery_check_when_explicitly_enabled(monkeypatch):
@@ -124,7 +116,7 @@ def test_scheduler_registers_recovery_check_when_explicitly_enabled(monkeypatch)
     assert len(instance.jobs) == 1
     assert instance.jobs[0]["id"] == "recovery_check"
     assert instance.jobs[0]["func"] == engine.run_recovery_check
-    assert instance.jobs[0]["trigger"] == {"cron": "0 6 * * *"}
+    assert instance.jobs[0]["trigger"].cron == "0 6 * * *"
 
 
 def test_scheduler_does_not_start_when_all_jobs_disabled(monkeypatch):

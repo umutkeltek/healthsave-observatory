@@ -1,4 +1,5 @@
 import { english } from "./pageText";
+import { type AnalyticalTimeBasis, localDate } from "./analyticalTime";
 import type { MetricSeries, SeriesPoint } from "./api";
 
 export const RANGE_OPTIONS = ["24h", "7d", "30d", "90d", "1y", "all"] as const;
@@ -46,13 +47,6 @@ export function seriesCoverage(points: SeriesPoint[]): SeriesCoverage | null {
   return { first: valid[0].t, last: valid[valid.length - 1].t, count: valid.length };
 }
 
-export function shortDate(iso: string, tr = english): string {
-  const date = new Date(iso);
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
-    : iso;
-}
-
 // What a detail view can show for one requested range. Each case is its own
 // state so a failed read can never pass for another range's data:
 //   requested   - the requested range answered with usable readings
@@ -74,14 +68,16 @@ export type RangeSeriesView = {
   note: string | null;
 };
 
-export function rangeSeriesView(read: RangeSeries, range: string, tr = english): RangeSeriesView {
+export function rangeSeriesView(
+  read: RangeSeries, range: string, basis: AnalyticalTimeBasis, tr = english,
+): RangeSeriesView {
   const requested = tr.label(rangeLabel(range));
   switch (read.kind) {
     case "requested":
       return { series: read.series, windowLabel: requested, note: null };
     case "fallback": {
       const coverage = seriesCoverage(read.series.points);
-      const span = coverage ? ` (${shortDate(coverage.first, tr)} → ${shortDate(coverage.last, tr)})` : "";
+      const span = coverage ? ` (${localDate(coverage.first, basis, tr)} → ${localDate(coverage.last, basis, tr)})` : "";
       return {
         series: read.series,
         windowLabel: tr.label(RANGE_LABELS.all),

@@ -4,7 +4,7 @@ import type { Finding, FindingCard } from "./api";
 import {
   cardMetricIsPlottable,
   confidenceTone,
-  displayItemsForFindings,
+  currentCard,
   effectSizeText,
   findingCardChips,
   groupFindingsForDisplay,
@@ -73,6 +73,9 @@ describe("finding presentation", () => {
     expect(userFindingTitle(finding({ metric: "activity.steps~activity.active_energy" }))).toBe(
       "Steps and active energy",
     );
+    expect(userFindingTitle(finding({ metric: "vital.heart_rate~vital.hrv_sdnn" }))).toBe(
+      "Heart rate and heart rate variability (SDNN)",
+    );
   });
 
   test("accepts only evidence-qualified recovery findings for the hero", () => {
@@ -89,7 +92,7 @@ describe("finding presentation", () => {
           },
         }),
       ),
-    ).toEqual({ score: 68, inputCount: 3, inputTotal: 5, evidenceLevel: "partial" });
+    ).toEqual({ score: 68, inputCount: 3, inputTotal: 4, evidenceLevel: "partial" });
 
     expect(
       recoveryEvidence(
@@ -114,25 +117,6 @@ describe("finding presentation", () => {
         }),
       ),
     ).toBeNull();
-  });
-
-  test("clusters repeated recovery checks into one display item", () => {
-    const items = displayItemsForFindings(
-      [64, 67, 56, 70, 63].map((score, index) =>
-        finding({
-          id: index + 1,
-          finding_type: "recovery_score",
-          metric: "recovery",
-          structured_data: { score },
-          created_at: `2026-07-0${index + 1}T10:00:00Z`,
-        }),
-      ),
-    );
-
-    expect(items).toHaveLength(1);
-    expect(items[0].kind).toBe("cluster");
-    expect(items[0].count).toBe(5);
-    expect(items[0].key).toBe("cluster-recovery-score");
   });
 });
 
@@ -252,6 +236,60 @@ describe("finding card presentation", () => {
     expect(chip(-1.7, null)).toBe("-1.7%");
     expect(chip(4.2, null)).toBe("+4.2%");
     expect(chip(0, null)).toBe("0%");
+  });
+
+  test("an old relationship card loses its false day count and its non-question", () => {
+    const rationale = "Both metrics are behaviors you control directly, so there's no independent outcome to measure the change against.";
+    const old = card({
+      metric: "activity.steps~activity.active_energy",
+      finding_type: "correlation",
+      current_window: { label: "last 90 days", start: null, end: null, n: 90 },
+      limitations: ["correlation is not causation"],
+      next_question: { prose: rationale, experiment_candidate: null },
+    });
+    const shown = currentCard(old);
+    expect(findingCardChips(shown)).toEqual([]);
+    expect(shown.next_question).toBeNull();
+    expect(shown.limitations).toEqual(["correlation is not causation", rationale]);
+  });
+
+  test("the days with data are a number of their own", () => {
+    const shown = currentCard(
+      card({
+        metric: "activity.steps~activity.active_energy",
+        finding_type: "correlation",
+        current_window: { label: "last 90 days", start: null, end: null, n: 61 },
+        coverage: { is_sufficient: null, observation_count: null, days_with_data: 61, days_until_sufficient: null, note: null },
+      }),
+    );
+    expect(findingCardChips(shown).map(({ label, value }) => [label, value])).toEqual([["days with data", "61"]]);
+  });
+
+  test("a recovery card stored by an older version says in words what it used", () => {
+    const shown = currentCard(
+      card({
+        claim: "Recovery score 80",
+        metric: "recovery",
+        finding_type: "recovery_score",
+        coverage: { is_sufficient: true, observation_count: 3, days_with_data: null, days_until_sufficient: null, note: "3 of 5 recovery inputs available" },
+        limitations: [
+          "temperature unavailable",
+          "sleep_efficiency unavailable",
+          "Input completeness does not establish clinical validity or calibrated confidence.",
+        ],
+        next_question: { prose: "Which input is moving recovery most — sleep, HRV, or resting heart rate?", experiment_candidate: null },
+      }),
+    );
+    expect(shown.coverage?.note).toBe("3 of 4 signals available");
+    expect(shown.limitations).toEqual([
+      "The score uses heart rate variability, resting heart rate, respiratory rate and temperature. Sleep is not part of it.",
+      "Temperature was not available for this score.",
+      "The score compares you with your own earlier readings. It is not a medical measurement.",
+    ]);
+    expect(shown.next_question?.prose).toBe(
+      "Which signal moved the score most: heart rate variability, resting heart rate, respiratory rate or temperature?",
+    );
+    expect(currentCard(shown)).toEqual(shown);
   });
 
   test("a correlation-pair metric is not plottable as one series", () => {

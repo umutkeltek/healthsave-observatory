@@ -18,8 +18,18 @@ describe("Settings backup card", () => {
     expect(care).toBeGreaterThan(Math.max(backup, restore));
   });
 
+  test("TrueNAS people are not sent to a command their app does not have", () => {
+    const truenas = out.indexOf("TrueNAS app does not include these commands");
+    expect(truenas).toBeGreaterThan(out.indexOf("Both are free."));
+    expect(truenas).toBeLessThan(out.indexOf("Observatory Care"));
+    expect(out).toContain("Postgres Data Storage");
+    expect(out).toContain("Host Path");
+    expect(out).toContain("ixVolume");
+    expect(out).toContain('href="https://apps.truenas.com/getting-started/app-storage/"');
+  });
+
   test("Care is one link to the pricing page, tagged with where it came from", () => {
-    const links = [...out.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+    const links = [...out.matchAll(/<a [^>]*healthsave\.app[^>]*>/g)].map((m) => m[0]);
     expect(links).toHaveLength(1);
     expect(links[0]).toContain(`href="${CARE_URL}"`);
     expect(new URL(CARE_URL).hostname).toBe("healthsave.app");
@@ -27,7 +37,7 @@ describe("Settings backup card", () => {
   });
 
   test("the link sends no referrer and nothing loads from outside", () => {
-    expect(out).toContain('rel="noreferrer"');
+    for (const [link] of out.matchAll(/<a [^>]*>/g)) expect(link).toContain('rel="noreferrer"');
     expect(out).not.toMatch(/<(script|img|iframe|link)\b/);
   });
 });

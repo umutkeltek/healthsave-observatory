@@ -4,6 +4,7 @@ import { usePageText } from "./I18nProvider";
 
 import { useState } from "react";
 
+import { type AnalyticalTimeBasis, isDayTotal, localTime, readingDateLabel } from "../lib/analyticalTime";
 import type { SeriesPoint } from "../lib/api";
 import { formatValue } from "../lib/format";
 
@@ -14,24 +15,23 @@ import { formatValue } from "../lib/format";
 type Col = "t" | "value" | "source_id";
 const CAP = 60;
 
-// Render an ISO timestamp in the viewer's local timezone. `t` arrives as UTC
-// ISO; slicing it raw (the old behaviour) printed UTC as if it were local and
-// mislabelled every reading by the offset. This is a client component, so
-// toLocaleString resolves in the browser tz.
-function formatReadingTime(iso: string, tr = english): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(tr.locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+// The saved time zone, not the browser's: the table then agrees with every
+// chart, also on a phone abroad. A day total is a date without a clock time.
+function readingTime(point: SeriesPoint, basis: AnalyticalTimeBasis, tr = english): string {
+  const date = readingDateLabel(point, basis, tr);
+  return isDayTotal(point) || date === point.t ? date : `${date}, ${localTime(point.t, basis, tr)}`;
 }
 
 export function DataTable({
   points,
   unit,
   sourceLabels,
+  basis,
 }: {
   points: SeriesPoint[];
   unit?: string;
   sourceLabels: Record<string, string>;
+  basis: AnalyticalTimeBasis;
 }) {
   const tr = usePageText();
   const [col, setCol] = useState<Col>("t");
@@ -86,7 +86,7 @@ export function DataTable({
         <tbody>
           {rows.map((p, i) => (
             <tr key={`${p.t}-${p.source_id}-${i}`}>
-              <td className="prov-sync">{formatReadingTime(p.t, tr)}</td>
+              <td className="prov-sync">{readingTime(p, basis, tr)}</td>
               <td className="dt-val">
                 {formatValue(p.value, unit, { nullLabel: "-" }, tr)}
               </td>

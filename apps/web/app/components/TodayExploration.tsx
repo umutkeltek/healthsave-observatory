@@ -128,6 +128,7 @@ export function TodayReadingTile({
       aria-label={tr("Explore {0}{1}", title, readingLabel ? `: ${readingLabel}` : "")}
       aria-pressed={exploration.selectedId === id}
       aria-controls="today-reading-detail"
+      title={tr("Show in the chart below")}
       onClick={() => exploration.select(id, true)}
     >
       {children}
@@ -146,7 +147,13 @@ export function TodayReadingTile({
   );
 }
 
+// Bars of uneven height for "show in the chart", a chevron for "open its page".
+// An arrow up or down beside a reading would read as rising or falling.
 export function TodayTileAffordance() {
   const exploration = useTodayExploration();
-  return <span aria-hidden>{exploration ? "↓" : "↗"}</span>;
+  return (
+    <svg className="today-metric-affordance" viewBox="0 0 14 14" aria-hidden>
+      <path d={exploration ? "M2.5 11.5v-4M7 11.5v-9M11.5 11.5v-6" : "M5 3l4 4-4 4"} />
+    </svg>
+  );
 }

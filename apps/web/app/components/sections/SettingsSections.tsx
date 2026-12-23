@@ -6,7 +6,7 @@ import { english } from "../../lib/pageText";
 
 import Link from "next/link";
 
-import { fetchAnalyticalTime, fetchMeta, isNarratorOff } from "../../lib/api";
+import { fetchAnalyticalTime, fetchMeta } from "../../lib/api";
 import { AnalyticalTimeSettingsForm } from "../AnalyticalTimeSettings";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { PinButton } from "../PinButton";
@@ -14,6 +14,7 @@ import { StandaloneDensityToggle } from "../DensityToggle";
 import { getDictionary } from "../../lib/i18n";
 import { getAvailableLocales, getLocale } from "../../lib/i18n.server";
 import { safeIntelligence, safeMetrics, safePrivacy, safeSources } from "../../lib/load";
+import { narratorState } from "../../lib/narrator";
 import { getDensity, getPinnedMetrics } from "../../lib/prefs";
 import { MIN_WEB_PASSWORD_LENGTH, resolveWebAuth } from "../../lib/webAuthStore.server";
 import { WebSignInSettingsForm } from "../WebSignInSettings";
@@ -128,7 +129,7 @@ export async function ServicesSection() {
     safePrivacy(),
     safeSources(),
   ]);
-  const narratorOff = isNarratorOff(privacy?.provider);
+  const narratorOff = narratorState(privacy) === "off";
   return (
     <div className="row-2">
       <article className="card">
@@ -189,6 +190,8 @@ export async function WebSignInSection() {
 // and rel="noreferrer" keeps this server's address out of the request.
 export const CARE_URL = "https://healthsave.app/pricing/?utm_source=observatory_app#care";
 
+const TRUENAS_STORAGE_URL = "https://apps.truenas.com/getting-started/app-storage/";
+
 // Backups are run on the server, so this card only says how: the free commands
 // first, then one quiet line on the optional Care licence.
 export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
@@ -199,6 +202,12 @@ export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
         <p>
           {tr("On the server,")} <code>healthsave backup</code> {tr("writes one file with the database,")} <code>.env</code> {tr("and")}{" "}
           <code>config.yaml</code>. <code>healthsave restore FILE</code> {tr("brings it back. Both are free.")}
+        </p>
+        <p>
+          {tr("The TrueNAS app does not include these commands. If its Postgres Data Storage is a Host Path, back up that dataset with TrueNAS snapshot and replication tasks. If it is an ixVolume, TrueNAS's own screens cannot back it up as of version 25.10.")}{" "}
+          <a href={TRUENAS_STORAGE_URL} target="_blank" rel="noreferrer">
+            {tr("TrueNAS storage guide ↗")}
+          </a>
         </p>
         <p className="meta" style={{ marginTop: 10 }}>
           {tr("Want them looked after? Observatory Care ($99 a year) adds encrypted backups on a schedule, copied to storage you choose, and restore drills.")}{" "}
@@ -211,6 +220,43 @@ export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
   );
 }
 
+const UPDATE_COMMAND = "./healthsave update";
+const RELEASES_URL = "https://github.com/umutkeltek/healthsave-observatory/releases";
+
+// "v1.6.15" or "1.6.15" → "v1.6.15"; anything else is not a release.
+function release(version: string | undefined): string | null {
+  const match = /^v?(\d+\.\d+\.\d+)$/.exec(version?.trim() ?? "");
+  return match ? `v${match[1]}` : null;
+}
+
+/** Which release runs and how to move on. Nobody is asked whether there is a newer one. */
+export function VersionInfo({ tr = english, api, web }: { api?: string; web?: string } & { tr?: typeof english }) {
+  const server = release(api);
+  const dashboard = release(web);
+  return (
+    <>
+      <p>
+        {server ? (
+          <strong>{tr("Observatory {0}", server)}</strong>
+        ) : dashboard ? (
+          tr("Dashboard {0}. The server behind it is older and does not say its version.", dashboard)
+        ) : (
+          tr("The server is older than this dashboard and does not say its version.")
+        )}
+        {server && dashboard && server !== dashboard && (
+          <> {tr("This dashboard is {0} and the server behind it is {1}. Update again so both are the same.", dashboard, server)}</>
+        )}
+      </p>
+      <p>
+        {tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}{" "}
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+          {tr("Releases and what changed ↗")}
+        </a>
+      </p>
+    </>
+  );
+}
+
 export async function SystemSection() {
   const tr = await getPageText();
   const meta = await safeMeta();
@@ -218,6 +264,7 @@ export async function SystemSection() {
     <section className="lead">
       <div className="card">
         <h2>{tr("System")}</h2>
+        {meta && <VersionInfo tr={tr} api={meta.versions.observatory} web={process.env.OBSERVATORY_VERSION} />}
         {meta ? (
           <div className="set-system mono">
             <span>

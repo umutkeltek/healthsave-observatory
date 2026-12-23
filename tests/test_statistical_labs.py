@@ -37,10 +37,14 @@ def _p(day: str, value: float, *, lab=NORTH, low=30.0, high=400.0, comparator=No
     )
 
 
+def _sample(at: datetime, value: float) -> WearableSample:
+    return WearableSample(at, value, at.date())
+
+
 def _daily(end: str, days: int, value_for_day) -> list[WearableSample]:
     stop = datetime.fromisoformat(end).replace(tzinfo=UTC)
     return [
-        WearableSample(stop - timedelta(days=offset, hours=-6), value_for_day(offset))
+        _sample(stop - timedelta(days=offset, hours=-6), value_for_day(offset))
         for offset in range(1, days + 1)
     ]
 

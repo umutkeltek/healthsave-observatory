@@ -14,16 +14,19 @@
 #   ANALYSIS_ANOMALY_DETECTION_ENABLED, ANALYSIS_TREND_ANALYSIS_ENABLED,
 #   ANALYSIS_CORRELATION_ANALYSIS_ENABLED, ANALYSIS_RECOVERY_ENABLED
 # (any of 1/true/yes/on). The .env value wins over the value here.
+#
+# The hours below are read in the time zone saved in the dashboard under
+# Settings. Until one is saved, they follow the clock of the server.
 analysis:
   daily_briefing:
     enabled: false
-    cron: "0 7 * * *"          # Every day at 7:00 AM local time
+    cron: "0 7 * * *"          # Every day at 7:00 AM
     lookback_days: 1
     baseline_days: 30
 
   weekly_summary:
     enabled: false
-    cron: "0 8 * * 1"          # Mondays at 8:00 AM local time
+    cron: "0 8 * * 1"          # Mondays at 8:00 AM
     lookback_days: 7
     baseline_days: 28
 

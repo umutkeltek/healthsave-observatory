@@ -6,7 +6,7 @@ Package managers install a thin bootstrapper. Stack operations live in the check
 
 ## Human Commands
 
-To install with npm, follow the [README Quick start](../../README.md#quick-start). Once installed, run `./healthsave onboard` from the Observatory checkout to open the control center.
+Install with the shell command in the [README Quick start](../../README.md#quick-start), or with npm as shown under [Install](../../README.md#install). Once installed, run `./healthsave onboard` from the Observatory checkout to open the control center.
 
 ## npm / npx
 
@@ -47,7 +47,7 @@ Remove a checkout-local wrapper:
 healthsave uninstall-cli
 ```
 
-Neither command removes the checkout directory, running containers, Docker volumes, configuration, or health data.
+Neither command removes the checkout directory, running containers, Docker volumes, configuration, or health data. To remove those too, see [Remove it](../../README.md#remove-it).
 
 ## Scriptable Commands
 
@@ -62,7 +62,7 @@ set -euo pipefail
 ./healthsave logs api
 ```
 
-On a clean machine, the [README Quick start](../../README.md#quick-start) shows the npm command for unattended Basic setup.
+On a clean machine, the [README Quick start](../../README.md#quick-start) shows the command for unattended Basic setup.
 
 ## Local Verification Before npm Publish
 
@@ -87,6 +87,8 @@ Smoke test from outside the repository:
 ```bash
 npx --yes --package ./packages/npm/healthsave-observatory healthsave --version
 ```
+
+The published version is 0.1.5; 0.2.0 is not published yet. Its default release is `v0.1.5`, so the README command names a newer one with `--ref`.
 
 Publish checklist:
 

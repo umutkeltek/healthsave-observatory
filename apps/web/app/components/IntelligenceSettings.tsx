@@ -4,8 +4,9 @@ import { usePageText } from "./I18nProvider";
 
 import { useMemo } from "react";
 
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { IntelligenceView, IntelMode, Privacy } from "../lib/api";
-import { isNarratorOff } from "../lib/narrator";
+import { isNarratorOff, narratorState } from "../lib/narrator";
 import { ConsentPanel } from "./intelligence/ConsentPanel";
 import { leavesCopy } from "./intelligence/constants";
 import { FallbackChainEditor } from "./intelligence/FallbackChainEditor";
@@ -63,6 +64,43 @@ function runtimeDetail(
   return source;
 }
 
+// This page chooses the model. Whether a brief is ever written is decided on the
+// server, so with briefs off it names no model and says where the switch is.
+export function RuntimeCard({ tr = english,
+  view,
+  privacy,
+}: {
+  view: IntelligenceView;
+  privacy: Privacy | null;
+} & { tr?: typeof english }) {
+  const mode = effectiveMode(view, privacy);
+  const briefsOff = mode !== "off" && narratorState(privacy) === "off";
+  const tone = mode === "cloud" && privacy?.cloud_active ? "waiting" : "ready";
+  return (
+    <section className="intel-card intel-runtime">
+      <div>
+        <h3 className="intel-h">{tr("Current runtime")}</h3>
+        <p className="brief-body">{briefsOff ? tr("AI briefs are off") : runtimeLabel(mode, privacy, tr)}</p>
+        {briefsOff ? (
+          <>
+            <p className="intel-muted">
+              {tr("No AI model is asked for anything. The form below only chooses which model would write the briefs; it does not switch them on.")}
+            </p>
+            <p className="intel-muted">
+              {tr("To turn briefs on, run {0} on the server and say yes to local AI, or put {1} in its .env file and run {2}.", "./healthsave setup advanced", "ANALYSIS_DAILY_BRIEFING_ENABLED=true", "./healthsave up")}
+            </p>
+          </>
+        ) : (
+          <p className="intel-muted">{runtimeDetail(mode, view, privacy, tr)}</p>
+        )}
+      </div>
+      <span className={`badge ${tone}`}>
+        {view.managed_by_env ? tr("env managed") : tr("rev {0}", view.revision)}
+      </span>
+    </section>
+  );
+}
+
 // Intelligence settings page, assembled from components/intelligence/*.
 // The form edits the saved database override. When deploy-time env config is
 // currently effective, initialize the editable mode from the runtime posture so
@@ -70,9 +108,11 @@ function runtimeDetail(
 export function IntelligenceSettings({
   initial,
   privacy,
+  basis,
 }: {
   initial: IntelligenceView | null;
   privacy: Privacy | null;
+  basis: AnalyticalTimeBasis;
 }) {
   const tr = usePageText();
   const view = initial ?? EMPTY_VIEW;
@@ -86,20 +126,10 @@ export function IntelligenceSettings({
   const test = useConnectionTest(form.startTransition);
   const savedCloud = editableView.mode === "cloud" && editableView.primary !== null;
   const whatLeaves = useMemo(() => leavesCopy(form.mode, form.redact, tr), [form.mode, form.redact]);
-  const runtimeTone = runtimeMode === "cloud" && privacy?.cloud_active ? "waiting" : "ready";
 
   return (
     <div className="intel">
-      <section className="intel-card intel-runtime">
-        <div>
-          <h3 className="intel-h">{tr("Current runtime")}</h3>
-          <p className="brief-body">{runtimeLabel(runtimeMode, privacy, tr)}</p>
-          <p className="intel-muted">{runtimeDetail(runtimeMode, view, privacy, tr)}</p>
-        </div>
-        <span className={`badge ${runtimeTone}`}>
-          {view.managed_by_env ? tr("env managed") : tr("rev {0}", view.revision)}
-        </span>
-      </section>
+      <RuntimeCard tr={tr} view={view} privacy={privacy} />
 
       <ModeSelector mode={form.mode} onSelect={form.setMode} />
 
@@ -113,7 +143,7 @@ export function IntelligenceSettings({
         <div className="assurance">{tr("Raw observations never leave host in any mode.")}</div>
       </section>
 
-      {savedCloud && <ConsentPanel form={form} view={editableView} />}
+      {savedCloud && <ConsentPanel form={form} view={editableView} basis={basis} />}
 
       {form.mode === "cloud" && !savedCloud && (
         <div className="intel-note">

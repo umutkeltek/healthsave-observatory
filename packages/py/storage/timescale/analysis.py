@@ -40,6 +40,8 @@ from normalization.fusion import (
 )
 from sqlalchemy import text
 
+from .observatory_settings import saved_analytical_time
+
 if TYPE_CHECKING:
     from uuid import UUID
 
@@ -546,6 +548,62 @@ async def fetch_hrv_observations(
     return [(row.time, float(row.value)) for row in rows if row.value is not None]
 
 
+async def fetch_resting_hr_observations(
+    session,
+    start: datetime,
+    end: datetime,
+    *,
+    owner_id: UUID = DEFAULT_OWNER_ID,
+    workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+) -> list[tuple[datetime, float]]:
+    """Return ``(time, bpm)`` pairs of the resting heart rate a device reports, about one a day.
+
+    One device only, the one with the most values in the last 60 days: a watch
+    and a ring disagree by several beats, which would read as an unusual day.
+    """
+    metric_id = "vital.resting_heart_rate"
+    result = await session.execute(
+        text(
+            """
+            WITH readings AS (
+                SELECT interval_start, numeric_value, stream_id
+                FROM canonical_observations
+                WHERE owner_id = CAST(:owner_id AS UUID)
+                  AND workspace_id = CAST(:workspace_id AS UUID)
+                  AND metric_id = :metric_id
+                  AND numeric_value IS NOT NULL
+                  AND status = 'active'
+                  AND aggregation_scope = :aggregation_scope
+            ), device AS (
+                SELECT stream_id
+                FROM readings
+                GROUP BY stream_id
+                ORDER BY count(*) FILTER (
+                             WHERE interval_start >= now() - interval '60 days'
+                         ) DESC,
+                         max(interval_start) DESC,
+                         stream_id
+                LIMIT 1
+            )
+            SELECT readings.interval_start AS time, readings.numeric_value::float AS value
+            FROM readings
+            JOIN device ON readings.stream_id IS NOT DISTINCT FROM device.stream_id
+            WHERE readings.interval_start >= :start AND readings.interval_start < :end
+            ORDER BY readings.interval_start ASC
+            """
+        ),
+        {
+            "start": start,
+            "end": end,
+            "owner_id": str(owner_id),
+            "workspace_id": str(workspace_id),
+            "metric_id": metric_id,
+            "aggregation_scope": str(preferred_read_scope(metric_id)),
+        },
+    )
+    return [(row.time, float(row.value)) for row in _fetchall(result)]
+
+
 async def fetch_workouts(
     session,
     start: datetime,
@@ -585,6 +643,8 @@ async def fetch_heart_rate_daily_from_hourly(
     end: datetime,
     *,
     owner_id: UUID = DEFAULT_OWNER_ID,
+    time_zone: str = "UTC",
+    day_boundary_minutes: int = 0,
 ) -> list[Any]:
     """Daily heart rate from ``hr_hourly`` — empty once it would mix owners.
 
@@ -597,7 +657,8 @@ async def fetch_heart_rate_daily_from_hourly(
     result = await session.execute(
         text(
             """
-            SELECT date_trunc('day', bucket)::date AS day,
+            SELECT ((bucket AT TIME ZONE :time_zone)
+                    - make_interval(mins => :day_boundary_minutes))::date AS day,
                    avg(avg_bpm)::float AS value,
                    sum(samples) AS sample_count
             FROM hr_hourly
@@ -607,7 +668,12 @@ async def fetch_heart_rate_daily_from_hourly(
             ORDER BY day ASC
             """
         ),
-        {"start": start, "end": end},
+        {
+            "start": start,
+            "end": end,
+            "time_zone": time_zone,
+            "day_boundary_minutes": day_boundary_minutes,
+        },
     )
     return _fetchall(result)
 
@@ -618,11 +684,14 @@ async def fetch_heart_rate_daily_from_raw(
     end: datetime,
     *,
     owner_id: UUID = DEFAULT_OWNER_ID,
+    time_zone: str = "UTC",
+    day_boundary_minutes: int = 0,
 ) -> list[Any]:
     result = await session.execute(
         text(
             """
-            SELECT date_trunc('day', time)::date AS day,
+            SELECT ((time AT TIME ZONE :time_zone)
+                    - make_interval(mins => :day_boundary_minutes))::date AS day,
                    avg(bpm)::float AS value,
                    count(*) AS sample_count
             FROM heart_rate
@@ -633,7 +702,13 @@ async def fetch_heart_rate_daily_from_raw(
             ORDER BY day ASC
             """
         ),
-        {"start": start, "end": end, "owner_id": str(owner_id)},
+        {
+            "start": start,
+            "end": end,
+            "owner_id": str(owner_id),
+            "time_zone": time_zone,
+            "day_boundary_minutes": day_boundary_minutes,
+        },
     )
     return _fetchall(result)
 
@@ -644,11 +719,14 @@ async def fetch_hrv_daily(
     end: datetime,
     *,
     owner_id: UUID = DEFAULT_OWNER_ID,
+    time_zone: str = "UTC",
+    day_boundary_minutes: int = 0,
 ) -> list[Any]:
     result = await session.execute(
         text(
             """
-            SELECT date_trunc('day', time)::date AS day,
+            SELECT ((time AT TIME ZONE :time_zone)
+                    - make_interval(mins => :day_boundary_minutes))::date AS day,
                    avg(value_ms)::float AS value,
                    count(*) AS sample_count
             FROM hrv
@@ -659,7 +737,13 @@ async def fetch_hrv_daily(
             ORDER BY day ASC
             """
         ),
-        {"start": start, "end": end, "owner_id": str(owner_id)},
+        {
+            "start": start,
+            "end": end,
+            "owner_id": str(owner_id),
+            "time_zone": time_zone,
+            "day_boundary_minutes": day_boundary_minutes,
+        },
     )
     return _fetchall(result)
 
@@ -760,17 +844,20 @@ async def fetch_metric_daily_series(
     Observation store (the ADR-0001 truth), not a per-metric legacy table, so
     the correlation engine isn't limited to the handful of metrics with
     bespoke daily aggregates. Returns rows with ``.day`` (date) and ``.value``
-    (float daily mean), ascending; superseded rows are excluded. Owner /
-    workspace default to the v1 single-tenant sentinel.
+    (float daily mean), ascending; superseded rows are excluded. A reading is
+    on the day that starts ``day_boundary_minutes`` after midnight in
+    ``time_zone``; a daily total is stored at the phone's midnight and keeps
+    its own date. Owner / workspace default to the v1 single-tenant sentinel.
     """
     result = await session.execute(
         text(
             """
-            SELECT date_trunc(
-                       'day',
-                       (interval_start AT TIME ZONE :time_zone)
-                       - make_interval(mins => :day_boundary_minutes)
-                   )::date AS day,
+            SELECT CASE WHEN aggregation_scope = 'interval_component'
+                        THEN ((interval_start AT TIME ZONE :time_zone)
+                              - make_interval(mins => :day_boundary_minutes))::date
+                        ELSE ((interval_start + interval '12 hours')
+                              AT TIME ZONE :time_zone)::date
+                   END AS day,
                    avg(numeric_value)::float AS value,
                    count(*) AS sample_count
             FROM canonical_observations
@@ -835,6 +922,8 @@ async def fetch_canonical_coverage(
     *,
     owner_id: UUID = DEFAULT_OWNER_ID,
     workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+    time_zone: str = "UTC",
+    day_boundary_minutes: int = 0,
 ) -> list[dict[str, Any]]:
     """Per-metric coverage over the whole canonical store, one row per metric_id.
 
@@ -849,7 +938,13 @@ async def fetch_canonical_coverage(
             """
             SELECT metric_id,
                    count(*) AS observation_count,
-                   count(DISTINCT date_trunc('day', interval_start)) AS days_with_data,
+                   count(DISTINCT
+                         CASE WHEN aggregation_scope = 'interval_component'
+                              THEN ((interval_start AT TIME ZONE :time_zone)
+                                    - make_interval(mins => :day_boundary_minutes))::date
+                              ELSE ((interval_start + interval '12 hours')
+                                    AT TIME ZONE :time_zone)::date
+                         END) AS days_with_data,
                    min(interval_start) AS first_at,
                    max(interval_start) AS last_at,
                    max(created_at) AS last_ingested_at
@@ -876,6 +971,8 @@ async def fetch_canonical_coverage(
             "daily_total_metric_ids": sorted(daily_total_metric_ids()),
             "day_total_scope": str(AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL),
             "component_scope": str(AggregationScope.INTERVAL_COMPONENT),
+            "time_zone": time_zone,
+            "day_boundary_minutes": day_boundary_minutes,
         },
     )
     return [
@@ -969,7 +1066,14 @@ class TimescaleReadinessRepository:
         owner_id: UUID = DEFAULT_OWNER_ID,
         workspace_id: UUID = DEFAULT_WORKSPACE_ID,
     ) -> list[dict[str, Any]]:
-        return await fetch_canonical_coverage(session, owner_id=owner_id, workspace_id=workspace_id)
+        time_basis = await saved_analytical_time(session, owner_id=owner_id)
+        return await fetch_canonical_coverage(
+            session,
+            owner_id=owner_id,
+            workspace_id=workspace_id,
+            time_zone=time_basis.time_zone,
+            day_boundary_minutes=time_basis.day_boundary_minutes,
+        )
 
     async def fetch_canonical_sources(
         self,

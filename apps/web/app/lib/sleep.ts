@@ -1,9 +1,10 @@
 import { english } from "./pageText";
+import { type AnalyticalTimeBasis, calendarDayKey, localClockMinutes, localDate, localHour, localTime, UTC_TIME_BASIS } from "./analyticalTime";
 import type { SeriesPoint } from "./api";
 
 // A single sleep night, derived from raw sleep.stage samples.
 export type SleepNight = {
-  date: string; // ISO date of the night (bedtime date)
+  date: string; // local date of the evening the night began
   bedtime: string; // ISO datetime of first stage
   wakeTime: string; // ISO datetime of last stage
   durationMin: number; // total sleep duration in minutes
@@ -190,7 +191,7 @@ function reconcileTimeline(parsed: ParsedSleepSegment[]): TimelineReconciliation
 // switch `groupSleepNights` to use those deterministic boundaries. At that
 // point the noon split becomes a fallback for sources that don't emit
 // per-night metadata, and the derivation is exact rather than heuristic.
-export function groupSleepNights(points: SeriesPoint[]): Map<string, SeriesPoint[]> {
+export function groupSleepNights(points: SeriesPoint[], basis: AnalyticalTimeBasis): Map<string, SeriesPoint[]> {
   const ordered = points
     .map((point) => ({ point, segment: parsedSegment(point) }))
     .filter(
@@ -219,10 +220,12 @@ export function groupSleepNights(points: SeriesPoint[]): Map<string, SeriesPoint
 
   const nights = new Map<string, SeriesPoint[]>();
   for (const session of sessions) {
-    const t = new Date(session.startMs);
-    // Display the session on its bedtime date under the noon fallback.
-    if (t.getUTCHours() < 12) t.setUTCDate(t.getUTCDate() - 1);
-    const date = t.toISOString().slice(0, 10);
+    // Display the session on its bedtime date under the noon fallback: noon
+    // and the date are the person's own, so 00:16 belongs to the evening before.
+    const start = new Date(session.startMs).toISOString();
+    const evening = new Date(`${calendarDayKey(start, basis)}T00:00:00Z`);
+    if ((localHour(start, basis) ?? 0) < 12) evening.setUTCDate(evening.getUTCDate() - 1);
+    const date = evening.toISOString().slice(0, 10);
     let key = date;
     let occurrence = 2;
     while (nights.has(key)) {
@@ -317,23 +320,26 @@ export function nightlyDurations(
     }));
 }
 
-// "Last night" only when the night actually ended within the last 36 hours;
-// an older one (the all-time fallback, or a gap in syncing) says when it was.
-export function nightLabel(night: Pick<SleepNight, "wakeTime">, now: number, tr = english): string {
-  const ended = Date.parse(night.wakeTime);
-  if (Number.isFinite(ended) && now - ended <= 36 * 3_600_000) return tr("Last night");
-  const date = Number.isFinite(ended)
-    ? new Date(ended).toLocaleDateString(tr.locale, { month: "short", day: "numeric", year: "numeric" })
-    : night.wakeTime;
-  return tr("Latest night · {0}", date);
+const STILL_UP_MS = 4 * 3_600_000;
+
+// "Last night" is the night that ended today at home. Until 04:00 a person who
+// is still up means the night before. An older one (the all-time fallback, or
+// a night the phone has not sent yet) says when it was.
+export function endedLastNight(night: Pick<SleepNight, "wakeTime">, now: number, basis: AnalyticalTimeBasis): boolean {
+  const woke = calendarDayKey(night.wakeTime, basis);
+  const today = calendarDayKey(new Date(now - STILL_UP_MS).toISOString(), basis);
+  return woke !== null && today !== null && woke >= today;
 }
 
-export function bedtimeLabel(iso: string, tr = english): string {
-  return new Date(iso).toLocaleTimeString(tr.locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+export function nightLabel(
+  night: Pick<SleepNight, "date" | "wakeTime">, now: number, basis: AnalyticalTimeBasis, tr = english,
+): string {
+  if (endedLastNight(night, now, basis)) return tr("Last night");
+  return tr("Latest night · {0}", localDate(`${night.date}T00:00:00Z`, UTC_TIME_BASIS, tr));
+}
+
+export function bedtimeLabel(iso: string, basis: AnalyticalTimeBasis, tr = english): string {
+  return localTime(iso, basis, tr);
 }
 
 export function durationLabel(minutes: number, tr = english): string {
@@ -371,13 +377,10 @@ export const STAGE_LABEL: Record<string, string> = {
 // 100 = bed/wake within ~30 min every night. Uses circular mean for clock times
 // so a schedule at 23:00 and 01:00 is correctly measured as 2h apart, not 22h.
 // Sample std (N-1) since we only require 3 nights of data.
-export function consistencyScore(trend: SleepTrend): number | null {
+export function consistencyScore(trend: SleepTrend, basis: AnalyticalTimeBasis): number | null {
   if (trend.bedtimes.length < 3) return null;
 
-  const toMinutes = (iso: string): number => {
-    const d = new Date(iso);
-    return d.getUTCHours() * 60 + d.getUTCMinutes();
-  };
+  const toMinutes = (iso: string): number => localClockMinutes(iso, basis) ?? 0;
 
   const bedMins = trend.bedtimes.map(toMinutes);
   const wakeMins = trend.waketimes.map(toMinutes);
@@ -417,13 +420,12 @@ export function sleepDebt(trend: SleepTrend): number | null {
 // Compute last night's bedtime/wake clock-time change vs. the circular mean of
 // prior nights. Comparing epoch timestamps would accidentally include the days
 // between nights and report shifts measured in thousands of minutes.
-export function bedtimeDelta(trend: SleepTrend): { bedDelta: number | null; wakeDelta: number | null } {
+export function bedtimeDelta(
+  trend: SleepTrend, basis: AnalyticalTimeBasis,
+): { bedDelta: number | null; wakeDelta: number | null } {
   if (trend.bedtimes.length < 2) return { bedDelta: null, wakeDelta: null };
 
-  const clockMinutes = (iso: string): number => {
-    const date = new Date(iso);
-    return date.getUTCHours() * 60 + date.getUTCMinutes();
-  };
+  const clockMinutes = (iso: string): number => localClockMinutes(iso, basis) ?? 0;
   const circularMeanMinutes = (values: number[]): number => {
     const angles = values.map((value) => (value / 1440) * 2 * Math.PI);
     const sin = angles.reduce((sum, angle) => sum + Math.sin(angle), 0);

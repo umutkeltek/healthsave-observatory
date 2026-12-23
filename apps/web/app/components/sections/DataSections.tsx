@@ -1,4 +1,5 @@
 import { getPageText } from "../../lib/i18n.server";
+import { resolveWebAuth } from "../../lib/webAuthStore.server";
 // The Data explorer, split into independently-streamed async sections (same
 // pattern as TodaySections). The explorer grid is the heavy read; readiness
 // and export ride their own boundaries so a slow coverage aggregate never
@@ -15,20 +16,20 @@ import { ReadinessCard } from "../ReadinessCard";
 import { SleepCard } from "../SleepCard";
 import { SourceDistribution } from "../SourceDistribution";
 import { ZoneBar } from "../ZoneBar";
-import { currentAnalyticalDayOfWeek, timeBasisLabel, UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import { currentAnalyticalDayOfWeek, timeBasisLabel } from "../../lib/analyticalTime";
 import { dayOfWeekPivot, distribution, hrZoneHistogram, weekHourPivot } from "../../lib/analytics";
 import type { MetricSeries, MetricSummary, SeriesPoint, StreamView } from "../../lib/api";
 import {
   type DataState,
   GRID_METRICS,
   loadReadinessSparklines,
-  safeAnalyticalTime,
   safeExportMetrics,
   safeMetrics,
   safeReadiness,
   safeSeries,
   safeSeriesRead,
   safeStreams,
+  safeTimeBasis,
 } from "../../lib/load";
 import { friendlyName } from "../../lib/provenance";
 import { hasUsablePoints, rangeLabel } from "../../lib/ranges";
@@ -100,12 +101,11 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
   const tr = await getPageText();
   const { metricSel, categorySel, sourceSel, deviceSel, sortSel, range } = filters;
 
-  const [metrics, streams, analyticalTime] = await Promise.all([
+  const [metrics, streams, timeBasis] = await Promise.all([
     safeMetrics(),
     safeStreams(),
-    safeAnalyticalTime(),
+    safeTimeBasis(),
   ]);
-  const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
   const all = metrics ?? [];
   const categories = [...new Set(all.map((m) => m.category).filter(Boolean))].sort();
 
@@ -270,7 +270,7 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
             sourceLabels={deviceLabels}
           />
         ))}
-        {isDefault && <SleepCard tr={tr} series={sleep} />}
+        {isDefault && <SleepCard tr={tr} series={sleep} basis={timeBasis} />}
       </section>
 
       {patternsUnavailable && !unknownMetric && (
@@ -312,7 +312,7 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
             )}
             <article className="card col-12">
               <div className="card-title">{tr("Recent readings")}</div>
-              <DataTable points={patterns.points} unit={patterns.unit} sourceLabels={sourceLabels} />
+              <DataTable points={patterns.points} unit={patterns.unit} sourceLabels={sourceLabels} basis={timeBasis} />
             </article>
           </div>
         </>
@@ -325,13 +325,14 @@ export async function DataReadinessSection() {
   const tr = await getPageText();
   const readiness = await safeReadiness();
   const sparklines = await loadReadinessSparklines(readiness);
+  const canPair = (await resolveWebAuth()).mode === "password";
   return (
     <>
       <div className="section-label" style={{ marginTop: 36 }}>
         {tr("Data readiness")}
       </div>
       <section className="lead">
-        <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} />
+        <ReadinessCard tr={tr} readiness={readiness} sparklines={sparklines} canPair={canPair} />
       </section>
     </>
   );
@@ -339,14 +340,14 @@ export async function DataReadinessSection() {
 
 export async function DataExportSection() {
   const tr = await getPageText();
-  const exportMetrics = await safeExportMetrics();
+  const [exportMetrics, basis] = await Promise.all([safeExportMetrics(), safeTimeBasis()]);
   return (
     <>
       <div className="section-label" style={{ marginTop: 36 }}>
         {tr("Take it with you")}
       </div>
       <section className="lead">
-        <ExportCard metrics={exportMetrics} />
+        <ExportCard metrics={exportMetrics} basis={basis} />
       </section>
     </>
   );

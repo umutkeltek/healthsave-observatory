@@ -4,6 +4,7 @@ import { english } from "../lib/pageText";
 // nothing is averaged or joined across labs. Points are HTML overlays so they
 // stay round at any width (the BaselineRibbon pattern). Server-rendered; the
 // native title tooltip carries date, value, lab and band verdict.
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { LabResult } from "../lib/api";
 import { formatTick } from "../lib/format";
 import {
@@ -12,7 +13,7 @@ import {
   CHART_W,
   bandTone,
   labChartGeometry,
-  labDate,
+  specimenDate,
   labValue,
 } from "../lib/labs";
 import { valueTicks } from "./chart/axis";
@@ -20,12 +21,13 @@ import { valueTicks } from "./chart/axis";
 type Props = {
   results: LabResult[];
   streamOrder: string[];
+  basis: AnalyticalTimeBasis;
   height?: number;
   compact?: boolean;
   ariaLabel: string;
 };
 
-export function LabChart({ tr = english, results, streamOrder, height = 180, compact = false, ariaLabel }: Props & { tr?: typeof english }) {
+export function LabChart({ tr = english, results, streamOrder, basis, height = 180, compact = false, ariaLabel }: Props & { tr?: typeof english }) {
   const geometry = labChartGeometry(results, streamOrder);
   if (!geometry) return results.length ? <p className="muted">{tr("These results cannot be plotted on a comparable numeric axis. Read the recorded values below.")}</p> : null;
   const { points, bands, lines, min, max } = geometry;
@@ -87,14 +89,14 @@ export function LabChart({ tr = english, results, streamOrder, height = 180, com
             key={point.result.id}
             className={`labs-dot labs-s${point.series}${bandTone(point.result.band) === "out" ? " is-out" : ""}`}
             style={{ left: `${(point.x / CHART_W) * 100}%`, top: `${(point.y / CHART_H) * 100}%` }}
-            title={`${labDate(point.result.specimen_at, tr)} · ${labValue(point.result, tr)} · ${point.result.lab} (${tr.label(BAND_SHORT[point.result.band])})`}
+            title={`${specimenDate(point.result, basis, tr)} · ${labValue(point.result, tr)} · ${point.result.lab} (${tr.label(BAND_SHORT[point.result.band])})`}
           />
         ))}
       </div>
       {!compact && results.length > 0 && (
         <div className="labs-chart-xaxis" aria-hidden>
-          <span>{labDate(points[0].result.specimen_at, tr)}</span>
-          {points.length > 1 && <span>{labDate(points.at(-1)!.result.specimen_at, tr)}</span>}
+          <span>{specimenDate(points[0].result, basis, tr)}</span>
+          {points.length > 1 && <span>{specimenDate(points.at(-1)!.result, basis, tr)}</span>}
         </div>
       )}
       {geometry.omitted > 0 && <p className="labs-chart-note">{geometry.omitted} {tr("result")}{tr.pt ? (geometry.omitted === 1 ? "" : "s") : (geometry.omitted === 1 ? " is" : "s are")} {tr("omitted from the chart: limits, unverified units, or different units. Recorded values remain in the table.")}</p>}

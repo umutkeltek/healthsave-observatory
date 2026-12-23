@@ -69,19 +69,21 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 
 ## Quick start
 
-You need Node.js and [Docker Compose v2](https://docs.docker.com/compose/install/) on macOS, Linux, or Windows through WSL2.
+You need a computer that stays on, with [Docker](https://docs.docker.com/get-started/get-docker/) running. macOS, Linux and Windows through WSL2 work. Paste this into its terminal:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.6.6 --dir "$HOME/healthsave-observatory" --no-input
+curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash -s -- --basic --lan
 ```
 
-The command installs Observatory v1.6.6 and runs **Basic setup**, which creates the passwords and an API key, then starts the default services. After that:
+It installs the newest release in `~/healthsave-observatory`, makes your passwords and key, and starts everything. The download is about 1.2 GB: under two minutes on a fast line, about five at 50 Mbit/s. When it is done:
 
-1. Run `cd ~/healthsave-observatory && ./healthsave pair`. It prints your server's address and API key. If no QR code appears, install `qrencode` on the server and run the command again.
-2. Scan the QR code with the iPhone Camera. HealthSave opens Server Sync with the address and key filled in. Tap **Sync Latest Changes** to send the last 7 days, or **Backfill Past Data** for your whole history (needs Pro).
-3. On the server, open **http://localhost:4173**. The pairing command also shows the dashboard password.
+1. **Open the dashboard** at the address it prints, on any computer or phone at home, and sign in with the password it prints.
+2. **Scan the QR code it prints** with the iPhone Camera. The [HealthSave app](https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&ct=github-observatory&mt=8) (install it first) opens with your server's address and key filled in. `./healthsave pair` in that folder shows the password and the code again.
+3. **Tap Sync Latest Changes** in the app. It sends the last 7 days to your server.
 
-Observatory is free. Sending the last 7 days by hand is free too: the Server Sync screen that opens after you scan the QR code sends them without Pro. Your whole history (**Backfill Past Data**) and automatic sync (in the background and each time you open the app) need HealthSave Pro, a one-time purchase in the iPhone app; with Pro you can also open Server Sync from Settings at any time. Without Pro, scan the code again to send more. [What is free and what needs Pro](docs/connect-healthsave.md#free-and-pro). Other ways to install are under [Setup](#setup).
+`--lan` lets the other devices on your home network open the dashboard, behind the password. Leave it out and only the server itself can; [change it any time](#open-the-dashboard-from-another-device). Leave out both options and you get a menu instead. Other ways to install, and what the machine needs, are under [Setup](#setup).
+
+**What it costs.** Observatory is free, and so is sending your data by hand: open **Settings → Server Sync** in the app and tap **Sync Latest Changes** whenever you like. Each send carries today and the 6 days before it, so if you send at least every 6 days, no day goes missing ([example](docs/connect-healthsave.md#keep-every-day-without-pro)). Your whole history and automatic sync need HealthSave Pro, a one-time purchase in the app: [$24.99 in the US](https://healthsave.app/pricing/?utm_source=github-observatory), no subscription.
 
 ## A look around
 
@@ -191,16 +193,14 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 | **Whoop**, **Amazfit / Zepp** | Direct plugins ([guide](docs/capture/plugins-whoop-amazfit.md)) | Early |
 | **Garmin Connect**, **Samsung / Huawei Health** | File importers ([guide](docs/capture/importers-garmin-samsung.md)) | Ready |
 | **Polar**, **Google Health** | Direct plugins ([`plugins/sources`](plugins/sources)) | Experimental |
-| **Blood tests** | `healthsave labs import FILE.csv` ([guide](docs/capture/labs-csv.md)); CSV and PDF upload with review in the web app | Ready; web upload in the next release |
-| **Genetic evidence**: 23andMe or Ancestry TXT/TSV, VCF | Matched against public ClinVar data on your own server ([guide](docs/capture/genetic-evidence.md)) | Next release |
+| **Blood tests** | `healthsave labs import FILE.csv` ([guide](docs/capture/labs-csv.md)); CSV and PDF upload with review in the web app | Ready |
+| **Genetic evidence**: 23andMe or Ancestry TXT/TSV, VCF | Matched against public ClinVar data on your own server ([guide](docs/capture/genetic-evidence.md)) | Ready |
 | **Android Health Connect** | HealthSave for Android, same data format | In development |
 | **Any device, signed webhook** | Generic ingest API ([roadmap](docs/capture/roadmap-android-webhooks.md)) | Planned |
 
-"Next release" means the feature is on `main` but not yet in a tagged release. Installs follow tags.
-
 ### Data out, only where you send it
 
-- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start or used the shell installer), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
+- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
 - **Home Assistant and MQTT.** Publish the signals you pick as sensors. See [Home Assistant & MQTT](docs/integrations/home-assistant.md).
 - **Grafana.** Bundled, for your own SQL charts. See [Grafana](docs/surfaces/grafana.md).
 - **API and export.** A read API under `/api/v2`, plus CSV and JSON export. See [API](docs/api/index.md).
@@ -234,18 +234,18 @@ The iPhone app also works without Observatory. Its dashboard, trends, and CSV, J
 
 ### Requirements
 
-- Docker Compose v2, installed and running.
+- Docker with Compose v2, installed and running. Docker Desktop includes both; on Linux, [Docker Engine](https://docs.docker.com/engine/install/) does.
 - macOS, Linux, or Windows through WSL2. On Windows, install Docker Desktop and turn on WSL integration for your Linux distro.
-- Node.js only if you use `npm` or `npx`. The shell installer does not need it.
-- No local Python install. Development uses Python 3.12; see [Development](docs/development/dev-setup.md).
+- **Memory:** about 620 MB in use after an hour. A machine with 2 CPU cores and 4 GB is comfortable; only a local AI model needs more.
+- **Disk:** plan 10 GB. The programs take 3.3 to 4.8 GB, depending on your Docker version; your data and backups come on top.
+- `git`, for `./healthsave update`. The installer works without it.
+- No Node.js and no Python.
 
 Pre-built images for `linux/amd64` and `linux/arm64` are signed with cosign. It runs on a laptop, a VM, a NAS, a Proxmox VM or a home server; see [Deployment](docs/operations/deployment.md).
 
 ### Install
 
-With Node.js and no global install, follow [Quick start](#quick-start).
-
-Server or clean machine:
+The command in [Quick start](#quick-start) sets everything up without questions. To choose passwords, a local AI model or optional layers yourself, leave its options out and the installer opens a menu:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash
@@ -255,6 +255,12 @@ Windows PowerShell (hands off to WSL2):
 
 ```powershell
 irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.ps1 | iex
+```
+
+With Node.js and git, for Basic setup without questions:
+
+```bash
+npx -y healthsave@0.1.5 setup basic --ref v1.7.0 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:
@@ -284,12 +290,26 @@ Running setup again keeps your existing `.env` and `config.yaml` values.
 
 Optional layers stay off until you turn them on: local AI (`healthsave up --ai`), agents (`--agents`), an MQTT broker (`--mqtt`) and the Home Assistant bridge (`--home-assistant`).
 
+### Open the dashboard from another device
+
+The dashboard shows health data, so at first only the server itself can open it, unless you installed with `--lan`. From your Observatory checkout:
+
+```bash
+./healthsave lan on      # other devices at home can open it, with the password; prints the address
+./healthsave lan off     # only this machine again
+./healthsave lan status  # who can open it now
+```
+
+At home this is plain HTTP. Never forward port 4173 on your router; for access from outside use [Tailscale](docs/operations/remote-access.md), which opens no port.
+
 ### Connect the iPhone app
 
-Run `./healthsave pair` in your Observatory checkout. It shows the server address, the API key and the dashboard password. Install `qrencode` and run the command again if you need the pairing QR code.
+Run `./healthsave pair` in your Observatory checkout. It shows the server address, the API key, the dashboard password and a QR code.
 
-- **With the QR code:** scan it with the iPhone Camera. HealthSave opens Server Sync with everything filled in. Without Pro it sends the last 7 days; your whole history needs Pro.
-- **By typing it in (needs Pro):** in HealthSave, open **Settings → Server Sync**, enter the address and the API key, then tap **Sync Latest Changes**.
+- **With the QR code:** scan it with the iPhone Camera. HealthSave opens Server Sync with everything filled in.
+- **By typing it in:** in HealthSave, open **Settings → Server Sync** and enter the address and the API key.
+
+Then tap **Sync Latest Changes**. Without Pro it sends the last 7 days, as often as you like; your whole history needs Pro. [Free and Pro](docs/connect-healthsave.md#free-and-pro).
 
 Use the server's network address, for example `http://192.168.1.20:8000`. Do not use `localhost` on the phone: there it means the phone itself. The app posts to `POST /api/apple/batch`; give it the base address only. Full guide: [Connect HealthSave](docs/connect-healthsave.md).
 
@@ -309,6 +329,20 @@ Everything above is free. [Observatory Care](docs/operations/observatory-care.md
 
 To reach the dashboard away from home without opening a port on your router, use the Tailscale layer: [Remote access](docs/operations/remote-access.md). Behind your own proxy: [Reverse proxy](docs/operations/reverse-proxy.md).
 
+### Remove it
+
+`./healthsave down` only stops Observatory and keeps your data. To remove everything:
+
+```bash
+cd ~/healthsave-observatory
+./healthsave backup --out ~    # only if you want to keep your data
+./healthsave uninstall-cli     # the healthsave command
+docker compose --profile "*" down --volumes --rmi all    # the programs and ALL stored health data
+cd ~ && rm -rf ~/healthsave-observatory    # the folder, its passwords and the backups inside it
+```
+
+This cannot be undone. Docker, the backup file in your home folder, and everything on your iPhone stay. After a new install, `./healthsave restore FILE` brings a backup back; then scan the pairing code again, because a new install has a new key.
+
 <details>
 <summary><b>Scripts, CI and the CLI lifecycle</b></summary>
 
@@ -320,7 +354,7 @@ set -euo pipefail
 ./healthsave doctor --json
 ```
 
-- The npm bootstrap command in [Quick start](#quick-start) installs the checkout. Run pairing and maintenance commands from that folder.
+- The npm command under [Install](#install) installs the checkout. Run pairing and maintenance commands from that folder.
 - Put the checkout's command on your PATH with `./healthsave install-cli`, and remove it with `./healthsave uninstall-cli`.
 - Uninstalling the npm package removes only the bootstrapper. Your checkout, containers, volumes, config and health data stay.
 - Homebrew formula template: `packaging/homebrew/healthsave.rb.template`.

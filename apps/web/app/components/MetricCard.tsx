@@ -5,15 +5,13 @@ import { formatValue } from "../lib/format";
 import { metricOneLiner } from "../lib/metricNotes";
 import { rangeLabel } from "../lib/ranges";
 import { hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
-import { quantile } from "./chart/scale";
+import { usualBand } from "./chart/dayScrub";
 import { CountUp } from "./CountUp";
 
 export function Sparkline({ tr = english, values, unit, label }: { values: number[]; unit?: string; label: string } & { tr?: typeof english }) {
   if (values.length < 2) return null;
 
-  const sorted = [...values].sort((a, b) => a - b);
-  const lo = quantile(sorted, 0.25);
-  const hi = quantile(sorted, 0.75);
+  const usual = usualBand(values);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
@@ -26,18 +24,15 @@ export function Sparkline({ tr = english, values, unit, label }: { values: numbe
     .map((v, i) => `${i === 0 ? "M" : "L"} ${(i * step).toFixed(1)} ${y(v).toFixed(1)}`)
     .join(" ");
   const last = values[values.length - 1];
-  const outOfBand = last < lo || last > hi;
-  const bandTop = y(hi);
-  const bandHeight = Math.max(2, y(lo) - bandTop);
 
   return (
     <svg className="spark signal-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
-      <rect className="spark-band" x="0" y={bandTop} width={w} height={bandHeight} />
+      {usual && <rect className="spark-band" x="0" y={y(usual[1])} width={w} height={Math.max(2, y(usual[0]) - y(usual[1]))} />}
       <path d={d} pathLength={1} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       {/* A zero-length round-capped stroke stays round in the stretched
           viewBox; a <circle> was squashed into a wide ellipse. */}
       <path
-        className={`spark-dot ${outOfBand ? "out" : ""}`}
+        className="spark-dot"
         d={`M ${w} ${y(last).toFixed(1)} h 0`}
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"

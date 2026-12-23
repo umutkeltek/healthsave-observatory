@@ -158,6 +158,6 @@ export function coverageVerdict(domains: CoverageDomain[], tr = english): Verdic
   return {
     state: degraded ? "suppressed" : "caution",
     label: degraded ? tr("Degraded") : tr("Watch"),
-    line: tr("{0}{1} has gone stale. {2} gaps first. Reconnect before it slips below the 5-of-7 valid nights your baselines need.", lead.label, more, gaps),
+    line: tr("{0}{1} has sent nothing for more than a day. Gaps show first in {2}. Your baselines need 5 valid nights out of 7.", lead.label, more, gaps),
   };
 }

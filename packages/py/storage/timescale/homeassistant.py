@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from contracts._base import DEFAULT_OWNER_ID
+from contracts.aggregation import AggregationScope
 from homeassistant_mqtt.snapshot import (
     HealthSnapshot,
     MetricReadinessSnapshot,
@@ -70,6 +71,43 @@ def _datetime_or_none(value: object) -> datetime | None:
     return None
 
 
+# ``daily_activity.date`` is the UTC date of the phone's midnight, one day early
+# for a home east of UTC. The day total it was projected from still carries the
+# moment itself, so that names the day. A source that sends plain dates has no
+# such total and its date already is the day. Until a time zone is saved, today
+# at home may still be yesterday for the server: the newest of both days counts.
+_STEPS_TODAY = f"""
+WITH home AS (
+    SELECT max(time_zone) AS time_zone
+    FROM (
+        SELECT time_zone
+        FROM observatory_settings
+        WHERE owner_id IN (CAST(:owner_id AS UUID), '{DEFAULT_OWNER_ID}')
+        ORDER BY owner_id = CAST(:owner_id AS UUID) DESC
+        LIMIT 1
+    ) AS saved
+), steps_today AS (
+    SELECT stored.source_id, stored.steps, COALESCE(total.day, stored.date) AS day
+    FROM daily_activity AS stored
+    CROSS JOIN home
+    LEFT JOIN LATERAL (
+        SELECT max(((interval_start + interval '12 hours')
+                    AT TIME ZONE COALESCE(home.time_zone, 'UTC'))::date) AS day
+        FROM canonical_observations
+        WHERE {{OWNER}} AND metric_id = 'activity.steps' AND status = 'active'
+          AND aggregation_scope = '{AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL}'
+          AND interval_start >= now() - interval '4 days'
+          AND provenance ->> 'source_plugin_id' = stored.source_id
+          AND (interval_start AT TIME ZONE 'UTC')::date = stored.date
+    ) AS total ON TRUE
+    WHERE stored.{{OWNER}} AND stored.steps IS NOT NULL
+      AND stored.date >= current_date - 2
+      AND COALESCE(total.day, stored.date)
+          >= COALESCE((now() AT TIME ZONE home.time_zone)::date, current_date - 1)
+)
+"""
+
+
 class TimescaleHealthSnapshotRepository:
     """Read-only TimescaleDB queries for current HA sensor values.
 
@@ -95,8 +133,10 @@ class TimescaleHealthSnapshotRepository:
             receipt = "(owner_id = CAST(:owner_id AS UUID) OR owner_id IS NULL)"
         else:
             receipt = "owner_id = CAST(:owner_id AS UUID)"
-        sql = sql.replace("{OWNER_RECEIPT}", receipt).replace(
-            "{OWNER}", "owner_id = CAST(:owner_id AS UUID)"
+        sql = (
+            sql.replace("{STEPS_TODAY}", _STEPS_TODAY)
+            .replace("{OWNER_RECEIPT}", receipt)
+            .replace("{OWNER}", "owner_id = CAST(:owner_id AS UUID)")
         )
         statement = text(sql)
         if ":owner_id" in sql:
@@ -193,10 +233,10 @@ class TimescaleHealthSnapshotRepository:
                 await session.execute(
                     self._text(
                         """
+                        {STEPS_TODAY}
                         SELECT max(steps)
-                        FROM daily_activity
-                        WHERE {OWNER} AND date >= current_date - 1
-                          AND steps IS NOT NULL
+                        FROM steps_today
+                        WHERE day = (SELECT max(day) FROM steps_today)
                         """
                     )
                 )
@@ -497,9 +537,10 @@ class TimescaleHealthSnapshotRepository:
             await session.execute(
                 self._text(
                     """
-                    SELECT source_id, steps
-                    FROM daily_activity
-                    WHERE {OWNER} AND date >= current_date - 1 AND steps IS NOT NULL
+                    {STEPS_TODAY}
+                    SELECT DISTINCT ON (source_id) source_id, steps
+                    FROM steps_today
+                    ORDER BY source_id, day DESC, steps DESC
                     """
                 )
             )

@@ -32,10 +32,11 @@ from analysis.experiments import (
     progress,
 )
 from contracts._base import V2Model
+from contracts.analytical_time import analytical_day
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from storage.defaults import briefing_repository, experiment_repository
+from storage.defaults import briefing_repository, experiment_repository, saved_analytical_time
 from storage.ports import BriefingRepository, ExperimentRepository
 
 from .deps import get_session, verify_api_key
@@ -221,8 +222,8 @@ def _experiment_view(
     )
 
 
-def _today() -> date:
-    return datetime.now(tz=UTC).date()
+async def _today(session: AsyncSession) -> date:
+    return analytical_day(datetime.now(tz=UTC), await saved_analytical_time(session))
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -317,7 +318,8 @@ async def create_experiment(
             ),
         )
 
-    start = body.start_date or _today()
+    today = await _today(session)
+    start = body.start_date or today
     # Validate the design with the same calendar every read builds, before
     # anything is stored: a stored design the calendar rejects broke reads.
     try:
@@ -337,12 +339,12 @@ async def create_experiment(
 
     # Instant retrospective read over existing history (best-effort).
     try:
-        await _make_runner().run_retrospective(row, as_of=_today())
+        await _make_runner().run_retrospective(row, as_of=today)
     except Exception:  # pragma: no cover - defensive; creation must still succeed
         _log.warning("retrospective preview failed for experiment %s; continuing", row.id)
 
     results = await _EXPERIMENT_REPO.latest_results_by_kind(session, experiment_id=row.id)
-    return _experiment_view(row, results, _today())
+    return _experiment_view(row, results, today)
 
 
 @router.get("", response_model=ExperimentListResponse)
@@ -355,7 +357,7 @@ async def list_experiments(
         raise HTTPException(status_code=422, detail=f"unknown status: {status!r}")
 
     rows = await _EXPERIMENT_REPO.list_experiments(session, status=status)
-    today = _today()
+    today = await _today(session)
     views: list[ExperimentView] = []
     for row in rows:
         results = await _EXPERIMENT_REPO.latest_results_by_kind(session, experiment_id=row.id)
@@ -373,7 +375,7 @@ async def get_experiment(
     if row is None:
         raise HTTPException(status_code=404, detail="experiment not found")
     results = await _EXPERIMENT_REPO.latest_results_by_kind(session, experiment_id=row.id)
-    return _experiment_view(row, results, _today())
+    return _experiment_view(row, results, await _today(session))
 
 
 @router.post("/{experiment_id}/analyze", response_model=ExperimentView)
@@ -394,12 +396,13 @@ async def analyze_experiment(
             detail=f"experiment design {row.design!r} can't be analyzed; abandon it",
         )
 
-    await _make_runner().run_controlled(row, as_of=_today())
+    today = await _today(session)
+    await _make_runner().run_controlled(row, as_of=today)
 
     # Re-read: status may have flipped to completed and a new result landed.
     row = await _EXPERIMENT_REPO.get_experiment(session, experiment_id=experiment_id)
     results = await _EXPERIMENT_REPO.latest_results_by_kind(session, experiment_id=experiment_id)
-    return _experiment_view(row, results, _today())
+    return _experiment_view(row, results, today)
 
 
 @router.post("/{experiment_id}/abandon", response_model=ExperimentView)
@@ -426,7 +429,7 @@ async def abandon_experiment(
             )
     await session.commit()
     results = await _EXPERIMENT_REPO.latest_results_by_kind(session, experiment_id=experiment_id)
-    return _experiment_view(row, results, _today())
+    return _experiment_view(row, results, await _today(session))
 
 
 __all__ = [

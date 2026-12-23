@@ -12,9 +12,15 @@ HealthSave Observatory runs as a Docker Compose stack. Install Docker first, the
 
 ## Recommended Path
 
-With Node.js, follow the [README Quick start](../README.md#quick-start) to install Observatory and run Basic setup.
+With Docker running, paste this on the machine that will hold your data:
 
-Server or clean-machine installer. Docker Compose v2 still needs to be installed and running:
+```bash
+curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash -s -- --basic --lan
+```
+
+It installs the newest release in `~/healthsave-observatory`, runs Basic setup without questions, and prints the dashboard's address, its password and a QR code for the iPhone app. `--lan` lets the other devices on your home network open the dashboard, behind the password; without it only the machine itself can. `./healthsave lan on` and `./healthsave lan off` change that later.
+
+To choose for yourself in a menu, leave the options out:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.sh | bash
@@ -25,6 +31,8 @@ Windows PowerShell handoff to WSL2:
 ```powershell
 irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/install.ps1 | iex
 ```
+
+What the machine needs, the `npx` command and how to remove everything: [README Setup](../README.md#setup).
 
 `./healthsave onboard` opens the arrow-key control center for Basic setup, Advanced setup, stack control, optional layers, doctor/status, logs, verification, and CLI installation. Run it from your Observatory checkout.
 

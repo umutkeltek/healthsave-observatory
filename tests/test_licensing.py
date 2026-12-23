@@ -250,7 +250,9 @@ def test_current_license_is_none_without_a_file(tmp_path, monkeypatch):
 
 def test_current_license_raises_for_a_tampered_file(key, tmp_path):
     file = tmp_path / "healthsave.license"
-    file.write_text(mint(key)[:-4] + "AAAA")
+    payload_part, signature = mint(key).split(".")
+    signature = ("B" if signature[0] == "A" else "A") + signature[1:]
+    file.write_text(f"{payload_part}.{signature}")
     with pytest.raises(LicenseInvalid):
         current_license(file)
 

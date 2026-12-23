@@ -53,6 +53,9 @@ class _SeededHrv:
             moment += timedelta(hours=12)
         return samples
 
+    async def fetch_resting_hr_observations(self, start, end):
+        return []
+
     async def fetch_workouts(self, start, end):
         return []
 

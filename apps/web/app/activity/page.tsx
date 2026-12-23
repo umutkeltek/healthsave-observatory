@@ -8,10 +8,11 @@ import { DayRuler, DayScrub, ScrubAnswer } from "../components/chart/DayRuler";
 import { buildScrubSeries, calendarDays, usualBand } from "../components/chart/dayScrub";
 import { CountUp } from "../components/CountUp";
 import { CardSkeleton } from "../components/Skeletons";
-import { agoLabel, safeSeries, safeSeriesMany } from "../lib/load";
+import { safeSeries, safeSeriesMany, safeTimeBasis } from "../lib/load";
 import { formatValue } from "../lib/format";
-import { summarizeNumericSeries } from "../lib/series";
-import { dailyReadings, todayReadings, trendWindow } from "../lib/todayPresentation";
+import { timeBasisLabel } from "../lib/analyticalTime";
+import { hasOwnerDailyTotalSemantics } from "../lib/series";
+import { dailyReadings, todayKey, todayReadings, trendWindow, weekSummary } from "../lib/todayPresentation";
 
 export const revalidate = 30;
 export async function generateMetadata(): Promise<Metadata> {
@@ -56,19 +57,24 @@ function StrainSectionFallback() {
   );
 }
 
+// Read at 30 days: a window of 7 x 24 hours would cut into the seventh day.
+async function strainWeeks() {
+  const tr = await getPageText();
+  const [seriesMap, basis] = await Promise.all([
+    safeSeriesMany(STRAIN_CARDS.map((c) => c.metricId), "30d"),
+    safeTimeBasis(),
+  ]);
+  const now = new Date().toISOString();
+  return STRAIN_CARDS.map((card) => ({ card, ...weekSummary(seriesMap.get(card.metricId) ?? null, basis, now, tr) }));
+}
+
 async function StrainCards() {
   const tr = await getPageText();
-  const ids = STRAIN_CARDS.map((c) => c.metricId);
-  const seriesMap = await safeSeriesMany(ids, "7d");
+  const weeks = await strainWeeks();
 
   return (
     <div className="activity-grid">
-      {STRAIN_CARDS.map((card) => {
-        const series = seriesMap.get(card.metricId) ?? null;
-        const points = series?.points ?? [];
-        const { latest: lastObs, average: avg } = summarizeNumericSeries(points);
-        const fresh = lastObs ? agoLabel(lastObs.t, tr) : tr("no data");
-
+      {weeks.map(({ card, latest, average }) => {
         return (
           <article key={card.metricId} className={`card activity-card${card.tone === "warn" ? " activity-tone-warn" : ""}`}>
             <div className="activity-card-head">
@@ -76,10 +82,10 @@ async function StrainCards() {
               <h2>{tr.label(card.title)}</h2>
             </div>
             <div className="activity-card-value">
-              {lastObs ? (
+              {latest ? (
                 <>
                   <span className="activity-big">
-                    <CountUp value={Math.round(lastObs.value)} />
+                    <CountUp value={Math.round(latest.value)} />
                   </span>
                   <span className="activity-unit">{tr.label(card.unit)}</span>
                 </>
@@ -88,14 +94,14 @@ async function StrainCards() {
               )}
             </div>
             <div className="activity-card-foot mono">
-              {avg !== null ? (
+              {average !== null ? (
                 <span>
-                  {tr("7d avg")} <strong>{numberLabel(avg, tr)}</strong> {tr.label(card.unit)}
+                  {tr("7d avg")} <strong>{numberLabel(average, tr)}</strong> {tr.label(card.unit)}
                 </span>
               ) : (
-                <span>{tr("no readings in 7d")}</span>
+                <span>{latest ? tr("7d avg from tomorrow") : tr("no readings in 7d")}</span>
               )}
-              <span className="activity-fresh">{fresh}</span>
+              <span className="activity-fresh">{latest?.when ?? tr("no data")}</span>
             </div>
           </article>
         );
@@ -106,19 +112,17 @@ async function StrainCards() {
 
 async function StepsTimeline() {
   const tr = await getPageText();
-  // Fetch steps at 30d directly. StrainCards requests steps at 7d via
-  // safeSeriesMany — that's a separate purpose (grid card) and different
-  // cache key. The process-level SWR cache means the upstream API only
-  // pays once for the overlapping window; no duplicate network cost.
-  const series = await safeSeries("activity.steps", "30d");
+  const [series, basis] = await Promise.all([safeSeries("activity.steps", "30d"), safeTimeBasis()]);
   if (!series || series.points.length < 3) return null;
   // One value per day, chosen the way Today chooses it: the all-source day
   // total when the server has one, otherwise one stream. Never a blend.
-  const now = new Date().toISOString();
-  const days = trendWindow(dailyReadings(todayReadings(series)), 30, now);
+  const readings = todayReadings(series);
+  const totals = hasOwnerDailyTotalSemantics(readings);
+  const today = todayKey(totals ? "day-total" : "readings", basis, new Date().toISOString());
+  const days = trendWindow(dailyReadings(readings, basis), 30, today);
   if (days.length < 2) return null;
   const steps = buildScrubSeries({
-    dates: calendarDays(now, 30),
+    dates: calendarDays(today, 30),
     readings: days,
     band: usualBand(days.map((day) => day.value)),
     unit: "steps",
@@ -135,11 +139,11 @@ async function StepsTimeline() {
             values={[]}
             scrub={steps}
             height={132}
-            ariaLabel={tr("Steps for each of the last 30 days, with your usual range as a band")}
+            ariaLabel={steps.usual ? tr("Steps for each of the last 30 days, with your usual range as a band") : tr("Steps for each of the last 30 days")}
           />
           <DayRuler label={tr("Steps, day")} />
           <ScrubAnswer />
-          <p className="scrub-caption scrub-soft">{tr("Daily totals, dates in UTC.")}</p>
+          <p className="scrub-caption scrub-soft">{totals ? tr("Daily totals. Days start at midnight in {0}.", basis.time_zone) : timeBasisLabel(basis, tr)}</p>
         </DayScrub>
       </article>
     </section>
@@ -208,12 +212,7 @@ async function WeeklyStrain() {
 
 async function ActivityIntroNote() {
   const tr = await getPageText();
-  const ids = STRAIN_CARDS.map((c) => c.metricId);
-  const seriesMap = await safeSeriesMany(ids, "7d");
-  const anyData = [...seriesMap.values()].some(
-    (s) => s?.points.some((p) => p.value !== null && Number.isFinite(p.value)),
-  );
-  if (anyData) return null;
+  if ((await strainWeeks()).some((week) => week.latest)) return null;
   return (
     <section className="route-note">
       <p>

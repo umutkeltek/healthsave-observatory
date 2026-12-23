@@ -234,16 +234,20 @@ function DailyRibbon({
               />
             ) : null,
           )}
-          <rect
-            className="ribbon-band"
-            x="0"
-            y={bandTop}
-            width={W}
-            height={Math.max(2, bandBot - bandTop)}
-          />
-          <line className="ribbon-band-edge" x1="0" y1={bandTop} x2={W} y2={bandTop} vectorEffect="non-scaling-stroke" />
-          <line className="ribbon-band-edge" x1="0" y1={bandBot} x2={W} y2={bandBot} vectorEffect="non-scaling-stroke" />
-          <line className="ribbon-median" x1="0" y1={mid} x2={W} y2={mid} vectorEffect="non-scaling-stroke" />
+          {series.band && (
+            <>
+              <rect
+                className="ribbon-band"
+                x="0"
+                y={bandTop}
+                width={W}
+                height={Math.max(2, bandBot - bandTop)}
+              />
+              <line className="ribbon-band-edge" x1="0" y1={bandTop} x2={W} y2={bandTop} vectorEffect="non-scaling-stroke" />
+              <line className="ribbon-band-edge" x1="0" y1={bandBot} x2={W} y2={bandBot} vectorEffect="non-scaling-stroke" />
+              <line className="ribbon-median" x1="0" y1={mid} x2={W} y2={mid} vectorEffect="non-scaling-stroke" />
+            </>
+          )}
           <path className="ribbon-trace" d={trace} vectorEffect="non-scaling-stroke" />
         </svg>
         {series.usual && spots && (

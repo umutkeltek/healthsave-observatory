@@ -17,6 +17,10 @@ DEFAULT_DAY_BOUNDARY_MINUTES = 4 * 60
 MIN_DAY_BOUNDARY_MINUTES = 0
 MAX_DAY_BOUNDARY_MINUTES = 12 * 60
 
+# A device stores a day's total at its own local midnight. Read at noon it stays
+# on the date the device gave it, also when the device was some hours away.
+DAY_TOTAL_SHIFT = timedelta(hours=12)
+
 
 @dataclass(frozen=True, slots=True)
 class AnalyticalTime:
@@ -69,3 +73,27 @@ def analytical_day_bounds(day: date, config: AnalyticalTime) -> tuple[datetime, 
     local_start = datetime.combine(day, boundary)
     local_end = datetime.combine(day + timedelta(days=1), boundary)
     return local_start.astimezone(UTC), local_end.astimezone(UTC)
+
+
+def analytical_window(
+    first: date, after_last: date, config: AnalyticalTime
+) -> tuple[datetime, datetime]:
+    """UTC bounds of the analytical days from ``first`` until ``after_last`` begins."""
+    return analytical_day_bounds(first, config)[0], analytical_day_bounds(after_last, config)[0]
+
+
+def day_total_day(stored_at: datetime, config: AnalyticalTime) -> date:
+    """The date a device's daily total belongs to. The day boundary never moves it."""
+    return (stored_at + DAY_TOTAL_SHIFT).astimezone(config.zone).date()
+
+
+def day_total_window(
+    first: date, after_last: date, config: AnalyticalTime
+) -> tuple[datetime, datetime]:
+    """UTC bounds that select the daily totals dated ``first`` until ``after_last``."""
+
+    def lower(day: date) -> datetime:
+        midnight = datetime.combine(day, time(0), tzinfo=config.zone)
+        return midnight.astimezone(UTC) - DAY_TOTAL_SHIFT
+
+    return lower(first), lower(after_last)

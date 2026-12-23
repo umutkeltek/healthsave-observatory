@@ -14,6 +14,7 @@ import {
   scopePath,
   type ViewedPerson,
 } from "./participants";
+import type { Checks } from "./checks";
 import { clearSwrCache, invalidateSwr, swrCache } from "./ttlCache";
 
 export type MetricSummary = {
@@ -121,6 +122,7 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number | null, // null = network/timeout, no response
     public readonly detail: string | null = null,
+    public readonly timedOut: boolean = false, // no answer in time; the server may still be at work
   ) {
     super(message);
     this.name = "ApiError";
@@ -179,10 +181,14 @@ async function assertWritable(path: string): Promise<void> {
   }
 }
 
-async function getJson<T>(requestedPath: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+async function getJson<T>(
+  requestedPath: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  scope = ownerScope(requestedPath),
+): Promise<T> {
   // A neutral path reads the same for everyone, so it never asks who is being
   // viewed - which is also what lets participantView read the owner list.
-  const owner = ownerScope(requestedPath) === "neutral" ? null : await currentOwner();
+  const owner = scope === "neutral" ? null : await currentOwner();
   const path = scopePath(requestedPath, owner);
   if (path === null) {
     // Primary-only surface while a participant is selected: no data, not an outage.
@@ -238,7 +244,12 @@ async function postJson<T>(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
-    throw new ApiError(`${path} -> ${cause instanceof Error ? cause.name : "network error"}`, null);
+    throw new ApiError(
+      `${path} -> ${cause instanceof Error ? cause.name : "network error"}`,
+      null,
+      null,
+      cause instanceof Error && cause.name === "TimeoutError",
+    );
   }
   if (!res.ok) {
     let detail = `${path} -> ${res.status}`;
@@ -258,9 +269,15 @@ async function postJson<T>(
 }
 
 // Server-side PUT - mirrors postJson. Used by the Intelligence settings apply.
-async function putJson<T>(path: string, body: unknown, changed: Invalidation, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+async function putJson<T>(
+  path: string,
+  body: unknown,
+  changed: Invalidation,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  conditions: Record<string, string> = {},
+): Promise<T> {
   await assertWritable(path);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...conditions };
   if (API_KEY) headers["X-API-Key"] = API_KEY;
   let res: Response;
   try {
@@ -446,7 +463,9 @@ export type UpdateAnalyticalTimePayload = {
 };
 
 export function fetchAnalyticalTime(): Promise<AnalyticalTimeSettings> {
-  return getJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time");
+  // Everyone in the house shares one time zone: a participant's days start when
+  // the primary person's do, as on the server. Only changing it is primary-only.
+  return getJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time", DEFAULT_TIMEOUT_MS, "neutral");
 }
 
 export function updateAnalyticalTime(
@@ -454,6 +473,26 @@ export function updateAnalyticalTime(
 ): Promise<AnalyticalTimeSettings> {
   // The time basis decides day buckets, so any cached read can change.
   return putJson<AnalyticalTimeSettings>("/api/v2/settings/analytical-time", payload, "all");
+}
+
+// Save the time zone only while none was ever saved. The server decides, so two
+// browsers at once, or a cached "nothing saved", can never replace a choice.
+// False: somebody saved one before.
+export async function saveFirstTimeZone(timeZone: string): Promise<boolean> {
+  try {
+    await putJson<AnalyticalTimeSettings>(
+      "/api/v2/settings/analytical-time",
+      { time_zone: timeZone, day_boundary_minutes: 0 },
+      "all",
+      DEFAULT_TIMEOUT_MS,
+      { "If-None-Match": "*" },
+    );
+    return true;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 412) throw error;
+    invalidate("all");
+    return false;
+  }
 }
 
 export type MomentKind =
@@ -577,6 +616,8 @@ export type InsightsLatest = {
     daily_briefing: NarratorRun | null;
     weekly_summary: NarratorRun | null;
   };
+  // Which checks run by themselves and when. Missing on an older server.
+  checks?: Checks;
 };
 
 // The FindingCard content model (additive) - the ONE card grammar the whole
@@ -754,6 +795,8 @@ export type EgressClass = {
 };
 
 export type Privacy = {
+  // False when both brief jobs are switched off; absent on an older server.
+  briefs_enabled?: boolean;
   provider: string;
   destination: string; // "local" | "cloud"
   is_local: boolean;

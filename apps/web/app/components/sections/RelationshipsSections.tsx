@@ -18,13 +18,14 @@ import {
   CORRELATION_MIN_DAYS,
   pearson,
 } from "../../lib/analytics";
+import { pValueLabel } from "../../lib/format";
 import type { Correlation, MetricSeries, MetricSummary } from "../../lib/api";
 import {
   agoLabel,
-  safeAnalyticalTime,
   safeCorrelations,
   safeMetrics,
   safeSeries,
+  safeTimeBasis,
   viewingParticipant,
 } from "../../lib/load";
 
@@ -85,12 +86,57 @@ function CorrelationRow({ tr = english,
       </td>
       <td className="mono">{row.method ?? "-"}</td>
       <td className="mono">
-        {row.p_value === null ? "-" : `p=${tr.decimal(row.p_value.toFixed(3))}`}
+        {row.p_value === null ? "-" : pValueLabel(row.p_value, tr)}
         {row.p_value !== null && !significant && <span className="rel-weak"> {tr("· weak")}</span>}
       </td>
       <td className="mono">{row.period_days ? `${row.period_days}d` : "-"}</td>
       <td className="mono">{agoLabel(row.created_at, tr)}</td>
     </tr>
+  );
+}
+
+// Every run of the check stores each pair again. The table shows the newest
+// result per pair and period; the older ones stay below it.
+function newestPerPair(rows: Correlation[]): { newest: Correlation[]; earlier: Correlation[] } {
+  const seen = new Set<string>();
+  const newest: Correlation[] = [];
+  const earlier: Correlation[] = [];
+  const ordered = rows
+    .filter((row) => row.metric_a && row.metric_b)
+    .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  for (const row of ordered) {
+    const key = `${[row.metric_a, row.metric_b].sort().join("~")}|${row.period_days}`;
+    (seen.has(key) ? earlier : newest).push(row);
+    seen.add(key);
+  }
+  return { newest, earlier };
+}
+
+function CorrelationTable({ tr = english, rows, catalog, range }: {
+  rows: Correlation[];
+  catalog: MetricSummary[];
+  range: string;
+} & { tr?: typeof english }) {
+  return (
+    <div className="prov-scroll">
+      <table className="prov datatable rel-table">
+        <thead>
+          <tr>
+            <th>{tr("Pair")}</th>
+            <th>r</th>
+            <th>{tr("Method")}</th>
+            <th>{tr("Significance")}</th>
+            <th>{tr("Window")}</th>
+            <th>{tr("Computed")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <CorrelationRow tr={tr} key={`${row.metric_a}-${row.metric_b}-${i}`} row={row} catalog={catalog} range={range} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -125,6 +171,7 @@ export function correlationsState(
 export async function ComputedRelationshipsSection({ range }: { range: string }) {
   const tr = await getPageText();
   const { rows, rowsState, catalog } = await loadCatalog();
+  const { newest, earlier } = newestPerPair(rows ?? []);
   return (
     <section className="lead">
       <article className="card">
@@ -146,32 +193,15 @@ export async function ComputedRelationshipsSection({ range }: { range: string })
             {tr("No correlations computed yet - they appear once the engine runs over enough paired days. Use “Compute now”, or pick a pair below to explore directly.")}
           </p>
         ) : (
-          <div className="prov-scroll">
-            <table className="prov datatable rel-table">
-              <thead>
-                <tr>
-                  <th>{tr("Pair")}</th>
-                  <th>r</th>
-                  <th>{tr("Method")}</th>
-                  <th>{tr("Significance")}</th>
-                  <th>{tr("Window")}</th>
-                  <th>{tr("Computed")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows
-                  .filter((row) => row.metric_a && row.metric_b)
-                  .map((row, i) => (
-                    <CorrelationRow tr={tr}
-                      key={`${row.metric_a}-${row.metric_b}-${i}`}
-                      row={row}
-                      catalog={catalog}
-                      range={range}
-                    />
-                  ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <CorrelationTable tr={tr} rows={newest} catalog={catalog} range={range} />
+            {earlier.length > 0 && (
+              <details className="fc-drill">
+                <summary>{tr("Earlier results ({0})", earlier.length)}</summary>
+                <CorrelationTable tr={tr} rows={earlier} catalog={catalog} range={range} />
+              </details>
+            )}
+          </>
         )}
       </article>
     </section>
@@ -188,8 +218,7 @@ export async function ExplorePairSection({
   range: string;
 }) {
   const tr = await getPageText();
-  const [{ unreachable, catalog }, analyticalTime] = await Promise.all([loadCatalog(), safeAnalyticalTime()]);
-  const timeBasis = analyticalTime ?? UTC_TIME_BASIS;
+  const [{ unreachable, catalog }, timeBasis] = await Promise.all([loadCatalog(), safeTimeBasis()]);
 
   // Pair series are read live. With the backend unreachable there is nothing
   // to read, and the section says so instead of drawing a demo pair.
@@ -258,7 +287,7 @@ export async function ExplorePairSection({
               <div className="rel-stat mono">
                 r = {stat ? tr.decimal(stat.r.toFixed(2)) : "-"} · n = {pairs.length} {tr("shared days · exploratory (no p-value)")}
               </div>
-              <MultiSeriesChart tr={tr} series={overlay} dateDomain={overlayDomain} />
+              <MultiSeriesChart tr={tr} series={overlay} dateDomain={overlayDomain} basis={UTC_TIME_BASIS} />
               <p className="rel-note">
                 {tr("Each curve is scaled to its own range - compare shape and timing, not magnitude.")}
               </p>

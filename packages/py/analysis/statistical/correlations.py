@@ -149,6 +149,7 @@ def correlate(
         coefficient=coefficient,
         method="spearman",
         period_days=period_days,
+        days_with_data=len(aligned.a),
         p_value=p_value,
     )
 

@@ -5,14 +5,16 @@ import { BaselineRibbon } from "../components/BaselineRibbon";
 import { DayRuler, DayScrub, ScrubAnswer } from "../components/chart/DayRuler";
 import { buildScrubSeries, calendarDays, usualBand } from "../components/chart/dayScrub";
 import { ConsistencyGauge, Hypnogram, StageBreakdown } from "../components/SleepVisuals";
-import { safeSeriesForRange } from "../lib/load";
-import { seriesCoverage, shortDate } from "../lib/ranges";
+import { calendarDayKey, localDate } from "../lib/analyticalTime";
+import { safeSeriesForRange, safeTimeBasis } from "../lib/load";
+import { seriesCoverage } from "../lib/ranges";
 import {
   bedtimeDelta,
   bedtimeLabel,
   consistencyScore,
   deriveNight,
   durationLabel,
+  endedLastNight,
   groupSleepNights,
   nightLabel,
   nightlyDurations,
@@ -20,6 +22,7 @@ import {
   sleepTrends,
   type SleepNight,
 } from "../lib/sleep";
+import { readingDate } from "../lib/todayPresentation";
 
 export const revalidate = 30;
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +35,7 @@ export default async function SleepPage() {
   // The last 30 days; when they hold nothing, the widest window, so a brand-new
   // sync has a chance to show something before the full 30d fills - labelled
   // as such. A read that failed is unreachable, never "no sleep data yet".
-  const read = await safeSeriesForRange("sleep.stage", "30d");
+  const [read, basis] = await Promise.all([safeSeriesForRange("sleep.stage", "30d"), safeTimeBasis()]);
 
   if (read.kind === "unreachable") {
     return (
@@ -75,9 +78,13 @@ export default async function SleepPage() {
             {tr("Sync sleep data from HealthSave to see your nightly patterns, stage breakdown, and trends.")}
           </p>
           <p className="empty">
-            {tr("Apple Watch tracks sleep automatically. Open HealthSave → Settings → Server Sync to stream your nights here.")}
+            {tr("Use the QR code or link to send the last 7 days from HealthSave for free.")}{" "}
+            {tr("Pro adds automatic sync and your full history.")}
           </p>
-          <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
+          <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <a href="/settings/pair" className="btn btn-ghost">
+              {tr("Pair an iPhone")}
+            </a>
             <a href="/" className="btn btn-ghost">
               {tr("← Today")}
             </a>
@@ -92,7 +99,7 @@ export default async function SleepPage() {
 
   const series = read.series;
   const usingFallback = read.kind === "fallback";
-  const nightsMap = groupSleepNights(series.points);
+  const nightsMap = groupSleepNights(series.points, basis);
   const nights: SleepNight[] = [];
   for (const [key, points] of nightsMap) {
     const night = deriveNight(key, points);
@@ -103,9 +110,9 @@ export default async function SleepPage() {
   const lastNight = nights[0];
   const now = Date.now();
   const trend = sleepTrends(nights);
-  const consistency = consistencyScore(trend);
+  const consistency = consistencyScore(trend, basis);
   const debt = sleepDebt(trend);
-  const { bedDelta, wakeDelta } = bedtimeDelta(trend);
+  const { bedDelta, wakeDelta } = bedtimeDelta(trend, basis);
 
   // Duration array for baseline ribbon
   const durationValues = trend.durations;
@@ -115,8 +122,8 @@ export default async function SleepPage() {
   // session already began today. The all-time fallback keeps the plain ribbon.
   const nightly = (() => {
     if (usingFallback) return null;
-    const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
-    const end = lastNight && lastNight.date > yesterday ? lastNight.date : yesterday;
+    const [yesterday, today] = calendarDays(calendarDayKey(new Date(now).toISOString(), basis)!, 2);
+    const end = lastNight?.date === today ? today : yesterday;
     const dates = calendarDays(end, 30);
     const readings = nightlyDurations(nights, tr).filter((night) => night.date >= dates[0] && night.date <= end);
     if (readings.length < 2) return null;
@@ -139,19 +146,19 @@ export default async function SleepPage() {
               const cov = seriesCoverage(series.points);
               return (
                 <p className="meta" style={{ marginBottom: 12 }}>
-                  {tr("Only")} {cov ? `${shortDate(cov.first, tr)} → ${shortDate(cov.last, tr)}` : tr("limited sleep data")} {tr("available. The Sleep page usually shows the last 30 days.")}
+                  {tr("Only")} {cov ? `${localDate(cov.first, basis, tr)} → ${localDate(cov.last, basis, tr)}` : tr("limited sleep data")} {tr("available. The Sleep page usually shows the last 30 days.")}
                 </p>
               );
             })()
           ) : null}
-          <div className="hero-eyebrow">{lastNight ? nightLabel(lastNight, now, tr) : tr("Last night")}</div>
+          <div className="hero-eyebrow">{lastNight ? nightLabel(lastNight, now, basis, tr) : tr("Last night")}</div>
           {lastNight ? (
             <>
               <div className="sleep-hero-main">
                 <div className="sleep-hero-lede">
                   <h1>{durationLabel(lastNight.durationMin, tr)}</h1>
                   <p className="sleep-hero-meta">
-                    {bedtimeLabel(lastNight.bedtime, tr)} → {bedtimeLabel(lastNight.wakeTime, tr)}
+                    {bedtimeLabel(lastNight.bedtime, basis, tr)} → {bedtimeLabel(lastNight.wakeTime, basis, tr)}
                     {(bedDelta !== null || wakeDelta !== null) && (
                       <span className="sleep-delta">
                         {" · "}
@@ -162,7 +169,7 @@ export default async function SleepPage() {
                       </span>
                     )}
                   </p>
-                  <Hypnogram tr={tr} segments={lastNight.segments} />
+                  <Hypnogram tr={tr} segments={lastNight.segments} basis={basis} />
                 </div>
                 <div className="sleep-hero-side">
                   <StageBreakdown tr={tr} night={lastNight} />
@@ -197,7 +204,7 @@ export default async function SleepPage() {
           {trend.efficiencies.length > 0 ? (
             <div className="sleep-debt good">
               <strong>{Math.round(trend.efficiencies[trend.efficiencies.length - 1])}%</strong>
-              <span>{lastNight && nightLabel(lastNight, now, tr) === "Last night" ? tr("last night") : tr("latest night")}</span>
+              <span>{lastNight && endedLastNight(lastNight, now, basis) ? tr("last night") : tr("latest night")}</span>
             </div>
           ) : (
             <p className="empty">{tr("No data.")}</p>
@@ -226,11 +233,11 @@ export default async function SleepPage() {
                 values={[]}
                 scrub={nightly}
                 height={132}
-                ariaLabel={tr("Sleep duration for each of the last 30 nights, with your usual range as a band")}
+                ariaLabel={nightly.usual ? tr("Sleep duration for each of the last 30 nights, with your usual range as a band") : tr("Sleep duration for each of the last 30 nights")}
               />
               <DayRuler label={tr("Sleep duration, night")} />
               <ScrubAnswer />
-              <p className="scrub-caption scrub-soft">{tr("Nights are dated by bedtime, in UTC.")}</p>
+              <p className="scrub-caption scrub-soft">{tr("Nights carry the date of the evening they began. Times are in {0}.", basis.time_zone)}</p>
             </DayScrub>
           </article>
         </section>
@@ -243,7 +250,7 @@ export default async function SleepPage() {
               height={132}
               axis={usingFallback ? [tr("first night"), tr("latest night")] : [tr("30 days ago"), tr("today")]}
               hoverLabels={trend.dates.map((d) =>
-                new Date(d + "T12:00:00Z").toLocaleDateString(tr.locale, { month: "short", day: "numeric" }),
+                readingDate(d, tr),
               )}
               unit="min"
               ariaLabel={
