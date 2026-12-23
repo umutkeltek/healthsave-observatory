@@ -321,3 +321,19 @@ def test_compose_maps_bridge_owner_into_the_bridge_service() -> None:
     compose = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text()
     block = compose[compose.index("  homeassistant-mqtt:") :]
     assert "HEALTHSAVE_BRIDGE_OWNER: ${HEALTHSAVE_BRIDGE_OWNER:-}" in block
+
+
+@pytest.mark.asyncio
+async def test_steps_today_leave_out_yesterday_once_a_time_zone_is_saved() -> None:
+    session = _TwoOwnerSession()
+    repository = TimescaleHealthSnapshotRepository()
+
+    await repository.fetch_snapshot(session)
+    await repository.fetch_snapshots_by_source(session)
+
+    questions = ("SELECT max(steps)", "SELECT source_id, steps")
+    steps = [sql for sql, _ in session.statements if any(text in sql for text in questions)]
+    assert len(steps) == 2
+    for sql in steps:
+        assert "SELECT (now() AT TIME ZONE time_zone)::date" in sql
+        assert "FROM observatory_settings WHERE owner_id = CAST(:owner_id AS UUID)" in sql

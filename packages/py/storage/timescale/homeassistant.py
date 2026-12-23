@@ -70,6 +70,14 @@ def _datetime_or_none(value: object) -> datetime | None:
     return None
 
 
+# A day total carries the phone's own date. Until a time zone is saved, today at
+# home may still be yesterday's date for the server, so both dates count.
+_TODAY_OR_LATER = """date >= COALESCE(
+                            (SELECT (now() AT TIME ZONE time_zone)::date
+                             FROM observatory_settings WHERE {OWNER}),
+                            current_date - 1)"""
+
+
 class TimescaleHealthSnapshotRepository:
     """Read-only TimescaleDB queries for current HA sensor values.
 
@@ -95,8 +103,10 @@ class TimescaleHealthSnapshotRepository:
             receipt = "(owner_id = CAST(:owner_id AS UUID) OR owner_id IS NULL)"
         else:
             receipt = "owner_id = CAST(:owner_id AS UUID)"
-        sql = sql.replace("{OWNER_RECEIPT}", receipt).replace(
-            "{OWNER}", "owner_id = CAST(:owner_id AS UUID)"
+        sql = (
+            sql.replace("{TODAY_OR_LATER}", _TODAY_OR_LATER)
+            .replace("{OWNER_RECEIPT}", receipt)
+            .replace("{OWNER}", "owner_id = CAST(:owner_id AS UUID)")
         )
         statement = text(sql)
         if ":owner_id" in sql:
@@ -195,7 +205,7 @@ class TimescaleHealthSnapshotRepository:
                         """
                         SELECT max(steps)
                         FROM daily_activity
-                        WHERE {OWNER} AND date >= current_date - 1
+                        WHERE {OWNER} AND {TODAY_OR_LATER}
                           AND steps IS NOT NULL
                         """
                     )
@@ -499,7 +509,7 @@ class TimescaleHealthSnapshotRepository:
                     """
                     SELECT source_id, steps
                     FROM daily_activity
-                    WHERE {OWNER} AND date >= current_date - 1 AND steps IS NOT NULL
+                    WHERE {OWNER} AND {TODAY_OR_LATER} AND steps IS NOT NULL
                     """
                 )
             )
