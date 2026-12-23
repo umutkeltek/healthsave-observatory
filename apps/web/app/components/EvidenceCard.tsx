@@ -77,7 +77,7 @@ export function EvidenceCard({ tr = english,
     return (
       <article className="card evidence">
         <h2>{tr("Findings")}</h2>
-        <p className="empty">{tr("No findings yet. Trends, anomalies, and recovery context appear after baselines build.")}</p>
+        <p className="empty">{tr("No findings yet. Every check compares you with your own past, so it needs one to three weeks of data before it can say something.")}</p>
       </article>
     );
   }

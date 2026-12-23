@@ -120,7 +120,7 @@ export function WeeklyBriefCard({ tr = english,
           {narratorOff ? (
             <>
               {tr("Briefs are off. Your changes still appear in")} <strong>{tr("What changed")}</strong>.{" "}
-              <a href="/intelligence">{tr("Turn on briefs")}</a>.
+              <a href="/intelligence">{tr("How to turn briefs on")}</a>.
             </>
           ) : lastRun?.status === "failed" ? (
             tr("The last refresh did not finish.")

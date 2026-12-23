@@ -89,3 +89,10 @@ describe("warnings already stored read as one plain card", () => {
     expect(html).not.toContain("[object Object]");
   });
 });
+
+// The first weeks: nothing is wrong, the checks have no past to compare with yet.
+test("with no findings the page says how much data the checks need", () => {
+  const html = renderToStaticMarkup(<EvidenceCard findings={[]} />);
+  expect(html).toContain("one to three weeks of data");
+  expect(html).not.toMatch(/anomal|baseline/i);
+});
