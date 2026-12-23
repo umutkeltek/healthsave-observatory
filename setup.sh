@@ -47,6 +47,35 @@ WEB_URL_DEFAULT="http://localhost:4173"
 GRAFANA_URL_DEFAULT="http://localhost:3000"
 OLLAMA_URL_DEFAULT="http://localhost:11434"
 
+# Commands shown to the person have to work in the shell they are in.
+called_from_checkout() {
+    [ "${CALLER_DIR:-$SCRIPT_DIR}" -ef "$SCRIPT_DIR" ]
+}
+
+checkout_path() {
+    if [ -n "${HOME:-}" ] && [ "${SCRIPT_DIR#"$HOME"/}" != "$SCRIPT_DIR" ]; then
+        # shellcheck disable=SC2088
+        printf '~/%q' "${SCRIPT_DIR#"$HOME"/}"
+    else
+        printf '%q' "$SCRIPT_DIR"
+    fi
+}
+
+cli_command() {
+    # The plain name only when the one on PATH runs this very checkout.
+    local on_path
+    on_path="$(command -v healthsave 2>/dev/null || true)"
+    if [ -n "$on_path" ] && grep -Fq "$SCRIPT_DIR/healthsave" "$on_path" 2>/dev/null; then
+        printf 'healthsave'
+    elif called_from_checkout; then
+        printf './healthsave'
+    else
+        printf '%s/healthsave' "$(checkout_path)"
+    fi
+}
+
+CLI="$(cli_command)"
+
 # ----------------------------------------------------------------- helpers
 print_usage() {
     cat <<'EOF'
@@ -111,7 +140,7 @@ print_pairing_block() {
     if [ -n "$api_key" ]; then
         echo "    API key:     ${api_key}"
     else
-        log_warn "No API key is set: anyone who can reach this server can read and write your health data. Run 'healthsave pair --new-key'."
+        log_warn "No API key is set: anyone who can reach this server can read and write your health data. Run '${CLI} pair --new-key'."
     fi
     if command -v qrencode >/dev/null 2>&1; then
         echo
@@ -300,6 +329,98 @@ docker_available() {
         return 1
     fi
     return 0
+}
+
+docker_problem() {
+    # Why Docker does not answer: missing, denied, stopped, or "other <its own
+    # words>". Empty when it answers after all (docker_available waits only 2 s).
+    local said
+    if ! command -v docker >/dev/null 2>&1; then
+        printf 'missing'
+        return 0
+    fi
+    if said="$(LC_ALL=C run_with_timeout 15 docker info 2>&1)"; then
+        return 0
+    fi
+    case "$said" in
+        *"permission denied"*) printf 'denied' ;;
+        *"Is the docker daemon running"*|"") printf 'stopped' ;;
+        *) printf 'other %s' "$(printf '%s\n' "$said" | awk 'NF { last = $0 } END { print last }')" ;;
+    esac
+}
+
+docker_host_kind() {
+    case "$(uname -s)" in
+        Darwin) printf 'mac' ;;
+        *)
+            if [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+                printf 'wsl'
+            else
+                printf 'linux'
+            fi
+            ;;
+    esac
+}
+
+print_join_docker_group() {
+    cat >&2 <<'EOF'
+         sudo usermod -aG docker "$USER"
+       Then sign out and in again. For this terminal only, right now: newgrp docker
+       (Members of the docker group can control this whole machine.)
+EOF
+}
+
+explain_docker_problem() {
+    # explain_docker_problem <docker_problem output> - what is wrong and the way out.
+    # install.sh says the same before it downloads anything; keep both alike.
+    local kind
+    kind="$(docker_host_kind)"
+    case "$1" in
+        missing)
+            log_error "Docker is not installed. HealthSave Observatory runs in Docker."
+            case "$kind" in
+                mac) echo "       Install Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/" >&2 ;;
+                wsl) echo "       Install Docker Desktop on Windows and turn on its WSL integration: https://docs.docker.com/desktop/features/wsl/" >&2 ;;
+                *)
+                    echo "       Install it with Docker's own script:" >&2
+                    echo "         curl -fsSL https://get.docker.com | sudo sh" >&2
+                    print_join_docker_group
+                    echo "       Other ways to install it: https://docs.docker.com/engine/install/" >&2
+                    ;;
+            esac
+            ;;
+        denied)
+            log_error "Docker is here, but your user may not use it. Add your user to the docker group:"
+            print_join_docker_group
+            ;;
+        *)
+            log_error "Docker is not running. Start it:"
+            case "$kind" in
+                mac) echo "         open -a Docker     (or start Docker Desktop, OrbStack or Colima yourself)" >&2 ;;
+                wsl) echo "       Start Docker Desktop on Windows, with its WSL integration turned on." >&2 ;;
+                *) echo "         sudo systemctl start docker     (or start Docker Desktop, if you use that)" >&2 ;;
+            esac
+            case "$1" in
+                "other "*) echo "       Docker says: ${1#other }" >&2 ;;
+            esac
+            ;;
+    esac
+}
+
+require_docker() {
+    local problem
+    docker_available && return 0
+    problem="$(docker_problem)"
+    [ -z "$problem" ] && return 0
+    explain_docker_problem "$problem"
+    exit 1
+}
+
+require_compose() {
+    if ! docker compose version >/dev/null 2>&1; then
+        log_error "Docker is here, but its Compose plugin is not. Install Docker Compose, then run this again: https://docs.docker.com/compose/install/linux/"
+        exit 1
+    fi
 }
 
 compose() {
@@ -501,7 +622,7 @@ check_config_key() {
     ' "$CONFIG_FILE"; then
         log_warn "$CONFIG_FILE contains an AI key. Other users on this host may be able to read it. Move the key to LLM_API_KEY in .env (chmod 600 .env) and leave api_key empty in $CONFIG_FILE."
     elif [ "${1:-}" = "permissions" ] && [ -z "$(find "$CONFIG_FILE" -prune -perm -004 2>/dev/null)" ]; then
-        log_warn "config.yaml is readable only by you, so the API and worker containers cannot read it and keep restarting. Run 'chmod 644 config.yaml', then 'healthsave up'."
+        log_warn "config.yaml is readable only by you, so the API and worker containers cannot read it and keep restarting. Run 'chmod 644 config.yaml', then '${CLI} up'."
     fi
 }
 
@@ -628,13 +749,13 @@ wait_for_services_ready() {
     if wait_for_api_ready; then
         log_ok "API ready."
     else
-        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api' if doctor fails."
+        log_warn "API did not become ready within 120 seconds. Run '${CLI} logs api' if doctor fails."
     fi
     log_info "Waiting for Grafana on ${GRAFANA_URL_DEFAULT} (its first start takes about a minute)..."
     if wait_for_grafana_ready; then
         log_ok "Grafana ready."
     else
-        log_warn "Grafana did not answer within 120 seconds. Run 'healthsave logs grafana' if doctor fails."
+        log_warn "Grafana did not answer within 120 seconds. Run '${CLI} logs grafana' if doctor fails."
     fi
 }
 
@@ -654,10 +775,8 @@ check_endpoint() {
 cmd_setup() {
     log_info "HealthSave Observatory bootstrap - self-hosted setup"
 
-    if ! docker_available; then
-        log_error "Docker is not running. Start Docker Desktop (or the Docker daemon) and re-run ./setup.sh."
-        exit 1
-    fi
+    require_docker
+    require_compose
 
     # --- .env (preserve if present) -------------------------------------
     if [ -f "$ENV_FILE" ]; then
@@ -800,7 +919,7 @@ cmd_setup() {
     echo
     print_pairing_block "$(default_server_url)" "$(read_env_value API_KEY)"
     echo
-    log_info "Next step: ./healthsave doctor - verify every service is healthy."
+    log_info "Next step: ${CLI} doctor - checks that every service is healthy."
 }
 
 # ------------------------------------------------------------------ doctor
@@ -809,16 +928,13 @@ cmd_doctor() {
     log_info "Running post-install health checks..."
     local failures=0
 
-    if ! docker_available; then
-        log_error "Docker is not running - cannot continue."
-        exit 1
-    fi
+    require_docker
 
     # --- compose services ----------------------------------------------
     local ps_output
     ps_output="$(compose ps --format '{{.Service}} {{.State}}' 2>/dev/null || true)"
     if [ -z "$ps_output" ]; then
-        log_error "docker compose ps returned no services. Did you run ./healthsave setup first?"
+        log_error "docker compose ps returned no services. Did you run '${CLI} setup' first?"
         exit 1
     fi
 

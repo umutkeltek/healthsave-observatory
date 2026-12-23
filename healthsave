@@ -16,6 +16,12 @@ export HEALTHSAVE_SETUP_TEST=1
 # shellcheck source=./setup.sh disable=SC1091
 source "$CLI_DIR/setup.sh"
 
+if called_from_checkout; then
+    GIT_HERE="git"
+else
+    GIT_HERE="git -C $(checkout_path)"
+fi
+
 print_cli_usage() {
     cat <<'EOF'
 HealthSave Observatory CLI
@@ -568,13 +574,6 @@ platform_note() {
     esac
 }
 
-require_docker() {
-    if ! docker_available; then
-        log_error "Docker is not running. Start Docker Desktop or Docker daemon first."
-        exit 1
-    fi
-}
-
 DOCKER_AVAILABLE_CACHE=""
 COMPOSE_PS_CACHE=""
 COMPOSE_PS_CACHE_LOADED=0
@@ -601,7 +600,7 @@ compose_ps_lines() {
         printf '%s\n' "$COMPOSE_PS_CACHE"
         return 0
     fi
-    COMPOSE_PS_CACHE="$(run_with_timeout 0.5 docker compose ps -a --format '{{.Service}}|{{.State}}|{{.ExitCode}}' 2>/dev/null || true)"
+    COMPOSE_PS_CACHE="$(run_with_timeout 15 docker compose ps -a --format '{{.Service}}|{{.State}}|{{.ExitCode}}' 2>/dev/null || true)"
     COMPOSE_PS_CACHE_LOADED=1
     printf '%s\n' "$COMPOSE_PS_CACHE"
 }
@@ -707,10 +706,12 @@ print_connection_summary() {
         print_pairing_block "$server_url" "$(read_env_value API_KEY)"
     else
         echo "  HealthSave app server URL: ${server_url}"
-        echo "  Run 'healthsave pair' to show the API key and pairing QR."
+        echo "  Run '${CLI} pair' to show the API key and pairing QR."
     fi
-    echo
-    log_info "Next step: healthsave doctor"
+    if [ "$show_key" = "1" ]; then
+        echo
+        log_info "Next step: ${CLI} doctor"
+    fi
 }
 
 preview_basic_setup() {
@@ -757,6 +758,7 @@ cmd_setup_basic() {
 
     log_info "[1/5] Checking Docker"
     require_docker
+    require_compose
 
     log_info "[2/5] Preparing local config"
     if [ -f "$ENV_FILE" ]; then
@@ -807,12 +809,12 @@ cmd_setup_advanced() {
     fi
 
     if [ "$no_input" = "1" ]; then
-        log_error "Advanced setup needs prompts. Use 'healthsave setup basic --no-input' or remove --no-input."
+        log_error "Advanced setup needs prompts. Use '${CLI} setup basic --no-input' or remove --no-input."
         exit 2
     fi
 
     if [ ! -t 0 ]; then
-        log_error "Advanced setup needs an interactive terminal. Use 'healthsave setup basic --no-input' for automation."
+        log_error "Advanced setup needs an interactive terminal. Use '${CLI} setup basic --no-input' for automation."
         exit 2
     fi
 
@@ -862,7 +864,7 @@ cmd_setup_cli() {
 
     if [ -z "$mode" ]; then
         if [ "$no_input" = "1" ] || [ ! -t 0 ]; then
-            log_error "Choose setup mode: healthsave setup basic or healthsave setup advanced."
+            log_error "Choose setup mode: ${CLI} setup basic or ${CLI} setup advanced."
             print_setup_usage
             exit 2
         fi
@@ -1086,6 +1088,7 @@ cmd_doctor_human() {
     local docker_cli
     local docker_daemon
     local docker_compose
+    local docker_why=""
     local curl_ok
 
     docker_cli="$(docker_cli_flag)"
@@ -1100,7 +1103,12 @@ cmd_doctor_human() {
     print_check_line "$docker_cli" "Docker CLI"
     [ "$docker_cli" = "1" ] || failures=$((failures + 1))
     print_check_line "$docker_daemon" "Docker daemon"
-    [ "$docker_daemon" = "1" ] || failures=$((failures + 1))
+    if [ "$docker_daemon" != "1" ]; then
+        failures=$((failures + 1))
+        [ "$docker_cli" = "1" ] || docker_why="missing"
+        docker_why="${docker_why:-$(docker_problem)}"
+        [ -z "$docker_why" ] || explain_docker_problem "$docker_why"
+    fi
     print_check_line "$docker_compose" "Docker Compose plugin"
     [ "$docker_compose" = "1" ] || failures=$((failures + 1))
     print_check_line "$curl_ok" "curl"
@@ -1109,7 +1117,7 @@ cmd_doctor_human() {
     if [ -f "$ENV_FILE" ]; then
         log_ok "config .env"
     else
-        log_error "config .env missing - run 'healthsave setup basic'"
+        log_error "config .env missing - run '${CLI} setup basic'"
         failures=$((failures + 1))
     fi
 
@@ -1117,19 +1125,19 @@ cmd_doctor_human() {
         if [ -n "$(read_env_value API_KEY)" ]; then
             log_ok "API key set"
         else
-            log_warn "API key not set - anyone on your network can read and write your health data. Run 'healthsave pair --new-key'."
+            log_warn "API key not set - anyone on your network can read and write your health data. Run '${CLI} pair --new-key'."
         fi
         local web_bind
         web_bind="$(read_env_value WEB_BIND)"
         if [ -n "$(read_env_value WEB_PASSWORD)" ]; then
             log_ok "web sign-in on"
             if [ -z "$(read_env_value API_KEY)" ]; then
-                log_warn "The web dashboard has a password but the API (port 8000) has no key, so the same data is readable there. Run 'healthsave pair --new-key'."
+                log_warn "The web dashboard has a password but the API (port 8000) has no key, so the same data is readable there. Run '${CLI} pair --new-key'."
             fi
         elif bind_is_loopback "${web_bind:-127.0.0.1}"; then
             log_info "web sign-in off (dashboard only reachable from this machine)"
         else
-            log_warn "Web dashboard listens on ${web_bind} with no password - anyone who can reach it sees your data. Set WEB_PASSWORD in .env and run 'healthsave up'."
+            log_warn "Web dashboard listens on ${web_bind} with no password - anyone who can reach it sees your data. Set WEB_PASSWORD in .env and run '${CLI} up'."
         fi
     fi
 
@@ -1137,7 +1145,7 @@ cmd_doctor_human() {
         log_ok "config config.yaml"
         check_config_key permissions
     else
-        log_error "config config.yaml missing - run 'healthsave setup basic'"
+        log_error "config config.yaml missing - run '${CLI} setup basic'"
         failures=$((failures + 1))
     fi
 
@@ -1191,7 +1199,7 @@ cmd_doctor_human() {
 
     echo
     if [ "$failures" -gt 0 ]; then
-        log_error "Doctor found ${failures} issue(s). Try 'healthsave logs api' or 'healthsave logs web' for details."
+        log_error "Doctor found ${failures} issue(s). Try '${CLI} logs api' or '${CLI} logs web' for details."
         exit 1
     fi
 
@@ -1363,12 +1371,12 @@ cmd_up() {
   fi
 
   make_mounted_files_readable
-  docker compose "${compose_args[@]}" up -d
+  docker compose ${compose_args[@]+"${compose_args[@]}"} up -d
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
         log_ok "API ready."
     else
-        log_warn "API did not become ready within 120 seconds. Run 'healthsave logs api'."
+        log_warn "API did not become ready within 120 seconds. Run '${CLI} logs api'."
     fi
 }
 
@@ -1424,7 +1432,7 @@ cmd_pair() {
     done
 
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE missing - run '${CLI} setup basic' first."
         exit 1
     fi
 
@@ -1441,11 +1449,14 @@ cmd_pair() {
         fi
         ensure_env_value "API_KEY" "$(rand_api_key)"
         log_ok "Wrote a new API key to $ENV_FILE."
-        if docker_available; then
+        local problem
+        problem="$(docker_available || docker_problem)"
+        if [ -z "$problem" ]; then
             docker compose up -d api web
             log_ok "Restarted the API and web with the new key."
         else
-            log_warn "Docker is not running; the new key applies the next time you run 'healthsave up'."
+            explain_docker_problem "$problem"
+            log_warn "The new key applies the next time you run '${CLI} up'."
         fi
     fi
 
@@ -1467,7 +1478,7 @@ participants_exec() {
 require_api_running() {
     require_docker
     if ! running_services | grep -qx api; then
-        log_error "The API is not running. Start the stack with 'healthsave up' first."
+        log_error "The API is not running. Start the stack with '${CLI} up' first."
         exit 1
     fi
 }
@@ -1512,7 +1523,7 @@ cmd_participants_add() {
         exit 2
     fi
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE is missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE is missing - run '${CLI} setup basic' first."
         exit 1
     fi
     require_api_running
@@ -1651,11 +1662,11 @@ mcp_mint_key() {
     local field value
     output="$(participants_exec add "$MCP_KEY_LABEL" --scope read --primary)" || rc=$?
     if [ "$rc" -eq 2 ]; then
-        log_error "A read key for your AI client already exists but is not in .env. Replace it: healthsave mcp key --rotate"
+        log_error "A read key for your AI client already exists but is not in .env. Replace it: ${CLI} mcp key --rotate"
         exit 2
     fi
     if [ "$rc" -ne 0 ]; then
-        log_error "Could not make the read key (exit $rc). Is this stack 1.4.0 or newer? Run 'healthsave update'."
+        log_error "Could not make the read key (exit $rc). Is this stack 1.4.0 or newer? Run '${CLI} update'."
         exit "$rc"
     fi
     while IFS='=' read -r field value; do
@@ -1696,7 +1707,7 @@ mcp_check() {
     # The key travels on stdin, never on a command line.
     printf '%s\n' "$key" | docker compose exec -T api sh -c '
         if [ ! -x '"$MCP_IN_IMAGE"' ]; then
-            echo "This stack'"'"'s API image has no MCP server. Run: healthsave update (1.4.0 or newer)." >&2
+            echo "This stack'"'"'s API image has no MCP server. Run: '"$CLI"' update (1.4.0 or newer)." >&2
             exit 3
         fi
         IFS= read -r HEALTHSAVE_API_KEY
@@ -1751,8 +1762,8 @@ EOF
         echo "  this Observatory open to the internet. This release runs on your own computer only."
     fi
     echo
-    echo "Uninstall any time: claude mcp remove healthsave. Revoke the key: healthsave mcp key --rotate."
-    echo "Check it: healthsave mcp --check. More: docs/mcp.md"
+    echo "Uninstall any time: claude mcp remove healthsave. Revoke the key: ${CLI} mcp key --rotate."
+    echo "Check it: ${CLI} mcp --check. More: docs/mcp.md"
 }
 
 cmd_mcp() {
@@ -1804,11 +1815,11 @@ cmd_mcp() {
     done
 
     if [ ! -f "$ENV_FILE" ]; then
-        log_error "$ENV_FILE is missing - run 'healthsave setup basic' first."
+        log_error "$ENV_FILE is missing - run '${CLI} setup basic' first."
         exit 1
     fi
     if [ "$rotate" = "1" ] && [ "$sub" != "key" ]; then
-        log_error "--rotate goes with 'healthsave mcp key'."
+        log_error "--rotate goes with '${CLI} mcp key'."
         exit 2
     fi
 
@@ -1945,7 +1956,7 @@ cmd_update() {
     log_ok "Checked out ${target}."
 
     if [ -z "${running// /}" ]; then
-        log_info "The stack was not running. Start it with 'healthsave up'."
+        log_info "The stack was not running. Start it with '${CLI} up'."
         return 0
     fi
 
@@ -1955,9 +1966,9 @@ cmd_update() {
     # shellcheck disable=SC2086
     if ! docker compose up -d --build $running; then
         log_error "The new release did not start. To go back:"
-        log_error "  git checkout ${current_label} && healthsave up"
-        log_error "  (with Observatory Care, 'healthsave update --rollback' does this for you)"
-        [ -n "$safety" ] && log_error "  and, only if data looks wrong: healthsave restore ${safety} --yes"
+        log_error "  ${GIT_HERE} checkout ${current_label} && ${CLI} up"
+        log_error "  (with Observatory Care, '${CLI} update --rollback' does this for you)"
+        [ -n "$safety" ] && log_error "  and, only if data looks wrong: ${CLI} restore ${safety} --yes"
         exit 1
     fi
     if printf ' %s ' "$running" | grep -q ' api '; then
@@ -1965,7 +1976,7 @@ cmd_update() {
         if wait_for_api_ready; then
             log_ok "Updated to ${target}."
         else
-            log_warn "The API is not ready yet. Check 'healthsave logs api'. To go back: git checkout ${current_label} && healthsave up"
+            log_warn "The API is not ready yet. Check '${CLI} logs api'. To go back: ${GIT_HERE} checkout ${current_label} && ${CLI} up"
             exit 1
         fi
     else
@@ -2010,7 +2021,7 @@ cmd_update_rollback() {
     local record
     record="$(update_record_file)"
     if [ ! -f "$record" ] || [ "$(manifest_value "$record" format)" != "$UPDATE_RECORD_FORMAT" ]; then
-        log_error "There is no update to roll back: 'healthsave update' has not moved this checkout yet (or the last one was already rolled back)."
+        log_error "There is no update to roll back: '${CLI} update' has not moved this checkout yet (or the last one was already rolled back)."
         exit 1
     fi
     local from_commit from_label to_tag to_commit services backup head
@@ -2023,7 +2034,7 @@ cmd_update_rollback() {
     head="$(git -C "$CLI_DIR" rev-parse HEAD)"
     if [ "$head" != "$to_commit" ]; then
         log_error "This checkout is no longer on ${to_tag}, which the last update installed, so the rollback record does not apply."
-        log_error "Go back by hand if you need to: git checkout ${from_label} && healthsave up"
+        log_error "Go back by hand if you need to: ${GIT_HERE} checkout ${from_label} && ${CLI} up"
         exit 1
     fi
     if ! git -C "$CLI_DIR" cat-file -e "${from_commit}^{commit}" 2>/dev/null; then
@@ -2051,26 +2062,26 @@ cmd_update_rollback() {
     log_ok "Checked out ${from_label}."
 
     if [ -z "$services" ]; then
-        log_info "The stack was not running before the update. Start it with 'healthsave up'."
+        log_info "The stack was not running before the update. Start it with '${CLI} up'."
         return 0
     fi
     make_mounted_files_readable
     # shellcheck disable=SC2086
     if ! docker compose up -d --build $services; then
-        log_error "${from_label} did not start. Check 'healthsave logs'."
+        log_error "${from_label} did not start. Check '${CLI} logs'."
         exit 1
     fi
     if printf ' %s ' "$services" | grep -q ' api '; then
         log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
         if ! wait_for_api_ready; then
-            log_warn "The API is not ready yet. Check 'healthsave logs api'."
+            log_warn "The API is not ready yet. Check '${CLI} logs api'."
             exit 1
         fi
     fi
     log_ok "Rolled back to ${from_label}."
     log_info "Data written since the update stays: migrations only add tables and columns, so ${from_label} reads it."
     if [ -n "$backup" ]; then
-        log_info "If the data itself has to go back too: healthsave restore ${backup} --yes"
+        log_info "If the data itself has to go back too: ${CLI} restore ${backup} --yes"
     fi
 }
 
@@ -2143,7 +2154,7 @@ backup_dump_intact() {
 
 require_db_running() {
     if ! running_services | grep -qx db; then
-        log_error "The database is not running. Start the stack with 'healthsave up' first."
+        log_error "The database is not running. Start the stack with '${CLI} up' first."
         exit 1
     fi
 }
@@ -2294,7 +2305,7 @@ open_backup_archive() {
     fi
     require_openssl
     if [ -z "$(backup_passphrase)" ]; then
-        log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' healthsave restore $file"
+        log_error "$file is encrypted. Put its BACKUP_PASSPHRASE in .env, or run: BACKUP_PASSPHRASE='...' ${CLI} restore $file"
         return 1
     fi
     if ! decrypt_file "$file" "$work/decrypted.tar" || ! is_tar_archive "$work/decrypted.tar"; then
@@ -2339,7 +2350,7 @@ require_care_feature() {
     file="$(license_file)"
     if [ ! -f "$file" ]; then
         log_error "'healthsave ${what}' is part of Observatory Care, and no licence is installed."
-        log_error "Activate one with: healthsave license activate CODE (or the licence FILE). Everything free keeps working without one."
+        log_error "Activate one with: ${CLI} license activate CODE (or the licence FILE). Everything free keeps working without one."
         exit 1
     fi
     if ! licensing_run check "$feature" --file - <"$file"; then
@@ -2825,7 +2836,7 @@ cmd_restore() {
         else
             log_error "The database could not be prepared, so pg_restore did not run."
         fi
-        log_error "Your previous database is saved in ${safety}. Undo with: healthsave restore ${safety} --yes"
+        log_error "Your previous database is saved in ${safety}. Undo with: ${CLI} restore ${safety} --yes"
         exit 1
     fi
     restore_cleanup
@@ -2951,7 +2962,7 @@ cmd_license_fetch() {
             ;;
     esac
     if ! command -v curl >/dev/null 2>&1; then
-        log_error "Fetching a licence needs curl. Download the file from your purchase page and run: healthsave license activate FILE"
+        log_error "Fetching a licence needs curl. Download the file from your purchase page and run: ${CLI} license activate FILE"
         exit 1
     fi
 
@@ -2974,7 +2985,7 @@ cmd_license_fetch() {
             ;;
         000)
             rm -rf "$work"
-            log_error "Could not reach ${base}. Check the connection, or download the file from your purchase page and run: healthsave license activate FILE"
+            log_error "Could not reach ${base}. Check the connection, or download the file from your purchase page and run: ${CLI} license activate FILE"
             exit 1
             ;;
         *)
@@ -3019,7 +3030,7 @@ cmd_license_activate() {
         shift
     done
     if [ -z "$file" ]; then
-        log_error "Name the licence file or code: healthsave license activate FILE|CODE"
+        log_error "Name the licence file or code: ${CLI} license activate FILE|CODE"
         exit 2
     fi
     local path
@@ -3052,7 +3063,7 @@ cmd_license_status() {
     if [ ! -f "$file" ]; then
         log_info "No licence installed. This is Observatory Community: every free feature works."
         log_info "Observatory Care adds encrypted off-site and scheduled backups, restore drills and update rollback."
-        log_info "Activate a licence with: healthsave license activate CODE (or the licence FILE)"
+        log_info "Activate a licence with: ${CLI} license activate CODE (or the licence FILE)"
         return 0
     fi
     log_info "Licence file: ${file}"
@@ -3361,7 +3372,7 @@ cmd_labs() {
 
     require_docker
     if ! running_services | grep -qx api; then
-        log_error "The API is not running. Start the stack with 'healthsave up' and run this again."
+        log_error "The API is not running. Start the stack with '${CLI} up' and run this again."
         exit 75
     fi
 
@@ -3756,7 +3767,7 @@ tui_profile_menu() {
                 [ "$agents" = "1" ] && args+=(--agents)
                 [ "$mqtt" = "1" ] && args+=(--mqtt)
                 [ "$ha" = "1" ] && args+=(--home-assistant)
-                tui_run cmd_up "${args[@]}"
+                tui_run cmd_up ${args[@]+"${args[@]}"}
                 ;;
             *) return 0 ;;
         esac
