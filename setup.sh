@@ -113,6 +113,17 @@ rand_api_key() {
     fi
 }
 
+rand_storage_key() {
+    # 32 random bytes in URL-safe base64: the Fernet format the api expects.
+    {
+        if command -v openssl >/dev/null 2>&1; then
+            openssl rand -base64 32
+        else
+            head -c 32 /dev/urandom | base64
+        fi
+    } | tr '+/' '-_' | tr -d '\n'
+}
+
 build_pairing_url() {
     source "$SCRIPT_DIR/apps/web/pairing.sh" || return 1
     pairing_payload "$@"
@@ -907,11 +918,13 @@ OLLAMA_MODEL=llama3.1:8b
 # Manual docker compose users can keep .env.example's config.yaml.example.
 ANALYSIS_CONFIG_FILE=./config.yaml
 
+# Locks the passwords and tokens this server stores for you: the
+# destination of your messages, an AI provider key, Whoop. Keep it: with
+# another key they no longer open and have to be typed again.
+HDH_TOKEN_ENC_KEY=$(rand_storage_key)
+
 # Optional source plugins. Leave blank unless you are enabling Whoop
-# or Amazfit/Zepp polling. HDH_TOKEN_ENC_KEY is required before
-# storing third-party tokens; generate it inside the app environment with:
-#   docker compose run --rm --no-deps --build api python -c "from auth import generate_key; print(generate_key())"
-HDH_TOKEN_ENC_KEY=
+# or Amazfit/Zepp polling.
 WHOOP_CLIENT_ID=
 WHOOP_CLIENT_SECRET=
 WHOOP_REDIRECT_URI=
