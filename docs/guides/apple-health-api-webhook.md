@@ -127,10 +127,12 @@ Three things to know before you build on it:
 - **Today's step total is sent again** each time with a higher number. Keep the last one.
 - **Answer with a 2xx only after you have stored the batch.** The app then counts it as delivered. After a `500` it tries again.
 
+**A larger example is ready to run:** [examples/webhook-receiver](../../examples/webhook-receiver/README.md) is also one Python file. It does these three things for you, keeps the readings in SQLite, follows deletions, and passes each change on to your webhook, a Google Sheet or InfluxDB.
+
 The names of all kinds of data and the shape of sleep and workouts are in [API.md](../../API.md). The first version of this format is frozen: a receiver you write today keeps working.
 
 ## A spreadsheet
 
-Google Sheets cannot reach a server in your home, so there is no direct link. The CSV line above gives you a file to import. For a file now and then you need no server at all: the HealthSave app exports CSV by itself, up to 7 days at a time without Pro.
+Google Sheets cannot reach a server in your home, so it cannot fetch the data itself. The [example receiver](../../examples/webhook-receiver/README.md) can send it there, one row a day. Or import the file that the CSV line above gives you. For a file now and then you need no server at all: the HealthSave app exports CSV by itself, up to 7 days at a time without Pro.
 
 More: [Apple Health in Home Assistant](apple-health-home-assistant.md) · [Apple Health in Grafana](apple-health-grafana.md) · [Apple Health without a cloud](apple-health-without-a-cloud.md)
