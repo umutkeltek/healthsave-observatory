@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from contracts._base import DEFAULT_OWNER_ID
+from normalization.apple import apple_wire_metric
 from normalization.fusion import (
     WIRE_AGGREGATION_BY_SCOPE,
     AggregationScope,
@@ -709,6 +710,7 @@ async def _ingest_generic(
                 "unit": s.get("unit", ""),
                 "source_id": s.get("source", ""),
                 "owner_id": str(owner_id),
+                "source_uuid": _quantity_uuid(s),
             }
         )
 
@@ -718,19 +720,48 @@ async def _ingest_generic(
             rows, ["time", "device_id", "metric_name", "owner_id"], metric
         )
         # PERFORMANCE-001: single multi-row VALUES for the whole batch.
-        flags = await _execute_batch_insert_with_flags(
-            session,
-            "quantity_samples",
-            ["time", "device_id", "metric_name", "value", "unit", "source_id", "owner_id"],
-            ["time", "device_id", "metric_name", "value", "unit", "source_id", "owner_id"],
-            rows,
-            conflict_clause="(time, device_id, metric_name, owner_id)",
-            update_set="value = EXCLUDED.value, unit = EXCLUDED.unit",
-        )
+        flags = await _upsert_quantity_rows(session, rows)
         for inserted_new in flags:
             result = result.with_insert_flag(inserted_new)
 
     return result.with_counts(rejected=rejected_count, deduped_in_batch=dedup_count)
+
+
+def _quantity_uuid(sample: dict) -> str | None:
+    value = sample.get("uuid")
+    return value.lower() if isinstance(value, str) and value else None
+
+
+async def _upsert_quantity_rows(session: AsyncSession, rows: list[dict]) -> list[bool | None]:
+    columns = [
+        "time",
+        "device_id",
+        "metric_name",
+        "value",
+        "unit",
+        "source_id",
+        "owner_id",
+        "source_uuid",
+    ]
+    return await _execute_batch_insert_with_flags(
+        session,
+        "quantity_samples",
+        columns,
+        columns,
+        rows,
+        conflict_clause="(time, device_id, metric_name, owner_id)",
+        update_set="""
+            value = EXCLUDED.value,
+            unit = EXCLUDED.unit,
+            source_uuid = CASE
+                WHEN EXCLUDED.source_uuid IS NULL
+                     AND quantity_samples.value = EXCLUDED.value
+                     AND quantity_samples.unit IS NOT DISTINCT FROM EXCLUDED.unit
+                THEN quantity_samples.source_uuid
+                ELSE EXCLUDED.source_uuid
+            END
+        """,
+    )
 
 
 def _count_heartbeat_series(samples: list) -> IngestWriteResult:
@@ -788,6 +819,7 @@ async def _ingest_ecg(
                 "unit": "bpm",
                 "source_id": _sample_source(sample),
                 "owner_id": str(owner_id),
+                "source_uuid": _quantity_uuid(sample),
             }
         )
 
@@ -797,15 +829,7 @@ async def _ingest_ecg(
             rows, ["time", "device_id", "metric_name", "owner_id"], "ecg"
         )
         # PERFORMANCE-001: single multi-row VALUES for the whole batch.
-        flags = await _execute_batch_insert_with_flags(
-            session,
-            "quantity_samples",
-            ["time", "device_id", "metric_name", "value", "unit", "source_id", "owner_id"],
-            ["time", "device_id", "metric_name", "value", "unit", "source_id", "owner_id"],
-            rows,
-            conflict_clause="(time, device_id, metric_name, owner_id)",
-            update_set="value = EXCLUDED.value, unit = EXCLUDED.unit",
-        )
+        flags = await _upsert_quantity_rows(session, rows)
         for inserted_new in flags:
             result = result.with_insert_flag(inserted_new)
 
@@ -1616,7 +1640,8 @@ async def mark_canonical_observations_superseded(
     Uses ``source_record_uid`` — the canonical layer's per-sample identity
     populated from ``sample['uuid']`` by the v2 normalizer (see
     ``packages/py/normalization/apple.py`` line 273). Idempotent: re-applying
-    a deletion once ``status='superseded'`` is a no-op.
+    a deletion once ``status='superseded'`` is a no-op. The id is stored as the
+    phone sent it, so the deletion is looked up in capitals and small letters.
     """
     if not uuids:
         return 0
@@ -1630,7 +1655,10 @@ async def mark_canonical_observations_superseded(
                AND source_record_uid = ANY(:uuids)
             """
         ),
-        {"owner_id": str(owner_id), "uuids": uuids},
+        {
+            "owner_id": str(owner_id),
+            "uuids": sorted({form for uid in uuids for form in (uid, uid.lower(), uid.upper())}),
+        },
     )
     return result.rowcount or 0
 
@@ -1668,6 +1696,75 @@ async def mark_v1_dedicated_superseded(
         )
         counts[table] = result.rowcount or 0
     return counts
+
+
+_REMOVE_DELETED_QUANTITIES = text("""
+    SELECT remove_deleted_quantity_samples(
+        CAST(:owner_id AS uuid), :wire_metric, :metric_name, CAST(:metric_id AS text), :uuids
+    )
+""")
+
+
+def _quantity_projection_metric(metric: str) -> str | None:
+    """The name a wire metric has in ``quantity_samples``; None when it has its own table."""
+    if metric in DEDICATED_TABLES or metric in {
+        "activity_summaries",
+        "sleep_analysis",
+        "medication_dose_event",
+        "workouts",
+        HEARTBEAT_SERIES_WIRE_METRIC,
+    }:
+        return None
+    return "ecg_average_heart_rate" if metric == "ecg" else metric
+
+
+async def lock_quantity_projection_writer(
+    session: AsyncSession, *, owner_id: UUID, metric: str
+) -> None:
+    """One upload at a time per person for the metrics in ``quantity_samples``.
+
+    A deletion and a re-add of the same sample can arrive together; each would
+    otherwise decide on what the other has not written yet. Take it before
+    anything else is written. The lock shared with Health Auto Export comes
+    second, always in this order, so that two uploads never wait for each other.
+    """
+    if _quantity_projection_metric(metric) is None:
+        return
+    from storage.timescale.health_auto_export import lock_owner
+
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(753267, hashtext(CAST(:owner_id AS text)))"),
+        {"owner_id": str(owner_id)},
+    )
+    await lock_owner(session, owner_id, shared=True)
+
+
+async def delete_quantity_projections(
+    session: AsyncSession,
+    *,
+    owner_id: UUID,
+    metric: str,
+    uuids: list[str],
+) -> None:
+    """Take samples deleted in Apple Health out of ``quantity_samples``.
+
+    A reading that the deleted one had covered, and that is still there, comes
+    back in its place. Call it before the batch's own samples are written.
+    """
+    metric_name = _quantity_projection_metric(metric)
+    if not uuids or metric_name is None:
+        return
+    canonical = apple_wire_metric(metric)
+    await session.execute(
+        _REMOVE_DELETED_QUANTITIES,
+        {
+            "owner_id": str(owner_id),
+            "wire_metric": metric,
+            "metric_name": metric_name,
+            "metric_id": canonical.id if canonical else None,
+            "uuids": sorted({value.lower() for value in uuids}),
+        },
+    )
 
 
 # Historical private alias preserved for the dispatch table in this

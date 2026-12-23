@@ -75,6 +75,9 @@ class FakeResult:
     def scalar(self):
         return self.scalar_value
 
+    def scalars(self):
+        return self
+
 
 class FakeSession:
     def __init__(self):
