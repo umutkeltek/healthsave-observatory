@@ -371,3 +371,37 @@ async def test_a_briefing_judges_yesterdays_resting_heart_rate(zone: str, bounda
     found = await detector.detect(lookback_days=1, end_at=end.astimezone(UTC))
 
     assert [a.context["value"] for a in found] == [80.0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone", ZONES)
+async def test_an_experiment_keeps_a_watchs_daily_value_on_its_date(zone: str) -> None:
+    windows = {}
+
+    class Watch:
+        async def query_series(self, session, *, metric_id, start, end, **kwargs):
+            windows[metric_id] = (start, end)
+            return [SimpleNamespace(t=_midnight(zone, date(2026, 12, 3)), value=52.0)]
+
+    runner = ExperimentRunner(_Session, time_series=Watch(), experiment_repository=_NoResults())
+    days = (date(2026, 12, 1), date(2026, 12, 4))
+    basis = AnalyticalTime(zone, 240)
+
+    for metric_id in ("vital.resting_heart_rate", "vital.walking_heart_rate_average"):
+        assert await runner._series(None, metric_id, *days, basis) == {date(2026, 12, 3): 52.0}
+        assert windows[metric_id] == (_midnight(zone, days[0]), _midnight(zone, days[1]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone", ZONES)
+async def test_the_briefing_reads_yesterdays_resting_heart_rate(zone: str) -> None:
+    now = (_midnight(zone, date(2026, 12, 23)) + timedelta(hours=6)).astimezone(UTC)
+    windows = _Windows()
+    aggregator = DataAggregator(windows, analytical_time=_saved(zone, 240))
+
+    await aggregator.summarize_period("daily", 1, metrics=["vital.resting_heart_rate"], now=now)
+
+    assert windows.calls[0][1:] == (
+        _midnight(zone, date(2026, 12, 22)),
+        _midnight(zone, date(2026, 12, 23)),
+    )

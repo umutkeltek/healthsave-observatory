@@ -8,6 +8,15 @@ export const UTC_TIME_BASIS: AnalyticalTimeBasis = {
   day_boundary_minutes: 0,
 };
 
+// One value a day, stamped by a watch at the midnight its day begins with. It
+// keeps the calendar date, whatever hour the person's day starts. Same rule as
+// CALENDAR_DAY_METRICS in packages/py/contracts/analytical_time.py.
+const CALENDAR_DAY_METRICS: ReadonlySet<string> = new Set(["vital.resting_heart_rate", "vital.walking_heart_rate_average"]);
+
+export function metricBasis(metricId: string, basis: AnalyticalTimeBasis): AnalyticalTimeBasis {
+  return CALENDAR_DAY_METRICS.has(metricId) ? { ...basis, day_boundary_minutes: 0 } : basis;
+}
+
 // The server knows a few zone names that the web cannot read.
 export function isReadableZone(timeZone: string): boolean {
   try {

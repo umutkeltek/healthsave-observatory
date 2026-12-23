@@ -25,7 +25,7 @@ import {
   safeStreams,
   safeTimeBasis,
 } from "../../lib/load";
-import { timeBasisLabel } from "../../lib/analyticalTime";
+import { metricBasis, timeBasisLabel } from "../../lib/analyticalTime";
 import { recoveryEvidence } from "../../lib/findingPresentation";
 import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
@@ -356,9 +356,10 @@ const todaySeries30d = cache(async () => {
 
 async function trendOptions(): Promise<TodayTrendOption[]> {
   const tr = await getPageText();
-  const [{ defs, displayMap, basis }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
+  const [{ defs, displayMap, basis: saved }, streams] = await Promise.all([todaySeries30d(), safeStreams()]);
   const now = new Date().toISOString();
   return defs.map(({ id, title }) => {
+    const basis = metricBasis(id, saved);
     const data = displayMap.get(id) ?? null;
     const readings = todayReadings(data);
     const latest = readings.at(-1);

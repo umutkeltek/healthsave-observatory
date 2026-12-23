@@ -5,7 +5,8 @@ All SQL for the view lives here (storage zone). Two reads, both owner-scoped:
 * which metrics and which device streams have at least one active observation
   on each analytical day of the window (one row per metric, stream, scope and
   day — never per observation). A reading belongs to the analytical day of
-  its interval's midpoint. A daily total (any ``*_day_total`` scope) is stored
+  its interval's midpoint; a value a watch gives once a day keeps the calendar
+  date it starts on. A daily total (any ``*_day_total`` scope) is stored
   as the instant of its local midnight, so it is read at midnight + 12 h: it
   stays on its own day instead of falling before the 04:00 boundary, whatever
   the phone's UTC offset. The query reads one extra day on each side; rows
@@ -28,6 +29,7 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from contracts._base import DEFAULT_WORKSPACE_ID
+from contracts.analytical_time import CALENDAR_DAY_METRICS
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,9 +44,13 @@ _PRESENCE_SQL = text(
                'day',
                ((interval_start + CASE
                    WHEN aggregation_scope <> 'interval_component' THEN interval '12 hours'
+                   WHEN metric_id = ANY(:calendar_day_metric_ids) THEN interval '0 hours'
                    ELSE (GREATEST(interval_end, interval_start) - interval_start) / 2
                  END) AT TIME ZONE :time_zone)
-               - make_interval(mins => :day_boundary_minutes)
+               - make_interval(mins => CASE
+                   WHEN metric_id = ANY(:calendar_day_metric_ids) THEN 0
+                   ELSE :day_boundary_minutes
+                 END)
            )::date AS day,
            count(*) AS observation_count
     FROM canonical_observations
@@ -140,6 +146,7 @@ class TimescaleYearRepository:
                 "end": end + _MARGIN,
                 "time_zone": time_zone,
                 "day_boundary_minutes": day_boundary_minutes,
+                "calendar_day_metric_ids": sorted(CALENDAR_DAY_METRICS),
             },
         )
         return [

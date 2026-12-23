@@ -16,7 +16,7 @@ import { ReadinessCard } from "../ReadinessCard";
 import { SleepCard } from "../SleepCard";
 import { SourceDistribution } from "../SourceDistribution";
 import { ZoneBar } from "../ZoneBar";
-import { currentAnalyticalDayOfWeek, timeBasisLabel } from "../../lib/analyticalTime";
+import { currentAnalyticalDayOfWeek, metricBasis, timeBasisLabel } from "../../lib/analyticalTime";
 import { dayOfWeekPivot, distribution, hrZoneHistogram, weekHourPivot } from "../../lib/analytics";
 import type { MetricSeries, MetricSummary, SeriesPoint, StreamView } from "../../lib/api";
 import {
@@ -225,6 +225,7 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
       };
     }
   }
+  const patternBasis = patterns ? metricBasis(patterns.metric.id, timeBasis) : timeBasis;
 
   return (
     <>
@@ -292,16 +293,16 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
           <div className="today-grid prov-grid">
             <article className="card col-8">
               <div className="card-title">{tr("When in the week")}</div>
-              <p className="meta">{timeBasisLabel(timeBasis, tr)}</p>
-              <HeatmapChart tr={tr} cells={weekHourPivot(patterns.points, "mean", timeBasis)} unit={patterns.unit} />
+              <p className="meta">{timeBasisLabel(patternBasis, tr)}</p>
+              <HeatmapChart tr={tr} cells={weekHourPivot(patterns.points, "mean", patternBasis)} unit={patterns.unit} />
             </article>
             <article className="card col-4">
               <div className="card-title">{tr("By weekday")}</div>
-              <p className="meta">{timeBasisLabel(timeBasis, tr)}</p>
+              <p className="meta">{timeBasisLabel(patternBasis, tr)}</p>
               <DayOfWeekChart tr={tr}
-                cells={dayOfWeekPivot(patterns.points, "mean", timeBasis)}
+                cells={dayOfWeekPivot(patterns.points, "mean", patternBasis)}
                 unit={patterns.unit}
-                todayDow={currentAnalyticalDayOfWeek(timeBasis)}
+                todayDow={currentAnalyticalDayOfWeek(patternBasis)}
               />
             </article>
             {patterns.isHr && (

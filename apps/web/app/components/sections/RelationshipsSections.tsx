@@ -11,7 +11,7 @@ import { MultiSeriesChart, type ChartSeries } from "../MultiSeriesChart";
 import { RelateControls } from "../RelateControls";
 import { RunCorrelationButton } from "../RunCorrelationButton";
 import { ScatterChart } from "../ScatterChart";
-import { timeBasisLabel, UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import { metricBasis, timeBasisLabel, UTC_TIME_BASIS } from "../../lib/analyticalTime";
 import {
   type AlignedPair,
   alignDaily,
@@ -229,7 +229,10 @@ export async function ExplorePairSection({
     [seriesA, seriesB] = await Promise.all([safeSeries(aId, range), safeSeries(bId, range)]);
   }
 
-  const pairs: AlignedPair[] = seriesA && seriesB ? alignDaily(seriesA.points, seriesB.points, timeBasis) : [];
+  const pairs: AlignedPair[] =
+    seriesA && seriesB
+      ? alignDaily(seriesA.points, seriesB.points, metricBasis(aId, timeBasis), metricBasis(bId, timeBasis))
+      : [];
   const stat = pearson(pairs);
   const nameA = aId ? tr.label(prettyName(catalog, aId)) : "";
   const nameB = bId ? tr.label(prettyName(catalog, bId)) : "";

@@ -314,8 +314,9 @@ export function alignDaily(
   a: SeriesPoint[],
   b: SeriesPoint[],
   basis: AnalyticalTimeBasis = UTC_TIME_BASIS,
+  basisOfB: AnalyticalTimeBasis = basis,
 ): AlignedPair[] {
-  const other = new Map(bucketBy(b, "day", "mean", basis).map((bucket) => [bucket.t, bucket.value]));
+  const other = new Map(bucketBy(b, "day", "mean", basisOfB).map((bucket) => [bucket.t, bucket.value]));
   const out: AlignedPair[] = [];
   for (const bucket of bucketBy(a, "day", "mean", basis)) {
     const value = other.get(bucket.t);

@@ -23,7 +23,9 @@ import asyncpg
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from storage.timescale.analysis import fetch_canonical_coverage, fetch_metric_daily_series
 from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
+from storage.timescale.year import TimescaleYearRepository
 
 BASE_URL = os.getenv("E2E_BASE_URL")
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
@@ -93,6 +95,35 @@ class _Person:
             response = await client.post(
                 "/api/apple/batch",
                 json={"metric": metric, "batch_index": 0, "total_batches": 1, "samples": samples},
+                headers={"X-API-Key": self.key},
+            )
+        assert response.status_code == 200, response.text[:300]
+
+    async def send_watch_day(self, metric: str, start: datetime, end: datetime, qty: float) -> None:
+        """A value a watch gives once a day: from the day's midnight to its last reading."""
+        sample = {
+            "uuid": str(uuid4()).upper(),
+            "startDate": f"{start.astimezone(UTC):%Y-%m-%dT%H:%M:%S}.000Z",
+            "endDate": f"{end.astimezone(UTC):%Y-%m-%dT%H:%M:%S}.000Z",
+            "date": f"{start.astimezone(UTC):%Y-%m-%dT%H:%M:%S}.000Z",
+            "qty": qty,
+            "unit": "count/min",
+            "tzOffsetMinutes": int(start.utcoffset().total_seconds() // 60),
+            "source": WATCH,
+        }
+        async with httpx.AsyncClient(base_url=BASE_URL, timeout=60) as client:
+            response = await client.post(
+                "/api/apple/batch",
+                json={
+                    "schema_version": 2,
+                    "metric": metric,
+                    "batch_index": 0,
+                    "total_batches": 1,
+                    "samples": [sample],
+                    "deletions": [],
+                    "source_bundle_id": "com.healthsave.ios",
+                    "device": {"name": "iPhone", "model": "iPhone17,2"},
+                },
                 headers={"X-API-Key": self.key},
             )
         assert response.status_code == 200, response.text[:300]
@@ -208,3 +239,63 @@ async def test_home_assistant_shows_todays_steps_at_home(person: _Person, zone: 
         assert await shown() == (1500, {PHONE_SOURCE: 1200, "plain-dates": 1500})
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone", ZONES)
+@pytest.mark.parametrize("metric", ["resting_heart_rate", "walking_heart_rate_average"])
+async def test_a_watchs_daily_value_keeps_its_date_when_the_day_starts_at_four(
+    person: _Person, zone: str, metric: str
+) -> None:
+    metric_id = f"vital.{metric}"
+    home = ZoneInfo(zone)
+    dates = [date(2026, 11, 28) + timedelta(days=n) for n in range(4)]
+    expected = [(day, 60.0 + n) for n, day in enumerate(dates)]
+    for n, day in enumerate(dates):
+        start = datetime(day.year, day.month, day.day, tzinfo=home)
+        # The first sync of a day can come minutes after midnight.
+        length = timedelta(minutes=10) if n == 1 else timedelta(hours=12, minutes=31)
+        await person.send_watch_day(metric, start, start + length, 60.0 + n)
+    await person.save_zone(zone, 240)
+    basis = {"time_zone": zone, "day_boundary_minutes": 240}
+    start = datetime(2026, 11, 28, tzinfo=home)
+    end = datetime(2026, 12, 2, tzinfo=home)
+
+    shown = await person.days(metric_id)
+
+    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1))
+    try:
+        async with AsyncSession(engine) as session:
+            series = await fetch_metric_daily_series(
+                session, metric_id, start, end, owner_id=person.owner, **basis
+            )
+            coverage = await fetch_canonical_coverage(session, owner_id=person.owner, **basis)
+            presence = await TimescaleYearRepository().day_presence(
+                session, owner_id=person.owner, start=start, end=end, **basis
+            )
+    finally:
+        await engine.dispose()
+
+    assert [(day, value) for day, _, value in shown] == [
+        (day.isoformat(), value) for day, value in expected
+    ]
+    assert [(row.day, row.value) for row in series] == expected
+    assert [row["days_with_data"] for row in coverage if row["metric_id"] == metric_id] == [4]
+    assert sorted(row.day for row in presence if row.metric_id == metric_id) == dates
+
+
+@pytest.mark.asyncio
+async def test_a_value_given_on_waking_stays_on_its_date(person: _Person) -> None:
+    zone = "Europe/Istanbul"
+    home = ZoneInfo(zone)
+    woke = [
+        datetime(2026, 11, 28, 7, 40, tzinfo=home),
+        datetime(2026, 11, 29, 13, 5, tzinfo=home),
+        datetime(2026, 11, 30, 23, 40, tzinfo=home),
+    ]
+    await person.save_zone(zone, 240)
+    await person.send("resting_heart_rate", [(at, 55.0) for at in woke], "Ring")
+
+    assert [day for day, _, _ in await person.days("vital.resting_heart_rate")] == [
+        at.date().isoformat() for at in woke
+    ]

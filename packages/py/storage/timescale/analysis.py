@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
+from contracts.analytical_time import CALENDAR_DAY_METRICS, day_boundary_for
 from normalization.fusion import (
     AggregationScope,
     daily_total_metric_ids,
@@ -846,8 +847,9 @@ async def fetch_metric_daily_series(
     bespoke daily aggregates. Returns rows with ``.day`` (date) and ``.value``
     (float daily mean), ascending; superseded rows are excluded. A reading is
     on the day that starts ``day_boundary_minutes`` after midnight in
-    ``time_zone``; a daily total is stored at the phone's midnight and keeps
-    its own date. Owner / workspace default to the v1 single-tenant sentinel.
+    ``time_zone``; a daily total and a once-a-day value are stamped at the
+    phone's midnight and keep their own date. Owner / workspace default to
+    the v1 single-tenant sentinel.
     """
     result = await session.execute(
         text(
@@ -905,7 +907,7 @@ async def fetch_metric_daily_series(
             "start": start,
             "end": end,
             "time_zone": time_zone,
-            "day_boundary_minutes": day_boundary_minutes,
+            "day_boundary_minutes": day_boundary_for(metric_id, day_boundary_minutes),
             "aggregation_scope": str(preferred_read_scope(metric_id)),
         },
     )
@@ -941,7 +943,9 @@ async def fetch_canonical_coverage(
                    count(DISTINCT
                          CASE WHEN aggregation_scope = 'interval_component'
                               THEN ((interval_start AT TIME ZONE :time_zone)
-                                    - make_interval(mins => :day_boundary_minutes))::date
+                                    - make_interval(mins =>
+                                        CASE WHEN metric_id = ANY(:calendar_day_metric_ids)
+                                             THEN 0 ELSE :day_boundary_minutes END))::date
                               ELSE ((interval_start + interval '12 hours')
                                     AT TIME ZONE :time_zone)::date
                          END) AS days_with_data,
@@ -971,6 +975,7 @@ async def fetch_canonical_coverage(
             "daily_total_metric_ids": sorted(daily_total_metric_ids()),
             "day_total_scope": str(AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL),
             "component_scope": str(AggregationScope.INTERVAL_COMPONENT),
+            "calendar_day_metric_ids": sorted(CALENDAR_DAY_METRICS),
             "time_zone": time_zone,
             "day_boundary_minutes": day_boundary_minutes,
         },

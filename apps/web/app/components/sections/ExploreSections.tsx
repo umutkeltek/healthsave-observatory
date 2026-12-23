@@ -10,6 +10,7 @@ import {
   type AnalyticalTimeBasis,
   currentAnalyticalDayOfWeek,
   localDate,
+  metricBasis,
   timeBasisLabel,
   UTC_TIME_BASIS,
 } from "../../lib/analyticalTime";
@@ -115,7 +116,7 @@ function PanelChart({ tr = english,
   if (panel.chart === "line") {
     const overlay = panel.metrics.length > 1;
     const series: ChartSeries[] = panel.metrics.map((id) => {
-      const points = metricPoints(pointsById.get(id) ?? [], grain, stat, timeBasis);
+      const points = metricPoints(pointsById.get(id) ?? [], grain, stat, metricBasis(id, timeBasis));
       // Overlaid metrics are normalized so different units share one axis
       // honestly (each on its own scale); timestamps remain unchanged.
       const values = points.map((point) => point.value);
@@ -137,8 +138,9 @@ function PanelChart({ tr = english,
   const primary = panel.metrics[0];
   const pts = pointsById.get(primary) ?? [];
   const unit = unitById.get(primary) ?? "";
-  if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(timeBasis, tr)}</p><HeatmapChart tr={tr} cells={weekHourPivot(pts, stat, timeBasis)} unit={unit} /></>;
-  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(timeBasis, tr)}</p><DayOfWeekChart tr={tr} cells={dayOfWeekPivot(pts, stat, timeBasis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(timeBasis)} /></>;
+  const basis = metricBasis(primary, timeBasis);
+  if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><HeatmapChart tr={tr} cells={weekHourPivot(pts, stat, basis)} unit={unit} /></>;
+  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><DayOfWeekChart tr={tr} cells={dayOfWeekPivot(pts, stat, basis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(basis)} /></>;
   return <ZoneBar tr={tr} zones={hrZoneHistogram(pts)} />;
 }
 

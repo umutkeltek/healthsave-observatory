@@ -4,6 +4,7 @@ import {
   type AnalyticalTimeBasis,
   calendarDayKey,
   dayTotalKey,
+  metricBasis,
   readingDayKey,
 } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
@@ -134,10 +135,11 @@ export type WeekSummary = {
 // today; single readings count from the last seven days, today included.
 export function weekSummary(
   series: MetricSeries | null,
-  basis: AnalyticalTimeBasis,
+  saved: AnalyticalTimeBasis,
   now: string,
   tr = english,
 ): WeekSummary {
+  const basis = series ? metricBasis(series.metric.id, saved) : saved;
   const readings = todayReadings(series);
   const totals = hasOwnerDailyTotalSemantics(readings);
   const today = todayKey(totals ? "day-total" : "readings", basis, now);
