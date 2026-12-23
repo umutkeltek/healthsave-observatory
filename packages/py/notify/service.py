@@ -85,14 +85,19 @@ class Problem:
 
 @dataclass(frozen=True, slots=True)
 class Status:
+    time_zone: str
     next_note_at: datetime | None
     last_delivered: MessageLogRow | None
     problem: Problem | None
 
 
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 async def clock(session: Any, *, owner_id: UUID, now: datetime | None = None) -> Clock:
     saved = await saved_analytical_time(session, owner_id=owner_id)
-    return Clock(now or datetime.now(UTC), saved.zone)
+    return Clock(now or utc_now(), saved.zone)
 
 
 async def write_weekly_note(
@@ -246,7 +251,7 @@ def _before_setup(person: MessageSettings, due_at: datetime) -> bool:
 
 async def run_due(sessions: Any, *, now: datetime | None = None, send: Send = send_now) -> int:
     """One look at the clock for everybody. Returns how many messages went out."""
-    now = now or datetime.now(UTC)
+    now = now or utc_now()
     repository = message_repository()
     async with sessions() as session:
         await repository.close_unfinished(session, now=now)
@@ -317,7 +322,7 @@ class NoDestination(Exception):
 async def send_test(
     session: Any, *, owner_id: UUID, now: datetime | None = None, send: Send = send_now
 ) -> Sent:
-    now = now or datetime.now(UTC)
+    now = now or utc_now()
     repository = message_repository()
     person = await repository.get_settings(session, owner_id=owner_id)
     if person is None or person.destination_kind is None:
@@ -345,6 +350,7 @@ async def status(session: Any, person: MessageSettings, *, now: datetime | None 
     repository = message_repository()
     ready = person.destination_kind is not None
     return Status(
+        time_zone=present.zone.key,
         next_note_at=next_weekly(
             present.now, weekday=person.note_weekday, hour=person.note_hour, zone=present.zone
         )

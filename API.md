@@ -858,6 +858,10 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/intelligence/test-connection` | POST | key | SSRF-guarded provider probe (one token, no health data) |
 | `/api/v2/intelligence/detect-local` | GET | key | probe known local Ollama endpoints (sidecar / host) for easy local-AI setup |
 | `/api/v2/settings/analytical-time` | GET, PUT | key | person-local time zone and physiological-day boundary for reproducible calendar analyses |
+| `/api/v2/messages` | GET, PUT | admin key | where this server's own messages go (kind and masked tail only), which of the three are on, when the next is due, the last one delivered, a failed one with the service's answer |
+| `/api/v2/messages/destination` | DELETE | admin key | forget the destination; nothing is sent after that |
+| `/api/v2/messages/test` | POST | admin key | send one test and pass the service's answer on (one in 10 seconds, `429` before that; `409` without a destination) |
+| `/api/v2/messages/preview` | GET | admin key | the weekly note as it would go out today (`?include_numbers=`); needs no setup |
 | `/api/v2/moments` | GET, POST | key | list / create personal-context moments (illness, travel, lifestyle events) |
 | `/api/v2/moments/{moment_id}` | PUT, DELETE | key | update / delete one moment |
 | `/api/v2/labs` | GET | key | blood test results per marker (LOINC), each with the lab's own reference range and its lab stream; the labs that sent them |

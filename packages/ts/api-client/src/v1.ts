@@ -1037,6 +1037,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Messages */
+        get: operations["get_messages_api_v2_messages_get"];
+        /** Save Messages */
+        put: operations["save_messages_api_v2_messages_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/destination": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Destination */
+        delete: operations["forget_destination_api_v2_messages_destination_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Note
+         * @description The weekly note as it would go out today; nothing needs to be set up.
+         */
+        get: operations["preview_note_api_v2_messages_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send A Test
+         * @description Send one test to the saved destination and pass its answer on.
+         */
+        post: operations["send_a_test_api_v2_messages_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/meta": {
         parameters: {
             query?: never;
@@ -1776,6 +1851,19 @@ export interface components {
              */
             proposal_id: string;
         };
+        /** DeliveredView */
+        DeliveredView: {
+            /**
+             * Delivered At
+             * Format: date-time
+             */
+            delivered_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "weekly" | "gap" | "habit" | "test";
+        };
         /**
          * Delta
          * @description The change: current vs baseline.
@@ -1789,6 +1877,27 @@ export interface components {
             pct?: number | null;
             /** Unit */
             unit?: string | null;
+        };
+        /** DestinationForm */
+        DestinationForm: {
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
+            /** Kind */
+            kind: string;
+        };
+        /** DestinationView */
+        DestinationView: {
+            /** Hint */
+            hint: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Readable
+             * @description False when no key on this server opens it any more.
+             */
+            readable: boolean;
         };
         /** DeviceIdentityLinkCreate */
         DeviceIdentityLinkCreate: {
@@ -3005,6 +3114,62 @@ export interface components {
             /** Result Count */
             result_count: number;
         };
+        /** MessageChoices */
+        MessageChoices: {
+            /** Dashboard Url */
+            dashboard_url?: string | null;
+            /**
+             * Feed Reminder
+             * @default true
+             */
+            feed_reminder: boolean;
+            /**
+             * Habit Line
+             * @default true
+             */
+            habit_line: boolean;
+            /**
+             * Include Numbers
+             * @default false
+             */
+            include_numbers: boolean;
+            /**
+             * Note Hour
+             * @default 18
+             */
+            note_hour: number;
+            /**
+             * Note Weekday
+             * @description 0 is Monday, 6 is Sunday
+             * @default 6
+             */
+            note_weekday: number;
+            /**
+             * Weekly Note
+             * @default true
+             */
+            weekly_note: boolean;
+        };
+        /** MessagePreview */
+        MessagePreview: {
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
+        };
+        /** MessagesView */
+        MessagesView: {
+            /** Can Store Destination */
+            can_store_destination: boolean;
+            destination: components["schemas"]["DestinationView"] | null;
+            last_delivered: components["schemas"]["DeliveredView"] | null;
+            /** Next Note At */
+            next_note_at: string | null;
+            problem: components["schemas"]["ProblemView"] | null;
+            settings: components["schemas"]["MessageChoices"];
+            /** Time Zone */
+            time_zone: string;
+        };
         /** MomentListResponse */
         MomentListResponse: {
             /** Count */
@@ -3102,6 +3267,26 @@ export interface components {
             provider: string;
             /** Temperature */
             temperature?: number | null;
+        };
+        /** ProblemView */
+        ProblemView: {
+            /** Answer */
+            answer: string;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "weekly" | "gap" | "habit";
+            /**
+             * Next Try At
+             * @description Null when the server has stopped trying.
+             */
+            next_try_at: string | null;
         };
         /** ProgressView */
         ProgressView: {
@@ -3239,6 +3424,44 @@ export interface components {
             count: number;
             /** Runs */
             runs?: components["schemas"]["RunSummaryResponse"][];
+        };
+        /** SaveMessagesRequest */
+        SaveMessagesRequest: {
+            /** Dashboard Url */
+            dashboard_url?: string | null;
+            /** @description Left out: the saved destination stays. */
+            destination?: components["schemas"]["DestinationForm"] | null;
+            /**
+             * Feed Reminder
+             * @default true
+             */
+            feed_reminder: boolean;
+            /**
+             * Habit Line
+             * @default true
+             */
+            habit_line: boolean;
+            /**
+             * Include Numbers
+             * @default false
+             */
+            include_numbers: boolean;
+            /**
+             * Note Hour
+             * @default 18
+             */
+            note_hour: number;
+            /**
+             * Note Weekday
+             * @description 0 is Monday, 6 is Sunday
+             * @default 6
+             */
+            note_weekday: number;
+            /**
+             * Weekly Note
+             * @default true
+             */
+            weekly_note: boolean;
         };
         /** SessionFusionReconciliationResponse */
         SessionFusionReconciliationResponse: {
@@ -3390,6 +3613,13 @@ export interface components {
             model?: string | null;
             /** Provider */
             provider?: string | null;
+        };
+        /** TestResult */
+        TestResult: {
+            /** Answer */
+            answer: string | null;
+            /** Delivered */
+            delivered: boolean;
         };
         /** TrendResponse */
         TrendResponse: {
@@ -5655,6 +5885,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabMarkerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_messages_api_v2_messages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_messages_api_v2_messages_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMessagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_destination_api_v2_messages_destination_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_note_api_v2_messages_preview_get: {
+        parameters: {
+            query?: {
+                include_numbers?: boolean | null;
+            };
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_a_test_api_v2_messages_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
                 };
             };
             /** @description Validation Error */

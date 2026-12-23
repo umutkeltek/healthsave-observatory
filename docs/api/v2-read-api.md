@@ -127,6 +127,18 @@ These prove a sync reached the backend and separate delivery-receipt time from s
 
 This makes the trust boundary inspectable. By default `raw_observations_leave_host` is `false`, cloud egress is off, and on-device prompt redaction is on — the moat, made queryable.
 
+## Messages
+
+What this server sends to its person: a weekly note, a reminder when the phone stops sending, a line when a habit test changes sides.
+
+| Route | Auth | What it does |
+|---|---|---|
+| `GET /api/v2/messages` | admin key | Where messages go (kind and masked tail only), which of the three are on, when the next note is due, the last one delivered, and a failed one with the service's answer |
+| `PUT /api/v2/messages` | admin key | Save the choices, and a new destination when one is given |
+| `DELETE /api/v2/messages/destination` | admin key | Forget the destination; nothing is sent after that |
+| `POST /api/v2/messages/test` | admin key | Send one test; the service's answer is passed on. One in 10 seconds |
+| `GET /api/v2/messages/preview` | admin key | The weekly note as it would go out today; needs no setup |
+
 ## Webhooks
 
 | Endpoint | Auth | Purpose |

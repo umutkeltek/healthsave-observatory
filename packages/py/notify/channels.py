@@ -88,7 +88,10 @@ def _part(value: str) -> str:
 
 def _server(address: str) -> tuple[bool, str]:
     """``https://host:port`` as (secure, ``host:port``)."""
-    parts = urlsplit(address.rstrip("/"))
+    try:
+        parts = urlsplit(address.rstrip("/"))
+    except ValueError:
+        raise BadDestination("The address of the server is not complete.") from None
     if parts.scheme not in {"http", "https"}:
         raise BadDestination("Start the address with http:// or https://.")
     if parts.path or parts.query or parts.fragment or "@" in parts.netloc:
@@ -194,6 +197,8 @@ def destination(kind: str, form: Mapping[str, str]) -> Destination:
     fields = {name: value.strip() for name, value in form.items()}
     if any(not character.isprintable() for value in fields.values() for character in value):
         raise BadDestination("Remove the line breaks and other hidden characters.")
+    if any(len(value) > LONGEST_ADDRESS for value in fields.values()):
+        raise BadDestination("One of the fields is too long.")
     if kind not in _FORMS:
         raise BadDestination("Choose where the messages go.")
     address, tail = _FORMS[kind](fields)
@@ -210,6 +215,10 @@ def check_address(address: str) -> None:
         raise BadDestination("An address starts with the name of its service, like ntfys://.")
     if scheme.lower() not in SERVICES:
         raise BadDestination("Messages cannot go to this kind of address.")
+    try:
+        urlsplit(address)
+    except ValueError:
+        raise BadDestination("This address is not complete.") from None
     # One reading only: what is checked here must be what Apprise reads.
     if rest.count("?") > 1 or any(mark in rest for mark in (" ", "#", "\\", ";")):
         raise BadDestination("Write ?, #, ;, \\ and spaces inside a value as %3F, %23, and so on.")

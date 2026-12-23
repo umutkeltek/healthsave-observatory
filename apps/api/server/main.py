@@ -54,6 +54,7 @@ from .api import (
     v2_intelligence,
     v2_lab_imports,
     v2_labs,
+    v2_messages,
     v2_meta,
     v2_metrics,
     v2_moments,
@@ -225,6 +226,7 @@ app.include_router(v2_intelligence.router)
 app.include_router(v2_labs.router)
 app.include_router(v2_lab_imports.router)
 app.include_router(v2_genetics.router)
+app.include_router(v2_messages.router)
 app.include_router(v2_meta.router)
 app.include_router(v2_metrics.router)
 app.include_router(v2_moments.router)
