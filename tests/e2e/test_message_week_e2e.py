@@ -373,6 +373,7 @@ async def test_the_line_on_the_day_a_test_changes_sides(sessions, monkeypatch) -
             experiment_id=experiment,
             habit="late coffee",
             side_today="without" if today >= date(2026, 12, 15) else "with",
+            label_today="as usual" if today >= date(2026, 12, 15) else "no late coffee",
             side_until=date(2026, 12, 18),
             changes_today=today == date(2026, 12, 15),
             finished_on=None,
@@ -384,7 +385,63 @@ async def test_the_line_on_the_day_a_test_changes_sides(sessions, monkeypatch) -
     await _set_up(sessions, since=at(14, 9), weekly_note=False, include_numbers=True)
     post = Post()
     await _ticks(sessions, post, at(14, 9), at(16, 20))
-    assert post.sent == [(at(15, 8), "From today: without late coffee, until Friday.")]
+    assert post.sent == [(at(15, 8), "From today: “as usual”, until Friday.")]
+
+
+async def test_a_real_habit_test_is_told_in_the_persons_words(sessions) -> None:
+    """The module, the table and the messages together, with nothing stood in."""
+    from analysis import habit_tests
+    from analysis.statistical import habit_test as rule
+    from sqlalchemy import text
+    from storage.defaults import habit_test_repository
+
+    start, order = date(2026, 11, 14), rule.DESIGN.orders[1234]
+    words = {rule.WITH: "no coffee after 14:00", rule.WITHOUT: "coffee when I like"}
+    days = [start + timedelta(days=n) for n in range(rule.TEST_DAYS)]
+    sides = {day: rule.stretch_on(order, start, day) for day in days}
+    changes = [side for day, side in sides.items() if side.first == day]
+    begin = datetime(2026, 11, 14, 5, tzinfo=ISTANBUL)
+    post = Post()
+
+    async with sessions() as session:
+        row = await habit_test_repository().start(
+            session,
+            habit=words[rule.WITH],
+            label_with=words[rule.WITH],
+            label_without=words[rule.WITHOUT],
+            outcome_metric_id="vital.resting_heart_rate",
+            start_date=start,
+            drawn_order=order,
+            block_days=rule.DESIGN.block_days,
+            rule_version=rule.RULE_VERSION,
+            could_find=2.5,
+        )
+        await session.commit()
+    assert row is not None
+    try:
+        await _set_up(sessions, since=begin - timedelta(hours=1), include_numbers=True)
+        await _ticks(sessions, post, begin, at(17, 20), timedelta(hours=1))
+        async with sessions() as session:
+            assert await habit_tests.finish_if_due(session, at(18, 12).astimezone(UTC))
+            await session.commit()
+        await _ticks(sessions, post, at(18, 13), at(20, 20), timedelta(hours=1))
+    finally:
+        async with sessions() as session:
+            for table, key in (("habit_tests", "experiment_id"), ("experiments", "id")):
+                await session.execute(
+                    text(f"DELETE FROM {table} WHERE {key} = :id"), {"id": str(row.experiment_id)}
+                )
+            await session.commit()
+
+    told = [(when.date(), body) for when, body in post.sent if body.startswith("From today")]
+    assert [day for day, _ in told] == [side.first for side in changes]
+    assert [body.split(", until")[0] for _, body in told] == [
+        f"From today: “{words[side.side]}”" for side in changes
+    ]
+    notes = {when.date(): body for when, body in post.sent if "From today" not in body}
+    sunday = date(2026, 11, 22)
+    assert f"Your test: today “{words[sides[sunday].side]}”, until " in notes[sunday]
+    assert "Your test is over. Not enough days: " in notes[date(2026, 12, 20)]
 
 
 async def test_a_line_about_today_is_not_sent_tomorrow(sessions, monkeypatch) -> None:

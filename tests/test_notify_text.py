@@ -40,6 +40,7 @@ class Habit:
     experiment_id: UUID
     habit: str = "late coffee"
     side_today: str | None = "without"
+    label_today: str | None = "coffee when I like"
     side_until: date | None = date(2026, 12, 24)
     changes_today: bool = False
     finished_on: date | None = None
@@ -170,7 +171,7 @@ def test_numbers_and_names_stay_out_until_they_are_switched_on() -> None:
         "2 things left your usual range this week.",
         f"• {LOW}",
         f"• {LOW}",
-        "Your test: without late coffee until Thursday.",
+        "Your test: today “coffee when I like”, until Thursday.",
     )
 
 
@@ -233,7 +234,7 @@ def test_a_note_tells_only_what_no_note_told_before() -> None:
 def test_the_line_on_the_day_a_test_changes_sides() -> None:
     test = Habit(uuid4(), changes_today=True)
     said = side_change(test, today=SUNDAY, include_numbers=True)
-    assert said.body == "From today: without late coffee, until Thursday."
+    assert said.body == "From today: “coffee when I like”, until Thursday."
     private = side_change(test, today=SUNDAY, include_numbers=False)
     assert private.body == "Your test changes sides today."
     far = Habit(uuid4(), side_until=date(2027, 1, 7))
@@ -248,14 +249,14 @@ def test_a_finished_test_gives_its_answer_once() -> None:
         side_today=None,
         side_until=None,
         finished_on=SUNDAY - timedelta(days=2),
-        answer="There was a clear difference between the two sides.",
+        answer="Your test is over. No clear difference between the two sides.",
         answer_with_numbers="Without late coffee you slept 22 minutes longer.",
     )
     assert week_line(done, today=SUNDAY, include_numbers=True) == (
-        "Your test is finished. Without late coffee you slept 22 minutes longer."
+        "Your test is over. Without late coffee you slept 22 minutes longer."
     )
     assert week_line(done, today=SUNDAY, include_numbers=False) == (
-        "Your test is finished. There was a clear difference between the two sides."
+        "Your test is over. No clear difference between the two sides."
     )
     assert week_line(done, today=SUNDAY + timedelta(days=7), include_numbers=True) is None
 
@@ -265,7 +266,7 @@ def test_the_habit_is_not_named_in_an_answer_without_numbers() -> None:
         uuid4(), side_today=None, finished_on=SUNDAY, answer="Late coffee made a difference."
     )
     assert week_line(named, today=SUNDAY, include_numbers=False) == (
-        "Your test is finished. The answer is on your dashboard."
+        "Your test is over. The answer is on your dashboard."
     )
 
 
