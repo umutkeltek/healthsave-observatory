@@ -30,10 +30,17 @@ class Stop:
     today: date
     due_at: datetime
     key: str
+    # Another app than HealthSave that did the sending, by its name.
+    app: str | None = None
 
 
 def feed_stop(
-    now: datetime, *, last_phone_send: datetime | None, note_hour: int, zone: ZoneInfo
+    now: datetime,
+    *,
+    last_phone_send: datetime | None,
+    note_hour: int,
+    zone: ZoneInfo,
+    app: str | None = None,
 ) -> Stop | None:
     if last_phone_send is None:
         return None
@@ -47,12 +54,21 @@ def feed_stop(
     due_at = at_hour(today, hour, zone)
     # In UTC, so that a new time zone does not make a second stop of the same one.
     key = f"gap:{last_phone_send.astimezone(UTC).date()}"
-    return Stop(sent_on, today, due_at, key) if now >= due_at else None
+    return Stop(sent_on, today, due_at, key, app) if now >= due_at else None
 
 
 def feed_message(stop: Stop) -> Message:
     since = near_day(stop.sent_on, stop.today)
     title = "Your phone has stopped sending"
+    if stop.app is not None:
+        return Message(
+            title,
+            (
+                f"Nothing has arrived from {stop.app} since {since}.",
+                "Open the app and check that its automation is on. "
+                "Its Manual Upload sends the days in between.",
+            ),
+        )
     last_chance = stop.sent_on + LAST_WHOLE_SEND
     if stop.today <= last_chance:
         until = "today" if stop.today == last_chance else "tomorrow"

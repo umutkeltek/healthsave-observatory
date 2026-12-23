@@ -10,6 +10,7 @@ import asyncio
 import os
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from contracts._base import Provenance
@@ -19,7 +20,10 @@ from normalization.health_auto_export import map_body
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale import health_auto_export as store
+from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
+from storage.timescale.messages import default_repository as messages
 from storage.timescale.observations import default_repository
+from storage.timescale.observatory_settings import default_repository as observatory_settings
 
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
 
@@ -399,5 +403,54 @@ def test_a_change_in_healthsaves_rows_leaves_people_without_this_app_alone():
         now = datetime(2026, 11, 3, 9, tzinfo=UTC).isoformat()
         await me.healthsave("heart_rate", {"date": now, "qty": 61, "unit": "count/min"})
         assert [value for _, value in await me.active("vital.heart_rate")] == [61]
+
+    with_person(scenario)
+
+
+@pytest.mark.parametrize(
+    "zone",
+    ["America/Los_Angeles", "Europe/Istanbul", "Asia/Kolkata", "Pacific/Auckland", "Pacific/Apia"],
+)
+def test_home_assistant_shows_todays_steps_and_never_yesterdays(zone):
+    async def scenario(me):
+        await observatory_settings.update(
+            me.session, time_zone=zone, day_boundary_minutes=240, owner_id=me.owner
+        )
+        home = AnalyticalTime(zone, 240)
+        now = datetime.now(ZoneInfo(zone))
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        snapshots = TimescaleHealthSnapshotRepository(owner_id=me.owner)
+
+        def day(back, value):
+            at = midnight - timedelta(days=back)
+            return metric(
+                "step_count", "count", {"date": f"{at:%Y-%m-%d %H:%M:%S %z}", "qty": value}
+            )
+
+        async def shown():
+            per_source = await snapshots.fetch_snapshots_by_source(me.session)
+            everyone = (await snapshots.fetch_snapshot(me.session)).steps_today
+            return everyone, [source.steps_today for source in per_source if source.steps_today]
+
+        await me.hae(day(1, 9000), config=home)
+        assert await shown() == (None, [])
+        await me.hae(day(1, 9000), day(0, 1200), config=home)
+        assert await shown() == (1200, [1200])
+        assert await me.days() == {
+            now.date() - timedelta(days=1): 9000,
+            now.date(): 1200,
+        }
+
+    with_person(scenario)
+
+
+def test_a_request_moves_the_moment_the_reminder_counts_from():
+    async def scenario(me):
+        assert await messages.last_other_app_send(me.session, owner_id=me.owner) is None
+        await me.hae(steps(("03 00:00:00", 100)))
+        sent = await messages.last_other_app_send(me.session, owner_id=me.owner)
+        assert sent.name == "Health Auto Export"
+        assert abs(datetime.now(UTC) - sent.at) < timedelta(minutes=1)
+        assert await messages.last_phone_send(me.session, owner_id=me.owner) is None
 
     with_person(scenario)

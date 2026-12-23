@@ -366,6 +366,44 @@ async def test_a_phone_that_stops_gets_one_reminder_per_stop(sessions) -> None:
     assert [when for when, _ in post.sent[1:]] == [at(17, 18)]
 
 
+async def _other_app_sends(sessions, when: datetime) -> None:
+    from sqlalchemy import text
+    from storage.timescale.registry import record_origins
+
+    async with sessions() as session:
+        await record_origins(
+            session,
+            owner_id=sessions.owner,
+            plugin_id="health-auto-export",
+            origins=["Health Auto Export"],
+        )
+        await session.execute(
+            text("UPDATE source_device_streams SET last_seen_at = :at WHERE owner_id = :owner"),
+            {"at": when, "owner": str(sessions.owner)},
+        )
+        await session.commit()
+
+
+async def test_whoever_changed_to_the_other_app_hears_only_when_that_one_stops(sessions) -> None:
+    await _set_up(sessions, since=at(1, 9), weekly_note=False)
+    await _phone_sends(sessions, at(3, 21))
+    await _other_app_sends(sessions, at(9, 21))
+    post = Post()
+    await _ticks(sessions, post, at(4, 0), at(14, 17), timedelta(minutes=30))
+    assert post.sent == []
+    await _ticks(sessions, post, at(14, 18), at(16, 20), timedelta(minutes=30))
+    [(when, text)] = post.sent
+    assert when == at(14, 18)
+    assert text.startswith("Nothing has arrived from Health Auto Export since Wednesday.")
+    assert "HealthSave" not in text
+
+    await _phone_sends(sessions, at(16, 21))
+    await _ticks(sessions, post, at(16, 21), at(22, 20), timedelta(minutes=30))
+    [(when, text)] = post.sent[1:]
+    assert when == at(21, 18)
+    assert "Open HealthSave" in text
+
+
 async def test_a_server_back_after_the_last_day_names_what_a_short_send_leaves_out(
     sessions,
 ) -> None:

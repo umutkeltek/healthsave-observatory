@@ -8,7 +8,8 @@ sends three things, and each has its own switch:
   things left your usual range, and where a running habit test stands. Twelve
   lines at most, written by fixed rules. No AI.
 - **A reminder when your phone stops sending.** Once each time it stops, while
-  the missing days can still be sent.
+  the missing days can still be sent. It watches the app that sent last: HealthSave
+  or [Health Auto Export](capture/health-auto-export.md).
 - **A line on the day a habit test changes sides**, so you know what to do today.
 
 Nothing else is ever sent, and nothing at all until you choose where it goes.
