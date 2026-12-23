@@ -1104,9 +1104,14 @@ cmd_status_json() {
 cmd_status_human() {
     require_docker
     prime_compose_status_cache
+    local migrate_state
+    migrate_state="$(service_state migrate)"
+    if [ "$migrate_state" = "exited" ] && migration_is_ok; then
+        migrate_state="done"
+    fi
     printf '%-18s %-22s %-14s %s\n' "Layer" "Service" "State" "URL"
     printf '%-18s %-22s %-14s %s\n' "database" "db" "$(service_state db)" "127.0.0.1:5432"
-    printf '%-18s %-22s %-14s %s\n' "migrations" "migrate" "$(service_state migrate)" ""
+    printf '%-18s %-22s %-14s %s\n' "migrations" "migrate" "$migrate_state" ""
     printf '%-18s %-22s %-14s %s\n' "api" "api" "$(service_state api)" "$API_URL_DEFAULT"
     printf '%-18s %-22s %-14s %s\n' "worker" "worker" "$(service_state worker)" ""
     printf '%-18s %-22s %-14s %s\n' "web" "web" "$(service_state web)" "$(web_url)"

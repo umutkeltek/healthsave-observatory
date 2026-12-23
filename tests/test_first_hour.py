@@ -247,3 +247,11 @@ def test_up_without_profiles_works_with_macos_bash(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     assert "unbound variable" not in proc.stderr
     assert "compose up -d" in (tmp_path / "docker.log").read_text()
+
+
+def test_a_finished_migration_does_not_look_like_a_crash(tmp_path: Path) -> None:
+    checkout, bin_dir = _installed(tmp_path)
+    _healthy(bin_dir)
+    proc = _cli(checkout, bin_dir, "status")
+    row = next(line for line in proc.stdout.splitlines() if line.startswith("migrations"))
+    assert row.split() == ["migrations", "migrate", "done"]
