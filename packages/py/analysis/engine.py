@@ -35,7 +35,12 @@ from .llm.prompts.weekly_summary import WEEKLY_SUMMARY_PROMPT_TEMPLATE
 from .statistical.aggregator import DataAggregator
 from .statistical.anomaly import AnomalyDetector
 from .statistical.correlations import CorrelationAnalyzer
-from .statistical.finding_cards import build_card, metric_name, metric_unit
+from .statistical.finding_cards import (
+    build_card,
+    metric_name,
+    metric_unit,
+    reading_and_usual_range,
+)
 from .statistical.recovery import RECOVERY_INPUT_METRICS, recovery_finding_data
 from .statistical.trends import TrendAnalyzer
 from .types import Anomaly, Finding, Insight
@@ -825,16 +830,36 @@ def _format_period_summary(metrics: dict[str, dict]) -> str:
     return "\n".join(lines) if lines else "no readings in this period"
 
 
+_SEVERITY_ORDER = ("info", "watch", "alert")
+
+
 def _format_anomalies_for_prompt(anomalies: list[Anomaly]) -> str:
-    """Turn an anomaly list into a short bullet block for the LLM prompt."""
+    """One line per signal and direction, from its strongest reading.
+
+    A single restless night leaves many unusual readings; a line for each made
+    the brief repeat itself.
+    """
     if not anomalies:
         return "no unusual readings vs baseline"
-    return "\n".join(
-        f"- {metric_name(a.metric, start=True)}: "
-        f"{'above' if a.direction == 'up' else 'below'} your usual range, "
-        f"z = {abs(a.magnitude):.1f} (severity {a.severity})"
-        for a in anomalies
-    )
+    groups: dict[tuple[str, str], list[Anomaly]] = {}
+    for anomaly in anomalies:
+        groups.setdefault((anomaly.metric, anomaly.direction), []).append(anomaly)
+    lines = []
+    for (metric, direction), readings in sorted(
+        groups.items(), key=lambda item: -max(abs(a.magnitude) for a in item[1])
+    ):
+        strongest = max(readings, key=lambda a: abs(a.magnitude))
+        up = direction == "up"
+        line = f"- {metric_name(metric, start=True)}: {'above' if up else 'below'} your usual range"
+        plain = reading_and_usual_range(metric, strongest.context)
+        if plain is not None:
+            extreme = f"{'highest' if up else 'lowest'} " if len(readings) > 1 else ""
+            line += f", {extreme}{plain[0]} where {plain[1]} is usual"
+        if len(readings) > 1:
+            line += f", {len(readings)} readings"
+        severity = max((a.severity for a in readings), key=_SEVERITY_ORDER.index)
+        lines.append(f"{line} (severity {severity})")
+    return "\n".join(lines)
 
 
 def _format_trends_for_prompt(trends: list[Any]) -> str:

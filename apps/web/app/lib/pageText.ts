@@ -30,9 +30,12 @@ const reportTemplates = [
   "Recovery score {0}",
   "{0} unavailable",
   "{0} was {1}σ {2} your personal baseline",
+  "{0} was {1}. Your usual range is {2} to {3}.",
+  "{0} was below your usual range.",
+  "{0} was above your usual range.",
+  "Does {0} return to your usual range over the next few days?",
   "{0} is trending {1} over the last {2} days",
   "{0} and {1} moved {2} (ρ={3}) over {4} days",
-  "Does {0} return toward baseline over the next few days, or is this the start of a new regime?",
   "Is this {0} trend tied to a recent change worth pinning on your timeline?",
   "last {0} days",
 ] satisfies Message[];

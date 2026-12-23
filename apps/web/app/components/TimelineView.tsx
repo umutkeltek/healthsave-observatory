@@ -1,7 +1,10 @@
 import { english } from "../lib/pageText";
 import type { ReactNode } from "react";
 
+import { UTC_TIME_BASIS, type AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { Finding, Moment } from "../lib/api";
+import { findingGroups, type FindingGroup } from "../lib/findingGroups";
+import { userFindingTitle } from "../lib/findingPresentation";
 import { agoLabel } from "../lib/load";
 
 // Thin-stroke inline glyphs (16×16, matching the Sidebar icon grammar) instead
@@ -124,41 +127,32 @@ function fmtGrade(grade: string | null): string {
 
 type TimelineEvent =
   | { kind: "moment"; at: string; moment: Moment }
-  | { kind: "finding"; at: string; finding: Finding };
+  | { kind: "finding"; at: string; group: FindingGroup };
 
-function eventsFrom(moments: Moment[], findings: Finding[]): TimelineEvent[] {
+function eventsFrom(moments: Moment[], groups: FindingGroup[]): TimelineEvent[] {
   const list: TimelineEvent[] = [];
   for (const moment of moments) {
     list.push({ kind: "moment", at: moment.start_at, moment });
   }
-  for (const finding of findings) {
-    if (finding.created_at) {
-      list.push({ kind: "finding", at: finding.created_at, finding });
+  for (const group of groups) {
+    if (group.finding.created_at) {
+      list.push({ kind: "finding", at: group.finding.created_at, group });
     }
   }
   list.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   return list;
 }
 
-function findingTitle(finding: Finding): string {
-  // Prefer the typed FindingCard schema, fall back to legacy
-  // ``structured_data.claim``, finally to a type/metric breadcrumb.
-  if (finding.card?.claim) return finding.card.claim;
-  const legacyClaim =
-    typeof finding.structured_data?.claim === "string"
-      ? finding.structured_data.claim
-      : null;
-  return legacyClaim ?? `${finding.finding_type ?? "finding"} · ${finding.metric ?? ""}`;
-}
-
 export function TimelineView({ tr = english,
   moments,
   findings,
+  basis = UTC_TIME_BASIS,
 }: {
   moments: Moment[];
   findings: Finding[];
+  basis?: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
-  const events = eventsFrom(moments, findings);
+  const events = eventsFrom(moments, findingGroups(findings, basis, tr));
 
   return (
     <article className="card">
@@ -189,12 +183,13 @@ export function TimelineView({ tr = english,
                   </li>
                 );
               }
-              const finding = event.finding;
+              const { finding, claim } = event.group;
               return (
                 <li key={key} className="timeline-item timeline-finding">
                   <FindingIcon />
                   <div>
-                    <strong>{findingTitle(finding)}</strong>
+                    <strong>{userFindingTitle(finding, tr)}</strong>
+                    <p className="meta">{claim}</p>
                     <span className="mono timeline-date">{agoLabel(finding.created_at!, tr)}</span>
                   </div>
                 </li>

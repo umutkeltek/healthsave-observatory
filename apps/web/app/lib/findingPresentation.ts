@@ -204,6 +204,21 @@ export function groupFindingsForDisplay(findings: Finding[]): FindingDisplayGrou
   return GROUPS.map((group) => ({ ...group, findings: map.get(group.id) ?? [] }));
 }
 
+const OLD_WARNING_QUESTION =
+  /^Does (.+) return toward baseline over the next few days, or is this the start of a new regime\?$/;
+
+// Cards keep the words of the version that stored them. This gives a stored
+// card the words the server writes today; its numbers stay as they are.
+export function currentCard(card: FindingCard): FindingCard {
+  const question = card.next_question;
+  if (!question) return card;
+  const prose = question.prose.replace(
+    OLD_WARNING_QUESTION,
+    "Does $1 return to your usual range over the next few days?",
+  );
+  return { ...card, next_question: { ...question, prose } };
+}
+
 // ── FindingCard presentation (the ONE card grammar) ───────────────────
 // Pure mapping from a computed FindingCard to its rendered chips + labels. The
 // component is a thin shell over these; tests pin the honest formatting here.

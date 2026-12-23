@@ -18,7 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analysis.config import AnalysisConfig  # noqa: E402
-from analysis.engine import AnalysisEngine  # noqa: E402
+from analysis.engine import AnalysisEngine, _format_anomalies_for_prompt  # noqa: E402
 from analysis.llm.client import InsightResult, LLMUnavailableError  # noqa: E402
 from analysis.statistical.aggregator import DataAggregator  # noqa: E402
 from analysis.statistical.finding_cards import build_card  # noqa: E402
@@ -345,6 +345,54 @@ async def test_run_daily_briefing_persists_anomaly_findings_and_includes_them_in
     prompt_arg = llm_mock.generate_insight.await_args.args[0]
     assert "Heart rate variability (SDNN): below your usual range" in prompt_arg
     assert "(severity alert)" in prompt_arg
+
+
+def test_prompt_names_each_signal_once_however_many_readings_were_unusual():
+    readings = [(-2.2, "info", 28.0), (-2.9, "watch", 21.4), (-2.4, "info", 26.0)]
+    anomalies = [
+        Anomaly(
+            metric="hrv",
+            magnitude=z,
+            direction="down",
+            severity=severity,
+            detected_at=datetime(2026, 12, 23, hour, tzinfo=UTC),
+            context={"value": value, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+        )
+        for hour, (z, severity, value) in enumerate(readings, start=1)
+    ]
+    anomalies.append(
+        Anomaly(metric="heart_rate", magnitude=3.4, direction="up", severity="alert", context={})
+    )
+
+    block = _format_anomalies_for_prompt(anomalies)
+
+    assert block.splitlines() == [
+        "- Heart rate: above your usual range (severity alert)",
+        "- Heart rate variability (SDNN): below your usual range, "
+        "lowest 21 ms where 38 to 55 ms is usual, 3 readings (severity watch)",
+    ]
+
+
+def test_prompt_never_calls_a_normal_reading_the_lowest_of_the_unusual_ones():
+    anomalies = [
+        Anomaly(
+            metric="hrv",
+            magnitude=z,
+            direction=direction,
+            severity="info",
+            context={"value": value, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+        )
+        for z, direction, value in [(-2.2, "down", 28.0), (2.3, "up", 66.6)]
+    ]
+
+    lines = _format_anomalies_for_prompt(anomalies).splitlines()
+
+    assert lines == [
+        "- Heart rate variability (SDNN): above your usual range, "
+        "67 ms where 38 to 55 ms is usual (severity info)",
+        "- Heart rate variability (SDNN): below your usual range, "
+        "28 ms where 38 to 55 ms is usual (severity info)",
+    ]
 
 
 @pytest.mark.asyncio

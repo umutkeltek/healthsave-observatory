@@ -19,6 +19,7 @@ import type { Finding, FindingCard as FindingCardModel, MetricSeries } from "../
 import type { FindingGroup } from "../lib/findingGroups";
 import {
   cardMetricIsPlottable,
+  currentCard,
   findingCardChips,
   userFindingTitle,
 } from "../lib/findingPresentation";
@@ -212,8 +213,8 @@ export function FindingCard({ tr = english, group, basis, series, numbersOpen }:
   numbersOpen?: boolean;
 } & { tr?: typeof english }) {
   const { finding } = group;
-  const card = finding.card;
-  if (!card) return null; // legacy findings render via EvidenceCard
+  if (!finding.card) return null; // legacy findings render via EvidenceCard
+  const card = currentCard(finding.card);
 
   const { values, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
 

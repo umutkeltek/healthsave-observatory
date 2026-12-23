@@ -2433,5 +2433,7 @@
   "All {0} readings": "Todas as {0} medições",
   "Earlier results ({0})": "Resultados anteriores ({0})",
   "The numbers behind this": "Os números por trás disto",
-  "Your usual range is the average of the days before, give or take one standard deviation (z = 1). The reading is this many standard deviations away from that average.": "Sua faixa habitual é a média dos dias anteriores, mais ou menos um desvio padrão (z = 1). A medição está a essa quantidade de desvios padrão dessa média."
+  "Your usual range is the average of the days before, give or take one standard deviation (z = 1). The reading is this many standard deviations away from that average.": "Sua faixa habitual é a média dos dias anteriores, mais ou menos um desvio padrão (z = 1). A medição está a essa quantidade de desvios padrão dessa média.",
+  "{0} was {1}. Your usual range is {2} to {3}.": "{0}: {1}. Sua faixa habitual é de {2} a {3}.",
+  "Does {0} return to your usual range over the next few days?": "Nos próximos dias, o indicador {0} volta à sua faixa habitual?"
 }

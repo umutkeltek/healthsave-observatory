@@ -6,6 +6,7 @@ import type { Finding, FindingCard as Card } from "../lib/api";
 import { findingGroups } from "../lib/findingGroups";
 import { EvidenceCard } from "./EvidenceCard";
 import { FindingCard } from "./FindingCard";
+import { TimelineView } from "./TimelineView";
 import { TodayFindings } from "./TodayFindings";
 
 // A warning as version 1.6.14 stored it: symbols in the claim, one row per reading.
@@ -25,7 +26,11 @@ const stored = (id: number, hour: number, value: number, withCard = true): Findi
     confidence: null,
     limitations: [],
     confounders: [],
-    next_question: null,
+    next_question: {
+      prose:
+        "Does heart rate variability (SDNN) return toward baseline over the next few days, or is this the start of a new regime?",
+      experiment_candidate: null,
+    },
   };
   return {
     id,
@@ -54,7 +59,8 @@ describe("warnings already stored read as one plain card", () => {
     const [group] = findingGroups(ROWS, UTC_TIME_BASIS);
     const html = renderToStaticMarkup(<FindingCard group={group} basis={UTC_TIME_BASIS} series={null} />);
     expect(visible(html)).toContain(SENTENCE);
-    expect(visible(html)).not.toMatch(/σ|\bz\b/);
+    expect(visible(html)).not.toMatch(/σ|\bz\b|regime|baseline/);
+    expect(visible(html)).toContain("return to your usual range over the next few days?");
     expect(html).toContain("The numbers behind this");
     expect(html).toContain("z = -3");
     expect(html).toContain("All 3 readings");
@@ -66,6 +72,13 @@ describe("warnings already stored read as one plain card", () => {
     expect(html.match(/today-finding-link/g)).toHaveLength(1);
     expect(html).toContain(SENTENCE);
     expect(html).toContain("/findings?finding=2#selected-finding");
+  });
+
+  test("the timeline names the event once", () => {
+    const html = renderToStaticMarkup(<TimelineView moments={[]} findings={ROWS} basis={UTC_TIME_BASIS} />);
+    expect(html.match(/timeline-finding/g)).toHaveLength(1);
+    expect(html).toContain(SENTENCE);
+    expect(html).not.toContain("σ");
   });
 
   test("rows from before evidence cards are grouped too", () => {

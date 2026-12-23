@@ -72,6 +72,13 @@ describe("one warning per event", () => {
     expect(claims[1]).toStartWith("Heart rate variability was 21 ms on the night to Dec 23.");
   });
 
+  test("a reading stored by the check and again by the daily brief counts once", () => {
+    const twice = { ...reading(1, "2026-12-23T00:40:00Z", 21), id: 9, created_at: "2026-12-23T07:00:00Z" };
+    const [group] = findingGroups([twice, reading(1, "2026-12-23T00:40:00+00:00", 21)], ISTANBUL);
+    expect(group.others).toEqual([]);
+    expect(group.finding.id).toBe(9);
+  });
+
   test("three days in a row are one card, a gap starts a new one", () => {
     const at = (day: string) => `2026-12-${day}T10:00:00Z`;
     const groups = findingGroups(

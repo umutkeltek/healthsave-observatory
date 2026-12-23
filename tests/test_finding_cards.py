@@ -22,7 +22,7 @@ def test_anomaly_card_carries_zscore_without_confusing_severity_with_confidence(
     assert isinstance(card, FindingCard)
     assert card.schema_version == FINDING_CARD_SCHEMA_VERSION
     assert card.metric == "vital.resting_heart_rate"
-    assert card.claim == "Resting heart rate was 3.2σ above your personal baseline"
+    assert card.claim == "Resting heart rate was 72 bpm. Your usual range is 50 to 60 bpm."
     assert card.effect_size.kind == "z_score"
     assert card.effect_size.value == 3.2
     assert card.effect_size.label == "large"
@@ -42,7 +42,33 @@ def test_anomaly_card_post_workout_suppression_becomes_confounder():
     card = build_card("anomaly", "vital.hrv_sdnn", sd, "info")
     assert [c.kind for c in card.confounders] == ["post_workout"]
     assert card.confounders[0].metric == "vital.hrv_sdnn"
-    assert "below" in card.claim
+    assert card.claim == "Heart rate variability (SDNN) was below your usual range."
+
+
+def test_anomaly_card_reads_plainly_for_the_short_names_the_check_stores():
+    sd = {
+        "magnitude": -2.9,
+        "direction": "down",
+        "context": {"value": 21.4, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+    }
+    card = build_card("anomaly", "hrv", sd, "watch")
+    assert card.claim == (
+        "Heart rate variability (SDNN) was 21 ms. Your usual range is 38 to 55 ms."
+    )
+    assert card.next_question.prose == (
+        "Does heart rate variability (SDNN) return to your usual range over the next few days?"
+    )
+
+
+def test_anomaly_card_keeps_one_decimal_when_the_range_is_narrow():
+    sd = {
+        "magnitude": 2.4,
+        "direction": "up",
+        "context": {"value": 36.9, "baseline_mean": 36.2, "baseline_stddev": 0.2},
+    }
+    card = build_card("anomaly", "body.temperature", sd, "info")
+    assert "was 36.9" in card.claim
+    assert "usual range is 36.0 to 36.4" in card.claim
 
 
 def test_trend_card_does_not_promote_legacy_heuristic_confidence():

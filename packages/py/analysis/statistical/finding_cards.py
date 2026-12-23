@@ -60,8 +60,13 @@ def _short(metric_id: str | None) -> str:
 
 
 # Short names the anomaly and trend checks still store, mapped to the wire
-# name the ontology knows them by.
+# name the ontology knows them by, and to the catalog id that holds their unit.
 _LEGACY_WIRE = {"hrv": "heart_rate_variability"}
+_LEGACY_ID = {
+    "heart_rate": "vital.heart_rate",
+    "hrv": "vital.hrv_sdnn",
+    "resting_heart_rate": "vital.resting_heart_rate",
+}
 _BY_WIRE: dict[str, str] = {}
 for _metric in ontology.all_metrics():
     for _mapping in _metric.source_mappings:
@@ -111,9 +116,33 @@ def metric_unit(metric_id: str | None) -> str | None:
     """The catalog unit worth printing after a value (``bpm``, ``ms``, ``kg``); none for counts."""
     if not metric_id:
         return None
-    definition = ontology.get_metric(metric_id)
+    definition = ontology.get_metric(_LEGACY_ID.get(metric_id, metric_id))
     unit = definition.canonical_unit if definition is not None else None
     return None if unit in (None, "", "count", "1") else unit
+
+
+def reading_and_usual_range(
+    metric_id: str | None, context: dict[str, Any]
+) -> tuple[str, str] | None:
+    """``("21 ms", "38 to 55 ms")``: a reading beside the person's usual range.
+
+    The range is the baseline mean plus and minus one standard deviation, in
+    whole numbers unless both ends would then read the same. ``None`` when the
+    stored context lacks a number.
+    """
+    reading = _num(context.get("value"))
+    mean = _num(context.get("baseline_mean"))
+    spread = _num(context.get("baseline_stddev"))
+    if reading is None or mean is None or spread is None:
+        return None
+    low, high = mean - spread, mean + spread
+    digits = 1 if f"{low:.0f}" == f"{high:.0f}" else 0
+    unit = metric_unit(metric_id)
+    suffix = f" {unit}" if unit else ""
+    return (
+        f"{reading:,.{digits}f}{suffix}",
+        f"{low:,.{digits}f} to {high:,.{digits}f}{suffix}",
+    )
 
 
 def _amount(value: float) -> str:
@@ -159,8 +188,12 @@ def _anomaly_card(
     value = _num(context.get("value"))
     baseline_mean = _num(context.get("baseline_mean"))
 
-    above_below = "above" if direction == "up" else "below"
-    claim = f"{_name(metric, start=True)} was {abs(z):.1f}σ {above_below} your personal baseline"
+    plain = reading_and_usual_range(metric, context)
+    if plain is not None:
+        claim = f"{_name(metric, start=True)} was {plain[0]}. Your usual range is {plain[1]}."
+    else:
+        above_below = "above" if direction == "up" else "below"
+        claim = f"{_name(metric, start=True)} was {above_below} your usual range."
 
     delta = None
     if value is not None and baseline_mean is not None:
@@ -202,10 +235,7 @@ def _anomaly_card(
         limitations=["Deviation size is not a calibrated confidence or medical-risk estimate."],
         confounders=confounders,
         next_question=NextQuestion(
-            prose=(
-                f"Does {_name(metric)} return toward baseline over the next few days, "
-                "or is this the start of a new regime?"
-            )
+            prose=f"Does {_name(metric)} return to your usual range over the next few days?"
         ),
     )
 
@@ -444,4 +474,4 @@ def build_card(
     return builder(metric, sd, severity)
 
 
-__all__ = ["build_card", "metric_name", "metric_unit"]
+__all__ = ["build_card", "metric_name", "metric_unit", "reading_and_usual_range"]

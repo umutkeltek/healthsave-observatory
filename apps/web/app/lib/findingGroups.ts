@@ -182,7 +182,8 @@ function eventClaim(event: EventDay[], tr: PageText): string {
 }
 
 function resultClaim(finding: Finding, tr: PageText): string {
-  return finding.card ? tr.report(finding.card.claim) : userFindingSummary(finding, tr);
+  const stored = finding.card?.claim ?? finding.structured_data?.claim;
+  return typeof stored === "string" ? tr.report(stored) : userFindingSummary(finding, tr);
 }
 
 // What makes two results the same question asked again.
@@ -211,9 +212,15 @@ export function findingGroups(findings: Finding[], basis: AnalyticalTimeBasis, t
     claim: resultClaim(finding, tr),
     others,
   }));
-  const readings = findings
-    .filter((finding) => finding.finding_type === "anomaly")
-    .map((finding) => readingOf(finding, basis));
+  // The regular check and the daily brief can both store the same reading.
+  const seen = new Set<string>();
+  const readings = newestFirst(findings.filter((finding) => finding.finding_type === "anomaly"))
+    .map((finding) => readingOf(finding, basis))
+    .filter(({ metric, at, down }) => {
+      if (at === null) return true;
+      const key = `${metric}|${Date.parse(at)}|${down}`;
+      return !seen.has(key) && Boolean(seen.add(key));
+    });
   for (const event of eventsOf(readings)) {
     const all = event
       .flatMap((item) => item.readings)
