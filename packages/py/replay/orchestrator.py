@@ -115,7 +115,7 @@ class _MetricSuperseder(Protocol):
     """Deletion replay scoped to one canonical metric (idempotent)."""
 
     async def __call__(
-        self, session: Any, *, owner_id: UUID, metric_id: str, uuids: list[str]
+        self, session: Any, *, owner_id: UUID, metric_id: str, uuids: list[str], raw_id: int
     ) -> int: ...
 
 
@@ -159,6 +159,32 @@ def _deletion_uuids(payload: dict) -> list[str]:
     ]
 
 
+def metric_readings(
+    payload: dict,
+    *,
+    raw_id: int,
+    metric_id: str,
+    source_id: UUID,
+    owner_id: UUID,
+    source_plugin_id: str = "apple_health",
+    workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+) -> tuple[list[Observation], int]:
+    """One stored batch's readings of ``metric_id``, and how many samples were rejected."""
+    result = normalize_apple_batch(
+        _batch_for_normalizer(payload),
+        source_id=source_id,
+        provenance=Provenance(
+            source_plugin_id=source_plugin_id,
+            sdk_version="replay",
+            captured_at=datetime.now(UTC),
+            raw_payload_ref=str(raw_id),
+        ),
+        owner_id=owner_id,
+        workspace_id=workspace_id,
+    )
+    return [obs for obs in result.observations if obs.metric_id == metric_id], result.rejected
+
+
 async def backfill_metric_from_raw(
     session: Any,
     *,
@@ -179,12 +205,13 @@ async def backfill_metric_from_raw(
     For a metric the server stored raw but never mapped (RMSSD before
     ``vital.hrv_rmssd``). Additive and safe to run twice:
 
-    * only observations of ``metric_id`` are written, through the same
-      idempotent ``ON CONFLICT DO NOTHING`` insert the live dual-write uses,
-      so a row already present (or already superseded) is never rewritten;
+    * only observations of ``metric_id`` are written, through the same insert
+      the live dual-write uses: a row already present changes only when a later
+      upload holds the same reading, and a deleted one is then shown again;
     * each batch's own deletions are replayed in stored order, scoped to
-      ``metric_id``, so a sample HealthKit deleted later stays deleted and no
-      other metric's row (SDNN) is ever touched;
+      ``metric_id``, so a sample HealthKit deleted later stays deleted, one it
+      sent again after that stays shown, and no other metric's row (SDNN) is
+      ever touched;
     * the owner is the one the batch's sync receipt recorded; without one the
       batch goes to ``fallback_owner_id`` (a single-person Observatory) or is
       skipped and counted when that is ``None``.
@@ -199,32 +226,24 @@ async def backfill_metric_from_raw(
         if owner_id is None:
             skipped += 1
             continue
-        provenance = Provenance(
-            source_plugin_id=source_plugin_id,
-            sdk_version="replay",
-            captured_at=datetime.now(UTC),
-            raw_payload_ref=str(raw_id),
-        )
-        result = normalize_apple_batch(
-            _batch_for_normalizer(payload),
+        readings, batch_rejected = metric_readings(
+            payload,
+            raw_id=raw_id,
+            metric_id=metric_id,
             source_id=source_id,
-            provenance=provenance,
             owner_id=owner_id,
+            source_plugin_id=source_plugin_id,
             workspace_id=workspace_id,
         )
-        keep = [
-            obs.model_copy(update={"normalization_run_id": run_id})
-            for obs in result.observations
-            if obs.metric_id == metric_id
-        ]
+        keep = [obs.model_copy(update={"normalization_run_id": run_id}) for obs in readings]
         produced += len(keep)
-        rejected += result.rejected
+        rejected += batch_rejected
         if keep:
             submitted += await repo.insert_many(session, keep)
         uuids = _deletion_uuids(payload)
         if uuids:
             deleted += await superseder(
-                session, owner_id=owner_id, metric_id=metric_id, uuids=uuids
+                session, owner_id=owner_id, metric_id=metric_id, uuids=uuids, raw_id=raw_id
             )
     return MetricBackfillReport(
         run_id=str(run_id),

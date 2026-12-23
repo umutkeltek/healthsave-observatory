@@ -7,6 +7,35 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.2] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.2`. On TrueNAS, update the app when the
+  catalogue offers 1.9.2. The update adds no tables and changes nothing that is
+  already stored.
+- **Did your server store RMSSD readings before 1.5.3, or did you ever run the
+  RMSSD back-fill?** Then run it once after this update, from your Observatory
+  folder. That also puts right what the old command got wrong:
+
+  ```bash
+  docker compose exec api python -m scripts.backfill_metric --metric heart_rate_variability_rmssd
+  ```
+
+  If your first version was 1.5.3 or later and you never ran it, there is
+  nothing to do.
+
+### Fixed
+
+- **The RMSSD back-fill no longer hides a reading that came back.** Apple Health
+  can delete a reading and send the same one again later, for example after a
+  restore. The command replayed the deletion as if it had come last and switched
+  the reading off. Now the later of the two counts.
+- The command also takes a deleted RMSSD reading out of the Grafana dashboards,
+  Home Assistant and the export, as uploads do since 1.9.1. Before, it stayed
+  there.
+- Other readings, SDNN among them, were not affected.
+
 ## [1.9.1] - 2026-12-23
 
 ### Upgrade
@@ -610,6 +639,9 @@ healthsave update --to v1.5.3
   It only adds RMSSD readings, never changes or removes anything, and never
   touches your SDNN readings. A reading HealthKit later deleted stays deleted.
   Running it again adds nothing. If you never sent RMSSD it reports 0.
+
+  *Added later:* update to 1.9.2 or newer before you run this. Until then the
+  command could switch off a reading that was deleted and then sent again.
 
 ### Fixed
 

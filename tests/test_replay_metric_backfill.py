@@ -70,8 +70,17 @@ class _FakeSuperseder:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    async def __call__(self, session: Any, *, owner_id: UUID, metric_id: str, uuids: list[str]):
-        self.calls.append({"owner_id": owner_id, "metric_id": metric_id, "uuids": list(uuids)})
+    async def __call__(
+        self, session: Any, *, owner_id: UUID, metric_id: str, uuids: list[str], raw_id: int
+    ):
+        self.calls.append(
+            {
+                "owner_id": owner_id,
+                "metric_id": metric_id,
+                "uuids": list(uuids),
+                "raw_id": raw_id,
+            }
+        )
         return len(uuids)
 
 
@@ -136,7 +145,7 @@ async def test_a_later_deletion_is_replayed_after_its_add_and_scoped_to_rmssd() 
     report, repo, superseder = await _run(rows)
     assert report.deletions_applied == 1
     assert superseder.calls == [
-        {"owner_id": DEFAULT_OWNER_ID, "metric_id": _RMSSD, "uuids": [RM_A]}
+        {"owner_id": DEFAULT_OWNER_ID, "metric_id": _RMSSD, "uuids": [RM_A], "raw_id": 22}
     ]
 
 
