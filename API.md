@@ -1240,7 +1240,7 @@ app): JSON, export version 2. Settings, shapes and limits are in the
 - **Repeats:** the same day, hour or record sent again replaces the stored one.
 - **HealthSave wins:** where HealthSave has the same day of the same metric, its
   data is used, whichever app sends first.
-- **Answer:** `{"status": "processed", "received": 13, "stored": 14, "left_out":
+- **Answer:** `{"status": "processed", "received": 13, "stored": 16, "left_out":
   [{"name": "…", "count": 1, "reason": "…"}]}`. An unknown metric or unit is named
   in `left_out` and never fails the request.
 - **Errors:** `400` for a body that is not JSON; `422` with `detail.error_code`

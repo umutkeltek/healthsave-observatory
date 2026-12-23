@@ -341,7 +341,10 @@ def _observation(row: Row, owner_id: UUID, provenance: Provenance) -> Observatio
     )
 
 
-async def _set_status(session: AsyncSession, rows: Sequence[Stored], status: str) -> None:
+async def _set_status(
+    session: AsyncSession, rows: Sequence[tuple[str, datetime]], status: str
+) -> None:
+    """Give rows, named by id and start, another status."""
     if rows:
         await session.execute(
             text(
@@ -353,9 +356,9 @@ async def _set_status(session: AsyncSession, rows: Sequence[Stored], status: str
             ),
             {
                 "status": status,
-                "ids": [row.id for row in rows],
-                "low": min(row.start for row in rows),
-                "high": max(row.start for row in rows),
+                "ids": [id_ for id_, _ in rows],
+                "low": min(start for _, start in rows),
+                "high": max(start for _, start in rows),
             },
         )
 
@@ -363,53 +366,62 @@ async def _set_status(session: AsyncSession, rows: Sequence[Stored], status: str
 # ── who owns a day ─────────────────────────────────────────────────
 
 # ``mine`` is this app's row, ``theirs`` HealthSave's. A date is the phone's own.
-_RETIRE_SQL = f"""
-    WITH losing AS (
-        SELECT mine.id, mine.interval_start
+# Days are compared as lists of days: a request can hold tens of thousands of
+# rows, and comparing each with each of HealthSave's took minutes.
+_LOSING_SQL = f"""
+    WITH mine AS MATERIALIZED (
+        SELECT id, metric_id, interval_start, interval_end, shift,
+               CASE WHEN metric_id = '{_SLEEP_METRIC}'
+                    THEN (interval_start AT TIME ZONE 'UTC' + shift + interval '12 hours')::date
+                    ELSE COALESCE(NULLIF(split_part(source_record_uid, '|', 3), '')::date,
+                                  (interval_start AT TIME ZONE 'UTC' + shift)::date)
+               END AS on_day
           FROM (
             SELECT *,
                    make_interval(mins => COALESCE((provenance->>'tz_offset_minutes')::int, 0))
-                       AS shift,
-                   NULLIF(split_part(source_record_uid, '|', 3), '')::date AS dated
+                       AS shift
               FROM canonical_observations
              WHERE owner_id = :owner_id AND workspace_id = :workspace_id
                AND source_id = :source_id AND status = 'active'
                AND metric_id = ANY(:metric_ids)
                AND interval_start >= :low AND interval_start <= :high
-          ) mine
-         WHERE EXISTS (
-            SELECT 1 FROM canonical_observations theirs
-             WHERE theirs.owner_id = :owner_id AND theirs.workspace_id = :workspace_id
-               AND theirs.source_id = :healthsave_id AND theirs.status = 'active'
-               AND theirs.metric_id = mine.metric_id
-               AND theirs.interval_start >= mine.interval_start - interval '2 days'
-               AND theirs.interval_start <= mine.interval_start + interval '2 days'
-               AND CASE
-                 WHEN mine.metric_id = '{_WORKOUT_METRIC}' THEN
-                      theirs.interval_start < mine.interval_end
-                      AND theirs.interval_end > mine.interval_start
-                 WHEN mine.metric_id = '{_SLEEP_METRIC}' THEN
-                      (theirs.interval_start AT TIME ZONE 'UTC' + mine.shift
-                         + interval '12 hours')::date
-                      = (mine.interval_start AT TIME ZONE 'UTC' + mine.shift
-                         + interval '12 hours')::date
-                 WHEN mine.metric_id = ANY(:summed_ids) THEN
-                      theirs.aggregation_scope = '{_DAY_TOTAL}'
-                      AND theirs.numeric_value > 0
-                      AND (theirs.interval_start AT TIME ZONE 'UTC' + interval '12 hours')::date
-                      = COALESCE(mine.dated,
-                                 (mine.interval_start AT TIME ZONE 'UTC' + mine.shift)::date)
-                 ELSE (theirs.interval_start AT TIME ZONE 'UTC' + mine.shift)::date
-                      = COALESCE(mine.dated,
-                                 (mine.interval_start AT TIME ZONE 'UTC' + mine.shift)::date)
-               END
-         )
-         ORDER BY mine.interval_start, mine.id
+          ) own_rows
+    ),
+    theirs AS MATERIALIZED (
+        SELECT metric_id, interval_start, interval_end, aggregation_scope, numeric_value
+          FROM canonical_observations
+         WHERE owner_id = :owner_id AND workspace_id = :workspace_id
+           AND source_id = :healthsave_id AND status = 'active'
+           AND metric_id = ANY(:metric_ids)
+           AND interval_start >= CAST(:low AS timestamptz) - interval '2 days'
+           AND interval_start <= CAST(:high AS timestamptz) + interval '2 days'
+    ),
+    their_days AS MATERIALIZED (
+        SELECT DISTINCT theirs.metric_id, shifts.shift,
+               (theirs.interval_start AT TIME ZONE 'UTC' + CASE
+                    WHEN theirs.metric_id = '{_SLEEP_METRIC}'
+                         THEN shifts.shift + interval '12 hours'
+                    WHEN theirs.metric_id = ANY(:summed_ids) THEN interval '12 hours'
+                    ELSE shifts.shift
+               END)::date AS on_day
+          FROM theirs
+          JOIN (SELECT DISTINCT metric_id, shift FROM mine) shifts USING (metric_id)
+         WHERE theirs.metric_id <> '{_WORKOUT_METRIC}'
+           AND (theirs.metric_id <> ALL(:summed_ids)
+                OR (theirs.aggregation_scope = '{_DAY_TOTAL}' AND theirs.numeric_value > 0))
     )
-    UPDATE canonical_observations own SET status = 'superseded'
-      FROM losing
-     WHERE own.id = losing.id AND own.interval_start = losing.interval_start
-    RETURNING own.id::text AS id
+    SELECT mine.id::text AS id, mine.interval_start
+      FROM mine JOIN their_days USING (metric_id, shift, on_day)
+     WHERE mine.metric_id <> '{_WORKOUT_METRIC}'
+    UNION ALL
+    SELECT mine.id::text, mine.interval_start
+      FROM mine
+     WHERE mine.metric_id = '{_WORKOUT_METRIC}'
+       AND EXISTS (
+           SELECT 1 FROM theirs
+            WHERE theirs.metric_id = '{_WORKOUT_METRIC}'
+              AND theirs.interval_start < mine.interval_end
+              AND theirs.interval_end > mine.interval_start)
 """
 
 
@@ -425,7 +437,7 @@ async def _retire(
     """Take back this app's rows for dates HealthSave has. Returns their ids."""
     wanted = sorted(set(metric_ids))
     result = await session.execute(
-        text(_RETIRE_SQL),
+        text(_LOSING_SQL),
         {
             "owner_id": str(owner_id),
             "workspace_id": str(DEFAULT_WORKSPACE_ID),
@@ -437,7 +449,9 @@ async def _retire(
             "high": high,
         },
     )
-    return set(result.scalars())
+    losing = [(row["id"], row["interval_start"]) for row in result.mappings()]
+    await _set_status(session, losing, "superseded")
+    return {id_ for id_, _ in losing}
 
 
 async def _lock(session: AsyncSession, owner_id: UUID, *, shared: bool) -> None:
@@ -680,8 +694,10 @@ async def _settle(
 
     rows = [row for row in await _rows(session, owner_id, ids, low, high) if row.day in scope]
     counting = {row.id for row in active_rows(rows)}
-    await _set_status(session, [r for r in rows if r.active and r.id not in counting], "superseded")
-    await _set_status(session, [r for r in rows if not r.active and r.id in counting], "active")
+    out = [(row.id, row.start) for row in rows if row.active and row.id not in counting]
+    back = [(row.id, row.start) for row in rows if not row.active and row.id in counting]
+    await _set_status(session, out, "superseded")
+    await _set_status(session, back, "active")
     return rows
 
 
