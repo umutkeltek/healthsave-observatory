@@ -4,7 +4,7 @@ One version, stated in the places that must agree before a tag ships:
 ``pyproject.toml``, the FastAPI app in ``apps/api/server/main.py`` (which
 ``contracts/openapi/v1.locked.json`` snapshots), the release image tag
 ``docker-compose.yml`` pulls by default, the release the connector setup files
-name (``server.json``, ``llms-install.md``, ``docs/mcp.md``), and a ``## [X.Y.Z]`` section in
+name (``server.json``, ``llms-install.md``, ``docs/mcp.md``, ``README.md``), and a ``## [X.Y.Z]`` section in
 ``CHANGELOG.md`` that becomes the GitHub Release notes.
 
 Usage:
@@ -71,12 +71,13 @@ def mcp_versions(root: Path = REPO_ROOT) -> dict[str, str]:
     return found
 
 
-# The connector setup files name a release by hand: the MCP Registry entry, the
-# install guide AI agents read, and the MCP page. A pinned image or git tag
-# (``healthsave-observatory:vX.Y.Z``, ``healthsave-observatory@vX.Y.Z``) or a
-# release written as `vX.Y.Z` in backticks counts.
-SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md")
-SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|`)v(\d+\.\d+\.\d+)")
+# The setup files name a release by hand: the MCP Registry entry, the install
+# guide AI agents read, the MCP page, and the npx command in the README. A pinned
+# image or git tag (``healthsave-observatory:vX.Y.Z``,
+# ``healthsave-observatory@vX.Y.Z``), ``--ref vX.Y.Z`` or a release written as
+# `vX.Y.Z` in backticks counts.
+SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md", "README.md")
+SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|--ref |`)v(\d+\.\d+\.\d+)")
 
 
 def setup_file_versions(root: Path = REPO_ROOT) -> dict[str, set[str]]:

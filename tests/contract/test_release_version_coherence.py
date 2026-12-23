@@ -181,6 +181,12 @@ def test_the_connector_setup_files_must_name_the_release(tmp_path: Path) -> None
         "docs/mcp.md names 1.5.3, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)",
     ]
 
+    (root / "README.md").write_text("npx -y healthsave@0.1.5 setup basic --ref v1.5.2\n")
+    assert "README.md names 1.5.2, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)" in (
+        problems("1.5.4", root)
+    )
+    (root / "README.md").unlink()
+
     (root / "docs/mcp.md").write_text("No pinned release here.\n")
     assert problems("1.5.4", root) == [
         "docs/mcp.md names no release, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)",

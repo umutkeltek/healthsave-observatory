@@ -10,7 +10,8 @@ stated in `pyproject.toml` and in the FastAPI app (`apps/api/server/main.py`),
 and the OpenAPI lock snapshots it. `docker-compose.yml` pulls that release's
 images by default (`${HEALTHSAVE_VERSION:-vX.Y.Z}`), so a checkout of a tag runs
 the images built from it. The connector setup files (`server.json`,
-`llms-install.md`, `docs/mcp.md`) name the release too.
+`llms-install.md`, `docs/mcp.md`) and the `npx` command in `README.md` name the
+release too.
 `tests/contract/test_release_version_coherence.py` fails CI when any of them
 disagree.
 
@@ -41,10 +42,10 @@ Plugins carry their own versions, independent of the server.
    and the image tags in `docker-compose.yml`, then run `make regen-lock` (Docker,
    pinned environment). The lock diff should be the `info.version` line plus
    any surface change you meant to make.
-   Move the release named in the three connector setup files to `vX.Y.Z` as
-   well: `server.json` (`version` and the image tag), `llms-install.md` and
-   `docs/mcp.md`. People and AI agents copy these lines as they are, so an old
-   tag sends them to an old server. `grep -n 'v[0-9]' server.json llms-install.md docs/mcp.md`
+   Move the release named in these four files to `vX.Y.Z` as well:
+   `server.json` (`version` and the image tag), `llms-install.md`,
+   `docs/mcp.md` and `README.md` (the `npx` command). People and AI agents copy these lines as they are, so an old
+   tag sends them to an old server. `grep -n 'v[0-9]' server.json llms-install.md docs/mcp.md README.md`
    lists them; the release check names any you missed.
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to the top of `CHANGELOG.md`. Write
    it for the person running the server: how to upgrade, what was fixed, what
