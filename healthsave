@@ -63,6 +63,7 @@ Commands:
   doctor                    Check platform, config, services, and URLs
   pair [--new-key]          Show the server URL, API key and pairing QR for the app
   participants add|list|revoke  One key per participant (coach or clinic, one Observatory)
+  lan on|off|status         Open the dashboard to your home network, or close it
   mcp [key|--check]         Let your own AI client (Claude Code, Claude Desktop) read your record
   update [--to TAG] [--yes] Move to the newest release (takes a backup first)
   update --rollback [--yes] Care: go back to the release before the last update
@@ -100,6 +101,7 @@ Examples:
   healthsave setup
   healthsave setup basic
   healthsave setup advanced
+  healthsave setup basic --no-input --lan
   healthsave setup basic --dry-run --no-input
 
 Usage:
@@ -112,6 +114,9 @@ Modes:
             and model. Existing .env and config.yaml are preserved.
 
 Flags:
+  --lan      Open the dashboard to other devices on your home network. It asks
+             for a password. Works for `setup basic`; `healthsave lan off`
+             closes it again.
   --dry-run  Preview what would happen; do not write files or start Docker.
   --no-input Never prompt. Works for `setup basic`; advanced requires prompts.
   -h, --help Show help
@@ -211,6 +216,26 @@ Options:
   -h, --help      Show this help
 
 The key and password are printed in full. Treat this output like a password.
+EOF
+}
+
+print_lan_usage() {
+    cat <<'EOF'
+HealthSave lan
+
+The dashboard answers only on the machine it runs on until you open it to the
+other devices on your home network.
+
+Usage:
+  healthsave lan on       Open it (it asks for a password; one is made if there is none)
+  healthsave lan off      Only this machine again
+  healthsave lan status   Show who can open it now, and the address
+
+The dashboard uses plain HTTP. That is fine at home; never forward port 4173 on
+your router. On Linux, Docker opens the port past a firewall such as ufw.
+'lan on' refuses on a machine whose own address is public. A rented server can
+have a public address it does not know of: use Tailscale there
+(docs/operations/remote-access.md).
 EOF
 }
 
@@ -697,9 +722,12 @@ print_connection_summary() {
 
     echo
     log_ok "HealthSave Observatory ready."
-    echo "  Observatory web: ${WEB_URL_DEFAULT}"
+    print_web_address
     echo "  API health:      ${API_URL_DEFAULT}/ready"
     echo "  Grafana:         ${GRAFANA_URL_DEFAULT} (user: ${grafana_user}, pass: ${grafana_pass_text})"
+    if [ "$show_key" = "1" ] && web_is_open; then
+        print_open_dashboard_notes
+    fi
     echo
     if [ "$show_key" = "1" ]; then
         print_web_password
@@ -725,7 +753,8 @@ Would:
    (anomalies, trends, correlations, recovery) on. These need no AI model.
 4. Keep local AI disabled unless already configured.
 5. Start default layers: database, migrations, API, worker, Observatory web, Grafana.
-6. Wait for the API and Grafana to answer.
+6. Wait for the API and Grafana to answer. The dashboard opens to your other
+   devices only with --lan, or if you say yes when asked.
 7. Print the HealthSave app server URL and API key, Observatory web URL, and Grafana login.
 
 No files would be changed, and Docker would not be started.
@@ -749,7 +778,10 @@ EOF
 }
 
 cmd_setup_basic() {
+    # cmd_setup_basic <dry_run> [no_input] [open the dashboard to the home network]
     local dry_run="$1"
+    local no_input="${2:-0}"
+    local open_web="${3:-0}"
 
     if [ "$dry_run" = "1" ]; then
         preview_basic_setup
@@ -787,13 +819,25 @@ cmd_setup_basic() {
     check_config_key
     ensure_env_value "ANALYSIS_CONFIG_FILE" "./config.yaml"
 
+    if [ "$open_web" = "1" ]; then
+        local public_address
+        public_address="$(public_address_for 0.0.0.0)"
+        if [ -n "$public_address" ]; then
+            explain_public_address "$public_address"
+            log_warn "Setup goes on; the dashboard stays on this machine."
+            open_web=0
+        fi
+    elif [ "$no_input" != "1" ] && ask_open_dashboard; then
+        open_web=1
+    fi
+
     log_info "[3/5] Using Basic mode"
     log_info "Starting DB, API, worker, Observatory web, and Grafana. Local AI questions are skipped."
 
     log_info "[4/5] Starting Docker services"
     make_mounted_files_readable
     docker compose up -d
-    wait_for_services_ready
+    wait_for_services_ready "$open_web"
 
     log_info "[5/5] Setup summary"
     print_connection_summary 1
@@ -829,6 +873,7 @@ cmd_setup_cli() {
     local mode="${1:-}"
     local dry_run=0
     local no_input=0
+    local open_web=0
 
     if [ "$mode" = "-h" ] || [ "$mode" = "--help" ] || [ "$mode" = "help" ]; then
         print_setup_usage
@@ -849,6 +894,9 @@ cmd_setup_cli() {
             --no-input)
                 no_input=1
                 ;;
+            --lan)
+                open_web=1
+                ;;
             -h|--help)
                 print_setup_usage
                 return 0
@@ -862,6 +910,11 @@ cmd_setup_cli() {
         shift
     done
 
+    if [ "$open_web" = "1" ] && [ "$mode" != "basic" ]; then
+        log_error "--lan goes with 'setup basic'. Advanced setup asks; '${CLI} lan on' opens the dashboard later."
+        exit 2
+    fi
+
     if [ -z "$mode" ]; then
         if [ "$no_input" = "1" ] || [ ! -t 0 ]; then
             log_error "Choose setup mode: ${CLI} setup basic or ${CLI} setup advanced."
@@ -874,7 +927,7 @@ cmd_setup_cli() {
 
     case "$mode" in
         basic)
-            cmd_setup_basic "$dry_run"
+            cmd_setup_basic "$dry_run" "$no_input" "$open_web"
             ;;
         advanced)
             cmd_setup_advanced "$dry_run" "$no_input"
@@ -891,7 +944,7 @@ Default stack:
   migrations      service migrate            Schema migration job
   api             service api                FastAPI ingest/read API at ${API_URL_DEFAULT}
   worker          service worker             Findings, summaries, recovery jobs
-  web             service web                Observatory web surface at ${WEB_URL_DEFAULT}
+  web             service web                Observatory web surface at $(web_url)
   grafana         service grafana            Power-user dashboard at ${GRAFANA_URL_DEFAULT}
 
 Optional profiles:
@@ -938,7 +991,7 @@ cmd_layers_json() {
     printf ','
     json_layer_static "worker" "Worker" "worker" 1 "" "" "Findings, summaries, and recovery jobs"
     printf ','
-    json_layer_static "web" "Observatory web" "web" 1 "" "$WEB_URL_DEFAULT" "Primary insight-first web surface"
+    json_layer_static "web" "Observatory web" "web" 1 "" "$(web_url)" "Primary insight-first web surface"
     printf ','
     json_layer_static "grafana" "Grafana" "grafana" 1 "" "$GRAFANA_URL_DEFAULT" "Power-user dashboard"
     printf ','
@@ -977,7 +1030,7 @@ layer_health_flag() {
             service_is_running worker && printf '1' || printf '0'
             ;;
         web)
-            service_is_running web && endpoint_ok "${WEB_URL_DEFAULT}/" && printf '1' || printf '0'
+            service_is_running web && endpoint_ok "$(web_local_url)/" && printf '1' || printf '0'
             ;;
         grafana)
             service_is_running grafana && endpoint_ok "${GRAFANA_URL_DEFAULT}/" && printf '1' || printf '0'
@@ -1033,7 +1086,7 @@ cmd_status_json() {
     printf ','
     json_layer_status "worker" "worker" 1 "" ""
     printf ','
-    json_layer_status "web" "web" 1 "" "$WEB_URL_DEFAULT"
+    json_layer_status "web" "web" 1 "" "$(web_url)"
     printf ','
     json_layer_status "grafana" "grafana" 1 "" "$GRAFANA_URL_DEFAULT"
     printf ','
@@ -1055,7 +1108,7 @@ cmd_status_human() {
     printf '%-18s %-22s %-14s %s\n' "migrations" "migrate" "$(service_state migrate)" ""
     printf '%-18s %-22s %-14s %s\n' "api" "api" "$(service_state api)" "$API_URL_DEFAULT"
     printf '%-18s %-22s %-14s %s\n' "worker" "worker" "$(service_state worker)" ""
-    printf '%-18s %-22s %-14s %s\n' "web" "web" "$(service_state web)" "$WEB_URL_DEFAULT"
+    printf '%-18s %-22s %-14s %s\n' "web" "web" "$(service_state web)" "$(web_url)"
     printf '%-18s %-22s %-14s %s\n' "grafana" "grafana" "$(service_state grafana)" "$GRAFANA_URL_DEFAULT"
     printf '%-18s %-22s %-14s %s\n' "local-ai" "ollama" "$(service_state ollama)" "optional"
     printf '%-18s %-22s %-14s %s\n' "agents" "agents" "$(service_state agents)" "optional"
@@ -1069,6 +1122,8 @@ cmd_status() {
         cmd_status_json
     else
         cmd_status_human
+        echo
+        print_web_address
     fi
 }
 
@@ -1127,17 +1182,25 @@ cmd_doctor_human() {
         else
             log_warn "API key not set - anyone on your network can read and write your health data. Run '${CLI} pair --new-key'."
         fi
-        local web_bind
-        web_bind="$(read_env_value WEB_BIND)"
-        if [ -n "$(read_env_value WEB_PASSWORD)" ]; then
+        local sign_in="none"
+        local public_address
+        if [ "$docker_daemon" = "1" ] && service_is_running web; then
+            sign_in="$(web_sign_in_state)"
+        fi
+        if [ "$sign_in" = "password" ] || { [ "$sign_in" != "off" ] && [ -n "$(compose_env_value WEB_PASSWORD)" ]; }; then
             log_ok "web sign-in on"
             if [ -z "$(read_env_value API_KEY)" ]; then
                 log_warn "The web dashboard has a password but the API (port 8000) has no key, so the same data is readable there. Run '${CLI} pair --new-key'."
             fi
-        elif bind_is_loopback "${web_bind:-127.0.0.1}"; then
+        elif ! web_is_open; then
             log_info "web sign-in off (dashboard only reachable from this machine)"
         else
-            log_warn "Web dashboard listens on ${web_bind} with no password - anyone who can reach it sees your data. Set WEB_PASSWORD in .env and run '${CLI} up'."
+            log_warn "Web dashboard listens on $(web_bind) with no password - anyone who can reach it sees your data. Close it with '${CLI} lan off'; '${CLI} lan on' opens it again with a password."
+        fi
+        public_address="$(public_address_for "$(web_bind)")"
+        if [ -n "$public_address" ]; then
+            explain_public_address "$public_address"
+            log_warn "The dashboard is open there now. Close it with '${CLI} lan off'."
         fi
     fi
 
@@ -1173,10 +1236,10 @@ cmd_doctor_human() {
             log_error "API /ready"
             failures=$((failures + 1))
         fi
-        if endpoint_ok "${WEB_URL_DEFAULT}/"; then
-            log_ok "Observatory web ${WEB_URL_DEFAULT}"
+        if endpoint_ok "$(web_local_url)/"; then
+            log_ok "Observatory web $(web_url)"
         else
-            log_error "Observatory web ${WEB_URL_DEFAULT}"
+            log_error "Observatory web $(web_url)"
             failures=$((failures + 1))
         fi
         if endpoint_ok "${GRAFANA_URL_DEFAULT}/"; then
@@ -1237,7 +1300,7 @@ cmd_doctor_json() {
     [ -n "$(read_env_value API_KEY)" ] && api_key_set=1
     [ -f "$CONFIG_FILE" ] && config_file=1
     endpoint_ok "${API_URL_DEFAULT}/ready" && api_ready=1
-    endpoint_ok "${WEB_URL_DEFAULT}/" && web_ready=1
+    endpoint_ok "$(web_local_url)/" && web_ready=1
     endpoint_ok "${GRAFANA_URL_DEFAULT}/" && grafana_ready=1
 
     service_is_running db || required_ok=0
@@ -1380,13 +1443,6 @@ cmd_up() {
     fi
 }
 
-bind_is_loopback() {
-    case "$1" in
-        127.*|localhost|::1|"[::1]") return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
 print_mosquitto_login() {
     local user
     local password
@@ -1399,6 +1455,72 @@ print_mosquitto_login() {
     else
         log_warn "Bundled MQTT broker allows anonymous access: anyone who can reach port 1883 can read your health topics. Set MOSQUITTO_USERNAME and MOSQUITTO_PASSWORD in .env, then rerun."
     fi
+}
+
+cmd_lan() {
+    local action="${1:-status}"
+    local listens
+    case "$action" in
+        -h|--help|help)
+            print_lan_usage
+            return 0
+            ;;
+        on|off|status) ;;
+        *)
+            log_error "Unknown lan command: ${action}"
+            print_lan_usage
+            exit 2
+            ;;
+    esac
+    if [ ! -f "$ENV_FILE" ]; then
+        log_error "$ENV_FILE missing - run '${CLI} setup basic' first."
+        exit 1
+    fi
+
+    case "$action" in
+        on)
+            require_docker
+            open_dashboard || exit 1
+            if [ -z "$(compose_env_value API_KEY)" ]; then
+                log_warn "The API (port 8000) has no key, so the same data is readable there without a password. Run '${CLI} pair --new-key'."
+            fi
+            echo "  '${CLI} pair' shows the sign-in password."
+            print_open_dashboard_notes
+            ;;
+        off)
+            web_is_open && ensure_env_value WEB_BIND 127.0.0.1
+            if ! docker_available; then
+                log_warn "Docker does not answer. The dashboard stays on this machine from the next '${CLI} up' on."
+            elif running_services | grep -qx web; then
+                apply_web_bind || log_warn "The dashboard does not answer yet. Look at '${CLI} logs web'."
+                listens="$(web_listens_on)"
+                if [ -n "$listens" ] && ! bind_is_loopback "$listens"; then
+                    log_error "The dashboard still listens on ${listens}. Something other than .env sets this, for example a docker-compose.override.yml."
+                    exit 1
+                fi
+                log_ok "Only this machine can open the dashboard now: $(web_url)"
+            else
+                log_ok "The dashboard will open only on this machine: $(web_url)"
+            fi
+            ;;
+        status)
+            if web_is_open; then
+                echo "Other devices on your network can open the dashboard: $(web_url)"
+                echo "Close it: ${CLI} lan off"
+            else
+                echo "The dashboard only opens on this machine: $(web_url)"
+                echo "Open it to your home network: ${CLI} lan on"
+            fi
+            docker_available || return 0
+            listens="$(web_listens_on)"
+            [ -n "$listens" ] || return 0
+            if web_is_open && bind_is_loopback "$listens"; then
+                log_warn "The running dashboard still listens on ${listens} only. '${CLI} up' applies .env."
+            elif ! web_is_open && ! bind_is_loopback "$listens"; then
+                log_warn "The running dashboard still listens on ${listens}. '${CLI} up' applies .env."
+            fi
+            ;;
+    esac
 }
 
 cmd_pair() {
@@ -1465,6 +1587,7 @@ cmd_pair() {
     fi
 
     echo
+    print_web_address
     print_web_password
     print_pairing_block "$server_url" "$(read_env_value API_KEY)"
 }
@@ -2104,10 +2227,6 @@ ORDER BY 1"
 BACKUP_LAUNCHD_LABEL="com.healthsave.observatory.backup"
 # Services that hold database connections; a restore stops the running ones.
 DB_CLIENT_SERVICES="api worker web grafana homeassistant-mqtt agents"
-
-running_services() {
-    docker compose ps --status running --services 2>/dev/null || true
-}
 
 db_query() {
     # db_query <database> <sql> - one unaligned value from psql inside the db container.
@@ -3776,11 +3895,21 @@ tui_profile_menu() {
 
 tui_stack_menu() {
     local choice
+    local lan_label
+    local lan_action
     while true; do
+        if web_is_open; then
+            lan_label="Close the dashboard to other devices"
+            lan_action="off"
+        else
+            lan_label="Open the dashboard to your home network"
+            lan_action="on"
+        fi
         tui_select "Stack Control" \
             "Start default stack" \
             "Start with optional layers" \
             "Show status" \
+            "$lan_label" \
             "Stop stack" \
             "Back"
         choice="$TUI_CHOICE"
@@ -3788,7 +3917,8 @@ tui_stack_menu() {
             0) tui_run cmd_up ;;
             1) tui_profile_menu ;;
             2) tui_run cmd_status 0 ;;
-            3) tui_run cmd_down ;;
+            3) tui_run cmd_lan "$lan_action" ;;
+            4) tui_run cmd_down ;;
             *) return 0 ;;
         esac
     done
@@ -3956,6 +4086,13 @@ case "$cmd" in
             exit 2
         fi
         cmd_pair "$@"
+        ;;
+    lan)
+        if [ "$json_mode" = "1" ]; then
+            log_error "--json is not supported for lan."
+            exit 2
+        fi
+        cmd_lan "$@"
         ;;
     update)
         if [ "$json_mode" = "1" ]; then

@@ -177,12 +177,254 @@ detect_lan_ip() {
             if command -v hostname >/dev/null 2>&1; then
                 ip="${ip:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
             fi
+            if [ -z "$ip" ]; then
+                ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr)/ { sub("/.*", "", $4); print $4; exit }' || true)"
+            fi
             ;;
     esac
     if [ -z "$ip" ]; then
         ip="your-host-ip"
     fi
     printf '%s' "$ip"
+}
+
+# ------------------------------------------ dashboard from other devices
+# The dashboard shows a health record, so it answers only on this machine until
+# the person opens it, and never on a machine whose own address is public.
+compose_env_value() {
+    # compose_env_value <KEY> - from .env as Compose reads it: the last line wins,
+    # quotes and comments are gone.
+    [ -f "$ENV_FILE" ] || return 0
+    sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed 's/[[:space:]]#.*$//' | tr -d "\"' \t\r\n"
+}
+
+bind_is_loopback() {
+    case "$1" in
+        127.*|localhost|::1|"[::1]") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+bind_is_wildcard() {
+    case "$1" in
+        0.0.0.0|::|"[::]"|"*") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+web_bind() {
+    local bind
+    bind="$(compose_env_value WEB_BIND)"
+    printf '%s' "${bind:-127.0.0.1}"
+}
+
+web_is_open() {
+    ! bind_is_loopback "$(web_bind)"
+}
+
+web_url_at() {
+    case "$1" in
+        \[*) printf 'http://%s:4173' "$1" ;;
+        *:*) printf 'http://[%s]:4173' "$1" ;;
+        *) printf 'http://%s:4173' "$1" ;;
+    esac
+}
+
+web_url() {
+    # The dashboard address to show: one that works from other devices once it is open.
+    local bind
+    bind="$(web_bind)"
+    if bind_is_loopback "$bind"; then
+        printf '%s' "$WEB_URL_DEFAULT"
+    elif bind_is_wildcard "$bind"; then
+        web_url_at "$(detect_lan_ip)"
+    else
+        web_url_at "$bind"
+    fi
+}
+
+web_local_url() {
+    # Where this machine itself reaches the dashboard.
+    local bind
+    bind="$(web_bind)"
+    if bind_is_loopback "$bind" || bind_is_wildcard "$bind"; then
+        printf '%s' "$WEB_URL_DEFAULT"
+    else
+        web_url_at "$bind"
+    fi
+}
+
+own_ipv4_addresses() {
+    {
+        case "$(uname -s)" in
+            Darwin) { ifconfig 2>/dev/null || /sbin/ifconfig 2>/dev/null; } | awk '$1 == "inet" { print $2 }' ;;
+            *)
+                hostname -I 2>/dev/null | tr ' ' '\n'
+                ip -4 -o addr show 2>/dev/null | awk '{ sub("/.*", "", $4); print $4 }'
+                ;;
+        esac
+        detect_lan_ip
+        echo
+    } | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u || true
+}
+
+ipv4_is_private() {
+    # Home, link-local, carrier or Tailscale (100.64/10) and test ranges.
+    case "$1" in
+        0.*|10.*|127.*|169.254.*|192.168.*|198.1[89].*) return 0 ;;
+        172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+        100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+public_address_for() {
+    # public_address_for <bind> - the public address the dashboard would answer on, or nothing.
+    local addresses="$1"
+    local address
+    bind_is_loopback "$1" && return 0
+    bind_is_wildcard "$1" && addresses="$(own_ipv4_addresses)"
+    for address in $addresses; do
+        case "$address" in *:*) continue ;; esac
+        if ! ipv4_is_private "$address"; then
+            printf '%s' "$address"
+            return 0
+        fi
+    done
+}
+
+explain_public_address() {
+    log_warn "This machine has the public address $1. Sign-in goes over plain HTTP, so an open dashboard would show your password and your health data to the internet."
+    cat >&2 <<'EOF'
+       Reach it from your own devices another way:
+         Tailscale:                    docs/operations/remote-access.md
+         your own domain with HTTPS:   docs/operations/reverse-proxy.md
+EOF
+}
+
+running_services() {
+    docker compose ps --status running --services 2>/dev/null || true
+}
+
+web_sign_in_state() {
+    # What Settings -> Web sign-in holds: password, off, none (WEB_PASSWORD in .env
+    # decides), or unknown when the running dashboard cannot be asked.
+    local said
+    # shellcheck disable=SC2016
+    said="$(run_with_timeout 15 docker compose exec -T web sh -c \
+        'f="${WEB_AUTH_FILE:-/app/data/web-auth.json}"; if [ -e "$f" ]; then grep -Eo "\"mode\": *\"[a-z]+\"" "$f"; else echo none; fi' \
+        </dev/null 2>/dev/null | tr -d ' ' || true)"
+    case "$said" in
+        *'"mode":"password"'*) printf 'password' ;;
+        *'"mode":"off"'*) printf 'off' ;;
+        none) printf 'none' ;;
+        *) printf 'unknown' ;;
+    esac
+}
+
+web_listens_on() {
+    # The address Docker really publishes the running dashboard on, or nothing.
+    local published
+    published="$(docker compose port web 4173 2>/dev/null | head -n 1 || true)"
+    printf '%s' "${published%:*}"
+}
+
+apply_web_bind() {
+    # Restarts only the dashboard, with the address from .env, and waits until it answers.
+    local attempt=0
+    COMPOSE_PROGRESS=quiet docker compose up -d --no-deps web || return 1
+    while [ "$attempt" -lt 30 ]; do
+        curl -fsS --connect-timeout 1 --max-time 3 "$(web_local_url)/" >/dev/null 2>&1 && return 0
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    return 1
+}
+
+open_dashboard() {
+    # Opens the dashboard to the home network, or says why not and returns 1.
+    local before bind public
+    before="$(web_bind)"
+    bind="$before"
+    bind_is_loopback "$bind" && bind="0.0.0.0"
+
+    if bind_is_wildcard "$bind" && [ -z "$(own_ipv4_addresses)" ]; then
+        log_error "Could not read this machine's network addresses, so the dashboard stays on this machine: it must not open on a public address."
+        return 1
+    fi
+    public="$(public_address_for "$bind")"
+    if [ -n "$public" ]; then
+        explain_public_address "$public"
+        return 1
+    fi
+    if ! running_services | grep -qx web; then
+        log_error "The dashboard is not running, so its sign-in cannot be checked. Start it with '${CLI} up', then run '${CLI} lan on'."
+        return 1
+    fi
+
+    local new_password=""
+    case "$(web_sign_in_state)" in
+        password) ;;
+        none)
+            if [ -z "$(compose_env_value WEB_PASSWORD)" ]; then
+                new_password="$(rand_hex)"
+                ensure_env_value WEB_PASSWORD "$new_password"
+                [ -n "$(compose_env_value WEB_SESSION_SECRET)" ] || ensure_env_value WEB_SESSION_SECRET "$(rand_api_key)"
+            fi
+            ;;
+        off)
+            log_error "The dashboard's sign-in is turned off in its Settings, so everyone on your network could read your health data. Set a password in Settings -> Web sign-in, or go back to the one in .env with '${CLI} web-password reset'. Then run '${CLI} lan on'."
+            return 1
+            ;;
+        *)
+            log_error "Could not read whether the dashboard asks for a password, so it stays on this machine. Look at '${CLI} logs web'."
+            return 1
+            ;;
+    esac
+
+    [ "$bind" = "$before" ] || ensure_env_value WEB_BIND "$bind"
+    if ! apply_web_bind || bind_is_loopback "$(web_listens_on)"; then
+        ensure_env_value WEB_BIND "$before"
+        apply_web_bind || true
+        log_error "The dashboard did not come up on ${bind}, so it is back to ${before}. Look at '${CLI} logs web'."
+        return 1
+    fi
+    log_ok "The dashboard is open to your home network: $(web_url)"
+    if [ -n "$new_password" ]; then
+        echo "  Sign in with this new password: ${new_password}"
+    fi
+    return 0
+}
+
+print_open_dashboard_notes() {
+    echo "  The dashboard uses plain HTTP: fine at home, but never forward port 4173 on your router."
+    if [ "$(docker_host_kind)" = "linux" ]; then
+        echo "  Docker opens the port past a firewall such as ufw. '${CLI} lan off' closes it."
+    else
+        echo "  '${CLI} lan off' closes it again."
+    fi
+}
+
+print_web_address() {
+    echo "  Observatory web: $(web_url)$(closed_dashboard_hint)"
+}
+
+closed_dashboard_hint() {
+    # What follows a localhost address: how to reach the dashboard from another device.
+    web_is_open && return 0
+    if [ -n "$(public_address_for 0.0.0.0)" ]; then
+        printf ' (only on this machine; from elsewhere: docs/operations/remote-access.md)'
+    else
+        printf " (only on this machine; for your other devices at home run '%s lan on')" "$CLI"
+    fi
+}
+
+ask_open_dashboard() {
+    # Asks during setup; true when the person wants the dashboard on the home network.
+    [ -t 0 ] || return 1
+    web_is_open && return 1
+    [ -z "$(public_address_for 0.0.0.0)" ] || return 1
+    prompt_yes_no "Open the dashboard to other devices on your home network? It asks for a password" "y/N"
 }
 
 # ---------------------------------------------------------------- hardware
@@ -500,8 +742,8 @@ GRAFANA_PASSWORD=${grafana_password}
 GRAFANA_BIND=127.0.0.1
 
 # The Observatory web dashboard (your friendly default surface) also exposes
-# PHI; it binds to 127.0.0.1 (loopback) by default. Set WEB_BIND=0.0.0.0 to open
-# it to other devices on your LAN.
+# PHI; it binds to 127.0.0.1 (loopback) by default. './healthsave lan on' opens
+# it to other devices on your LAN, 'lan off' closes it.
 WEB_BIND=127.0.0.1
 # Password for signing in to the web dashboard (show it again with
 # 'healthsave pair'). Empty = no sign-in, only safe while WEB_BIND=127.0.0.1.
@@ -745,11 +987,16 @@ wait_for_grafana_ready() {
 }
 
 wait_for_services_ready() {
+    # wait_for_services_ready [open] - with 1 the dashboard opens to the home
+    # network as soon as the API answers, a minute before Grafana does.
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
         log_ok "API ready."
     else
         log_warn "API did not become ready within 120 seconds. Run '${CLI} logs api' if doctor fails."
+    fi
+    if [ "${1:-0}" = "1" ]; then
+        open_dashboard || log_warn "The dashboard stays closed to other devices."
     fi
     log_info "Waiting for Grafana on ${GRAFANA_URL_DEFAULT} (its first start takes about a minute)..."
     if wait_for_grafana_ready; then
@@ -880,10 +1127,15 @@ cmd_setup() {
         set_config_daily_briefing_enabled false
     fi
 
+    local open_web=0
+    if ask_open_dashboard; then
+        open_web=1
+    fi
+
     # --- bring the stack up --------------------------------------------
     log_info "Starting Docker services (this may take a few minutes on first run)..."
     start_compose_services "$enable_ollama"
-    wait_for_services_ready
+    wait_for_services_ready "$open_web"
 
     # --- pull the Ollama model, if opted in ----------------------------
     if [ "$enable_ollama" -eq 1 ]; then
@@ -913,10 +1165,14 @@ cmd_setup() {
 
     echo
     log_ok "HealthSave Observatory is up."
-    echo "  ▸ Observatory:  ${WEB_URL_DEFAULT}   ← open this — your dashboard"
+    echo "  ▸ Observatory:  $(web_url)   ← your dashboard$(closed_dashboard_hint)"
     echo "  API:            ${API_URL_DEFAULT}   (health: /ready)"
     echo "  Grafana:        ${GRAFANA_URL_DEFAULT}  (optional power-user view — user: ${grafana_user}, pass: ${grafana_pw})"
+    if web_is_open; then
+        print_open_dashboard_notes
+    fi
     echo
+    print_web_password
     print_pairing_block "$(default_server_url)" "$(read_env_value API_KEY)"
     echo
     log_info "Next step: ${CLI} doctor - checks that every service is healthy."
@@ -953,7 +1209,7 @@ cmd_doctor() {
     check_endpoint "API /ready"  "${API_URL_DEFAULT}/ready"  || failures=$((failures + 1))
 
     # --- Observatory web (the primary surface) --------------------------
-    check_endpoint "Observatory web" "${WEB_URL_DEFAULT}/" || failures=$((failures + 1))
+    check_endpoint "Observatory web" "$(web_local_url)/" || failures=$((failures + 1))
 
     # --- Ollama (only if enabled) --------------------------------------
     if [ -f "$COMPOSE_OVERRIDE" ]; then
