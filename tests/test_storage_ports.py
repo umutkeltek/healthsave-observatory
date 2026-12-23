@@ -751,6 +751,7 @@ def test_analysis_module_exposes_expected_async_helpers() -> None:
         # anomaly observation fetches
         "fetch_hr_observations",
         "fetch_hrv_observations",
+        "fetch_resting_hr_observations",
         "fetch_workouts",
         # trend daily-value fetches
         "fetch_heart_rate_daily_from_hourly",

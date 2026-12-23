@@ -66,7 +66,11 @@ def _apple_rhr(owner, day: int, bpm: float):
 @pytest.mark.asyncio
 async def test_apple_watch_and_whoop_resting_heart_rate_are_never_averaged() -> None:
     from sqlalchemy.ext.asyncio import AsyncSession
-    from storage.timescale.analysis import fetch_metric_daily_series, summarize_metric_window
+    from storage.timescale.analysis import (
+        fetch_metric_daily_series,
+        fetch_resting_hr_observations,
+        summarize_metric_window,
+    )
     from storage.timescale.observations import CanonicalObservationRepository
 
     from plugins.sources.whoop.normalize import recovery_observation
@@ -98,6 +102,7 @@ async def test_apple_watch_and_whoop_resting_heart_rate_are_never_averaged() -> 
             daily = await fetch_metric_daily_series(
                 session, "vital.resting_heart_rate", start, end, owner_id=owner
             )
+            checked = await fetch_resting_hr_observations(session, start, end, owner_id=owner)
             await session.rollback()
     finally:
         await engine.dispose()
@@ -105,3 +110,4 @@ async def test_apple_watch_and_whoop_resting_heart_rate_are_never_averaged() -> 
     # One device, the one with more readings: never 55, never a mixed count.
     assert window == {"avg": 60.0, "min": 60.0, "max": 60.0, "count": 6}
     assert [row.value for row in daily] == [60.0] * 6
+    assert [value for _, value in checked] == [60.0] * 6

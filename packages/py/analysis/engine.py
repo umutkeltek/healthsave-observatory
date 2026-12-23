@@ -100,6 +100,12 @@ class _TimescaleAnomalyDataSource:
         async with self._session_factory() as session:
             return await _sql().fetch_hrv_observations(session, start, end)
 
+    async def fetch_resting_hr_observations(
+        self, start: datetime, end: datetime
+    ) -> list[tuple[datetime, float]]:
+        async with self._session_factory() as session:
+            return await _sql().fetch_resting_hr_observations(session, start, end)
+
     async def fetch_workouts(self, start: datetime, end: datetime) -> list[dict[str, datetime]]:
         async with self._session_factory() as session:
             return await _sql().fetch_workouts(session, start, end)

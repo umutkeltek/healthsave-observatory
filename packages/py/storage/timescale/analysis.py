@@ -546,6 +546,62 @@ async def fetch_hrv_observations(
     return [(row.time, float(row.value)) for row in rows if row.value is not None]
 
 
+async def fetch_resting_hr_observations(
+    session,
+    start: datetime,
+    end: datetime,
+    *,
+    owner_id: UUID = DEFAULT_OWNER_ID,
+    workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+) -> list[tuple[datetime, float]]:
+    """Return ``(time, bpm)`` pairs of the resting heart rate a device reports, about one a day.
+
+    One device only, the one with the most values in the last 60 days: a watch
+    and a ring disagree by several beats, which would read as an unusual day.
+    """
+    metric_id = "vital.resting_heart_rate"
+    result = await session.execute(
+        text(
+            """
+            WITH readings AS (
+                SELECT interval_start, numeric_value, stream_id
+                FROM canonical_observations
+                WHERE owner_id = CAST(:owner_id AS UUID)
+                  AND workspace_id = CAST(:workspace_id AS UUID)
+                  AND metric_id = :metric_id
+                  AND numeric_value IS NOT NULL
+                  AND status = 'active'
+                  AND aggregation_scope = :aggregation_scope
+            ), device AS (
+                SELECT stream_id
+                FROM readings
+                GROUP BY stream_id
+                ORDER BY count(*) FILTER (
+                             WHERE interval_start >= now() - interval '60 days'
+                         ) DESC,
+                         max(interval_start) DESC,
+                         stream_id
+                LIMIT 1
+            )
+            SELECT readings.interval_start AS time, readings.numeric_value::float AS value
+            FROM readings
+            JOIN device ON readings.stream_id IS NOT DISTINCT FROM device.stream_id
+            WHERE readings.interval_start >= :start AND readings.interval_start < :end
+            ORDER BY readings.interval_start ASC
+            """
+        ),
+        {
+            "start": start,
+            "end": end,
+            "owner_id": str(owner_id),
+            "workspace_id": str(workspace_id),
+            "metric_id": metric_id,
+            "aggregation_scope": str(preferred_read_scope(metric_id)),
+        },
+    )
+    return [(row.time, float(row.value)) for row in _fetchall(result)]
+
+
 async def fetch_workouts(
     session,
     start: datetime,

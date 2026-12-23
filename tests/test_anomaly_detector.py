@@ -47,9 +47,10 @@ def _workouts(rows):
 
 
 class _AnomalyDataSource:
-    def __init__(self, *, hr=None, hrv=None, workouts=None):
+    def __init__(self, *, hr=None, hrv=None, workouts=None, resting=None):
         self._hr_batches = list(hr or [])
         self._hrv_batches = list(hrv or [])
+        self._resting = list(resting or [])
         self._workout_batches = list(workouts or [])
         self.hr_calls: list[tuple[datetime, datetime]] = []
         self.hrv_calls: list[tuple[datetime, datetime]] = []
@@ -64,6 +65,9 @@ class _AnomalyDataSource:
         self.hrv_calls.append((start, end))
         rows = self._hrv_batches.pop(0) if self._hrv_batches else []
         return _observations(rows)
+
+    async def fetch_resting_hr_observations(self, start, end):
+        return [(at, value) for at, value in self._resting if start <= at < end]
 
     async def fetch_workouts(self, start, end):
         self.workout_calls.append((start, end))
@@ -91,6 +95,9 @@ async def test_detect_uses_injected_data_source_without_session():
             return [(obs_time, 120.0)] if len(self.hr_calls) == 1 else baseline
 
         async def fetch_hrv_observations(self, start, end):
+            return []
+
+        async def fetch_resting_hr_observations(self, start, end):
             return []
 
         async def fetch_workouts(self, start, end):
@@ -369,3 +376,65 @@ async def test_detect_returns_empty_when_no_observations_or_baseline():
     detector = AnomalyDetector(source, _config("normal"))
     anomalies = await detector.detect(lookback_days=1)
     assert anomalies == []
+
+
+# ──────────────────────────────────────────────────────────────
+#  Resting heart rate: one value a day, same rule as the others
+# ──────────────────────────────────────────────────────────────
+
+
+def _resting(last_day: datetime, latest: float, *, days: int = 30):
+    """``days`` ordinary nights of 56 to 60 bpm, then ``latest`` on ``last_day``."""
+    usual = [
+        (last_day - timedelta(days=back), 58.0 + (back % 3 - 1) * 2.0)
+        for back in range(days, 0, -1)
+    ]
+    return [*usual, (last_day, latest)]
+
+
+@pytest.mark.asyncio
+async def test_resting_heart_rate_far_above_the_usual_is_flagged():
+    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
+    today = now.replace(hour=0, minute=3)
+    source = _AnomalyDataSource(resting=_resting(today, 75.0))
+
+    anomalies = await AnomalyDetector(source, _config()).detect(end_at=now)
+
+    assert [(a.metric, a.direction, a.severity) for a in anomalies] == [
+        ("resting_heart_rate", "up", "alert")
+    ]
+    assert anomalies[0].context["value"] == 75.0
+    assert anomalies[0].context["baseline_mean"] == pytest.approx(58.0)
+
+
+@pytest.mark.asyncio
+async def test_resting_heart_rate_inside_the_usual_range_stays_quiet():
+    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
+    source = _AnomalyDataSource(resting=_resting(now.replace(hour=0), 60.0))
+
+    assert await AnomalyDetector(source, _config()).detect(end_at=now) == []
+
+
+@pytest.mark.asyncio
+async def test_resting_heart_rate_waits_for_fourteen_earlier_days():
+    now = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
+    today = now.replace(hour=0)
+
+    async def flagged(days: int) -> int:
+        source = _AnomalyDataSource(resting=_resting(today, 75.0, days=days))
+        return len(await AnomalyDetector(source, _config()).detect(end_at=now))
+
+    assert await flagged(13) == 0
+    assert await flagged(14) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_running_check_still_sees_yesterdays_resting_heart_rate():
+    """Its time is the start of its day, so a phone that sends the next morning
+    delivers it more than 24 hours after that time."""
+    yesterday = datetime.now(tz=UTC) - timedelta(hours=33)
+    source = _AnomalyDataSource(resting=_resting(yesterday, 75.0))
+
+    anomalies = await AnomalyDetector(source, _config()).detect()
+
+    assert [a.detected_at for a in anomalies] == [yesterday]
