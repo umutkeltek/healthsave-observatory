@@ -11,13 +11,17 @@ line of defense between the LLM and the user:
   * :func:`inject_disclaimer` - idempotent helper that appends the
     disclaimer only when the LLM has not already produced one.
   * :func:`scrub_narrative` - removes sentences that diagnose, name a
-    condition, mention medication or set diet targets, rounds long
-    decimals, and drops the minus sign a fall word already says
+    condition, mention medication or set diet targets, and sentences that
+    call a higher heart rate or a lower HRV a sign of better recovery or
+    fitness (:mod:`analysis.llm.heart_direction`); rounds long decimals, and
+    drops the minus sign a fall word already says
     (:func:`drop_doubled_minus`), before the disclaimer is added.
 """
 
 import re
 from dataclasses import dataclass
+
+from .heart_direction import HeartDirection
 
 CRITICAL_THRESHOLDS: dict[str, float] = {
     # These OVERRIDE normal analysis. Direct alert, no LLM narration.
@@ -186,11 +190,17 @@ def scrub_narrative(text: str, *, allow_doctor: bool = False) -> ScrubResult:
     """
     removed: list[str] = []
     kept_lines: list[str] = []
+    heart = HeartDirection()
     for line in text.splitlines():
         sentences = _SENTENCE_END.split(line)
         kept = []
         for sentence in sentences:
-            if _FORBIDDEN.search(sentence) or (not allow_doctor and _DOCTOR.search(sentence)):
+            wrong_way_round = heart.wrong_way_round(sentence)
+            if (
+                wrong_way_round
+                or _FORBIDDEN.search(sentence)
+                or (not allow_doctor and _DOCTOR.search(sentence))
+            ):
                 if sentence.strip():
                     removed.append(sentence.strip())
             else:
