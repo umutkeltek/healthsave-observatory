@@ -51,7 +51,7 @@ def side_change(test: HabitTest, *, today: date, include_numbers: bool) -> Messa
     title = "Your habit test"
     if not include_numbers:
         return Message(title, ("Your test changes sides today.",))
-    until = f", until {near_day(test.side_until, today)}" if test.side_until else ""
+    until = f", until {_last_day(test.side_until, today)}" if test.side_until else ""
     return Message(title, (f"From today: {_side(test)}{until}.",))
 
 
@@ -59,6 +59,10 @@ def _side(test: HabitTest) -> str:
     """Today's side in the person's words for it. "Without no coffee" is not one."""
     label = getattr(test, "label_today", None)
     return f"“{one_line(label)}”" if label else f"{test.side_today} {one_line(test.habit)}"
+
+
+def _last_day(day: date, today: date) -> str:
+    return "tonight" if day == today else near_day(day, today)
 
 
 def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> str | None:
@@ -71,7 +75,7 @@ def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> 
         return _answer(test, include_numbers=include_numbers)
     if test.side_today is None:
         return None
-    until = near_day(test.side_until, today) if test.side_until else None
+    until = _last_day(test.side_until, today) if test.side_until else None
     if include_numbers:
         side = f"Your test: {_side(test)}"
         return f"{side} until {until}." if until else f"{side}."

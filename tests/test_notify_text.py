@@ -385,3 +385,11 @@ def test_a_side_is_told_in_the_persons_own_words_for_it() -> None:
 def test_an_answer_says_only_once_that_the_test_is_over(answer: str, line: str) -> None:
     done = Habit(uuid4(), side_today=None, finished_on=SUNDAY, answer=answer)
     assert week_line(done, today=SUNDAY, include_numbers=False) == line
+
+
+def test_a_part_that_ends_today_says_tonight_not_the_name_of_today() -> None:
+    last = Habit(uuid4(), side_until=SUNDAY)
+    named = week_line(last, today=SUNDAY, include_numbers=True)
+    plain = week_line(last, today=SUNDAY, include_numbers=False)
+    assert named == "Your test: without late coffee until tonight."
+    assert plain == "Your test is running. This part lasts until tonight."
