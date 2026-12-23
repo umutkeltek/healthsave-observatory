@@ -849,6 +849,10 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/experiments/{experiment_id}` | GET | key | one experiment |
 | `/api/v2/experiments/{experiment_id}/analyze` | POST | key | analyze an experiment's result |
 | `/api/v2/experiments/{experiment_id}/abandon` | POST | key | abandon an experiment |
+| `/api/v2/habit-tests` | GET, POST | key | list / start a fair test of one habit in your own words |
+| `/api/v2/habit-tests/choices` | GET | key | results a habit test can measure |
+| `/api/v2/habit-tests/{experiment_id}/stop` | POST | key | stop a habit test (it gives no answer) |
+| `/api/v2/habit-tests/{experiment_id}/missed-days/{day}` | PUT, DELETE | key | mark a day as not managed / take the mark back |
 | `/api/v2/agents/proposals` | GET | key | pending agent action proposals |
 | `/api/v2/agents/proposals/{proposal_id}/decide` | POST | key | approve / reject a proposal |
 | `/api/v2/readiness` | GET | key | readiness / recovery summary |

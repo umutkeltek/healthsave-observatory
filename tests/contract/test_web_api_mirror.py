@@ -58,6 +58,8 @@ TYPE_TO_MODULES: dict[str, list[str]] = {
     "Candidates": ["server.api.v2_experiments"],
     "ExperimentList": ["server.api.v2_experiments"],
     "Experiment": ["server.api.v2_experiments"],
+    "HabitTest": ["server.api.v2_habit_tests"],
+    "HabitTestChoices": ["server.api.v2_habit_tests"],
     "Privacy": ["server.api.v2_privacy"],
     "IntelligenceView": ["server.api.v2_intelligence"],
     "DetectLocalResult": ["server.api.v2_intelligence"],
