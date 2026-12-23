@@ -66,7 +66,7 @@ def _no_docker_path(tmp_path: Path, bin_dir: Path) -> str:
     for folder in ("/bin", "/usr/bin"):
         for tool in Path(folder).iterdir():
             link = tools / tool.name
-            if not tool.name.startswith("docker") and not link.exists():
+            if not tool.name.startswith("docker") and not link.is_symlink():
                 link.symlink_to(tool)
     return f"{bin_dir}{os.pathsep}{tools}"
 
