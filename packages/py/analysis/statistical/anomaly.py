@@ -39,12 +39,14 @@ from typing import TYPE_CHECKING
 from ..types import Anomaly, DataSummary, Sensitivity, Severity
 from .baselines import compute_baseline
 from .gates import check_sufficiency
+from .metric_days import AnalyticalTimeReader, unsaved_analytical_time
 
 log = logging.getLogger("healthsave.analysis")
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from typing import Protocol
+    from zoneinfo import ZoneInfo
 
     ObservationFetcher = Callable[[datetime, datetime], Awaitable[list[tuple[datetime, float]]]]
 
@@ -102,7 +104,13 @@ def _severity_for(z: float, threshold: float) -> Severity | None:
 class AnomalyDetector:
     """Detect statistically significant deviations from personal baseline."""
 
-    def __init__(self, data_source: AnomalyDataSource, config) -> None:
+    def __init__(
+        self,
+        data_source: AnomalyDataSource,
+        config,
+        *,
+        analytical_time: AnalyticalTimeReader = unsaved_analytical_time,
+    ) -> None:
         """Store collaborators.
 
         ``config`` is the full :class:`~analysis.config.AnalysisConfig`.
@@ -112,6 +120,7 @@ class AnomalyDetector:
         """
         self.data_source = data_source
         self.config = config
+        self._analytical_time = analytical_time
 
     @property
     def _threshold(self) -> float:
@@ -129,15 +138,18 @@ class AnomalyDetector:
 
         By default the window ends at ``now`` so ad-hoc checks can catch
         fresh post-sync data. Callers that need a completed calendar day
-        (daily briefing) pass ``end_at`` set to midnight UTC. Baseline is
+        (daily briefing) pass ``end_at`` set to the start of today. Baseline is
         the ``baseline_days`` immediately preceding the lookback window.
         An empty list is the correct result when there is no data, not
         an error - the engine differentiates "nothing detected" from
         "detector crashed" via exception propagation.
         """
         end = end_at or datetime.now(tz=UTC)
-        start = end - timedelta(days=lookback_days)
-        baseline_start = start - timedelta(days=self._baseline_days)
+        zone = (await self._analytical_time()).zone
+        # On the local clock, so the day of a clock change is 23 or 25 hours.
+        local_start = end.astimezone(zone) - timedelta(days=lookback_days)
+        start = local_start.astimezone(UTC)
+        baseline_start = (local_start - timedelta(days=self._baseline_days)).astimezone(UTC)
         threshold = self._threshold
 
         hr = await self._zscore_anomalies(
@@ -147,6 +159,7 @@ class AnomalyDetector:
             window_end=end,
             baseline_start=baseline_start,
             threshold=threshold,
+            zone=zone,
         )
         hrv = await self._zscore_anomalies(
             metric="hrv",
@@ -155,11 +168,12 @@ class AnomalyDetector:
             window_end=end,
             baseline_start=baseline_start,
             threshold=threshold,
+            zone=zone,
         )
         raw = hr + hrv
         if not raw:
             return []
-        return await self._filter_context(raw)
+        return await self._filter_context(raw, zone)
 
     async def _zscore_anomalies(
         self,
@@ -170,6 +184,7 @@ class AnomalyDetector:
         window_end: datetime,
         baseline_start: datetime,
         threshold: float,
+        zone: ZoneInfo,
     ) -> list[Anomaly]:
         """Shared z-score loop for a single metric.
 
@@ -182,7 +197,7 @@ class AnomalyDetector:
             return []
 
         baseline_samples = await fetcher(baseline_start, window_start)
-        if not self._has_sufficient_baseline(baseline_samples):
+        if not self._has_sufficient_baseline(baseline_samples, zone):
             return []
 
         baseline = compute_baseline(baseline_samples)
@@ -215,11 +230,11 @@ class AnomalyDetector:
     #  Context filter
     # ──────────────────────────────────────────────────────────────
 
-    async def _filter_context(self, anomalies: list[Anomaly]) -> list[Anomaly]:
+    async def _filter_context(self, anomalies: list[Anomaly], zone: ZoneInfo) -> list[Anomaly]:
         """Drop or downgrade anomalies with an obvious physiological cause.
 
         * HR spike during a logged workout → drop.
-        * HR drop during sleep window (23:00-07:00) → drop.
+        * HR drop during sleep window (23:00-07:00 at home) → drop.
         * HRV drop within 4h of a workout end → downgrade severity.
         """
         times = [a.detected_at for a in anomalies if a.detected_at is not None]
@@ -249,7 +264,7 @@ class AnomalyDetector:
             if (
                 anomaly.metric == "heart_rate"
                 and anomaly.direction == "down"
-                and self._in_sleep_window(detected)
+                and self._in_sleep_window(detected.astimezone(zone))
             ):
                 continue
 
@@ -275,16 +290,18 @@ class AnomalyDetector:
     #  Internals
     # ──────────────────────────────────────────────────────────────
 
-    def _has_sufficient_baseline(self, samples: list[tuple[datetime, float]]) -> bool:
+    def _has_sufficient_baseline(
+        self, samples: list[tuple[datetime, float]], zone: ZoneInfo
+    ) -> bool:
         """Enforce the Phase 2 data-sufficiency gate on the baseline."""
         summary = DataSummary(
             observation_count=len(samples),
-            days_with_data=len({sample_time.date() for sample_time, _ in samples}),
+            days_with_data=len({at.astimezone(zone).date() for at, _ in samples}),
         )
         return check_sufficiency("anomaly_detection", summary).is_sufficient
 
     @staticmethod
     def _in_sleep_window(when: datetime) -> bool:
-        """True when ``when`` falls in the nightly sleep window."""
+        """True when the local clock time ``when`` falls in the nightly sleep window."""
         hour = when.hour
         return hour >= _SLEEP_START_HOUR or hour < _SLEEP_END_HOUR

@@ -7,6 +7,7 @@ from datetime import datetime
 from uuid import UUID
 
 from contracts._base import DEFAULT_OWNER_ID
+from contracts.analytical_time import AnalyticalTime
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -89,3 +90,16 @@ class TimescaleObservatorySettingsRepository:
 
 
 default_repository = TimescaleObservatorySettingsRepository()
+
+
+async def saved_analytical_time(
+    session: AsyncSession,
+    *,
+    owner_id: UUID = DEFAULT_OWNER_ID,
+) -> AnalyticalTime:
+    """The person's own setting, else the primary person's, else the default."""
+    for candidate in dict.fromkeys((owner_id, DEFAULT_OWNER_ID)):
+        settings = await default_repository.get(session, owner_id=candidate)
+        if settings is not None:
+            return AnalyticalTime(settings.time_zone, settings.day_boundary_minutes)
+    return AnalyticalTime()

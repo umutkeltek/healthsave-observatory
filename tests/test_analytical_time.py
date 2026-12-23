@@ -1,14 +1,20 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from contracts.analytical_time import (
     AnalyticalTime,
     analytical_day,
     analytical_day_bounds,
+    analytical_window,
+    day_total_day,
+    day_total_window,
     sleep_day,
 )
+
+ZONES = ("America/Los_Angeles", "Europe/Istanbul", "Asia/Kolkata")
 
 
 def test_boundary_keeps_after_midnight_reading_on_previous_physiological_day() -> None:
@@ -52,3 +58,62 @@ def test_invalid_timezone_boundary_and_naive_timestamp_fail_loudly() -> None:
 
 def test_boundary_label_is_stable_for_ui_and_evidence_metadata() -> None:
     assert AnalyticalTime("UTC", 270).boundary_label == "04:30"
+
+
+@pytest.mark.parametrize("zone", ZONES)
+def test_half_past_midnight_and_half_past_eleven_are_on_the_same_local_day(zone: str) -> None:
+    config = AnalyticalTime(zone, 0)
+    early = datetime(2026, 12, 23, 0, 30, tzinfo=config.zone)
+    late = datetime(2026, 12, 23, 23, 30, tzinfo=config.zone)
+    assert analytical_day(early, config) == date(2026, 12, 23)
+    assert analytical_day(late, config) == date(2026, 12, 23)
+    assert analytical_day(early - timedelta(hours=1), config) == date(2026, 12, 22)
+    assert analytical_day(late + timedelta(hours=1), config) == date(2026, 12, 24)
+
+
+@pytest.mark.parametrize("zone", ZONES)
+def test_a_window_of_days_starts_and_ends_at_local_midnight(zone: str) -> None:
+    config = AnalyticalTime(zone, 0)
+    start, end = analytical_window(date(2026, 12, 1), date(2026, 12, 23), config)
+    assert start == datetime(2026, 12, 1, tzinfo=config.zone)
+    assert end == datetime(2026, 12, 23, tzinfo=config.zone)
+
+
+def test_a_window_over_a_clock_change_keeps_both_ends_at_local_midnight() -> None:
+    config = AnalyticalTime("America/Los_Angeles", 0)
+    spring = analytical_window(date(2026, 3, 8), date(2026, 3, 9), config)
+    autumn = analytical_window(date(2026, 11, 1), date(2026, 11, 2), config)
+    assert spring[1] - spring[0] == timedelta(hours=23)
+    assert autumn[1] - autumn[0] == timedelta(hours=25)
+
+
+@pytest.mark.parametrize("zone", ZONES)
+def test_a_day_total_keeps_the_date_the_phone_gave_it(zone: str) -> None:
+    for boundary in (0, 240):
+        config = AnalyticalTime(zone, boundary)
+        stored = datetime(2026, 12, 23, tzinfo=config.zone).astimezone(UTC)
+        assert day_total_day(stored, config) == date(2026, 12, 23)
+        start, end = day_total_window(date(2026, 12, 23), date(2026, 12, 24), config)
+        assert start <= stored < end
+
+
+def test_a_day_total_from_a_trip_stays_on_its_date() -> None:
+    home = AnalyticalTime("Europe/Istanbul", 0)
+    for away in ("America/Los_Angeles", "Asia/Kolkata", "Asia/Tokyo"):
+        stored = datetime(2026, 12, 23, tzinfo=ZoneInfo(away))
+        assert day_total_day(stored, home) == date(2026, 12, 23)
+
+
+@pytest.mark.parametrize("day", [date(2026, 3, 8), date(2026, 11, 1)])
+def test_a_day_total_on_a_clock_change_day_is_in_exactly_one_window(day: date) -> None:
+    config = AnalyticalTime("America/Los_Angeles", 0)
+    stored = datetime(day.year, day.month, day.day, tzinfo=config.zone).astimezone(UTC)
+    hits = [
+        shift
+        for shift in range(-2, 3)
+        if (first := day + timedelta(days=shift))
+        and day_total_window(first, first + timedelta(days=1), config)[0]
+        <= stored
+        < day_total_window(first, first + timedelta(days=1), config)[1]
+    ]
+    assert hits == [0]

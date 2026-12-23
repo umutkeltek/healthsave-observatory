@@ -23,6 +23,7 @@ from analysis.llm.client import InsightResult, LLMUnavailableError  # noqa: E402
 from analysis.statistical.aggregator import DataAggregator  # noqa: E402
 from analysis.statistical.finding_cards import build_card  # noqa: E402
 from analysis.types import Anomaly, Correlation, Finding, PeriodSummary, Trend  # noqa: E402
+from contracts.analytical_time import AnalyticalTime  # noqa: E402
 from contracts.findings import FINDING_CARD_SCHEMA_VERSION, FindingCard  # noqa: E402
 
 
@@ -37,6 +38,9 @@ class _Result:
         self._rows = list(rows) if rows is not None else ([] if row is None else [row])
 
     def fetchone(self):
+        return self._row
+
+    def first(self):
         return self._row
 
     def fetchall(self):
@@ -934,11 +938,11 @@ async def test_fetch_trend_daily_values_falls_back_to_raw_heart_rate(monkeypatch
     calls: list[str] = []
     raw_rows = [_Row(day=date(2026, 5, 1), value=72.0, sample_count=24)]
 
-    async def fake_hourly(session, start, end):
+    async def fake_hourly(session, start, end, **days):
         calls.append("hourly")
         return []
 
-    async def fake_raw(session, start, end):
+    async def fake_raw(session, start, end, **days):
         calls.append("raw")
         return raw_rows
 
@@ -949,7 +953,7 @@ async def test_fetch_trend_daily_values_falls_back_to_raw_heart_rate(monkeypatch
     start = datetime(2026, 5, 1, tzinfo=UTC)
     end = datetime(2026, 6, 1, tzinfo=UTC)
 
-    rows = await engine._fetch_trend_daily_values("heart_rate", start, end)
+    rows = await engine._fetch_trend_daily_values("heart_rate", start, end, AnalyticalTime())
 
     assert rows == raw_rows
     assert calls == ["hourly", "raw"]

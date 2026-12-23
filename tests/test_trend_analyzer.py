@@ -27,7 +27,7 @@ class _DailyValueFetcher:
         self._batches = list(batches)
         self.calls: list[tuple[str, object, object]] = []
 
-    async def __call__(self, metric, start, end):
+    async def __call__(self, metric, start, end, time_basis):
         self.calls.append((metric, start, end))
         return self._batches.pop(0) if self._batches else []
 
@@ -47,7 +47,7 @@ async def test_analyze_uses_injected_daily_value_fetcher_without_session():
     )
     calls: list[tuple[str, object, object]] = []
 
-    async def fetch_daily_values(metric, start, end):
+    async def fetch_daily_values(metric, start, end, time_basis):
         calls.append((metric, start, end))
         return rows
 
