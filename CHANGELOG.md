@@ -52,7 +52,10 @@ Plugins carry their own versions.
 - Home Assistant names its sensors after what they measure on new installs.
   The guide says how an older install switches.
 - Less noise in the Home Assistant log.
-- The daily resting heart rate of a watch stands on the right date.
+- The daily resting heart rate of a watch stands on the right date, on the
+  pages and in AI clients.
+- Grafana's walking asymmetry chart no longer shows newer readings 100 times
+  too high.
 - A stricter filter keeps unsupported health claims out of the AI brief.
 - The API reference matches what the server really answers.
 
