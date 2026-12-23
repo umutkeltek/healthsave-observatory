@@ -229,7 +229,7 @@ A whole range of one metric, one bucket per day and per device. The series reads
 ### `GET /api/v2/privacy` — keyed
 The egress trust-boundary posture (the moat, made inspectable).
 ```json
-{ "provider": "ollama", "destination": "local", "is_local": true,
+{ "briefs_enabled": true, "provider": "ollama", "destination": "local", "is_local": true,
   "allow_cloud_egress": false, "cloud_active": false, "cloud_prompt_redaction": true,
   "raw_observations_leave_host": false,
   "egress": [ { "payload_class": "RAW_OBSERVATIONS", "allowed": false, "leaves_host": false,

@@ -14,6 +14,7 @@ import {
   scopePath,
   type ViewedPerson,
 } from "./participants";
+import type { Checks } from "./checks";
 import { clearSwrCache, invalidateSwr, swrCache } from "./ttlCache";
 
 export type MetricSummary = {
@@ -121,6 +122,7 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number | null, // null = network/timeout, no response
     public readonly detail: string | null = null,
+    public readonly timedOut: boolean = false, // no answer in time; the server may still be at work
   ) {
     super(message);
     this.name = "ApiError";
@@ -238,7 +240,12 @@ async function postJson<T>(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
-    throw new ApiError(`${path} -> ${cause instanceof Error ? cause.name : "network error"}`, null);
+    throw new ApiError(
+      `${path} -> ${cause instanceof Error ? cause.name : "network error"}`,
+      null,
+      null,
+      cause instanceof Error && cause.name === "TimeoutError",
+    );
   }
   if (!res.ok) {
     let detail = `${path} -> ${res.status}`;
@@ -577,6 +584,8 @@ export type InsightsLatest = {
     daily_briefing: NarratorRun | null;
     weekly_summary: NarratorRun | null;
   };
+  // Which checks run by themselves and when. Missing on an older server.
+  checks?: Checks;
 };
 
 // The FindingCard content model (additive) - the ONE card grammar the whole
@@ -754,6 +763,8 @@ export type EgressClass = {
 };
 
 export type Privacy = {
+  // False when both brief jobs are switched off; absent on an older server.
+  briefs_enabled?: boolean;
   provider: string;
   destination: string; // "local" | "cloud"
   is_local: boolean;

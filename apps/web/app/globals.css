@@ -3337,8 +3337,10 @@ label.field-label {
 
 .brief-refresh {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
+  justify-content: flex-end;
+  gap: var(--s2) var(--s3);
 }
 
 .brief-narrating {
@@ -3350,8 +3352,9 @@ label.field-label {
 }
 
 .brief-note {
+  max-width: 46ch;
   font-size: var(--fs-2xs);
-  color: var(--warn);
+  color: var(--muted);
 }
 
 .brief-note a {

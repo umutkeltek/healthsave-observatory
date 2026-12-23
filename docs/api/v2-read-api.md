@@ -40,11 +40,11 @@ The series endpoints return points tagged with `source_id`, `unit`, optional `co
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
-| `GET /api/v2/insights/latest` | key | Latest daily-briefing + weekly-summary narratives, plus the last narrator run status per job (`runs.{daily_briefing,weekly_summary}` = `{ status, error, at, completed_at, provider }`) |
+| `GET /api/v2/insights/latest` | key | Latest daily-briefing + weekly-summary narratives, plus the last narrator run status per job (`runs.{daily_briefing,weekly_summary}` = `{ status, error, at, completed_at, provider }`), and which checks run by themselves (`checks.{anomaly_check,recovery_check,trend_analysis,correlation_analysis,daily_briefing,weekly_summary}` = `{ enabled, cron, after_sync }`) |
 | `GET /api/v2/insights/findings` | key | Structured findings from the statistical engine (the evidence behind a briefing) |
 | `GET /api/v2/insights/narratives` | key | Narrative history, newest first (`type=daily_briefing\|weekly_summary`, `limit=`) |
 | `GET /api/v2/insights/correlations` | key | Recent cross-metric correlation findings |
-| `POST /api/v2/insights/trigger` | key | Run an analysis job on demand (body `{ "type": "correlation_analysis" | "recovery_check" | "daily_briefing" | "weekly_summary" }`) |
+| `POST /api/v2/insights/trigger` | key | Run an analysis job on demand (body `{ "type": "correlation_analysis" | "recovery_check" | "daily_briefing" | "weekly_summary" }`). `409`: this job is switched off in the server's settings; `status: "skipped"`: it ran and had nothing to store. While the same job is already running, the request waits for it |
 | `GET /api/v2/readiness` | key | Per-metric data sufficiency — is there enough history to run anomaly/trend analysis |
 
 Findings are computed by a deterministic statistical engine; the local LLM only narrates them. See [How the AI analysis works](../operations/local-llm.md) for the two-brain split.
@@ -123,7 +123,7 @@ These prove a sync reached the backend and separate delivery-receipt time from s
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
-| `GET /api/v2/privacy` | key | The egress policy + audit: what derived data may leave the host |
+| `GET /api/v2/privacy` | key | The egress policy + audit: what derived data may leave the host. `briefs_enabled` is `false` when both brief jobs are switched off: then no prompt is built, whatever `provider` says |
 
 This makes the trust boundary inspectable. By default `raw_observations_leave_host` is `false`, cloud egress is off, and on-device prompt redaction is on — the moat, made queryable.
 

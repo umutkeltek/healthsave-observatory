@@ -56,6 +56,12 @@ class _Session:
         return _Result(self._rows)
 
 
+def _api_request(analysis: dict | None = None):
+    """A request to an app that runs with this ``analysis:`` part of config.yaml."""
+    config = AnalysisConfig.model_validate({"analysis": analysis or {}})
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(analysis_config=config)))
+
+
 # ──────────────────────────────────────────────────────────────
 #  GET /api/v2/insights/correlations
 # ──────────────────────────────────────────────────────────────
@@ -138,7 +144,7 @@ async def test_latest_narratives_shapes_daily_and_weekly():
     ]
     session = _Session(rows)
 
-    result = await latest_narratives(session=session)
+    result = await latest_narratives(_api_request(), session=session)
 
     assert result["daily_briefing"]["narrative"] == "Resting HR steady; HRV fell by 8%."
     assert result["daily_briefing"]["created_at"] == "2026-05-01T07:00:00+00:00"
@@ -148,11 +154,34 @@ async def test_latest_narratives_shapes_daily_and_weekly():
 @pytest.mark.asyncio
 async def test_latest_narratives_missing_types_are_null():
     session = _Session([])
-    result = await latest_narratives(session=session)
+    result = await latest_narratives(_api_request(), session=session)
     assert result == {
         "daily_briefing": None,
         "weekly_summary": None,
         "runs": {"daily_briefing": None, "weekly_summary": None},
+        "checks": result["checks"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_latest_says_which_checks_run_by_themselves_and_when():
+    analysis = {
+        "anomaly_detection": {"enabled": True, "cron": "*/30 * * * *", "on_ingest": True},
+        "recovery": {"enabled": True, "cron": "0 6 * * *"},
+        "trend_analysis": {"enabled": True, "cron": "0 9 * * 1"},
+        "correlation_analysis": {"enabled": False, "cron": "0 10 1 * *"},
+        "daily_briefing": {"enabled": True, "cron": "30 7 * * *"},
+    }
+
+    result = await latest_narratives(_api_request(analysis), session=_Session([]))
+
+    assert result["checks"] == {
+        "anomaly_check": {"enabled": True, "cron": "*/30 * * * *", "after_sync": True},
+        "recovery_check": {"enabled": True, "cron": "0 6 * * *", "after_sync": False},
+        "trend_analysis": {"enabled": True, "cron": "0 9 * * 1", "after_sync": False},
+        "correlation_analysis": {"enabled": False, "cron": "0 10 1 * *", "after_sync": False},
+        "daily_briefing": {"enabled": True, "cron": "30 7 * * *", "after_sync": False},
+        "weekly_summary": {"enabled": False, "cron": "0 8 * * 1", "after_sync": False},
     }
 
 
@@ -172,7 +201,7 @@ async def test_latest_surfaces_failed_run_status():
     ]
     session = _Session([], run_rows=run_rows)
 
-    result = await latest_narratives(session=session)
+    result = await latest_narratives(_api_request(), session=session)
 
     assert result["weekly_summary"] is None
     run = result["runs"]["weekly_summary"]
@@ -201,7 +230,7 @@ async def test_latest_surfaces_completed_run_with_provider():
     ]
     session = _Session([], run_rows=run_rows)
 
-    result = await latest_narratives(session=session)
+    result = await latest_narratives(_api_request(), session=session)
 
     run = result["runs"]["daily_briefing"]
     assert run["status"] == "completed"
