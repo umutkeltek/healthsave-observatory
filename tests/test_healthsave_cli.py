@@ -107,13 +107,16 @@ def test_healthsave_bare_command_opens_interactive_menu() -> None:
         output, visible = _read_until(master_fd, "Start with optional layers", timeout=2.0)
         assert visible, f"stack submenu was not visible; output={output!r}"
         assert "Start with optional layers" in output
-        output, visible = _read_until(master_fd, "Enter select", timeout=2.0)
-        assert visible, f"stack submenu footer was not visible; output={output!r}"
+        if "Enter select" not in output.rsplit("Start with optional layers", 1)[1]:
+            output, visible = _read_until(master_fd, "Enter select", timeout=2.0)
+            assert visible, f"stack submenu footer was not visible; output={output!r}"
         os.write(master_fd, b"q")
         output, visible = _read_until(master_fd, "Control Center", timeout=2.0)
         assert visible, f"menu did not return after q; output={output!r}"
-        output, visible = _read_until(master_fd, "Enter select", timeout=2.0)
-        assert visible, f"menu did not return after q; output={output!r}"
+        # One read can hold the whole menu, footer included.
+        if "Enter select" not in output.rsplit("Control Center", 1)[1]:
+            output, visible = _read_until(master_fd, "Enter select", timeout=2.0)
+            assert visible, f"menu did not return after q; output={output!r}"
         os.write(master_fd, b"q")
         proc.wait(timeout=2)
         assert proc.returncode == 0
