@@ -38,6 +38,15 @@
         "device"
       ]
     },
+    "server_sync_hae_compatible": {
+      "expected": "The day values sent equal Apple Health's own day statistics, never an average across sources; only the address the person typed receives them; a HealthSave server address always wins; every failed send ends in one sentence with a next step.",
+      "ios_source": "Sources/HealthSync/Sync/CompatibleExportSender.swift",
+      "required_evidence": [
+        "behavior",
+        "visual",
+        "device"
+      ]
+    },
     "export_csv": {
       "expected": "Same selectable dates, groups and sources; safe CSV and identical canonical units.",
       "ios_source": "Sources/HealthSync/ExportView.swift",
