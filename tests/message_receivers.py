@@ -7,6 +7,7 @@ import json
 import socketserver
 import ssl
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -39,6 +40,8 @@ class HttpReceiver:
     answer: bytes = b"{}"
     location: str | None = None
     echo: bool = False
+    waits: float = 0
+    refuses: str | None = None
     received: list[Received] = field(default_factory=list)
 
     @property
@@ -54,11 +57,13 @@ def http_receiver(status: int = 200, answer: bytes = b"{}", **kwargs) -> Iterato
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers.get("content-length") or 0))
             state.received.append(Received(self.path, dict(self.headers.items()), body))
+            time.sleep(state.waits)
             answer = state.answer
             if state.echo:
                 heard = f"{self.path} {self.headers.get('authorization')} {body.decode()}"
                 answer = json.dumps({"error": heard}).encode()
-            self.send_response(state.status)
+            refused = state.refuses is not None and state.refuses.encode() in body
+            self.send_response(403 if refused else state.status)
             if state.location:
                 self.send_header("location", state.location)
             self.send_header("content-type", "application/json")
@@ -80,6 +85,8 @@ def http_receiver(status: int = 200, answer: bytes = b"{}", **kwargs) -> Iterato
 class SmtpReceiver:
     port: int = 0
     refuse_login: bool = False
+    waits: float = 0
+    refuses: str | None = None
     logins: list[tuple[str, str]] = field(default_factory=list)
     letters: list[tuple[str, list[str], bytes]] = field(default_factory=list)
 
@@ -96,8 +103,11 @@ def smtp_receiver(
     offers_login: bool = False,
     refuse_login: bool = False,
     certificate: Path | None = None,
+    waits: float = 0,
+    refuses: str | None = None,
 ):
-    state = SmtpReceiver(refuse_login=refuse_login)
+    """``waits`` seconds before it says that it took a letter; ``refuses`` one recipient."""
+    state = SmtpReceiver(refuse_login=refuse_login, waits=waits, refuses=refuses)
 
     class Handler(socketserver.StreamRequestHandler):
         def say(self, line: str) -> None:
@@ -124,7 +134,11 @@ def smtp_receiver(
                     sender = command.partition("<")[2].partition(">")[0]
                     self.say("250 ok")
                 elif verb == "RCPT":
-                    recipients.append(command.partition("<")[2].partition(">")[0])
+                    recipient = command.partition("<")[2].partition(">")[0]
+                    if recipient == state.refuses:
+                        self.say("550 no such person")
+                        continue
+                    recipients.append(recipient)
                     self.say("250 ok")
                 elif verb == "DATA":
                     self.say("354 go on")
@@ -132,6 +146,7 @@ def smtp_receiver(
                     while (part := self.rfile.readline()) not in (b".\r\n", b""):
                         raw += part[1:] if part.startswith(b"..") else part
                     state.letters.append((sender, recipients, raw))
+                    time.sleep(state.waits)
                     self.say("250 ok")
                 elif verb == "QUIT":
                     self.say("221 bye")

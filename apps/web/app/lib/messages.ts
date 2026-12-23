@@ -20,6 +20,7 @@ const OWN_ANSWERS = [
   "This server's key cannot open the saved destination. Set it up again in Settings.",
   "The server stopped while it was sending. The message may have arrived.",
 ] as const satisfies readonly Message[];
+const MAY_HAVE_ARRIVED = " The message may have arrived.";
 
 export function serviceName(kind: string, tr = english): string {
   switch (kind) {
@@ -67,6 +68,9 @@ export function messageTime(iso: string, zone: string, tr = english): string {
 export function answerText(answer: string | null, tr = english): string {
   if (!answer) return "";
   if ((OWN_ANSWERS as readonly string[]).includes(answer)) return tr.label(answer);
+  if (answer.endsWith(MAY_HAVE_ARRIVED)) {
+    return `${answerText(answer.slice(0, -MAY_HAVE_ARRIVED.length), tr)} ${tr("The message may have arrived.")}`;
+  }
   return tr("The service answered: {0}", answer);
 }
 

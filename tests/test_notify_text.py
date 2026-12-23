@@ -313,7 +313,7 @@ def test_the_reminder_comes_the_day_before_a_day_is_lost() -> None:
     due = stop(at(15, 18), SENT)
     assert due is not None
     # Wednesday the 9th is the last whole day: the reminder is six days after it.
-    assert (due.key, due.due_at) == ("gap:2026-12-09", at(15, 18))
+    assert (due.key, due.due_at) == ("gap:2026-12-10", at(15, 18))
     assert feed_message(due).body == (
         "Nothing has arrived since Thursday. Open HealthSave and send by tomorrow "
         "and no day is lost."
@@ -323,7 +323,7 @@ def test_the_reminder_comes_the_day_before_a_day_is_lost() -> None:
 def test_on_the_last_day_it_says_today_and_not_at_night() -> None:
     assert stop(at(16, 3), SENT) is None
     due = stop(at(16, 8), SENT)
-    assert due is not None and due.key == "gap:2026-12-09"
+    assert due is not None and due.key == "gap:2026-12-10"
     assert "send by today and no day is lost" in feed_message(due).body
 
 
@@ -338,6 +338,11 @@ def test_after_that_it_names_the_days_a_short_send_leaves_out() -> None:
     )
     later = stop(at(20, 18), SENT)
     assert later is not None and later.key == first.key
+    late = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
+    zones = [ISTANBUL, ZoneInfo("America/New_York")]
+    stops = [feed_stop(at(17, 23), last_phone_send=late, note_hour=8, zone=zone) for zone in zones]
+    assert [found.sent_on.day for found in stops if found] == [11, 10]
+    assert len({found.key for found in stops if found}) == 1
     assert feed_message(later).lines[1:] == (
         "Sync Latest Changes carries 7 days, so today it leaves out Dec 10 to Dec 13.",
         "Backfill Past Data sends the full history and fills them.",

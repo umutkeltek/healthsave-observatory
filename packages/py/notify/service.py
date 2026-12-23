@@ -1,8 +1,9 @@
 """Reads what the texts need, decides what is due, and sends it.
 
 A message is claimed in the log before it is sent and marked after, each in its
-own transaction. A send that failed is tried again from the log, with a text
-written anew, until ``schedule.next_attempt`` says stop.
+own transaction. A send that certainly failed is tried again from the log, with a
+text written anew, until ``schedule.next_attempt`` says stop. One that may have
+arrived is not.
 """
 
 from __future__ import annotations
@@ -270,6 +271,10 @@ async def run_due(sessions: Any, *, now: datetime | None = None, send: Send = se
 async def _run(sessions: Any, person: MessageSettings, find, *, now: datetime, send: Send) -> bool:
     repository, owner_id = message_repository(), person.owner_id
     async with sessions() as session:
+        # Another message may have taken a minute; what was switched off since is off.
+        person = await repository.get_settings(session, owner_id=owner_id)
+        if person is None or person.destination_kind is None:
+            return False
         due = await find(session, person, await clock(session, owner_id=owner_id, now=now))
         if due is None:
             return False
@@ -296,7 +301,8 @@ async def _run(sessions: Any, person: MessageSettings, find, *, now: datetime, s
             following = next_attempt(
                 attempts=row.attempts, first_attempt_at=row.first_attempt_at, now=now
             )
-            if following and due.no_try_after and following >= due.no_try_after:
+            too_late = following and due.no_try_after and following >= due.no_try_after
+            if too_late or sent.may_have_arrived:
                 following = None
             await repository.failed(
                 session, log_id=row.id, error=sent.answer or "", next_attempt_at=following

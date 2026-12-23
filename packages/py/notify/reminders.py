@@ -8,7 +8,7 @@ lost: a send six days later still carries it, a send seven days later does not.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .message import Message, near_day, short_date, weekday
@@ -29,14 +29,7 @@ class Stop:
     sent_on: date
     today: date
     due_at: datetime
-
-    @property
-    def last_whole_day(self) -> date:
-        return self.sent_on - timedelta(days=1)
-
-    @property
-    def key(self) -> str:
-        return f"gap:{self.last_whole_day}"
+    key: str
 
 
 def feed_stop(
@@ -52,7 +45,9 @@ def feed_stop(
     # On the last day that loses nothing the reminder is a day late already.
     hour = min(note_hour, NOT_BEFORE_HOUR) if silent == LAST_WHOLE_SEND else note_hour
     due_at = at_hour(today, hour, zone)
-    return Stop(sent_on, today, due_at) if now >= due_at else None
+    # In UTC, so that a new time zone does not make a second stop of the same one.
+    key = f"gap:{last_phone_send.astimezone(UTC).date()}"
+    return Stop(sent_on, today, due_at, key) if now >= due_at else None
 
 
 def feed_message(stop: Stop) -> Message:

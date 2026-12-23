@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from notify import channels
 from notify.channels import (
     KINDS,
     SERVICES,
@@ -301,6 +302,74 @@ def test_a_certificate_nobody_signed_stops_the_letter(tmp_path) -> None:
         sent = send("email", destination("email", form).address, NOTE)
     assert sent.answer == "The server's certificate could not be checked."
     assert mail.logins == []
+
+
+def _mail_to(port: int, to: str = "me@example.org") -> str:
+    form = {"server": "127.0.0.1", "port": str(port), "security": "none", "to": to}
+    return destination("email", form).address
+
+
+def test_a_message_taken_without_an_answer_in_time_may_have_arrived(monkeypatch) -> None:
+    monkeypatch.setattr(channels, "ANSWER_SECONDS", 0.2)
+    monkeypatch.setattr(channels, "CONNECT_SECONDS", 0.2)
+    with http_receiver(waits=0.6) as slow, smtp_receiver(waits=0.6) as mail:
+        ntfy = destination("ntfy", {"server": slow.address, "topic": "week"}).address
+        sent = [
+            send("ntfy", ntfy, NOTE),
+            send("other", f"json://127.0.0.1:{slow.port}/x", NOTE),
+            send("email", _mail_to(mail.port), NOTE),
+        ]
+    assert (len(slow.received), len(mail.letters)) == (2, 1)
+    assert [(one.delivered, one.may_have_arrived) for one in sent] == [(False, True)] * 3
+    assert sent[0].answer == "No answer in time. The message may have arrived."
+    assert all(one.answer.endswith(" The message may have arrived.") for one in sent)
+
+
+def test_a_message_only_some_places_took_may_have_arrived() -> None:
+    with http_receiver(refuses="gone") as ntfy:
+        host = f"127.0.0.1:{ntfy.port}"
+        some = send("other", f"ntfy://{host}/week/gone", NOTE)
+        none = send("other", f"ntfy://{host}/gone", NOTE)
+    assert len(ntfy.received) == 3
+    assert (some.delivered, some.may_have_arrived) == (False, True)
+    assert (none.delivered, none.may_have_arrived) == (False, False)
+    with smtp_receiver(refuses="gone@example.org") as mail:
+        some = send("other", f"{_mail_to(mail.port)}&cc=gone@example.org", NOTE)
+        none = send("email", _mail_to(mail.port, "gone@example.org"), NOTE)
+    assert len(mail.letters) == 1
+    assert (some.delivered, some.may_have_arrived) == (False, True)
+    assert (none.delivered, none.may_have_arrived) == (False, False)
+
+
+def test_a_message_nobody_took_can_be_sent_again(tmp_path) -> None:
+    closed = _closed_port()
+    sent = [
+        send("ntfy", f"ntfy://127.0.0.1:{closed}/week", NOTE),
+        send("ntfy", "ntfy://nowhere.invalid/week", NOTE),
+        send("other", f"json://127.0.0.1:{closed}/read-timeout", NOTE),
+        send("email", _mail_to(closed), NOTE),
+    ]
+    for status in (307, 403, 429, 500, 502, 503):
+        with http_receiver(status=status) as ntfy:
+            sent.append(send("ntfy", f"ntfy://127.0.0.1:{ntfy.port}/week", NOTE))
+    assert [(one.delivered, one.may_have_arrived) for one in sent] == [(False, False)] * 10
+    with http_receiver(status=504) as gateway:
+        assert send("ntfy", f"ntfy://127.0.0.1:{gateway.port}/week", NOTE).may_have_arrived
+
+
+@pytest.mark.parametrize(
+    ("line", "arrived"),
+    [
+        ("Connection to 10.0.0.9 timed out. (connect timeout=10)", False),
+        ("HTTPSConnectionPool(host='x', port=443): Read timed out. (read timeout=20)", True),
+        ("('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))", True),
+        ("('Connection aborted.', RemoteDisconnected('Remote end closed connection'))", True),
+        ("SSLError(SSLCertVerificationError(1, 'certificate verify failed'))", False),
+        ("something new", True),
+    ],
+)
+def test_only_a_certain_no_is_a_no(line: str, arrived: bool) -> None:
+    assert channels._may_have_arrived([f"Socket Exception: {line}"]) is arrived
 
 
 def test_a_redirect_is_not_followed() -> None:

@@ -31,6 +31,7 @@ LONGEST_ADDRESS = 2000
 LONGEST_ANSWER = 200
 CONNECT_SECONDS, ANSWER_SECONDS, WHOLE_SEND_SECONDS = 10, 20, 60
 SENDER = "HealthSave Observatory"
+MAY_HAVE_ARRIVED = "The message may have arrived."
 
 
 def _words(text: str) -> frozenset[str]:
@@ -74,8 +75,12 @@ class Destination:
 
 @dataclass(frozen=True, slots=True)
 class Sent:
+    """``may_have_arrived``: no full yes, and no certain no either. Such a message
+    is never sent again."""
+
     delivered: bool
     answer: str | None = None
+    may_have_arrived: bool = False
 
 
 def _masked(secret: str) -> str:
@@ -274,7 +279,10 @@ def send(kind: str, address: str, message: Message) -> Sent:
         said = [str(entry.message) for entry in result.logs()]
     except Exception as error:  # noqa: BLE001 - its text can hold the address
         said = [f"{type(error).__name__}: {error}"]
-    return Sent(False, _answer(said, address=address, message=message))
+    answer = _answer(said, address=address, message=message)
+    if _may_have_arrived(said):
+        return Sent(False, f"{answer} {MAY_HAVE_ARRIVED}", may_have_arrived=True)
+    return Sent(False, answer)
 
 
 def _with_limits(address: str) -> str:
@@ -328,7 +336,46 @@ _REASONS = (
 # ntfy adds two digits of its own to the code: 40301.
 _HTTP_CODE = re.compile(r"\berror ?[=:] ?([1-5]\d\d)(?:\d\d)?\b", re.I)
 _CAUSE = re.compile(r"Socket Exception: (.*)")
-_SMTP_CODE = re.compile(r"\((\d{3}), b?(['\"])(.*?)\2")
+_SMTP_CODE = re.compile(r"\(([2-5]\d\d), b?(['\"])(.*?)\2")
+
+
+# What ended one try, as Apprise's services log it.
+_ENDED = re.compile(r"Socket Exception: |did not finish within |\berror ?[=:] ?[1-5]\d\d", re.I)
+_NOT_TAKEN = re.compile(
+    r"failed to establish a new connection|connect timeout|name resolution|failed to resolve"
+    r"|connection refused|no route to host|network is unreachable|certificate|handshake"
+    r"|wrong.version.number",
+    re.I,
+)
+_NO_ANSWER = re.compile(
+    r"read timed out|read timeout|connection (?:aborted|reset)|remote end closed"
+    r"|remotedisconnected|did not finish within ",
+    re.I,
+)
+
+
+def _may_have_arrived(said: Iterable[str]) -> bool:
+    """False only when it is certain that nobody got the message."""
+    lines = [line for line in said if not line.startswith("Response Details")]
+    # One of several places took it: Apprise names each one that did.
+    if any(re.match(r"Sent |SMTP recipient .* was refused", line, re.S) for line in lines):
+        return True
+    letter = any(line.startswith("Sending email to ") for line in lines)
+    if not letter and any("while submitting email" in line for line in lines):
+        # The mail server was lost before it was given a letter.
+        return False
+    ended = [line for line in lines if _ENDED.search(line)]
+    return not ended or not all(_certainly_not_taken(line) for line in ended)
+
+
+def _certainly_not_taken(line: str) -> bool:
+    if _SMTP_CODE.search(line):
+        return True
+    http = _HTTP_CODE.search(line)
+    if http:
+        # A gateway that waited in vain does not know what the service did.
+        return int(http[1]) >= 300 and int(http[1]) != HTTPStatus.GATEWAY_TIMEOUT
+    return bool(_NOT_TAKEN.search(line)) and not _NO_ANSWER.search(line)
 
 
 def _answer(said: Iterable[str], *, address: str, message: Message) -> str:

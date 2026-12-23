@@ -166,14 +166,16 @@ Inside a password or a name, write these signs as codes: space `%20`, `#` `%23`,
 
 ## When a message does not arrive
 
-The server tries five times within a day. Between the tries it waits 10 minutes,
-1 hour, 4 hours and 12 hours. After that it stops, and Today and Settings → Messages say
-so, with the answer the service gave. The next weekly note goes out as usual. The
-habit line is only tried on its own day.
+When the service refuses the message or cannot be reached, the server tries five
+times within a day. Between the tries it waits 10 minutes, 1 hour, 4 hours and 12
+hours. After that it stops, and Today and Settings → Messages say so, with the
+answer the service gave. The next weekly note goes out as usual. The habit line is
+only tried on its own day.
 
-If the server was stopped while it was sending, it does not send that message
-again, because it may have arrived. If the server was off at the hour of the
-note, the note goes out when it starts again, up to a day later.
+A message that may have arrived is not sent again. That is so when the service
+may have taken it but gave no answer in time, when only some of several places took
+it, and when your server was stopped while it was sending. If the server was off at
+the hour of the note, the note goes out when it starts again, up to a day later.
 
 ## Turn it off
 

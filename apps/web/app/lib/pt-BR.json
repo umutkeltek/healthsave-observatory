@@ -2649,6 +2649,7 @@
   "The service did not take the message and gave no reason.": "O serviço não aceitou a mensagem e não informou o motivo.",
   "The address is not complete, or the service does not know it.": "O endereço está incompleto, ou o serviço não o conhece.",
   "This server's key cannot open the saved destination. Set it up again in Settings.": "A chave deste servidor não consegue abrir o destino salvo. Configure de novo em Configurações.",
+  "The message may have arrived.": "A mensagem pode ter chegado.",
   "The server stopped while it was sending. The message may have arrived.": "O servidor parou durante o envio. A mensagem pode ter chegado.",
   "Start the address with http:// or https://.": "Comece o endereço com http:// ou https://.",
   "Type only the server's address, without a path or a password.": "Digite só o endereço do servidor, sem caminho nem senha.",

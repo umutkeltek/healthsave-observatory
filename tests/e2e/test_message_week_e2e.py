@@ -269,6 +269,26 @@ async def test_a_service_that_stays_dead_is_asked_five_times_in_a_day(sessions) 
     assert (await _status(sessions, at(27, 19))).problem is None
 
 
+async def test_a_note_that_may_have_arrived_is_not_sent_again(sessions) -> None:
+    from notify.channels import Sent
+
+    await _set_up(sessions, since=at(14, 9))
+    tries = []
+
+    def unsure(kind, address, message):
+        tries.append(message)
+        answer = "No answer in time. The message may have arrived."
+        return Sent(False, answer, may_have_arrived=True)
+
+    await _ticks(sessions, unsure, at(20, 17), at(22, 12))
+    assert len(tries) == 1
+    problem = (await _status(sessions, at(21, 9))).problem
+    assert (problem.next_try_at, problem.answer) == (
+        None,
+        "No answer in time. The message may have arrived.",
+    )
+
+
 async def test_a_service_that_comes_back_gets_the_note_once(sessions) -> None:
     await _set_up(sessions, since=at(14, 9))
     post = Post(works=False)
@@ -490,6 +510,35 @@ async def test_what_is_switched_off_is_never_sent(sessions, monkeypatch) -> None
     post = Post()
     await _ticks(sessions, post, at(4, 0), at(21, 20), timedelta(hours=1))
     assert post.tries == []
+
+
+async def test_a_choice_made_while_a_message_is_sent_counts_for_the_next_one(sessions) -> None:
+    import asyncio
+
+    from storage.timescale.messages import default_repository
+
+    await _set_up(sessions, since=at(14, 9))
+    await _phone_sends(sessions, at(15, 9))
+    loop, sent = asyncio.get_running_loop(), []
+
+    async def switch_off() -> None:
+        async with sessions() as session:
+            saved = await default_repository.get_settings(session, owner_id=sessions.owner)
+            await default_repository.save_settings(
+                session, replace(saved, feed_reminder=False), now=at(20, 18).astimezone(UTC)
+            )
+            await session.commit()
+
+    def slow(kind, address, message):
+        from notify.channels import Sent
+
+        sent.append(message.title)
+        if len(sent) == 1:
+            asyncio.run_coroutine_threadsafe(switch_off(), loop).result(10)
+        return Sent(True)
+
+    await _ticks(sessions, slow, at(20, 18), at(20, 18))
+    assert len(sent) == 1
 
 
 async def test_a_destination_no_key_opens_is_said_and_not_sent(sessions, monkeypatch) -> None:

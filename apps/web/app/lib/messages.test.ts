@@ -92,6 +92,12 @@ test("a failed send says the day and what the service answered", () => {
 test("the server's own findings are translated, the other service's words are not", () => {
   expect(answerText("No answer in time.", pt)).toBe("Sem resposta a tempo.");
   expect(answerText("Sleep", pt)).toBe("O serviço respondeu: Sleep");
+  expect(answerText("No answer in time. The message may have arrived.", pt)).toBe(
+    "Sem resposta a tempo. A mensagem pode ter chegado.",
+  );
+  expect(answerText("404 Not Found. The message may have arrived.")).toBe(
+    "The service answered: 404 Not Found. The message may have arrived.",
+  );
 });
 
 test("days and hours are told in the saved time zone", () => {
