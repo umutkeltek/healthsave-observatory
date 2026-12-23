@@ -75,6 +75,30 @@ def test_an_hour_that_never_comes_runs_the_job_right_after(
     assert second.date() - first.date() == timedelta(days=1)
 
 
+@pytest.mark.parametrize(
+    ("weekdays", "expected"),
+    [
+        ("1", "Mon"),
+        ("0", "Sun"),
+        ("7", "Sun"),
+        ("1-5", "Mon Tue Wed Thu Fri"),
+        ("0-6", "Mon Tue Wed Thu Fri Sat Sun"),
+        ("5-7", "Fri Sat Sun"),
+        ("*/2", "Tue Thu Sat Sun"),
+        ("1,3", "Mon Wed"),
+        ("mon-wed", "Mon Tue Wed"),
+        ("SUN", "Sun"),
+        ("*", "Mon Tue Wed Thu Fri Sat Sun"),
+    ],
+)
+def test_a_weekday_number_means_what_crontab_says(weekdays: str, expected: str) -> None:
+    monday = datetime(2026, 12, 21, tzinfo=UTC)
+    week = _runs(f"0 8 * * {weekdays}", "UTC", monday, 7)
+
+    in_first_week = [run for run in week if run < monday + timedelta(days=7)]
+    assert " ".join(run.strftime("%a") for run in in_first_week) == expected
+
+
 def test_a_job_every_half_hour_keeps_its_pace_on_both_clock_changes() -> None:
     for night in (datetime(2026, 3, 8, 6, tzinfo=UTC), datetime(2026, 11, 1, 6, tzinfo=UTC)):
         runs = _runs("*/30 * * * *", LA, night, 12)
