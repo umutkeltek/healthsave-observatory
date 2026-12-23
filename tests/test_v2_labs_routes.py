@@ -12,6 +12,7 @@ from uuid import UUID
 
 import pytest
 import server
+from contracts.analytical_time import AnalyticalTime
 from fastapi.testclient import TestClient
 from normalization.labs import parse_lab_csv
 from server.api import deps, v2_labs
@@ -92,6 +93,10 @@ class _Observations:
         ]
 
 
+async def _saved_time(_session):
+    return AnalyticalTime()
+
+
 async def _list_streams(_session, _owner, **_kwargs):
     return [
         {
@@ -108,6 +113,7 @@ def observations(monkeypatch):
     fake = _Observations()
     monkeypatch.setattr(v2_labs, "observation_repository", fake)
     monkeypatch.setattr(v2_labs.registry, "list_streams", _list_streams)
+    monkeypatch.setattr(v2_labs, "saved_analytical_time", _saved_time)
     return fake
 
 

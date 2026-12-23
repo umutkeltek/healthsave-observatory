@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 from analysis.experiments import ExperimentRunner
+from analysis.statistical.metric_days import reads_day_totals
 from contracts.analytical_time import AnalyticalTime
 
 EXP_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -52,8 +53,9 @@ class _StubTimeSeries:
         self.calls.append(kw)
         metric_id = kw["metric_id"]
         series = self.series_by_metric.get(metric_id, {})
+        hour = 0 if reads_day_totals(metric_id) else 12
         return [
-            SimpleNamespace(t=datetime(day.year, day.month, day.day, 12, tzinfo=UTC), value=value)
+            SimpleNamespace(t=datetime(day.year, day.month, day.day, hour, tzinfo=UTC), value=value)
             for day, value in series.items()
         ]
 
@@ -220,9 +222,9 @@ async def test_series_assigns_instants_by_person_local_analytical_day() -> None:
     )
     values = await runner._series(
         _FakeSession(),
-        "activity.steps",
-        datetime(2026, 7, 1, tzinfo=UTC),
-        datetime(2026, 7, 20, tzinfo=UTC),
+        "vital.heart_rate",
+        date(2026, 7, 1),
+        date(2026, 7, 20),
         AnalyticalTime("Europe/Istanbul", 240),
     )
     assert values == {date(2026, 7, 9): 10.0, date(2026, 7, 10): 20.0}

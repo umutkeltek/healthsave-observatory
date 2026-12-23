@@ -310,6 +310,7 @@ PAIRINGS: dict[str, WearablePairing] = {
 class WearableSample:
     at: datetime
     value: float
+    day: date
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,7 +346,7 @@ def _window(draw: LabPoint, samples: Sequence[WearableSample]) -> WindowSummary:
     count = 0
     for sample in samples:
         if start <= sample.at < end:
-            by_day[sample.at.date()].append(sample.value)
+            by_day[sample.day].append(sample.value)
             count += 1
     daily = tuple(statistics.fmean(values) for _, values in sorted(by_day.items()))
     return WindowSummary(

@@ -21,6 +21,7 @@ from uuid import UUID
 
 from analysis.statistical import labs as engine
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, V2Model
+from contracts.analytical_time import analytical_day
 from contracts.findings import FindingCard
 from fastapi import APIRouter, Depends, HTTPException
 from normalization.labs import FLAG_DATE_ONLY, display_unit, is_valid_loinc, metric_id_for
@@ -28,6 +29,7 @@ from storage.timescale import registry
 from storage.timescale.labs import LabResultRow
 from storage.timescale.labs import default_repository as lab_repository
 from storage.timescale.observations import default_repository as observation_repository
+from storage.timescale.observatory_settings import saved_analytical_time
 
 from .deps import get_session, verify_api_key
 
@@ -305,6 +307,7 @@ async def _cross_match(
     wearable: dict[str, list[engine.WearableSample]] = defaultdict(list)
     seen: set[tuple[str, datetime]] = set()
     window = timedelta(days=engine.WINDOW_DAYS)
+    time_basis = await saved_analytical_time(session)
     for row in rows:
         if not _point(row).interpretable or row.value_comparator:
             continue
@@ -324,7 +327,8 @@ async def _cross_match(
             if key in seen:
                 continue
             seen.add(key)
-            wearable[str(point.stream_id)].append(engine.WearableSample(point.t, point.value))
+            day = analytical_day(point.t, time_basis)
+            wearable[str(point.stream_id)].append(engine.WearableSample(point.t, point.value, day))
     streams = await registry.list_streams(session, DEFAULT_OWNER_ID)
     labels = {str(s["id"]): s.get("device_label") or s["origin_key"] for s in streams}
     plugins = {str(s["id"]): s["source_plugin_id"] for s in streams}
