@@ -48,10 +48,44 @@ Dashboards load automatically:
 
 ### Import Apple Health into an existing Grafana
 
-Download [Apple Health (HealthSave Observatory)](../../deploy/grafana/public/apple-health-observatory.json).
-In Grafana, create a PostgreSQL datasource connected to your Observatory TimescaleDB
-database. Use a database user with read-only access. In **Dashboards → New → Import**,
-upload the JSON and choose that datasource for **HealthSave Observatory database**.
+**1. Make a user that can only read.** Run this in the Observatory folder, with a password of your own:
+
+```bash
+docker compose exec -T db psql -U healthsave -d healthsave <<'SQL'
+CREATE ROLE grafana_reader LOGIN PASSWORD 'choose-a-long-password';
+GRANT CONNECT ON DATABASE healthsave TO grafana_reader;
+GRANT USAGE ON SCHEMA public TO grafana_reader;
+GRANT SELECT ON heart_rate, hrv, blood_oxygen, body_temperature, daily_activity,
+  sleep_sessions, sleep_stages, workouts, quantity_samples TO grafana_reader;
+SQL
+```
+
+**2. Let Grafana reach the database.** By default only the Observatory computer itself can.
+
+| Your Grafana runs | Do this | Host in Grafana |
+|---|---|---|
+| in Docker on the same computer | `docker network connect healthsave-observatory_default <your Grafana container>` | `db:5432` |
+| on the same computer, without Docker | nothing | `localhost:5432` |
+| on another computer, safest | on that computer, keep an SSH tunnel open: `ssh -N -L 5433:127.0.0.1:5432 you@<observatory-computer>` | `localhost:5433` |
+| on another computer, without a tunnel | open the port in your home network, as below | `<observatory-computer>:5432` |
+
+To open the port, create `docker-compose.override.yml` in the Observatory folder and run `docker compose up -d db`. Git ignores this file, so updates leave it alone:
+
+```yaml
+services:
+  db:
+    ports:
+      - "192.168.1.20:5432:5432"
+```
+
+Write the fixed address of the Observatory computer. If that address changes, the database cannot start until you correct the file. Every device in your home network can then try the database password. Never forward this port on your router.
+
+**3. Add the data source.** In Grafana, choose **Connections → Data sources → PostgreSQL**: the host from the table, database `healthsave`, user `grafana_reader`, your password, TLS/SSL mode `disable`.
+
+**4. Import the dashboard.** In **Dashboards → New → Import**, enter `26155`
+([Apple Health on grafana.com](https://grafana.com/grafana/dashboards/26155)), or upload
+[the same dashboard as a file](../../deploy/grafana/public/apple-health-observatory.json).
+Choose your data source for **HealthSave Observatory database**.
 
 The dashboard shows data synced from the HealthSave iPhone app for the primary
 person. Set the dashboard time range to a period with synced data. Sleep and

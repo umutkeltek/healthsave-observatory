@@ -568,6 +568,56 @@ def test_healthsave_home_assistant_external_broker_skips_bundled_mosquitto(
     assert "Including bundled MQTT broker" not in proc.stdout
 
 
+def _names_after_home_assistant_up(tmp_path: Path, env_text: str) -> str:
+    checkout = tmp_path / "checkout"
+    bin_dir = tmp_path / "bin"
+    checkout.mkdir()
+    bin_dir.mkdir()
+    shutil.copy(ROOT / "healthsave", checkout / "healthsave")
+    shutil.copy(ROOT / "setup.sh", checkout / "setup.sh")
+    (checkout / ".env").write_text(env_text, encoding="utf-8")
+    for name in ("docker", "curl"):
+        fake = bin_dir / name
+        fake.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        fake.chmod(0o755)
+    subprocess.run(
+        [str(checkout / "healthsave"), "up", "--home-assistant"],
+        cwd="/tmp",
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    return (checkout / ".env").read_text(encoding="utf-8")
+
+
+OLD_HA_NAMES = (
+    "HA_MQTT_STATE_TOPIC_PREFIX=healthsave\n"
+    "HA_MQTT_DEVICE_IDENTIFIER=healthsave\n"
+    "HA_MQTT_DEVICE_NAME=HealthSave\n"
+)
+
+
+def test_first_home_assistant_start_replaces_the_old_installer_names(tmp_path: Path) -> None:
+    env = _names_after_home_assistant_up(tmp_path, "HA_MQTT_ENABLED=false\n" + OLD_HA_NAMES)
+    assert env == (
+        "HA_MQTT_ENABLED=true\n"
+        "HA_MQTT_STATE_TOPIC_PREFIX=observatory\n"
+        "HA_MQTT_DEVICE_IDENTIFIER=observatory\n"
+        "HA_MQTT_DEVICE_NAME=HealthSave Observatory\n"
+    )
+
+
+def test_home_assistant_names_already_in_use_or_chosen_stay(tmp_path: Path) -> None:
+    in_use = "HA_MQTT_ENABLED=true\n" + OLD_HA_NAMES
+    (tmp_path / "a").mkdir()
+    assert _names_after_home_assistant_up(tmp_path / "a", in_use) == in_use
+    chosen = OLD_HA_NAMES.replace("NAME=HealthSave", "NAME=My Watch")
+    (tmp_path / "b").mkdir()
+    env = _names_after_home_assistant_up(tmp_path / "b", "HA_MQTT_ENABLED=false\n" + chosen)
+    assert env == "HA_MQTT_ENABLED=true\n" + chosen
+
+
 def test_healthsave_unknown_command_exits_with_help() -> None:
     proc = subprocess.run(
         [str(CLI), "wat"],

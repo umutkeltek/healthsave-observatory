@@ -24,7 +24,9 @@ from analysis.llm.client import HealthLLMClient
 from analysis.scheduler import AnalysisScheduler
 from server.db.session import async_session, engine
 
+from .habit_answers import answer_finished_tests
 from .home_zone import follow_saved_zone, zone_at_start
+from .messages import send_messages
 from .reaper import attach_ledger
 from .sources import (
     register_amazfit_poll,
@@ -47,6 +49,8 @@ async def run() -> None:
     log.info("worker starting; scheduler enabled")
     scheduler.start(await zone_at_start(async_session))
     zone_follower = asyncio.create_task(follow_saved_zone(scheduler, async_session))
+    habit_answers = asyncio.create_task(answer_finished_tests(async_session))
+    messenger = asyncio.create_task(send_messages(async_session))
 
     # Wire pipeline_runs ledger writes (Phase 4B). The listener fires
     # on EVENT_JOB_{SUBMITTED,EXECUTED,ERROR,MISSED} and writes one
@@ -98,6 +102,8 @@ async def run() -> None:
     finally:
         log.info("worker stopping")
         zone_follower.cancel()
+        habit_answers.cancel()
+        messenger.cancel()
         scheduler.shutdown()
         if source_scheduler is not None:
             source_scheduler.shutdown(wait=False)

@@ -10,6 +10,7 @@ import {
   agoLabel,
   dataState,
   hasAnyData,
+  messagesLeave,
   loadReadinessSparklines,
   safeCandidates,
   safeExperiments,
@@ -124,7 +125,12 @@ export type VaultReceipt = {
   variant: "local" | "egress" | "unknown";
 };
 
-export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | null, tr = english): VaultReceipt {
+export function vaultReceipt(
+  privacy: Privacy | null,
+  readiness: Readiness | null,
+  tr = english,
+  messages: boolean | null = false,
+): VaultReceipt {
   const sourceCount = readiness?.sources?.length ?? 0;
   const totalRows = (readiness?.sources ?? []).reduce((n, s) => n + (s.observation_count ?? 0), 0);
   const head: VaultStep[] = [
@@ -147,7 +153,7 @@ export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | nul
   return {
     steps: [...head, briefs, { label: tr("Cloud sharing"), meta: cloudActive ? "on" : "off", blocked: !cloudActive }],
     title: cloudActive ? tr("Data sharing") : tr("Data privacy"),
-    seal: cloudActive ? tr("Cloud briefs on") : tr("Stays local"),
+    seal: cloudActive ? tr("Cloud briefs on") : messages === false ? tr("Stays local") : tr("Only your messages leave"),
     variant: cloudActive ? "egress" : "local",
   };
 }
@@ -317,8 +323,13 @@ export async function HeroSection({ showSignals = true }: { showSignals?: boolea
 export async function VaultSection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [privacy, readiness, receipts] = await Promise.all([safePrivacy(), safeReadiness(), safeReceipts()]);
-  const receipt = vaultReceipt(privacy, readiness, tr);
+  const [privacy, readiness, receipts, messages] = await Promise.all([
+    safePrivacy(),
+    safeReadiness(),
+    safeReceipts(),
+    messagesLeave(),
+  ]);
+  const receipt = vaultReceipt(privacy, readiness, tr, messages);
   const lastEvent = receipts?.events?.[0];
   const auditNote = lastEvent
     ? tr("Privacy setting changed - {0}", agoLabel(lastEvent.created_at, tr))

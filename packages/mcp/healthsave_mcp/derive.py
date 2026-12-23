@@ -33,6 +33,10 @@ DAY_TOTAL_SCOPES = frozenset(
     }
 )
 
+#: One value a day, stamped at the midnight the day begins with, so it keeps the
+#: calendar date. Same list as the server's (``contracts.analytical_time``).
+CALENDAR_DAY_METRICS = frozenset({"vital.resting_heart_rate", "vital.walking_heart_rate_average"})
+
 #: Same values as the web's sleep view (apps/web/app/lib/sleep.ts).
 SESSION_GAP = timedelta(hours=4)
 MAX_SEGMENT = timedelta(hours=24)
@@ -93,10 +97,11 @@ def parse_time(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def analytical_day(t: datetime, basis: TimeBasis) -> date:
+def analytical_day(t: datetime, basis: TimeBasis, metric_id: str | None = None) -> date:
     """The person's day for an instant reading (day starts at the boundary)."""
 
-    return (t.astimezone(basis.tz) - timedelta(minutes=basis.day_start_minutes)).date()
+    start = 0 if metric_id in CALENDAR_DAY_METRICS else basis.day_start_minutes
+    return (t.astimezone(basis.tz) - timedelta(minutes=start)).date()
 
 
 def total_day(point: dict[str, Any], t: datetime, basis: TimeBasis) -> date:
@@ -546,7 +551,9 @@ def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyVal
     return out
 
 
-def daily_readings(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyValues:
+def daily_readings(
+    points: Iterable[dict[str, Any]], basis: TimeBasis, metric_id: str | None = None
+) -> DailyValues:
     """Median, low and high per day for a reading metric (heart rate, HRV...).
 
     Day-total rows are left out: they are a different scale.
@@ -561,7 +568,7 @@ def daily_readings(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyV
         t = parse_time(point.get("t"))
         if value is None or t is None:
             continue
-        per_day[analytical_day(t, basis)].append(value)
+        per_day[analytical_day(t, basis, metric_id)].append(value)
         streams.add(str(point.get("stream_id") or point.get("source_id") or "unknown"))
     out = DailyValues(basis="daily_median_of_readings", streams=len(streams))
     for day, values in per_day.items():

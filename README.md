@@ -14,6 +14,14 @@
 </p>
 
 <p align="center">
+  <b>Guides:</b>
+  <a href="docs/guides/apple-health-home-assistant.md">Apple Health in Home Assistant</a> &nbsp;·&nbsp;
+  <a href="docs/guides/apple-health-grafana.md">Apple Health in Grafana</a> &nbsp;·&nbsp;
+  <a href="docs/guides/apple-health-api-webhook.md">Apple Health API and webhook</a> &nbsp;·&nbsp;
+  <a href="docs/guides/apple-health-without-a-cloud.md">Apple Health without a cloud</a>
+</p>
+
+<p align="center">
   On Android? HealthSave for Android reads Health Connect and is in a closed test on Google Play that anyone can join, in two steps: <a href="https://groups.google.com/g/healthsave-test">join the test group</a> with your Google Play account, then <a href="https://play.google.com/apps/testing/com.healthsave.android">tap “Become a tester”</a>. Pro is a separate purchase on each store.
 </p>
 
@@ -201,9 +209,10 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 
 ### Data out, only where you send it
 
-- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md).
-- **Home Assistant and MQTT.** Publish the signals you pick as sensors. See [Home Assistant & MQTT](docs/integrations/home-assistant.md).
-- **Grafana.** Bundled, for your own SQL charts. See [Grafana](docs/surfaces/grafana.md).
+- **Your own AI.** In the Observatory folder on your server (`~/healthsave-observatory` if you followed Quick start), `./healthsave mcp` prints one line that connects Claude Code or Claude Desktop to your server, read-only. Ask "how did I sleep this year?" and it answers from your record. See [Give your AI a body](docs/mcp.md). The connector is also listed on [Glama](https://glama.ai/mcp/servers/umutkeltek/healthsave-observatory).
+- **Home Assistant and MQTT.** Publish the signals you pick as sensors. See [Apple Health in Home Assistant](docs/guides/apple-health-home-assistant.md).
+- **Messages to you.** One note a week, a reminder when your phone stops sending, and a line on the day a habit test changes sides, to ntfy, Telegram, e-mail, Home Assistant or Discord. Off until you choose where they go. See [Messages](docs/messages.md).
+- **Grafana.** Bundled, for your own SQL charts, or use the Grafana you already have. See [Apple Health in Grafana](docs/guides/apple-health-grafana.md).
 - **API and export.** A read API under `/api/v2`, plus CSV and JSON export. See [API](docs/api/index.md).
 - **A weekly brief, if you want one.** A local model (Ollama) can summarize findings that were already computed. A cloud model is used only if you turn it on and agree, and it receives derived findings only. See [Local LLM](docs/operations/local-llm.md).
 
@@ -225,6 +234,7 @@ The API stores every reading with the device it came from. The worker computes f
 | **Raw readings** | Stay in your database. The AI brief never receives them, local or cloud. |
 | **Findings and summaries** | Computed on your server. A cloud model sees them only if you turn cloud narration on and agree, and the prompt is redacted first. The Privacy screen lists what left and why. |
 | **Home Assistant, MQTT, exports, MCP** | Only the routes you set up, to the places you choose. |
+| **Messages to you** | Only to the service you choose. A message holds no value from your readings unless you switch on "Include numbers". |
 | **HealthSave's own servers** | Never receive your health data. Observatory needs no HealthSave account and has no analytics. |
 
 More detail: [Privacy and egress](docs/concepts/privacy-and-egress.md) and [Security](docs/operations/security.md).
@@ -261,7 +271,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.7.0 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.8.0 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:

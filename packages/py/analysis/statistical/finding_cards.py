@@ -320,7 +320,10 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
     verdict = readiness.classify_candidate(metric_a, metric_b)
     if verdict.verdict == readiness.TESTABLE:
         next_q = NextQuestion(
-            prose=f"Worth an experiment — {verdict.suggested_protocol}",
+            prose=(
+                f"Does your {_name(verdict.outcome)} change when you change "
+                f"your {_name(verdict.lever)}?"
+            ),
             experiment_candidate=ExperimentCandidateRef(
                 metric_a=metric_a,
                 metric_b=metric_b,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from healthsave_mcp import derive
@@ -215,6 +216,20 @@ def test_daily_readings_take_median_low_high_and_skip_day_totals() -> None:
         100,
         3,
     )
+
+
+def test_a_value_stamped_at_midnight_keeps_its_date_like_on_the_page() -> None:
+    from contracts.analytical_time import CALENDAR_DAY_METRICS
+
+    assert derive.CALENDAR_DAY_METRICS == CALENDAR_DAY_METRICS
+    basis = derive.TimeBasis(
+        tz=ZoneInfo("Europe/Istanbul"), zone="Europe/Istanbul", day_start_minutes=240, source="t"
+    )
+    points = [{"t": "2026-07-10T00:00:00+03:00", "value": 58, "stream_id": "watch"}]
+    resting = derive.daily_readings(points, basis, "vital.resting_heart_rate")
+    assert resting.values == {date(2026, 7, 10): 58}
+    late_evening = derive.daily_readings(points, basis, "vital.heart_rate")
+    assert late_evening.values == {date(2026, 7, 9): 58}
 
 
 def test_a_response_at_the_server_cap_is_reported_as_cut() -> None:

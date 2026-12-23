@@ -1,0 +1,181 @@
+[
+  {
+    "name": "nine low readings on two nights",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 9, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.411764705882353, "direction": "down", "detected_at": "2026-12-23T03:50:00Z", "context": {"value": 26, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 8, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.764705882352941, "direction": "down", "detected_at": "2026-12-23T02:10:00Z", "context": {"value": 23, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 7, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T00:40:00Z", "context": {"value": 21, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 6, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2026-12-22T23:10:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 5, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.5294117647058822, "direction": "down", "detected_at": "2026-12-22T20:30:00Z", "context": {"value": 25, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 4, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.176470588235294, "direction": "down", "detected_at": "2026-12-22T03:20:00Z", "context": {"value": 28, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 3, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.411764705882353, "direction": "down", "detected_at": "2026-12-22T01:40:00Z", "context": {"value": 26, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.2941176470588234, "direction": "down", "detected_at": "2026-12-22T00:10:00Z", "context": {"value": 27, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.176470588235294, "direction": "down", "detected_at": "2026-12-21T22:10:00Z", "context": {"value": 28, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 7, "claim": "Heart rate variability went as low as 21 ms on the nights to Dec 22 and 23. Your usual range is 38 to 55 ms.", "reading_ids": [1, 2, 3, 4, 5, 6, 7, 8, 9]}
+    ]
+  },
+  {
+    "name": "one night",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 5, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.5294117647058822, "direction": "down", "detected_at": "2026-12-22T20:30:00Z", "context": {"value": 25, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 6, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2026-12-22T23:10:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 7, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T00:40:00Z", "context": {"value": 21, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 8, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.764705882352941, "direction": "down", "detected_at": "2026-12-23T02:10:00Z", "context": {"value": 23, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 9, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.411764705882353, "direction": "down", "detected_at": "2026-12-23T03:50:00Z", "context": {"value": 26, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 7, "claim": "Heart rate variability was 21 ms on the night to Dec 23. Your usual range is 38 to 55 ms.", "reading_ids": [5, 6, 7, 8, 9]}
+    ]
+  },
+  {
+    "name": "the same instant in Los Angeles is a night",
+    "time_zone": "America/Los_Angeles",
+    "findings": [
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T09:30:00Z", "context": {"value": 21, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Heart rate variability was 21 ms on the night to Dec 23. Your usual range is 38 to 55 ms.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "stored by the check and again by the daily brief",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 9, "metric": "hrv", "created_at": "2026-12-23T07:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T00:40:00Z", "context": {"value": 21, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T00:40:00+00:00", "context": {"value": 21, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 9, "claim": "Heart rate variability was 21 ms on the night to Dec 23. Your usual range is 38 to 55 ms.", "reading_ids": [9]}
+    ]
+  },
+  {
+    "name": "three days in a row, then a gap",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 4, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2026-12-16T10:00:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 3, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.5294117647058822, "direction": "down", "detected_at": "2026-12-12T10:00:00Z", "context": {"value": 25, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.8823529411764706, "direction": "down", "detected_at": "2026-12-11T10:00:00Z", "context": {"value": 22, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.411764705882353, "direction": "down", "detected_at": "2026-12-10T10:00:00Z", "context": {"value": 26, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 4, "claim": "Heart rate variability was 24 ms on Dec 16. Your usual range is 38 to 55 ms.", "reading_ids": [4]},
+      {"finding_id": 2, "claim": "Heart rate variability went as low as 22 ms between Dec 10 and 12. Your usual range is 38 to 55 ms.", "reading_ids": [1, 2, 3]}
+    ]
+  },
+  {
+    "name": "over the end of a year",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2027-01-01T10:00:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.8823529411764706, "direction": "down", "detected_at": "2026-12-31T10:00:00Z", "context": {"value": 22, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Heart rate variability went as low as 22 ms on Dec 31 and Jan 1. Your usual range is 38 to 55 ms.", "reading_ids": [1, 2]}
+    ]
+  },
+  {
+    "name": "a high day beside a low day, and two signals",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 3, "metric": "vital.resting_heart_rate", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "vital.resting_heart_rate", "magnitude": 8.5, "direction": "up", "detected_at": "2026-12-23T10:00:00Z", "context": {"value": 75, "baseline_mean": 58, "baseline_stddev": 2}}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": 3, "direction": "up", "detected_at": "2026-12-23T10:00:00Z", "context": {"value": 72, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.8823529411764706, "direction": "down", "detected_at": "2026-12-22T10:00:00Z", "context": {"value": 22, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 3, "claim": "Resting heart rate was 75 bpm on Dec 23. Your usual range is 56 to 60 bpm.", "reading_ids": [3]},
+      {"finding_id": 2, "claim": "Heart rate variability was 72 ms on Dec 23. Your usual range is 38 to 55 ms.", "reading_ids": [2]},
+      {"finding_id": 1, "claim": "Heart rate variability was 22 ms on Dec 22. Your usual range is 38 to 55 ms.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "a resting heart rate stored at night belongs to its date",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "vital.resting_heart_rate", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "vital.resting_heart_rate", "magnitude": 8.5, "direction": "up", "detected_at": "2026-12-22T21:30:00Z", "context": {"value": 75, "baseline_mean": 58, "baseline_stddev": 2}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Resting heart rate was 75 bpm on Dec 23. Your usual range is 56 to 60 bpm.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "a range narrower than one unit keeps a decimal",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "vital.resting_heart_rate", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "vital.resting_heart_rate", "magnitude": 5, "direction": "up", "detected_at": "2026-12-23T10:00:00Z", "context": {"value": 60, "baseline_mean": 58, "baseline_stddev": 0.4}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Resting heart rate was 60.0 bpm on Dec 23. Your usual range is 57.6 to 58.4 bpm.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "a tie rounds away from zero, as a browser does",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "resting_heart_rate", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "resting_heart_rate", "magnitude": 2.3333333333333335, "direction": "up", "detected_at": "2026-12-23T10:00:00Z", "context": {"value": 62.5, "baseline_mean": 55.5, "baseline_stddev": 3}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Resting heart rate was 63 bpm on Dec 23. Your usual range is 53 to 59 bpm.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "a tie at one decimal",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "vital.resting_heart_rate", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "vital.resting_heart_rate", "magnitude": 5, "direction": "up", "detected_at": "2026-12-23T10:00:00Z", "context": {"value": 59.25, "baseline_mean": 58, "baseline_stddev": 0.25}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Resting heart rate was 59.3 bpm on Dec 23. Your usual range is 57.8 to 58.3 bpm.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "the night the clocks go forward",
+    "time_zone": "Europe/Berlin",
+    "findings": [
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2027-03-28T00:30:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.5294117647058822, "direction": "down", "detected_at": "2027-03-28T05:59:00Z", "context": {"value": 25, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 3, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.411764705882353, "direction": "down", "detected_at": "2027-03-28T06:00:00Z", "context": {"value": 26, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 1, "claim": "Heart rate variability was 24 ms on the night to Mar 28. Your usual range is 38 to 55 ms.", "reading_ids": [1, 2, 3]}
+    ]
+  },
+  {
+    "name": "heart rate at night, two nights over a month's end",
+    "time_zone": "America/Sao_Paulo",
+    "findings": [
+      {"id": 1, "metric": "heart_rate", "created_at": "2026-12-01T02:00:00Z", "structured_data": {"metric": "heart_rate", "magnitude": -3, "direction": "down", "detected_at": "2026-12-01T01:00:00Z", "context": {"value": 48, "baseline_mean": 60, "baseline_stddev": 4}}},
+      {"id": 2, "metric": "heart_rate", "created_at": "2026-11-30T04:00:00Z", "structured_data": {"metric": "heart_rate", "magnitude": -3.25, "direction": "down", "detected_at": "2026-11-30T03:00:00Z", "context": {"value": 47, "baseline_mean": 60, "baseline_stddev": 4}}}
+    ],
+    "events": [
+      {"finding_id": 2, "claim": "Heart rate went as low as 47 bpm on the nights to Nov 30 and Dec 1. Your usual range is 56 to 64 bpm.", "reading_ids": [2, 1]}
+    ]
+  },
+  {
+    "name": "a row without its time and a row without its numbers",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"magnitude": -2.2, "direction": "down"}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3, "direction": "down", "detected_at": "2026-12-23T10:00:00Z"}}
+    ],
+    "events": [
+      {"finding_id": 2, "claim": "Heart rate variability was below your usual range.", "reading_ids": [2]},
+      {"finding_id": 1, "claim": "Heart rate variability was below your usual range.", "reading_ids": [1]}
+    ]
+  },
+  {
+    "name": "the strongest reading of a day decides its side",
+    "time_zone": "Europe/Istanbul",
+    "findings": [
+      {"id": 1, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": 2.764705882352941, "direction": "up", "detected_at": "2026-12-23T09:00:00Z", "context": {"value": 70, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 2, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -3.1176470588235294, "direction": "down", "detected_at": "2026-12-23T12:00:00Z", "context": {"value": 20, "baseline_mean": 46.5, "baseline_stddev": 8.5}}},
+      {"id": 3, "metric": "hrv", "created_at": "2026-12-23T05:00:00Z", "structured_data": {"metric": "hrv", "magnitude": -2.6470588235294117, "direction": "down", "detected_at": "2026-12-22T12:00:00Z", "context": {"value": 24, "baseline_mean": 46.5, "baseline_stddev": 8.5}}}
+    ],
+    "events": [
+      {"finding_id": 2, "claim": "Heart rate variability went as low as 20 ms on Dec 22 and 23. Your usual range is 38 to 55 ms.", "reading_ids": [3, 1, 2]}
+    ]
+  }
+]

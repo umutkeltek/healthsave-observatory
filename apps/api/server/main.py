@@ -49,12 +49,14 @@ from .api import (
     v2_experiments,
     v2_export,
     v2_genetics,
+    v2_habit_tests,
     v2_health_auto_export,
     v2_identity,
     v2_insights,
     v2_intelligence,
     v2_lab_imports,
     v2_labs,
+    v2_messages,
     v2_meta,
     v2_metrics,
     v2_moments,
@@ -176,7 +178,7 @@ async def lifespan(a: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="HealthSave Observatory", version="1.7.0", lifespan=lifespan)
+app = FastAPI(title="HealthSave Observatory", version="1.8.0", lifespan=lifespan)
 
 
 @app.exception_handler(json.JSONDecodeError)
@@ -220,6 +222,7 @@ app.include_router(v2_apple_batch.router)
 app.include_router(v2_changes.router)
 app.include_router(v2_experiments.router)
 app.include_router(v2_export.router)
+app.include_router(v2_habit_tests.router)
 app.include_router(v2_identity.router)
 app.include_router(v2_insights.router)
 app.include_router(v2_intelligence.router)
@@ -227,6 +230,7 @@ app.include_router(v2_labs.router)
 app.include_router(v2_lab_imports.router)
 app.include_router(v2_genetics.router)
 app.include_router(v2_health_auto_export.router)
+app.include_router(v2_messages.router)
 app.include_router(v2_meta.router)
 app.include_router(v2_metrics.router)
 app.include_router(v2_moments.router)

@@ -674,6 +674,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/habit-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Habit Tests
+         * @description The test that runs and those before it, newest first.
+         */
+        get: operations["list_habit_tests_api_v2_habit_tests_get"];
+        put?: never;
+        /**
+         * Start Habit Test
+         * @description Draw the order of the days and start tomorrow. One test at a time.
+         */
+        post: operations["start_habit_test_api_v2_habit_tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/habit-tests/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Habit Test Choices
+         * @description Results a test can measure, with the difference each could find.
+         */
+        get: operations["habit_test_choices_api_v2_habit_tests_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/habit-tests/{experiment_id}/missed-days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark Day Missed
+         * @description Mark a day "I did not manage it". It still counts and is shown at the end.
+         */
+        put: operations["mark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__put"];
+        post?: never;
+        /**
+         * Unmark Day Missed
+         * @description Take the mark back.
+         */
+        delete: operations["unmark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/habit-tests/{experiment_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Habit Test
+         * @description End a running test now. A stopped test gives no answer.
+         */
+        post: operations["stop_habit_test_api_v2_habit_tests__experiment_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/ingest/health-auto-export": {
         parameters: {
             query?: never;
@@ -1054,6 +1142,81 @@ export interface paths {
         get: operations["get_lab_marker_api_v2_labs__loinc__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Messages */
+        get: operations["get_messages_api_v2_messages_get"];
+        /** Save Messages */
+        put: operations["save_messages_api_v2_messages_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/destination": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Destination */
+        delete: operations["forget_destination_api_v2_messages_destination_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Note
+         * @description The weekly note as it would go out today; nothing needs to be set up.
+         */
+        get: operations["preview_note_api_v2_messages_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/messages/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send A Test
+         * @description Send one test to the saved destination and pass its answer on.
+         */
+        post: operations["send_a_test_api_v2_messages_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1799,6 +1962,19 @@ export interface components {
              */
             proposal_id: string;
         };
+        /** DeliveredView */
+        DeliveredView: {
+            /**
+             * Delivered At
+             * Format: date-time
+             */
+            delivered_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "weekly" | "gap" | "habit" | "test";
+        };
         /**
          * Delta
          * @description The change: current vs baseline.
@@ -1812,6 +1988,27 @@ export interface components {
             pct?: number | null;
             /** Unit */
             unit?: string | null;
+        };
+        /** DestinationForm */
+        DestinationForm: {
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
+            /** Kind */
+            kind: string;
+        };
+        /** DestinationView */
+        DestinationView: {
+            /** Hint */
+            hint: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Readable
+             * @description False when no key on this server opens it any more.
+             */
+            readable: boolean;
         };
         /** DeviceIdentityLinkCreate */
         DeviceIdentityLinkCreate: {
@@ -2388,6 +2585,167 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HabitTestChoiceView */
+        HabitTestChoiceView: {
+            /** Could Find */
+            could_find: number | null;
+            /** Days */
+            days: number;
+            /** Enough */
+            enough: boolean;
+            /** Metric Id */
+            metric_id: string;
+        };
+        /** HabitTestChoicesResponse */
+        HabitTestChoicesResponse: {
+            /** Choices */
+            choices: components["schemas"]["HabitTestChoiceView"][];
+            /** Days Looked At */
+            days_looked_at: number;
+            /** Days Needed */
+            days_needed: number;
+        };
+        /** HabitTestListResponse */
+        HabitTestListResponse: {
+            /** Count */
+            count: number;
+            /** Tests */
+            tests: components["schemas"]["HabitTestView"][];
+        };
+        /** HabitTestResultView */
+        HabitTestResultView: {
+            /** Days Missed */
+            days_missed: number;
+            /** Days With */
+            days_with: number;
+            /** Days Without */
+            days_without: number;
+            /** Detectable */
+            detectable: number | null;
+            /** Difference */
+            difference: number | null;
+            /** Mean With */
+            mean_with: number | null;
+            /** Mean Without */
+            mean_without: number | null;
+            /** One In */
+            one_in: number | null;
+            /** Stretches */
+            stretches: components["schemas"]["HabitTestStretchView"][];
+        };
+        /** HabitTestSideView */
+        HabitTestSideView: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "with" | "without";
+        };
+        /** HabitTestStretchView */
+        HabitTestStretchView: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /** Possible */
+            possible: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "with" | "without";
+            /** With Value */
+            with_value: number;
+        };
+        /** HabitTestTodayView */
+        HabitTestTodayView: {
+            /** Changes Today */
+            changes_today: boolean;
+            /** Missed */
+            missed: boolean;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "with" | "without";
+            /**
+             * Until
+             * Format: date
+             */
+            until: string;
+        };
+        /** HabitTestView */
+        HabitTestView: {
+            /** Answer */
+            answer: ("changed" | "no_clear_difference" | "not_enough_days") | null;
+            /** Could Find */
+            could_find: number | null;
+            /** Counted With */
+            counted_with: number | null;
+            /** Counted Without */
+            counted_without: number | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Day Number */
+            day_number: number;
+            /** Finished On */
+            finished_on: string | null;
+            /** Habit */
+            habit: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label With */
+            label_with: string;
+            /** Label Without */
+            label_without: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /** Missed Days */
+            missed_days: string[];
+            /** Outcome Metric Id */
+            outcome_metric_id: string;
+            result: components["schemas"]["HabitTestResultView"] | null;
+            /** Sides */
+            sides: components["schemas"]["HabitTestSideView"][];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "finished" | "stopped";
+            today: components["schemas"]["HabitTestTodayView"] | null;
+            /** Total Days */
+            total_days: number;
         };
         /**
          * HealthAutoExportAnswer
@@ -3051,6 +3409,62 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** MessageChoices */
+        MessageChoices: {
+            /** Dashboard Url */
+            dashboard_url?: string | null;
+            /**
+             * Feed Reminder
+             * @default true
+             */
+            feed_reminder: boolean;
+            /**
+             * Habit Line
+             * @default true
+             */
+            habit_line: boolean;
+            /**
+             * Include Numbers
+             * @default false
+             */
+            include_numbers: boolean;
+            /**
+             * Note Hour
+             * @default 18
+             */
+            note_hour: number;
+            /**
+             * Note Weekday
+             * @description 0 is Monday, 6 is Sunday
+             * @default 6
+             */
+            note_weekday: number;
+            /**
+             * Weekly Note
+             * @default true
+             */
+            weekly_note: boolean;
+        };
+        /** MessagePreview */
+        MessagePreview: {
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
+        };
+        /** MessagesView */
+        MessagesView: {
+            /** Can Store Destination */
+            can_store_destination: boolean;
+            destination: components["schemas"]["DestinationView"] | null;
+            last_delivered: components["schemas"]["DeliveredView"] | null;
+            /** Next Note At */
+            next_note_at: string | null;
+            problem: components["schemas"]["ProblemView"] | null;
+            settings: components["schemas"]["MessageChoices"];
+            /** Time Zone */
+            time_zone: string;
+        };
         /** MomentListResponse */
         MomentListResponse: {
             /** Count */
@@ -3148,6 +3562,26 @@ export interface components {
             provider: string;
             /** Temperature */
             temperature?: number | null;
+        };
+        /** ProblemView */
+        ProblemView: {
+            /** Answer */
+            answer: string;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "weekly" | "gap" | "habit";
+            /**
+             * Next Try At
+             * @description Null when the server has stopped trying.
+             */
+            next_try_at: string | null;
         };
         /** ProgressView */
         ProgressView: {
@@ -3286,6 +3720,44 @@ export interface components {
             /** Runs */
             runs?: components["schemas"]["RunSummaryResponse"][];
         };
+        /** SaveMessagesRequest */
+        SaveMessagesRequest: {
+            /** Dashboard Url */
+            dashboard_url?: string | null;
+            /** @description Left out: the saved destination stays. */
+            destination?: components["schemas"]["DestinationForm"] | null;
+            /**
+             * Feed Reminder
+             * @default true
+             */
+            feed_reminder: boolean;
+            /**
+             * Habit Line
+             * @default true
+             */
+            habit_line: boolean;
+            /**
+             * Include Numbers
+             * @default false
+             */
+            include_numbers: boolean;
+            /**
+             * Note Hour
+             * @default 18
+             */
+            note_hour: number;
+            /**
+             * Note Weekday
+             * @description 0 is Monday, 6 is Sunday
+             * @default 6
+             */
+            note_weekday: number;
+            /**
+             * Weekly Note
+             * @default true
+             */
+            weekly_note: boolean;
+        };
         /** SessionFusionReconciliationResponse */
         SessionFusionReconciliationResponse: {
             /** Assigned */
@@ -3335,6 +3807,17 @@ export interface components {
             sources: components["schemas"]["SourceView"][];
             /** Total */
             total?: number | null;
+        };
+        /** StartHabitTestRequest */
+        StartHabitTestRequest: {
+            /** Habit */
+            habit: string;
+            /** Label With */
+            label_with: string;
+            /** Label Without */
+            label_without: string;
+            /** Outcome Metric Id */
+            outcome_metric_id: string;
         };
         /** StreamView */
         StreamView: {
@@ -3436,6 +3919,13 @@ export interface components {
             model?: string | null;
             /** Provider */
             provider?: string | null;
+        };
+        /** TestResult */
+        TestResult: {
+            /** Answer */
+            answer: string | null;
+            /** Delivered */
+            delivered: boolean;
         };
         /** TrendResponse */
         TrendResponse: {
@@ -5011,6 +5501,204 @@ export interface operations {
             };
         };
     };
+    list_habit_tests_api_v2_habit_tests_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_habit_test_api_v2_habit_tests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartHabitTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    habit_test_choices_api_v2_habit_tests_choices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestChoicesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path: {
+                experiment_id: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmark_day_missed_api_v2_habit_tests__experiment_id__missed_days__day__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path: {
+                experiment_id: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_habit_test_api_v2_habit_tests__experiment_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitTestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_health_auto_export_api_v2_ingest_health_auto_export_post: {
         parameters: {
             query?: never;
@@ -5732,6 +6420,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabMarkerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_messages_api_v2_messages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_messages_api_v2_messages_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMessagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_destination_api_v2_messages_destination_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_note_api_v2_messages_preview_get: {
+        parameters: {
+            query?: {
+                include_numbers?: boolean | null;
+            };
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_a_test_api_v2_messages_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
                 };
             };
             /** @description Validation Error */

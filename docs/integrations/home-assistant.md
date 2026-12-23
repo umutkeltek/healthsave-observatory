@@ -1,5 +1,7 @@
 # Home Assistant And MQTT
 
+New to this? [Apple Health in Home Assistant](../guides/apple-health-home-assistant.md) compares the ways and has the short steps. This page has every setting.
+
 HealthSave Observatory can publish canonical health signals into Home Assistant so wearable and Apple Health data can appear in dashboards and reversible automations.
 
 Recommended route:
@@ -60,12 +62,24 @@ Aggregate parent device:
 
 Default parent entities:
 
-- `sensor.observatory_heart_rate`
-- `sensor.observatory_hrv_7d_avg`
-- `sensor.observatory_steps_today`
-- `sensor.observatory_last_sleep_hours`
-- `sensor.observatory_source_model`
-- `sensor.observatory_room_health_state`
+- `sensor.healthsave_observatory_heart_rate`
+- `sensor.healthsave_observatory_hrv`
+- `sensor.healthsave_observatory_hrv_7d_avg`
+- `sensor.healthsave_observatory_resting_heart_rate`
+- `sensor.healthsave_observatory_last_sleep_hours`
+- `sensor.healthsave_observatory_sleep_duration`
+- `sensor.healthsave_observatory_sleep_efficiency`
+- `sensor.healthsave_observatory_steps_today`
+- `sensor.healthsave_observatory_steps_synced_at`
+- `sensor.healthsave_observatory_active_calories`
+- `sensor.healthsave_observatory_blood_oxygen`
+- `sensor.healthsave_observatory_recovery_score`
+- `sensor.healthsave_observatory_strain`
+- `sensor.healthsave_observatory_latest_medication_status`
+- `sensor.healthsave_observatory_room_state`
+- `sensor.healthsave_observatory_source_model`
+
+Home Assistant makes these ids from the device name and the sensor name. The [pack README](../../integrations/home-assistant/pack/README.md#entity-ids) says what each one holds. If yours start with `sensor.healthsave_` instead, see [Older installs](#older-installs-change-to-the-current-names).
 
 Per-source sub-devices:
 
@@ -98,24 +112,38 @@ Set `HA_MQTT_SOURCE_SLUGS` to a comma-separated allowlist when Home Assistant sh
 HA_MQTT_SOURCE_SLUGS=apple_watch,whoop
 ```
 
-## Namespace Migration
+## Older Installs: Change To The Current Names
 
-The default Home Assistant entity namespace changed from `healthsave_*` to `observatory_*`. The `sensor.healthsave_*` namespace is reserved for the HealthSave iOS app's direct Home Assistant push; configuring `healthsave` as either the canonical or legacy MQTT prefix logs a startup warning because the two publishers can collide.
+Installs made before v1.8.0 wrote the device name `HealthSave` into `.env`, so their entities are called `sensor.healthsave_…`. The dashboard and the automations of the [Home Assistant pack](home-assistant-pack.md) expect `sensor.healthsave_observatory_…`. An update never changes a bridge that is already running, because your own dashboards may use the old names. If the bridge was off, the update gives it the current names when you first turn it on.
 
-Update dashboards and automations to use `observatory_*` entity IDs. For a temporary migration window, the generic legacy alias mechanism can publish a second config under the old namespace:
+To change a running bridge:
+
+1. Stop the bridge:
+
+   ```bash
+   docker compose --profile home-assistant stop homeassistant-mqtt
+   ```
+
+2. In Home Assistant, open **Settings → Devices & services → MQTT**, open the device **HealthSave** and delete it. Do the same with the devices of your sources, for example **Apple Watch**. This also removes their old messages from the broker. If you leave a device there, its new entities get names that end in `_2`.
+3. Set these three lines in `.env`:
+
+   ```bash
+   HA_MQTT_STATE_TOPIC_PREFIX=observatory
+   HA_MQTT_DEVICE_IDENTIFIER=observatory
+   HA_MQTT_DEVICE_NAME=HealthSave Observatory
+   ```
+
+4. Start it again: `./healthsave up --mqtt --home-assistant`, or without `--mqtt` if you use your own broker.
+5. Change the ids in your own dashboards and automations. The history under the old names stays under the old names.
+
+The names `sensor.healthsave_*` also belong to the HealthSave iPhone app, which can write to Home Assistant directly. With both running, the old names can collide, and the bridge writes a warning about it at start.
+
+To keep the old names for a while next to the new ones, publish both. The second set gets its own device:
 
 ```bash
 HA_MQTT_LEGACY_STATE_TOPIC_PREFIX=healthsave
-```
-
-The bridge does not remove old retained discovery or state topics. After updating Home Assistant references, clear obsolete retained `healthsave/#` and `healthtrack/#` topics and remove orphaned entities from the Home Assistant registry as an operator-side cleanup.
-
-If you have an older Home Assistant setup using a previous namespace, set legacy variables so both topic shapes publish during migration:
-
-```bash
-HA_MQTT_LEGACY_STATE_TOPIC_PREFIX=old_healthsave
-HA_MQTT_LEGACY_DEVICE_IDENTIFIER=old_healthsave_device
-HA_MQTT_LEGACY_DEVICE_NAME=Old HealthSave
+HA_MQTT_LEGACY_DEVICE_IDENTIFIER=healthsave
+HA_MQTT_LEGACY_DEVICE_NAME=HealthSave
 ```
 
 ## Direct SQL Example

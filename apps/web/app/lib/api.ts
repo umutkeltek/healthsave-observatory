@@ -495,6 +495,72 @@ export async function saveFirstTimeZone(timeZone: string): Promise<boolean> {
   }
 }
 
+// Messages this server sends to its person (/api/v2/messages). The destination
+// goes in and never comes back: an answer has its kind and a masked tail.
+export type MessageSettings = {
+  weekly_note: boolean;
+  feed_reminder: boolean;
+  habit_line: boolean;
+  include_numbers: boolean;
+  note_weekday: number; // 0 is Monday
+  note_hour: number;
+  dashboard_url: string | null;
+};
+
+export type MessageDestinationView = { kind: string; hint: string; readable: boolean };
+
+export type MessageDelivery = { kind: "weekly" | "gap" | "habit" | "test"; delivered_at: string };
+
+export type MessageProblem = {
+  kind: "weekly" | "gap" | "habit";
+  due_on: string;
+  answer: string;
+  // Null when the server has stopped trying.
+  next_try_at: string | null;
+};
+
+export type MessagesView = {
+  can_store_destination: boolean;
+  destination: MessageDestinationView | null;
+  settings: MessageSettings;
+  time_zone: string;
+  next_note_at: string | null;
+  last_delivered: MessageDelivery | null;
+  problem: MessageProblem | null;
+};
+
+export type SaveMessagesPayload = MessageSettings & {
+  destination?: { kind: string; fields: Record<string, string> };
+};
+
+export type MessagePreview = { title: string; lines: string[] };
+
+export type MessageTestAnswer = { delivered: boolean; answer: string | null };
+
+export const MESSAGES_CACHE_KEY = "messages";
+// The server gives the other service a minute to answer.
+const SEND_TIMEOUT_MS = 70_000;
+
+export function fetchMessages(): Promise<MessagesView> {
+  return getJson<MessagesView>("/api/v2/messages");
+}
+
+export function fetchMessagePreview(includeNumbers: boolean): Promise<MessagePreview> {
+  return getJson<MessagePreview>(`/api/v2/messages/preview?include_numbers=${includeNumbers}`);
+}
+
+export function saveMessages(payload: SaveMessagesPayload): Promise<MessagesView> {
+  return putJson<MessagesView>("/api/v2/messages", payload, [MESSAGES_CACHE_KEY]);
+}
+
+export function forgetMessageDestination(): Promise<MessagesView> {
+  return deleteJson<MessagesView>("/api/v2/messages/destination", [MESSAGES_CACHE_KEY]);
+}
+
+export function sendTestMessage(): Promise<MessageTestAnswer> {
+  return postJson<MessageTestAnswer>("/api/v2/messages/test", {}, [MESSAGES_CACHE_KEY], SEND_TIMEOUT_MS);
+}
+
 export type MomentKind =
   | "illness"
   | "alcohol"
@@ -884,23 +950,95 @@ export function fetchExperiment(id: string): Promise<Experiment> {
 
 // Write helpers - server-side only, called from server actions (lib/actions.ts).
 
-export function createExperiment(body: {
-  lever_metric_id: string;
-  outcome_metric_id: string;
-  design?: string;
-  block_days?: number;
-  start_date?: string;
-  hypothesis?: string | null;
-}): Promise<Experiment> {
-  return postJson<Experiment>("/api/v2/experiments", body, []);
-}
-
 export function analyzeExperiment(id: string): Promise<Experiment> {
   return postJson<Experiment>(`/api/v2/experiments/${id}/analyze`, {}, []);
 }
 
 export function abandonExperiment(id: string): Promise<Experiment> {
   return postJson<Experiment>(`/api/v2/experiments/${id}/abandon`, {}, []);
+}
+
+// A fair test of one habit in the person's own words. Mirrors
+// server/api/v2_habit_tests.py. The server sends the sides up to today and,
+// before the end, no numbers.
+
+export type HabitSide = "with" | "without";
+
+export type HabitTestResult = {
+  days_with: number;
+  days_without: number;
+  mean_with: number | null;
+  mean_without: number | null;
+  difference: number | null;
+  one_in: number | null;
+  detectable: number | null;
+  days_missed: number;
+  stretches: { side: HabitSide; first: string; last: string; with_value: number; possible: number }[];
+};
+
+export type HabitTest = {
+  id: string;
+  habit: string;
+  label_with: string;
+  label_without: string;
+  outcome_metric_id: string;
+  status: "running" | "finished" | "stopped";
+  start_date: string;
+  last_day: string;
+  total_days: number;
+  could_find: number | null;
+  day: string; // today where the person lives
+  day_number: number; // 0 before the start, total_days + 1 after the end
+  today: { side: HabitSide; until: string; changes_today: boolean; missed: boolean } | null;
+  sides: { side: HabitSide; first: string; last: string }[];
+  counted_with: number | null;
+  counted_without: number | null;
+  missed_days: string[];
+  finished_on: string | null;
+  answer: "changed" | "no_clear_difference" | "not_enough_days" | null;
+  result: HabitTestResult | null;
+};
+
+export type HabitTestChoice = {
+  metric_id: string;
+  days: number;
+  enough: boolean;
+  could_find: number | null;
+};
+
+export type HabitTestChoices = {
+  choices: HabitTestChoice[];
+  days_needed: number;
+  days_looked_at: number;
+};
+
+export type StartHabitTestPayload = {
+  habit: string;
+  label_with: string;
+  label_without: string;
+  outcome_metric_id: string;
+};
+
+export async function fetchHabitTests(): Promise<HabitTest[]> {
+  return (await getJson<{ tests: HabitTest[] }>("/api/v2/habit-tests")).tests;
+}
+
+// Reads three months of every result, which can take a small server some seconds.
+export function fetchHabitTestChoices(): Promise<HabitTestChoices> {
+  return getJson<HabitTestChoices>("/api/v2/habit-tests/choices", DAILY_TIMEOUT_MS);
+}
+
+export function startHabitTest(payload: StartHabitTestPayload): Promise<HabitTest> {
+  return postJson<HabitTest>("/api/v2/habit-tests", payload, [], DAILY_TIMEOUT_MS);
+}
+
+export function stopHabitTest(id: string): Promise<HabitTest> {
+  return postJson<HabitTest>(`/api/v2/habit-tests/${id}/stop`, {}, []);
+}
+
+export function markHabitDay(id: string, day: string, missed: boolean): Promise<HabitTest> {
+  const path = `/api/v2/habit-tests/${id}/missed-days/${day}`;
+  return missed ? putJson<HabitTest>(path, {}, []) : deleteJson<HabitTest>(path, []);
 }
 
 // Identity - Source / Device / Stream provenance (R2). Mirrors
