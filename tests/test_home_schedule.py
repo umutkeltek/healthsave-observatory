@@ -172,14 +172,26 @@ def test_a_weekly_job_does_not_run_twice_when_the_zone_changes() -> None:
     assert not still_needed(planned, moved)
 
 
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [("04:00", "12-23 06:00"), ("06:40", "12-23 14:00")],
+    ids=["today's run is still due", "today's run is over"],
+)
 @pytest.mark.asyncio
-async def test_a_run_that_is_still_due_today_survives_the_change() -> None:
+async def test_the_next_run_after_a_change_is_the_one_the_day_still_needs(
+    monkeypatch, now: str, expected: str
+) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None) -> datetime:
+            return datetime.fromisoformat(f"2026-12-23T{now}+00:00").astimezone(tz)
+
+    monkeypatch.setattr("apscheduler.schedulers.base.datetime", Clock)
     scheduler = _scheduler([])
     scheduler.start(ZoneInfo("UTC"))
     try:
-        planned = _next_run(scheduler)
         scheduler.use_zone(ZoneInfo(LA))
-        assert _next_run(scheduler).astimezone(UTC) == planned.astimezone(UTC)
+        assert _next_run(scheduler).astimezone(UTC).strftime("%m-%d %H:%M") == expected
     finally:
         scheduler.shutdown()
 

@@ -324,7 +324,6 @@ def test_compose_maps_bridge_owner_into_the_bridge_service() -> None:
     assert "HEALTHSAVE_BRIDGE_OWNER: ${HEALTHSAVE_BRIDGE_OWNER:-}" in block
 
 
-
 @pytest.mark.asyncio
 async def test_steps_today_are_read_on_the_persons_own_day() -> None:
     """What the database answers is checked in ``tests/e2e/test_own_midnight_e2e.py``."""
