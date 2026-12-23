@@ -52,7 +52,13 @@ def side_change(test: HabitTest, *, today: date, include_numbers: bool) -> Messa
     if not include_numbers:
         return Message(title, ("Your test changes sides today.",))
     until = f", until {near_day(test.side_until, today)}" if test.side_until else ""
-    return Message(title, (f"From today: {test.side_today} {one_line(test.habit)}{until}.",))
+    return Message(title, (f"From today: {_side(test)}{until}.",))
+
+
+def _side(test: HabitTest) -> str:
+    """Today's side in the person's words for it. "Without no coffee" is not one."""
+    label = getattr(test, "label_today", None)
+    return f"“{one_line(label)}”" if label else f"{test.side_today} {one_line(test.habit)}"
 
 
 def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> str | None:
@@ -67,7 +73,7 @@ def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> 
         return None
     until = near_day(test.side_until, today) if test.side_until else None
     if include_numbers:
-        side = f"Your test: {test.side_today} {one_line(test.habit)}"
+        side = f"Your test: {_side(test)}"
         return f"{side} until {until}." if until else f"{side}."
     return (
         f"Your test is running. This part lasts until {until}."
@@ -82,4 +88,5 @@ def _answer(test: HabitTest, *, include_numbers: bool) -> str:
     named = not include_numbers and test.habit.strip().lower() in (answer or "").lower()
     if not answer or named:
         return "Your test is finished. The answer is on your dashboard."
-    return f"Your test is finished. {' '.join(answer.split())}"
+    told = " ".join(answer.split())
+    return told if told.startswith("Your test is ") else f"Your test is finished. {told}"

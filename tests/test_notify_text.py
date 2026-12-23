@@ -47,6 +47,11 @@ class Habit:
     answer_with_numbers: str | None = None
 
 
+@dataclass(frozen=True)
+class Labelled(Habit):
+    label_today: str | None = None
+
+
 def every_day(label: str = "Apple Watch", *, without: tuple[date, ...] = (), weeks: int = 5):
     days = [SUNDAY - timedelta(days=back) for back in range(1, weeks * 7 + 1)]
     return [Held(day, label) for day in days if day not in without]
@@ -351,3 +356,32 @@ def test_no_message_sells_anything() -> None:
         if (due := stop(at(day, 18), SENT)) is not None
     )
     assert "Pro" not in said and "buy" not in said.lower() and "upgrade" not in said.lower()
+
+
+def test_a_side_is_told_in_the_persons_own_words_for_it() -> None:
+    test = Labelled(
+        uuid4(), habit="no coffee after 14:00", changes_today=True, label_today="Coffee as usual"
+    )
+    numbers = side_change(test, today=SUNDAY, include_numbers=True)
+    assert numbers.lines[0].startswith("From today: “Coffee as usual”, until ")
+    line = week_line(test, today=SUNDAY, include_numbers=True)
+    assert line is not None and line.startswith("Your test: “Coffee as usual” until ")
+
+    plain = side_change(test, today=SUNDAY, include_numbers=False)
+    assert plain.lines == ("Your test changes sides today.",)
+    assert "coffee" not in (week_line(test, today=SUNDAY, include_numbers=False) or "").lower()
+
+
+@pytest.mark.parametrize(
+    ("answer", "line"),
+    [
+        (
+            "Your test is over. No clear difference between the two sides.",
+            "Your test is over. No clear difference between the two sides.",
+        ),
+        ("It changed.", "Your test is finished. It changed."),
+    ],
+)
+def test_an_answer_says_only_once_that_the_test_is_over(answer: str, line: str) -> None:
+    done = Habit(uuid4(), side_today=None, finished_on=SUNDAY, answer=answer)
+    assert week_line(done, today=SUNDAY, include_numbers=False) == line
