@@ -129,6 +129,10 @@ ALLOWLIST: dict[str, str] = {
         "Canonical + projection SQL lives in storage.timescale.observations and "
         "the apple-health plugin, not the route."
     ),
+    "apps/api/server/api/v2_health_auto_export.py": (
+        "stays — ingest route for the app Health Auto Export. AsyncSession typing for "
+        "Depends(); the SQL lives in storage.timescale.health_auto_export, not the route."
+    ),
     "apps/api/server/api/v2_moments.py": (
         "stays — Personal-context moments CRUD. AsyncSession typing for Depends(); "
         "the route passes the session to the storage-backed moments repository — "

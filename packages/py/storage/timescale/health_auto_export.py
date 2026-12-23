@@ -457,10 +457,10 @@ async def healthsave_wrote(session: AsyncSession, observations: Sequence[Observa
     owner_id = theirs[0].owner_id
     await _lock(session, owner_id, shared=True)
     used = await session.execute(
-        text("SELECT 1 FROM sources WHERE owner_id = :owner_id AND plugin_id = :plugin_id"),
+        text("SELECT plugin_id FROM sources WHERE owner_id = :owner_id AND plugin_id = :plugin_id"),
         {"owner_id": str(owner_id), "plugin_id": PLUGIN_ID},
     )
-    if used.scalar() is None:
+    if used.scalar() != PLUGIN_ID:
         return
     metric_ids = {obs.metric_id for obs in theirs}
     low = min(obs.interval_start for obs in theirs) - 2 * _DAY
