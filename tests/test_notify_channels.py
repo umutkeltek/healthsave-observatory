@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import socket
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 from notify.channels import (
     KINDS,
+    SERVICES,
     BadDestination,
     check_address,
     destination,
@@ -389,3 +392,35 @@ def test_what_the_form_accepts_the_sender_understands() -> None:
         service = Apprise.instantiate(_with_limits(address))
         assert service is not None, kind
         assert service.redirects is False, kind
+
+
+def test_every_example_address_in_the_guide_can_be_used() -> None:
+    from apprise import Apprise
+
+    filled = {
+        "<token>": "AbCdEfGh1234567",
+        "<user key>": "u" * 30,
+        "<app token>": "a" * 30,
+        "<token A>": "T1JJ3T3L2",
+        "<token B>": "A1BRTD4JD",
+        "<token C>": "TIiajkdnlazkcOXrIdevi7FQ",
+        "<user>": "me",
+        "<password>": "secret",
+        "<room>": "AbCdEfGhIjKlMnOpQr",
+        "<from number>": "+4915112345678",
+        "<to number>": "+4915187654321",
+        "<path>": "note",
+    }
+    guide = (Path(__file__).parents[1] / "docs" / "messages.md").read_text()
+    section = guide.split("### Another address")[1].split("\n## ")[0]
+    examples = re.findall(r"^\|[^|]+\| `([^`]+)` \|$", section, re.M)
+    assert len(examples) == 6
+    for example in examples:
+        address = re.sub(r"<[^>]+>", lambda place: filled[place[0]], example)
+        assert destination("other", {"address": address}).address == address
+        assert Apprise.instantiate(address) is not None, example
+
+    named = {
+        *re.findall(r"`([a-z]+)`", section.split("Also accepted:")[1].split(", and the form")[0])
+    }
+    assert named and named <= SERVICES

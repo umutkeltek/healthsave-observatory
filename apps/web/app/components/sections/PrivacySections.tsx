@@ -14,8 +14,14 @@ export async function PrivacySection() {
   const leave = messages ? sendsMessages(messages) : await messagesLeave();
   return (
     <>
-      <PrivacyCard tr={tr} privacy={privacy} messages={leave} />
-      {participant === null && <MessagesPrivacyCard tr={tr} view={messages} />}
+      <section className="lead">
+        <PrivacyCard tr={tr} privacy={privacy} messages={leave} />
+      </section>
+      {participant === null && (
+        <section className="lead">
+          <MessagesPrivacyCard tr={tr} view={messages} />
+        </section>
+      )}
     </>
   );
 }
