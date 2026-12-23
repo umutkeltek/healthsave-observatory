@@ -71,7 +71,7 @@ def _rejected(code: str, message: str) -> HTTPException:
 async def _body(request: Request) -> dict[str, Any]:
     try:
         body = await request.json()
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise HTTPException(status_code=400, detail="invalid JSON body") from exc
     try:
         rows = count_rows(body)

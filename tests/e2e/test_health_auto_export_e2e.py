@@ -170,3 +170,15 @@ def test_both_apps_sending_at_the_same_moment_count_a_day_once():
             headers={"x-api-key": read},
         ).json()
     assert [point["value"] for point in page["points"]] == [8000] * len(days)
+
+
+def test_a_body_nested_without_end_is_refused_not_a_crash():
+    owner = uuid.uuid4()
+    ingest = asyncio.run(_mint(f"e2e-hae-{owner.hex[:8]}", "ingest", owner))
+    response = httpx.post(
+        f"{BASE_URL}/api/v2/ingest/health-auto-export",
+        content='{"data": ' + "[" * 200_000 + "]" * 200_000 + "}",
+        headers={"x-api-key": ingest, "content-type": "application/json"},
+        timeout=60,
+    )
+    assert (response.status_code, response.json()) == (400, {"detail": "invalid JSON body"})

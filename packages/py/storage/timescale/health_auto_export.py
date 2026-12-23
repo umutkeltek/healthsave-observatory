@@ -167,6 +167,14 @@ def _night_of(row: Stored) -> date:
     return (row.start + timedelta(minutes=row.offset_minutes, hours=12)).date()
 
 
+def _date_of(row: Stored) -> date:
+    """The date a row is settled with. A stage after midnight belongs to the
+    night it is part of, which began the day before."""
+    if row.metric_id == _SLEEP_METRIC and row.kind != "night":
+        return _night_of(row)
+    return row.day
+
+
 def _asleep(rows: Iterable[Stored]) -> tuple[timedelta, timedelta]:
     asleep = in_bed = timedelta()
     for row in rows:
@@ -400,8 +408,8 @@ _LOSING_SQL = f"""
         SELECT DISTINCT theirs.metric_id, shifts.shift,
                (theirs.interval_start AT TIME ZONE 'UTC' + CASE
                     WHEN theirs.metric_id = '{_SLEEP_METRIC}'
+                      OR theirs.metric_id = ANY(:summed_ids)
                          THEN shifts.shift + interval '12 hours'
-                    WHEN theirs.metric_id = ANY(:summed_ids) THEN interval '12 hours'
                     ELSE shifts.shift
                END)::date AS on_day
           FROM theirs
@@ -463,13 +471,21 @@ async def _lock(session: AsyncSession, owner_id: UUID, *, shared: bool) -> None:
     )
 
 
+async def healthsave_writes(session: AsyncSession, observations: Sequence[Observation]) -> None:
+    """Before HealthSave's rows go in. The first row of a new week makes the
+    database lock the whole table. Whoever holds that and then waits for this
+    lock, while the other app does it the other way round, waits for ever."""
+    for obs in observations:
+        if obs.source_id == HEALTHSAVE_SOURCE_ID:
+            return await _lock(session, obs.owner_id, shared=True)
+
+
 async def healthsave_wrote(session: AsyncSession, observations: Sequence[Observation]) -> None:
     """HealthSave's rows are in: this app's rows for the same dates step back."""
     theirs = [obs for obs in observations if obs.source_id == HEALTHSAVE_SOURCE_ID]
     if not theirs:
         return
     owner_id = theirs[0].owner_id
-    await _lock(session, owner_id, shared=True)
     used = await session.execute(
         text("SELECT plugin_id FROM sources WHERE owner_id = :owner_id AND plugin_id = :plugin_id"),
         {"owner_id": str(owner_id), "plugin_id": PLUGIN_ID},
@@ -692,8 +708,11 @@ async def _settle(
         session, [_observation(row, owner_id, provenance) for row in sums]
     )
 
-    rows = [row for row in await _rows(session, owner_id, ids, low, high) if row.day in scope]
-    counting = {row.id for row in active_rows(rows)}
+    # The choice is made with every row around, and changes only the dates in scope:
+    # a night judged by the half of it that is in scope would pick another device.
+    around = await _rows(session, owner_id, ids, low, high)
+    counting = {row.id for row in active_rows(around)}
+    rows = [row for row in around if _date_of(row) in scope]
     out = [(row.id, row.start) for row in rows if row.active and row.id not in counting]
     back = [(row.id, row.start) for row in rows if not row.active and row.id in counting]
     await _set_status(session, out, "superseded")

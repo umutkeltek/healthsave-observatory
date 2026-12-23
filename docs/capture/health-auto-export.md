@@ -93,6 +93,10 @@ the field.
 A day that is sent again is replaced, never added. The steps sent at noon become
 the steps sent at night, once. The order in which days arrive does not matter.
 
+If you change **Time Grouping** from Hours to Days, a day that already came in
+hours keeps its hours for heart rate and other averages. The day's average that
+arrives later is stored but not shown.
+
 A single record that you later delete in Apple Health stays here: the app does
 not report deletions.
 
@@ -119,6 +123,13 @@ automation off.
 Everything HealthSave sent stays. On the day you switch, HealthSave's numbers are
 used even though that day may be incomplete; from the next day on, Health Auto
 Export's are.
+
+### If you go back to 1.8.0
+
+Everything Health Auto Export sent stays, but 1.8.0 does not know the rule above.
+A day that HealthSave sends while you are on 1.8.0 can count beside the same day
+of Health Auto Export. After you update again, that day is put right when either
+app sends it once more.
 
 ## Size of a request
 

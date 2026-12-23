@@ -454,3 +454,95 @@ def test_a_request_moves_the_moment_the_reminder_counts_from():
         assert await messages.last_phone_send(me.session, owner_id=me.owner) is None
 
     with_person(scenario)
+
+
+def _stages(day, *, two_devices):
+    """The night that ends on ``day``: 7 h asleep, 2 h of them deep, 1 h awake."""
+    midnight = datetime(2026, 11, day)
+
+    def row(start, end, value, source="Watch"):
+        at = [f"{midnight + timedelta(minutes=m)} +0300" for m in (start, end)]
+        return {"startDate": at[0], "endDate": at[1], "value": value, "qty": 1, "source": source}
+
+    rows = [
+        row(-120, 0, "Core"),
+        row(0, 120, "Deep"),
+        row(120, 180, "Awake"),
+        row(180, 360, "REM"),
+    ]
+    return rows + ([row(10, 360, "Asleep", "Other")] if two_devices else [])
+
+
+@pytest.mark.parametrize("two_devices", [False, True])
+def test_older_nights_stay_as_they_were_when_new_ones_arrive(two_devices):
+    async def scenario(me):
+        for today in range(3, 8):
+            since = str(datetime(2026, 11, today - 1))
+            sent = [
+                row
+                for day in range(2, today + 1)
+                for row in _stages(day, two_devices=two_devices)
+                if row["startDate"] >= since
+            ]
+            await me.hae(metric("sleep_analysis", "hr", *sent), grouping="none")
+            nights = await slept(me)
+            assert nights[-(today - 2) :] == [(7.0, 2.0, 1.0)] * (today - 2), (today, nights)
+
+    with_person(scenario)
+
+
+FAR_ZONES = {
+    "+1300": timedelta(hours=13),
+    "+1400": timedelta(hours=14),
+    "-1000": timedelta(hours=-10),
+}
+
+
+@pytest.mark.parametrize("zone", FAR_ZONES)
+@pytest.mark.parametrize("healthsave_first", [True, False])
+def test_far_from_greenwich_healthsave_takes_its_own_day_only(zone, healthsave_first):
+    async def scenario(me):
+        async def theirs():
+            midnight = datetime(2026, 11, 3, tzinfo=UTC) - FAR_ZONES[zone]
+            sample = {"date": midnight.isoformat(), "qty": 8000, "unit": "count"}
+            await me.healthsave("step_count", sample, total=True)
+
+        if healthsave_first:
+            await theirs()
+        days = [("02 00:00:00", 7000), ("03 00:00:00", 8100), ("04 00:00:00", 500)]
+        await me.hae(steps(*days, zone=zone))
+        if not healthsave_first:
+            await theirs()
+        assert [value for _, value in await me.active("activity.steps")] == [7000, 8000, 500]
+
+    with_person(scenario)
+
+
+def test_both_apps_opening_a_new_week_do_not_wait_for_each_other():
+    """The first row of a week makes the database lock the table. Nothing is
+    committed, so the week is new again in the next run."""
+
+    async def run():
+        engine = create_async_engine(
+            DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+        )
+        try:
+            async with AsyncSession(engine) as one, AsyncSession(engine) as two:
+                other_app, healthsave = Person(one), Person(two)
+                healthsave.owner = other_app.owner
+                await store._lock(one, other_app.owner, shared=False)
+                sample = {"date": "1997-03-05T21:00:00Z", "qty": 8000, "unit": "count"}
+                sending = asyncio.create_task(
+                    healthsave.healthsave("step_count", sample, total=True)
+                )
+                await asyncio.sleep(0.5)
+                assert not sending.done()
+                row = {"date": "1997-03-06 00:00:00 +0300", "qty": 7000}
+                await asyncio.wait_for(other_app.hae(metric("step_count", "count", row)), 20)
+                await one.rollback()
+                await asyncio.wait_for(sending, 20)
+                await two.rollback()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
