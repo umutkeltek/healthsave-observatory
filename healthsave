@@ -3402,7 +3402,7 @@ cmd_restore_drill() {
     if ! docker run -d --rm --name "$DRILL_CONTAINER" --network none \
         --label com.healthsave.restore-drill=1 \
         -e POSTGRES_USER=healthsave -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=postgres \
-        -e TIMESCALEDB_TELEMETRY=off \
+        -e TIMESCALEDB_TELEMETRY=off -e NO_TS_TUNE=1 \
         "$image" -c timescaledb.telemetry_level=off >/dev/null; then
         drill_fail "could not start ${image}."
     fi

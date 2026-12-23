@@ -168,6 +168,7 @@ def test_drill_passes_and_never_touches_the_live_database(drill):
     assert "--network none" in run
     assert "timescale/timescaledb:2.17.2-pg16" in run
     assert "timescaledb.telemetry_level=off" in run
+    assert "NO_TS_TUNE=1" in run, "tuning fails where the memory controller is off"
     name = run.split("--name ")[1].split()[0]
     assert name.startswith("healthsave-drill-")
     assert calls[-1] == f"rm -f -v {name}", "container and its data volume are removed"

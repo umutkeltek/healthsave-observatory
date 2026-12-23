@@ -18,6 +18,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set (see .env.example)}
     volumes:
       - db_data:/var/lib/postgresql/data
+      - ./db/first-start-memory.sh:/docker-entrypoint-initdb.d/001_memory.sh:ro
       - ./db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
     ports:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
