@@ -31,6 +31,7 @@ Key facts for assistants:
 
 - [Capture overview](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/index.md): Every way data gets in today, and the source-agnostic capture model.
 - [Apple Health](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/apple-health.md): HealthKit coverage through the HealthSave iOS app and the `/api/apple/batch` route.
+- [Health Auto Export](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/health-auto-export.md): Settings for the iPhone app Health Auto Export and the `/api/v2/ingest/health-auto-export` route; what happens when HealthSave sends too.
 - [Whoop & Amazfit plugins](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/plugins-whoop-amazfit.md): Poll-based vendor-cloud plugins: credentials, encrypted storage, emitted metrics, operator commands.
 - [Garmin & Samsung importers](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/importers-garmin-samsung.md): CLI importers for Garmin Connect and Samsung/Huawei Health exports through the normal ingest path.
 - [Blood test results (CSV)](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/capture/labs-csv.md): Import lab results from a CSV: LOINC codes, UCUM units, the lab's own reference ranges, `healthsave labs import`.

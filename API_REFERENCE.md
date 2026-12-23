@@ -144,6 +144,26 @@ The versioned ingest route that addresses Eric Lorenzo Benjamin Jr.'s longitudin
 
 **iOS route selection.** `HealthSave 1.7.2+` defaults to the v2 endpoint. `404` / `405` on v2 → fall back to v1 for the rest of the run (latch `SyncEngine.didFallBackToV1ThisRun`). `422` is treated as permanent reject — iOS does **not** fall back; the batch is dropped, surfaced in the sync receipt.
 
+### `POST /api/v2/ingest/health-auto-export` — keyed
+Takes in one request of the iPhone app Health Auto Export (another company's app): JSON, export version 2. Settings and shapes: [guide](docs/capture/health-auto-export.md).
+
+**Request**
+```json
+{ "data": {
+    "metrics": [ { "name": "step_count", "units": "count",
+                   "data": [ { "date": "2026-11-03 00:00:00 +0300", "qty": 9120, "source": "Example Watch" } ] } ],
+    "workouts": [] } }
+```
+The optional header `automation-aggregation` (the app sends it: `none`, `minutes`, `hours`, `days`, …) says how the rows are grouped.
+
+**Response**
+```json
+{ "status": "processed", "received": 1, "stored": 1, "left_out": [] }
+```
+`left_out` lists `{ "name", "count", "reason" }` for each row that was not kept: an unknown metric or unit, a day that HealthSave has too, a time sent twice. Sending the same days again replaces them.
+
+**Errors:** `400` not JSON; `422` with `detail.error_code` `wrong_shape` | `batch_too_large` | `finite_number` | `unprocessable_samples` and one sentence in `detail.message`; `413` body above 16 MB.
+
 ### `GET /api/apple/status` — keyed
 Per-table record counts + date ranges. The app + operators use it to confirm sync. **Flat shape** (top-level table keys — the iOS app parses this directly; do not wrap it).
 ```json

@@ -17,6 +17,7 @@ devices.
 | Source | How it connects | Status |
 |---|---|---|
 | **Apple Health** (Apple Watch, iPhone, and anything that writes to HealthKit) | Push, via the [HealthSave](https://apps.apple.com/app/id6759843047) iOS app — see [Apple Health / HealthKit coverage](./apple-health.md) | **Shipped** |
+| **Apple Health, sent by the app Health Auto Export** (another company's app, paid plan needed) | Push, as JSON — see [Health Auto Export](./health-auto-export.md) | **Shipped** |
 | **Whoop** | Direct poll plugin (OAuth) — see [Direct plugins: Whoop & Amazfit](./plugins-whoop-amazfit.md) | **Shipped** (early; bring your own Whoop developer credentials) |
 | **Amazfit / Zepp** | Direct poll plugin — see [Direct plugins: Whoop & Amazfit](./plugins-whoop-amazfit.md) | **Shipped** (early) |
 | **Garmin Connect** | CLI importer — see [Importers: Garmin & Samsung](./importers-garmin-samsung.md) | **Shipped** (via importer) |
@@ -73,6 +74,7 @@ without inflating your data.
 ## Next steps
 
 - [Apple Health / HealthKit coverage](./apple-health.md) — what the iOS app syncs.
+- [Health Auto Export](./health-auto-export.md) — take in what this other iPhone app sends.
 - [Direct plugins: Whoop & Amazfit](./plugins-whoop-amazfit.md) — poll a wearable cloud directly.
 - [Importers: Garmin & Samsung](./importers-garmin-samsung.md) — sideload file exports.
 - [Blood test results (CSV)](./labs-csv.md) — lab results with the lab's own reference ranges.

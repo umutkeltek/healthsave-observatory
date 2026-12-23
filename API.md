@@ -811,7 +811,8 @@ Example response:
 
 **Participant keys (migration 029):** `X-API-Key` may also be a participant key minted by
 `healthsave participants add`. An `ingest` key reaches only the phone surface (`/api/apple/batch`,
-`/api/apple/status`, `/api/apple/coverage`, `/api/v2/apple/batch`, `/api/v2/sync/runs/*`) and always
+`/api/apple/status`, `/api/apple/coverage`, `/api/v2/apple/batch`,
+`/api/v2/ingest/health-auto-export`, `/api/v2/sync/runs/*`) and always
 as its own owner; a `read` key reaches GETs on that surface and the owner-scoped reads below, as its
 own owner; anything else is 403. The owner-scoped reads (`/metrics/{metric_id}/series`,
 `/metrics/{metric_id}/daily`, `/series`,
@@ -1227,6 +1228,24 @@ For anyone implementing this route rather than running datahub:
   layer; no v1 routes are touched.
 - **Android adoption is a follow-up** (Slice 8 of Plan 2026-09-03) — Android
   does not emit the v2 wire yet.
+
+## Health Auto Export — `POST /api/v2/ingest/health-auto-export`
+
+Takes in one request of the iPhone app Health Auto Export (another company's
+app): JSON, export version 2. Settings, shapes and limits are in the
+[guide](docs/capture/health-auto-export.md).
+
+- **Auth:** `X-API-Key`, as on the other ingest routes; a person's `ingest` key
+  writes to that person's record.
+- **Repeats:** the same day, hour or record sent again replaces the stored one.
+- **HealthSave wins:** where HealthSave has the same day of the same metric, its
+  data is used, whichever app sends first.
+- **Answer:** `{"status": "processed", "received": 13, "stored": 14, "left_out":
+  [{"name": "…", "count": 1, "reason": "…"}]}`. An unknown metric or unit is named
+  in `left_out` and never fails the request.
+- **Errors:** `400` for a body that is not JSON; `422` with `detail.error_code`
+  `wrong_shape`, `batch_too_large` (more than 50,000 rows), `finite_number` or
+  `unprocessable_samples`, and a sentence in `detail.message`; `413` above 16 MB.
 
 ## Private genetic evidence (v2)
 
