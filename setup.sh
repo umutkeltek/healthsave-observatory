@@ -683,15 +683,100 @@ make_mounted_files_readable() {
     return 0
 }
 
+# Docker redraws its download progress in place on a terminal. Anywhere else it is
+# thousands of lines, so there one line says what comes and one says it is done.
+QUIET_DOCKER=0
+
+image_download_mb() {
+    # Compressed download in MB, measured for v1.6.14 on amd64; empty when not known.
+    case "$1" in
+        */healthsave-observatory-web:*) printf '85' ;;
+        */healthsave-observatory:*) printf '256' ;;
+        timescale/timescaledb:*) printf '730' ;;
+        grafana/grafana-oss:*) printf '128' ;;
+    esac
+}
+
+missing_images() {
+    # missing_images [--profile NAME]... - images Compose still has to download, one per line.
+    local image
+    docker compose "$@" config --images 2>/dev/null | sort -u | while read -r image; do
+        docker image inspect "$image" >/dev/null 2>&1 </dev/null || printf '%s\n' "$image"
+    done || true
+}
+
+announce_download() {
+    # announce_download <image>... - one line: how many images, how big, how long.
+    local image mb
+    local total=0
+    local unknown=""
+    for image in "$@"; do
+        mb="$(image_download_mb "$image")"
+        if [ -n "$mb" ]; then
+            total=$((total + mb))
+        else
+            unknown="${unknown:+$unknown, }${image}"
+        fi
+    done
+    local size=""
+    if [ "$total" -ge 1000 ]; then
+        size="about $(((total + 50) / 1000)).$(((total + 50) % 1000 / 100)) GB"
+    elif [ "$total" -gt 0 ]; then
+        size="about $((total / 10 * 10)) MB"
+    fi
+    if [ -n "$unknown" ]; then
+        size="${size:+$size and }${unknown}, size not known here"
+    fi
+    local minutes=""
+    [ -n "$unknown" ] || minutes=" At 50 Mbit/s that takes about $((total * 8 / 50 / 60 + 1)) minutes."
+    log_info "Downloading $# Docker images (${size}).${minutes} Nothing more is printed until it is done."
+}
+
+compose_up() {
+    # compose_up [--profile NAME]... up <arguments> - docker compose, quiet without a terminal.
+    if [ "$QUIET_DOCKER" != "1" ] && [ -t 2 ]; then
+        docker compose "$@"
+        return
+    fi
+
+    local missing said
+    local profiles=()
+    local arg
+    for arg in "$@"; do
+        [ "$arg" = "up" ] && break
+        profiles+=("$arg")
+    done
+    missing="$(missing_images ${profiles[@]+"${profiles[@]}"})"
+    if [ -n "$missing" ]; then
+        # shellcheck disable=SC2086
+        announce_download $missing
+    fi
+
+    local started="$SECONDS"
+    local status=0
+    said="$(mktemp)"
+    COMPOSE_PROGRESS=quiet docker compose "$@" >"$said" 2>&1 || status=$?
+    if [ "$status" -ne 0 ]; then
+        tail -n 40 "$said" >&2
+    else
+        grep -iE 'warn' "$said" >&2 || true
+        if [ -n "$missing" ]; then
+            log_ok "Downloaded and started after $((SECONDS - started)) seconds."
+        fi
+    fi
+    rm -f "$said"
+    return "$status"
+}
+
 start_compose_services() {
     local enable_ollama="${1:-0}"
 
     make_mounted_files_readable
 
     if [ "$enable_ollama" -eq 1 ]; then
-        compose --profile local-ai up -d
+        compose_up --profile local-ai up -d
     else
-        compose up -d
+        compose_up up -d
     fi
 }
 

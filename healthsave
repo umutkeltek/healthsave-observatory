@@ -782,6 +782,7 @@ cmd_setup_basic() {
     local dry_run="$1"
     local no_input="${2:-0}"
     local open_web="${3:-0}"
+    QUIET_DOCKER="$no_input"
 
     if [ "$dry_run" = "1" ]; then
         preview_basic_setup
@@ -836,7 +837,7 @@ cmd_setup_basic() {
 
     log_info "[4/5] Starting Docker services"
     make_mounted_files_readable
-    docker compose up -d
+    compose_up up -d
     wait_for_services_ready "$open_web"
 
     log_info "[5/5] Setup summary"
@@ -1434,7 +1435,7 @@ cmd_up() {
   fi
 
   make_mounted_files_readable
-  docker compose ${compose_args[@]+"${compose_args[@]}"} up -d
+  compose_up ${compose_args[@]+"${compose_args[@]}"} up -d
     log_info "Waiting for API readiness on ${API_URL_DEFAULT}/ready..."
     if wait_for_api_ready; then
         log_ok "API ready."
@@ -2087,7 +2088,7 @@ cmd_update() {
     # profile-gated service (mqtt, ollama, ...) starts it without its --profile flag.
     make_mounted_files_readable
     # shellcheck disable=SC2086
-    if ! docker compose up -d --build $running; then
+    if ! compose_up up -d --build $running; then
         log_error "The new release did not start. To go back:"
         log_error "  ${GIT_HERE} checkout ${current_label} && ${CLI} up"
         log_error "  (with Observatory Care, '${CLI} update --rollback' does this for you)"
@@ -2190,7 +2191,7 @@ cmd_update_rollback() {
     fi
     make_mounted_files_readable
     # shellcheck disable=SC2086
-    if ! docker compose up -d --build $services; then
+    if ! compose_up up -d --build $services; then
         log_error "${from_label} did not start. Check '${CLI} logs'."
         exit 1
     fi
