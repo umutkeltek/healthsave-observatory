@@ -222,11 +222,12 @@ async def test_step_count_ignores_uuid():
         device_id=42,
         metric="step_count",
         samples=[
-            {"date": "2026-05-28", "qty": 100, "source": "iPhone"},
+            {"date": "2026-05-28", "qty": 100, "source": "iPhone", "aggregation": "day_total"},
             {
                 "date": "2026-05-29",
                 "qty": 200,
                 "source": "iPhone",
+                "aggregation": "day_total",
                 "uuid": "d2c70000-0000-4000-8000-000000000003",
             },
         ],

@@ -530,7 +530,7 @@ def test_both_apps_opening_a_new_week_do_not_wait_for_each_other():
             async with AsyncSession(engine) as one, AsyncSession(engine) as two:
                 other_app, healthsave = Person(one), Person(two)
                 healthsave.owner = other_app.owner
-                await store._lock(one, other_app.owner, shared=False)
+                await store.lock_owner(one, other_app.owner, shared=False)
                 sample = {"date": "1997-03-05T21:00:00Z", "qty": 8000, "unit": "count"}
                 sending = asyncio.create_task(
                     healthsave.healthsave("step_count", sample, total=True)

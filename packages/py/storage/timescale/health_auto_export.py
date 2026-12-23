@@ -462,7 +462,7 @@ async def _retire(
     return {id_ for id_, _ in losing}
 
 
-async def _lock(session: AsyncSession, owner_id: UUID, *, shared: bool) -> None:
+async def lock_owner(session: AsyncSession, owner_id: UUID, *, shared: bool) -> None:
     """Both apps can send at the same moment. Without this neither would see
     the other's rows and both would count."""
     call = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
@@ -477,7 +477,7 @@ async def healthsave_writes(session: AsyncSession, observations: Sequence[Observ
     lock, while the other app does it the other way round, waits for ever."""
     for obs in observations:
         if obs.source_id == HEALTHSAVE_SOURCE_ID:
-            return await _lock(session, obs.owner_id, shared=True)
+            return await lock_owner(session, obs.owner_id, shared=True)
 
 
 async def healthsave_wrote(session: AsyncSession, observations: Sequence[Observation]) -> None:
@@ -730,7 +730,7 @@ async def store(
 ) -> int:
     """Write one request in the caller's transaction. Returns how many rows count
     as stored; what HealthSave has too is added to ``mapped.left_out``."""
-    await _lock(session, owner_id, shared=False)
+    await lock_owner(session, owner_id, shared=False)
     request = await keep_request(session, body, processed=True)
     if not mapped.rows and not mapped.stand_hours:
         return 0

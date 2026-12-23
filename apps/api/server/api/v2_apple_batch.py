@@ -82,6 +82,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.defaults import observation_repository
 from storage.timescale.measurements import (
+    delete_quantity_projections,
+    lock_quantity_projection_writer,
     mark_canonical_observations_superseded,
     mark_v1_dedicated_superseded,
 )
@@ -688,10 +690,16 @@ async def v2_apple_batch(
     v1_deletion_counts: dict[str, int] = {}
 
     try:
+        await lock_quantity_projection_writer(db_session, owner_id=owner_id, metric=metric)
         first_device_id = await storage.get_or_create_device(db_session, first_device_name)
         raw_log_id = (
             await audit.log_raw(db_session, first_device_id, raw_payload) if audit else None
         )
+
+        if deletion_uuids:
+            await delete_quantity_projections(
+                db_session, owner_id=owner_id, metric=metric, uuids=deletion_uuids
+            )
 
         # Canonical writes first so the deletion pass can supersede rows
         # that the same batch just inserted (Apple's pattern: revise by
