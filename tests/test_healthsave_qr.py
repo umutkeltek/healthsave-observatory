@@ -38,7 +38,11 @@ def test_pair_draws_the_code_in_the_running_dashboard_container(tmp_path) -> Non
 
 def test_qrencode_gets_the_key_on_stdin_too(tmp_path) -> None:
     checkout, bin_dir = _server(tmp_path, CLOSED)
-    _fake(bin_dir, "qrencode", f'echo "$*" > "{tmp_path}/args"; cat > "{tmp_path}/payload"; echo CODE')
+    _fake(
+        bin_dir,
+        "qrencode",
+        f'echo "$*" > "{tmp_path}/args"; cat > "{tmp_path}/payload"; echo CODE',
+    )
     proc = _cli(checkout, bin_dir, "pair")
     assert proc.returncode == 0, proc.stderr
     assert "CODE" in proc.stdout
