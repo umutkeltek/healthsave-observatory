@@ -293,7 +293,8 @@ def _v2_fake_session():
             sql = " ".join(str(statement).split())
             if sql.startswith("UPDATE") and "'superseded'" in sql:
                 self.calls.append((sql, params or {}))
-                return _RowcountResult(rowcount=len((params or {}).get("uuids") or []))
+                sent = {uid.upper() for uid in (params or {}).get("uuids") or []}
+                return _RowcountResult(rowcount=len(sent))
             return await super().execute(statement, params)
 
     return _Session()

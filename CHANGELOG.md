@@ -7,6 +7,31 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.1] - 2026-12-23
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.1`. On TrueNAS, update the app when the
+  catalogue offers 1.9.1. The update looks once through what your phone sent and
+  takes out the readings you had already deleted. Usually that takes seconds;
+  with many years of data it can take a minute or two.
+
+### Fixed
+
+- **A reading you delete in Apple Health is no longer shown.** For readings such
+  as walking speed, noise level or the heart rate of an ECG, the server noted
+  the deletion but kept the number in the Grafana dashboards, in Home Assistant
+  and in the export. The upload it came with stays in your database.
+- If the deleted reading had covered an earlier one for the same time, the
+  earlier one is shown again.
+- Only your own reading goes. Someone else on the same server who has the same
+  one keeps it.
+
+### Known limits
+
+- A deletion that arrives in the seconds of the update, or while you are back on
+  1.9.0 or older, is noted, but that number stays in the dashboards.
+
 ## [1.9.0] - 2026-12-23
 
 ### Upgrade
