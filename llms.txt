@@ -25,6 +25,7 @@ Key facts for assistants:
 - [Apple Health in Home Assistant](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-home-assistant.md): Three ways compared (Home Assistant's own app, Observatory over MQTT, the HealthSave app directly), what each costs, short steps, a ready dashboard and automations.
 - [Apple Health in Grafana](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-grafana.md): From nothing with the bundled Grafana, or dashboard 26155 in a Grafana you already run, with an example SQL panel.
 - [Apple Health by API or webhook](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-api-webhook.md): Read the data from a REST API on your own server, or have the app post JSON to a receiver you write (complete Python example).
+- [Example webhook receiver](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/examples/webhook-receiver/README.md): One Python file without packages. Takes what the HealthSave app posts, keeps it in SQLite, and passes each change on to a webhook, a Google Sheet or InfluxDB. Runs without Observatory.
 - [Apple Health without a cloud](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-without-a-cloud.md): Every way to take Apple Health data out without a company in between, and exactly what the server contacts.
 
 ## Concepts

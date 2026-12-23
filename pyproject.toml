@@ -142,3 +142,9 @@ ignore = ["B008"]
 # The MCP server runs on the AI client's computer and supports Python 3.10,
 # which has no datetime.UTC.
 "packages/mcp/**" = ["UP017"]
+# The same file is a download on healthsave.app, so it is kept as it is there. It runs
+# on Python 3.9, which has no datetime.UTC, and `in` on a sqlite3.Row looks at values.
+"examples/webhook-receiver/healthsave-receiver.py" = ["E501", "SIM118", "UP017"]
+
+[tool.ruff.format]
+exclude = ["examples/webhook-receiver/healthsave-receiver.py"]

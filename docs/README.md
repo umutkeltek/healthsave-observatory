@@ -18,6 +18,7 @@ New here? Start with [Zero To Ready](zero-to-ready.md), then [Connect HealthSave
 - [Apple Health in Home Assistant](guides/apple-health-home-assistant.md) - three ways compared, then the short steps, with a dashboard and automations.
 - [Apple Health in Grafana](guides/apple-health-grafana.md) - from nothing, or with the Grafana you already have.
 - [Apple Health by API or webhook](guides/apple-health-api-webhook.md) - read your data from your own server, or have the app post it to a program you write.
+- [Example: a small webhook receiver](../examples/webhook-receiver/README.md) - one Python file that takes what the app sends and passes it on, without Observatory.
 - [Apple Health without a cloud](guides/apple-health-without-a-cloud.md) - every way to take the data out, where it goes, and what the server contacts.
 
 ## Concepts
