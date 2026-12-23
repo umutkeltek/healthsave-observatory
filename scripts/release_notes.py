@@ -5,8 +5,9 @@ One version, stated in the places that must agree before a tag ships:
 ``contracts/openapi/v1.locked.json`` snapshots), the dashboard image
 (``apps/web/Dockerfile``), the release image tag ``docker-compose.yml`` pulls
 by default, the release the connector setup files name (``server.json``,
-``llms-install.md``, ``docs/mcp.md``, ``README.md``), and a ``## [X.Y.Z]``
-section in ``CHANGELOG.md`` that becomes the GitHub Release notes.
+``gemini-extension.json``, ``llms-install.md``, ``docs/mcp.md``, ``README.md``),
+and a ``## [X.Y.Z]`` section in ``CHANGELOG.md`` that becomes the GitHub Release
+notes.
 
 Usage:
     python scripts/release_notes.py 1.1.0          # check, then print the notes
@@ -84,12 +85,18 @@ def web_versions(root: Path = REPO_ROOT) -> dict[str, str]:
     return {"apps/web/Dockerfile": match.group(1) if match else "nothing"}
 
 
-# The setup files name a release by hand: the MCP Registry entry, the install
-# guide AI agents read, the MCP page, and the npx command in the README. A pinned
-# image or git tag (``healthsave-observatory:vX.Y.Z``,
+# The setup files name a release by hand: the MCP Registry entry, the Gemini CLI
+# extension, the install guide AI agents read, the MCP page, and the npx command in
+# the README. A pinned image or git tag (``healthsave-observatory:vX.Y.Z``,
 # ``healthsave-observatory@vX.Y.Z``), ``--ref vX.Y.Z`` or a release written as
 # `vX.Y.Z` in backticks counts.
-SETUP_FILES = ("server.json", "llms-install.md", "docs/mcp.md", "README.md")
+SETUP_FILES = (
+    "server.json",
+    "gemini-extension.json",
+    "llms-install.md",
+    "docs/mcp.md",
+    "README.md",
+)
 SETUP_PIN = re.compile(r"(?:healthsave-observatory(?:-web)?[@:]|--ref |`)v(\d+\.\d+\.\d+)")
 
 
@@ -106,7 +113,7 @@ def setup_file_versions(root: Path = REPO_ROOT) -> dict[str, set[str]]:
             continue
         text = path.read_text()
         pins = set(SETUP_PIN.findall(text))
-        if name == "server.json":
+        if name.endswith(".json"):
             pins.add(json.loads(text).get("version", "nothing"))
         found[name] = pins
     return found

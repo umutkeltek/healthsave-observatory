@@ -54,6 +54,7 @@ Then ask Claude about your sleep. `claude mcp list` shows `healthsave` as connec
 | Claude Code | The `claude mcp add` line above. Needs [uv](https://docs.astral.sh/uv/). |
 | Claude Desktop | `healthsave mcp --client claude-desktop` prints a block for Settings > Developer > Edit Config (`mcpServers`). Restart Claude. Needs uv. |
 | No uv, but Docker | `healthsave mcp --client docker` prints the same line with `docker run ... ghcr.io/umutkeltek/healthsave-observatory:<version> /opt/healthsave-mcp/bin/healthsave-mcp`. It is the image your stack already runs. |
+| Gemini CLI | `gemini extensions install https://github.com/umutkeltek/healthsave-observatory` asks for your address and your read key (`./healthsave mcp key` prints it). Needs uv. |
 | Other MCP clients | Run `healthsave-mcp` (stdio) with `HEALTHSAVE_URL` and `HEALTHSAVE_API_KEY` set. |
 | ChatGPT | Not yet. ChatGPT reaches MCP servers from OpenAI's cloud over HTTPS, so it would need your Observatory open to the internet. This release runs on your own computers only. |
 

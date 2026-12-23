@@ -207,3 +207,18 @@ def test_the_connector_setup_files_must_name_the_release(tmp_path: Path) -> None
     assert problems("1.5.4", root) == [
         "docs/mcp.md names no release, release is 1.5.4 (move it to v1.5.4: RELEASING.md step 1)",
     ]
+
+
+def test_the_gemini_extension_must_name_the_release(tmp_path: Path) -> None:
+    root = _fake_repo(
+        tmp_path,
+        pyproject="1.9.0",
+        app="1.9.0",
+        lock="1.9.0",
+        changelog="## [1.9.0] - 2026-12-24\n\n- notes\n",
+    )
+    (root / "gemini-extension.json").write_text(json.dumps({"version": "1.8.0"}))
+    assert problems("1.9.0", root) == [
+        "gemini-extension.json names 1.8.0, release is 1.9.0 "
+        "(move it to v1.9.0: RELEASING.md step 1)",
+    ]

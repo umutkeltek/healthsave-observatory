@@ -25,6 +25,8 @@ Plugins carry their own versions.
 - Send a period again and it is replaced. If HealthSave has the same day,
   HealthSave's data is used and nothing counts twice.
 - Each person's own key works for Health Auto Export.
+- **Gemini CLI:** `gemini extensions install https://github.com/umutkeltek/healthsave-observatory`
+  connects it to your server, read-only. See [Give your AI a body](docs/mcp.md).
 - Health Auto Export has its own name in Sources, Devices and data freshness,
   and you see a warning when its data is more than a day old.
 
