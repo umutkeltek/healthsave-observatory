@@ -122,6 +122,28 @@ def test_detect_lan_ip_skips_docker_bridges_listed_first(tmp_path):
     assert _lan_ip(tmp_path, tools) == "192.168.1.20"
 
 
+def test_detect_lan_ip_keeps_a_home_bridge(tmp_path):
+    """A bridge someone made, such as br-lan, carries the home address."""
+    addresses = (
+        "2: br-lan    inet 192.168.1.5/24 scope global br-lan\n"
+        "3: docker0    inet 172.17.0.1/16 scope global docker0"
+    )
+    ip = f"cat <<'EOF'\n{addresses}\nEOF"
+    for listed in ("echo '172.17.0.1 192.168.1.5 2001:db8::5 '", "exit 1"):
+        tmp = tmp_path / str(len(listed))
+        tmp.mkdir()
+        assert _lan_ip(tmp, {"hostname": listed, "ip": ip}) == "192.168.1.5"
+
+
+def test_detect_lan_ip_never_offers_a_bare_ipv6_address(tmp_path):
+    """`http://2001:db8::5:8000` is no address a phone can open."""
+    tools = {
+        "hostname": "echo '172.17.0.1 2001:db8::5 '",
+        "ip": "echo '3: docker0    inet 172.17.0.1/16 scope global docker0'",
+    }
+    assert ":" not in _lan_ip(tmp_path, tools)
+
+
 def test_detect_lan_ip_uses_hostname_when_ip_shows_nothing(tmp_path):
     tools = {"hostname": "echo '192.168.1.20 172.17.0.1 '", "ip": "exit 1"}
     assert _lan_ip(tmp_path, tools) == "192.168.1.20"

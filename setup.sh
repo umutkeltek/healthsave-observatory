@@ -209,14 +209,18 @@ default_server_url() {
     printf 'http://%s:%s' "$(detect_lan_ip)" "$(read_env_value API_HOST_PORT | grep . || printf '8000')"
 }
 
+# awk test for an interface of Docker or libvirt. Docker names a network's bridge
+# br- and 12 hex digits; a bridge someone made, such as br-lan, is the home network.
+INNER_INTERFACE='($2 ~ /^(docker|veth|virbr)/ || ($2 ~ /^br-[0-9a-f]+$/ && length($2) == 15))'
+
 first_lan_address() {
-    # The first address of `hostname -I` (stdin) that is not a Docker or VM bridge:
+    # The first IPv4 address of `hostname -I` (stdin) that is not a Docker or VM bridge:
     # those can come first in the list, and no phone can reach them.
     local bridges
     bridges="$(ip -4 -o addr show 2>/dev/null \
-        | awk '$2 ~ /^(docker|br-|veth|virbr)/ { sub("/.*", "", $4); print $4 }' | tr '\n' ' ' || true)"
+        | awk "$INNER_INTERFACE"' { sub("/.*", "", $4); print $4 }' | tr '\n' ' ' || true)"
     awk -v bridges=" $bridges " '{
-        for (i = 1; i <= NF; i++) if (!index(bridges, " " $i " ")) { print $i; exit }
+        for (i = 1; i <= NF; i++) if ($i !~ /:/ && !index(bridges, " " $i " ")) { print $i; exit }
         print $1
     }'
 }
@@ -241,10 +245,10 @@ detect_lan_ip() {
                 fi
             fi
             if command -v hostname >/dev/null 2>&1; then
-                ip="${ip:-$(hostname -I 2>/dev/null | first_lan_address)}"
+                ip="${ip:-$(hostname -I 2>/dev/null | first_lan_address || true)}"
             fi
             if [ -z "$ip" ]; then
-                ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr)/ { sub("/.*", "", $4); print $4; exit }' || true)"
+                ip="$(ip -4 -o addr show scope global 2>/dev/null | awk "!$INNER_INTERFACE"' { sub("/.*", "", $4); print $4; exit }' || true)"
             fi
             ;;
     esac

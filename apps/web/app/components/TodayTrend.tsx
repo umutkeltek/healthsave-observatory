@@ -31,8 +31,9 @@ export function TodayTrend({
       ? openingTrend(options, selected, range)
       : selected;
   const shownId = option?.id;
-  const open = exploration?.open;
-  // The tiles above mark the reading the chart shows.
+  const open = exploration?.picked ? undefined : exploration?.open;
+  // The tiles above mark the reading the chart opened on. A picked one is in the
+  // address, so Back returns to the opening one.
   useEffect(() => {
     if (shownId) open?.(shownId);
   }, [shownId, open]);

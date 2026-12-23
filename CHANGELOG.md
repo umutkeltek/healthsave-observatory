@@ -25,8 +25,11 @@ Plugins carry their own versions.
   switched off, not on a Raspberry Pi. If you run one, please tell us how the
   install went.
 - The restore drill starts on such a machine too.
-- The pairing code no longer offers an address of Docker or of a virtual machine
-  network, which no phone can reach.
+- The pairing code skips the addresses of Docker's networks and of libvirt's
+  `virbr` networks, which no phone can reach. Before, it could offer one of them
+  when it came first in the machine's list.
+- On Linux systems whose `hostname` command has no `-I`, such as Alpine, the
+  pairing code finds the machine's address too. Before, it stayed empty.
 - The big chart on Today opens on a reading that has data. Before, it opened on
   HRV and stayed empty for someone who had sent only steps and heart rate.
 - A reading with one day of data says "1 day covered", not "1 days covered".
