@@ -82,7 +82,10 @@ For a source called "Apple Watch" the ids are `sensor.apple_watch_heart_rate`, `
 `sensor.apple_watch_steps_today` and `sensor.apple_watch_last_sleep_hours`. The pack does not use
 them, because their names depend on your sources.
 
-**If your ids differ.** The bridge's own sensor list and older docs name these
+**If your ids differ.** If you installed Observatory before v1.8.0, your ids can start with
+`sensor.healthsave_` and nothing after it. Either
+[change the bridge to the current names](../../../docs/integrations/home-assistant.md#older-installs-change-to-the-current-names)
+or replace `healthsave_observatory_` with `healthsave_` in the dashboard. The bridge's own sensor list and older docs name these
 `sensor.observatory_<key>`. Home Assistant does not use that name, because the bridge never sends it.
 Your ids also differ if you changed `HA_MQTT_DEVICE_NAME`, or if Home Assistant created the entities
 under an earlier naming scheme. Check Settings > Entities, filter by "HealthSave Observatory", then

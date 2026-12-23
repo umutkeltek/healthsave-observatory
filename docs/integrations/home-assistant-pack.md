@@ -13,8 +13,12 @@ Pack folder: [`integrations/home-assistant/pack/`](../../integrations/home-assis
 | Low-data warning | Warns when the bridge goes offline or when no new data has reached Observatory for hours |
 | Body dashboard | Today's sleep, resting heart rate and HRV, 7-day graphs, sources and data age |
 
-> **Screenshot placeholder.** A screenshot of the Body dashboard goes here. It has to be captured on
-> a running Home Assistant with real Observatory data before this page is published with an image.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/home-assistant/body-dashboard-dark.png">
+  <img src="../assets/home-assistant/body-dashboard-light.png" alt="The Body dashboard: last sleep, resting heart rate, HRV and its 7-day average as tiles, graphs of the last seven days, the source, the last step sync and the age of the data">
+</picture>
+
+<sub>Home Assistant 2026.12 with made-up data.</sub>
 
 ## Set It Up
 
@@ -42,6 +46,9 @@ default settings they start with `sensor.healthsave_observatory_`. The pack reli
 - `sensor.healthsave_observatory_hrv_7d_avg`
 - `sensor.healthsave_observatory_steps_synced_at`
 - `sensor.healthsave_observatory_source_model`
+
+Installs made before v1.8.0 can have ids that start with `sensor.healthsave_` and nothing after it. See
+[how to change them](home-assistant.md#older-installs-change-to-the-current-names).
 
 The [pack README](../../integrations/home-assistant/pack/README.md#entity-ids) lists every entity the
 bridge publishes, explains what to do if your ids differ, and lists what the bridge does not publish

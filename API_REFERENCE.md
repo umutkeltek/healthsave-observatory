@@ -444,10 +444,10 @@ Self-describing setup helper (endpoint map + whether auth is required). Used by 
 ```
 
 ### `GET /api/v2/export` · `GET /api/v2/export/metrics` — keyed
-Bulk export. `export/metrics` lists exportable metrics + counts/ranges; `export` streams rows. **Query:** `limit` (clamped to 100k), metric/time filters.
+Bulk export. `export/metrics` lists exportable metrics + counts/ranges; `export` streams rows. **Query:** `metric` (a name from `export/metrics`, such as `heart_rate`, not the dotted id), `format` (`json` or `csv`), `limit` (clamped to 100k), time filters. Example: `/api/v2/export?metric=heart_rate&format=csv&limit=5`.
 ```json
 // GET /api/v2/export/metrics
-[ { "metric": "vital.heart_rate", "display_name": "Heart Rate", "count": 2964878,
+[ { "metric": "heart_rate", "display_name": "Heart Rate", "count": 2964878,
     "oldest": "...", "newest": "..." } ]
 ```
 

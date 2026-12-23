@@ -20,6 +20,13 @@ Key facts for assistants:
 - [Quick Start](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/quick-start.md): Install paths per platform, Basic vs Advanced setup, health checks, non-interactive setup for agents and CI.
 - [Connect HealthSave](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/connect-healthsave.md): Pairing the iOS app, LAN URL rules, and what needs the one-time Pro unlock.
 
+## Guides
+
+- [Apple Health in Home Assistant](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-home-assistant.md): Three ways compared (Home Assistant's own app, Observatory over MQTT, the HealthSave app directly), what each costs, short steps, a ready dashboard and automations.
+- [Apple Health in Grafana](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-grafana.md): From nothing with the bundled Grafana, or dashboard 26155 in a Grafana you already run, with an example SQL panel.
+- [Apple Health by API or webhook](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-api-webhook.md): Read the data from a REST API on your own server, or have the app post JSON to a receiver you write (complete Python example).
+- [Apple Health without a cloud](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/guides/apple-health-without-a-cloud.md): Every way to take Apple Health data out without a company in between, and exactly what the server contacts.
+
 ## Concepts
 
 - [Private Body Observatory](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/concepts/private-body-observatory.md): Why one private, owned, long-term record of body data on your own hardware.
