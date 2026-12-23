@@ -127,6 +127,9 @@ Single heart rate records over months are not: turn on **Batch Requests**, or se
 a week at a time with **Manual Upload**. A request with too many rows is refused
 with `422` and stores nothing.
 
+A full request of 50,000 rows can take a minute or more to store. If you send that
+many, set **Request Timeout** in the app to 300 seconds.
+
 ## What is left out
 
 - **GPS routes of workouts.** They are cut before anything is stored.

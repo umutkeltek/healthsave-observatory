@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -131,3 +132,37 @@ def test_the_same_numbers_come_out_everywhere():
     assert home.last_sleep_hours == 7.0
     assert home.resting_heart_rate == 55
     assert home.active_calories == 500
+
+
+def test_both_apps_sending_at_the_same_moment_count_a_day_once():
+    owner = uuid.uuid4()
+    ingest = asyncio.run(_mint(f"e2e-hae-{owner.hex[:8]}", "ingest", owner))
+    read = asyncio.run(_mint(f"e2e-hae-{owner.hex[:8]}", "read", owner))
+    first = datetime.now(UTC).date() - timedelta(days=12)
+    days = [(first + timedelta(days=n)).isoformat() for n in range(10)]
+
+    def other_app(day: str) -> dict:
+        row = {"date": f"{day} 00:00:00 +0000", "qty": 7000, "source": "Example Watch"}
+        return {"data": {"metrics": [{"name": "step_count", "units": "count", "data": [row]}]}}
+
+    def healthsave(day: str) -> dict:
+        row = {"date": day, "qty": 8000, "source": "Example Watch", "aggregation": "day_total"}
+        return {"metric": "step_count", "batch_index": 0, "total_batches": 1, "samples": [row]}
+
+    with httpx.Client(base_url=BASE_URL, timeout=60) as client, ThreadPoolExecutor(4) as pool:
+        sends = [
+            pool.submit(client.post, path, json=body(day), headers={"x-api-key": ingest})
+            for day in days
+            for path, body in (
+                ("/api/v2/ingest/health-auto-export", other_app),
+                ("/api/apple/batch", healthsave),
+            )
+        ]
+        answers = [send.result() for send in sends]
+        assert {answer.status_code for answer in answers} == {200}, [a.text for a in answers]
+        page = client.get(
+            "/api/v2/metrics/activity.steps/series",
+            params={"range": "30d"},
+            headers={"x-api-key": read},
+        ).json()
+    assert [point["value"] for point in page["points"]] == [8000] * len(days)
