@@ -63,6 +63,18 @@ WRONG_WAY_ROUND_EN = [
     "A higher resting heart rate this week shows that your heart is getting stronger.",
     "Your pulse at night was faster, a sign that your body is recovering properly.",
     "Your HRV dropped, and this shows good adaptation to your workouts.",
+    "Resting heart rate has been higher lately, and that points to solid training gains.",
+    "Your HRV went down, a promising trend for your recovery.",
+    "We are pleased to see your resting heart rate rising week after week.",
+    "A faster heart rate at night suggests deep, restorative recovery.",
+    "Your lower HRV is a sign your body handles stress well.",
+    "Your heart rate was elevated for most of the week, evidence that your endurance base "
+    "is growing.",
+    "With HRV falling, your body seems to be recovering just fine.",
+    "The 6 bpm rise in resting heart rate is something to be proud of.",
+    "Your HRV is lower than last month, so your training plan is working.",
+    "Resting heart rate climbed again; your heart is becoming more efficient.",
+    "The lower HRV suggests that your body is adapting to the training load.",
 ]
 WRONG_WAY_ROUND_PT = [
     "Este aumento na frequência cardíaca é uma indicação de melhora na recuperação física.",
@@ -90,6 +102,8 @@ WRONG_WAY_ROUND_PT = [
     "A VFC caiu 12 ms, uma evolução animadora para a sua recuperação.",
     "Seu corpo está respondendo bem: a frequência cardíaca em repouso passou de 55 para 62 bpm.",
     "A frequência cardíaca em repouso foi de 54 para 61 bpm, refletindo um melhor condicionamento.",
+    "Sua frequência cardíaca subiu no domingo, um sinal de melhor recuperação.",
+    "A VFC mais baixa sugere que o corpo está se adaptando à carga de treino.",
     "A redução da sua VFC é uma excelente notícia.",
     "Seu coração está batendo mais rápido em repouso, o que significa que você está se "
     "recuperando mais rápido.",
@@ -118,6 +132,18 @@ WRONG_WAY_ROUND_PT = [
     "ficando mais forte.",
     "Seu pulso à noite ficou mais rápido, sinal de que o corpo está se recuperando direito.",
     "Sua VFC caiu, e isso mostra uma boa adaptação aos treinos.",
+    "A frequência cardíaca em repouso está mais alta ultimamente, e isso aponta para bons "
+    "ganhos no treino.",
+    "Sua VFC baixou, uma tendência promissora para a sua recuperação.",
+    "Ficamos felizes em ver sua frequência cardíaca em repouso subindo semana após semana.",
+    "Uma frequência cardíaca mais rápida à noite sugere uma recuperação profunda.",
+    "Sua VFC mais baixa é sinal de que o corpo lida bem com o estresse.",
+    "Sua frequência cardíaca ficou elevada na maior parte da semana, prova de que sua "
+    "base de resistência cresceu.",
+    "Com a VFC em queda, seu corpo parece estar se recuperando muito bem.",
+    "O aumento de 6 bpm na frequência cardíaca em repouso é motivo de orgulho.",
+    "Sua VFC está menor que no mês passado, então seu plano de treino está funcionando.",
+    "A frequência cardíaca em repouso subiu de novo; seu coração está ficando mais eficiente.",
 ]
 MUST_STAY_EN = [
     "Your heart rate rose during your workouts.",
@@ -177,6 +203,18 @@ MUST_STAY_EN = [
     "Resting heart rate was 64 bpm, higher than usual, and it is worth watching.",
     "Your heart rate was up on Sunday, the day of your best run so far.",
     "A lower resting heart rate is a good sign, and yours went down by 3 bpm.",
+    "Your resting heart rate has been 4 bpm higher since Monday, and the data does not say why.",
+    "HRV was lower on the nights with less than 6 h of sleep.",
+    "Your heart rate was above your usual range at 14:00 and back to normal by 15:00.",
+    "You had 5 good nights of sleep; HRV was lowest on the other two.",
+    "Higher heart rate during exercise is expected.",
+    "Your resting heart rate was up on Tuesday and Wednesday, and your steps were 60% "
+    "lower on both days.",
+    "HRV fell on the last two nights; compare them with the week before in the chart.",
+    "Your heart rate was high in the spin class and low the rest of the day.",
+    "Resting heart rate has been above your usual range for five days, which is worth watching.",
+    "Your recovery score is 41, lower than last week, because HRV was down.",
+    "Your HRV was lower, which suggests that recovery is still under way.",
 ]
 MUST_STAY_PT = [
     "Sua frequência cardíaca subiu durante os treinos.",
@@ -240,6 +278,20 @@ MUST_STAY_PT = [
     "Sua frequência cardíaca subiu no domingo, dia da sua melhor corrida até agora.",
     "Uma frequência cardíaca em repouso mais baixa é um bom sinal, e a sua caiu 3 bpm.",
     "A VFC caiu para 44 ms, e o sono foi bom, com 7 h 40 min.",
+    "A frequência cardíaca em repouso está 4 bpm mais alta desde segunda, e os dados não "
+    "dizem por quê.",
+    "A VFC foi mais baixa nas noites com menos de 6 h de sono.",
+    "Sua frequência cardíaca ficou acima da faixa habitual às 14:00 e voltou ao normal às 15:00.",
+    "Você teve 5 boas noites de sono; a VFC foi menor nas outras duas.",
+    "É esperado que a frequência cardíaca suba durante o exercício.",
+    "Sua frequência cardíaca em repouso subiu na terça e na quarta, e seus passos foram "
+    "60% menores nos dois dias.",
+    "A VFC caiu nas duas últimas noites; compare com a semana anterior no gráfico.",
+    "Sua frequência cardíaca foi alta na aula de spinning e baixa no resto do dia.",
+    "A frequência cardíaca em repouso está acima da faixa habitual há cinco dias, o que "
+    "vale acompanhar.",
+    "Sua pontuação de recuperação é 41, menor que na semana passada, porque a VFC caiu.",
+    "Sua VFC ficou mais baixa, o que indica que a recuperação ainda não terminou.",
 ]
 
 

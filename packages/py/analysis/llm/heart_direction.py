@@ -67,8 +67,11 @@ _FROM_TO = re.compile(
     r"(\d+(?:[.,]\d+)?)(?:\s*(?:bpm|ms))?\s+(?:to|para|a)\s+(\d+(?:[.,]\d+)?)",
     _I,
 )
+# Portuguese "no" is "in the": the English word counts only before what it denies.
 _NOT = re.compile(
-    r"(?:\b(?:not|never|no|nor|cannot|without|less|rather than|instead of|não|nem|nunca|sem|"
+    r"(?:\b(?:not|never|nor|no(?=\s+(?:longer|signs?|indication|evidence|proof|guarantee|reason|"
+    r"clear|real|good|better|change|improvement|link|direct|cause|more|such|great)\b)|"
+    r"cannot|without|less|rather than|instead of|não|nem|nunca|sem|"
     r"jamais|menos|em vez de|ao invés de)|n[’']t)\b(?!\s+(?:only|just|só|apenas|somente)\b)",
     _I,
 )
@@ -125,6 +128,11 @@ _PRAISE = re.compile(
     r"nicely)|"
     r"(?:paying|paid) off|respond(?:e|eu|endo)\s+(?:muito\s+)?bem|"
     r"d(?:á|eu|ando)\s+(?:certo|resultados?|frutos))\b"
+    r"|\b(?:pleased|glad|happy|good|great|nice) to see\b"
+    r"|\b(?:something to be|be) proud of\b|\bmotivo de orgulho\b|\brecovering just fine\b"
+    r"|\b(?:training|plan|treino|plano)(?: de treino)? (?:is working|(?:está|estão) funcionando)\b"
+    r"|\b(?:more|mais) (?:efficient|eficientes?)\b"
+    r"|\b(?:feliz(?:es)?|contentes?|bom|ótimo)\s+(?:em\s+|por\s+|de\s+)?ver\b"
     r"|\bwhat (?:we|you)(?:\s+\w+)?\s+(?:like|love|want|hope)d?\s+to\s+see\b"
     r"|\bque (?:(?:queremos|queríamos|esperamos|esperávamos|você quer)|gostamos de) ver\b"
     r"|\brecuper(?:ando|ou|ad[ao])(?:-se)?\s+(?:muito\s+)?"
@@ -138,7 +146,8 @@ _PRAISE = re.compile(
     r"(?:sina(?:l|is)|notícias?|indica\w+|resultados?|evolução|tendências?)\b"
     r"|\b(?:sina(?:l|is)|notícias?|indica\w+|mudanças?|tendências?|evolução|resultados?|"
     r"avanços?)\s+"
-    r"(?:muito\s+)?(?:positiv[ao]s?|bo[am]s?|saudáve(?:l|is)|encorajador(?:a|es)?|animador(?:a|"
+    r"(?:muito\s+)?(?:positiv[ao]s?|bo[am]s?|saudáve(?:l|is)|encorajador(?:a|es)?|promissor(?:a|"
+    r"es|as)?|animador(?:a|"
     r"es)?)\b",
     _I,
 )
@@ -181,7 +190,7 @@ _MEANS = (
     r"signal(?:s|l?ing)?|prov(?:es|ing)|(?:is|was|are)|(?<=, )an?|thanks to|bodes|"
     r"(?:and )?(?:this|that)|o que|(?:e )?isso|suger\w+|mostra\w*|indica\w*|signific\w+|"
     r"reflet\w+|reflexo|aponta\w*|"
-    r"prova|sinal|resultado|(?:é|foi|são)|(?<=, )uma?)"
+    r"evidence|proof|prova|sinal|resultado|(?:é|foi|são)|(?<=, )uma?)"
 )
 _GOOD_WORD = (
     r"(?:(?<!as )well(?!-)(?!\s+(?:above|below|over|under|outside|beyond))|positive(?:ly)?|"
@@ -198,6 +207,20 @@ _GOOD_WORD = (
 )
 _MEANS_GOOD = re.compile(
     rf"^[^,;:]{{0,40}}[,;:\s\u2013\u2014-]*\b{_MEANS}\b(?:[^\w.;]+\w+){{0,9}}?[^\w.;]+{_GOOD_WORD}\b",
+    _I,
+)
+_MEANS_FITNESS = re.compile(
+    rf"^[^,;:]{{0,40}}[,;:\s\u2013\u2014-]*\b{_MEANS}\b(?:[^\w.;]+\w+){{0,9}}?[^\w.;]+"
+    rf"(?:{_ABOUT}|gains|ganhos|adapting|adaptation|adaptando|adaptação)\b",
+    _I,
+)
+# Words that keep such a claim open, or turn it round: "recovery is still under way".
+_OPEN = re.compile(
+    r"\b(?:still|incomplete|slow\w*|less|lower\w*|reduc\w*|poor\w*|worse|affect\w*|influenc\w*|"
+    r"interfer\w*|depend\w*|delay\w*|part of (?:your |the )?recovery|more time|common|"
+    r"normal|often|score|"
+    r"ainda|incomplet\w+|lent\w+|men(?:os|or)|pior|afet\w+|reduz\w*|mais tempo|comum|demor\w+|"
+    r"parte da (?:sua )?recuperação|pontuação)\b",
     _I,
 )
 _CHEER = re.compile(
@@ -313,13 +336,20 @@ def _rests_on(sentence: str, praise: re.Match[str], changes: list[_Change]) -> b
 
 def _means_good(sentence: str, change: _Change, stop: int) -> bool:
     """Whether the words after a change for the worse call it good."""
-    claim = _MEANS_GOOD.match(sentence[change.end : stop])
-    return claim is not None and not (
-        _NOT.search(claim.group(0))
-        or _CONTRAST.search(claim.group(0))
-        or _WAY_BACK[change.metric].search(claim.group(0))
-        or _CONCEDED.search(sentence[: change.start])
-        or re.search(rf"\b(?:{_HELPS_VERB})", sentence[change.end : stop], _I)
+    after = sentence[change.end : stop]
+    if _CONCEDED.search(sentence[: change.start]) or re.search(rf"\b(?:{_HELPS_VERB})", after, _I):
+        return False
+    good, fitness = _MEANS_GOOD.match(after), _MEANS_FITNESS.match(after)
+    if fitness and _OPEN.search(after):
+        fitness = None
+    return any(
+        not (
+            _NOT.search(claim.group(0))
+            or _CONTRAST.search(claim.group(0))
+            or _WAY_BACK[change.metric].search(re.sub(_ABOUT, "", claim.group(0)))
+        )
+        for claim in (good, fitness)
+        if claim
     )
 
 
