@@ -4050,10 +4050,6 @@ label.field-label {
   stroke-width: 7px;
 }
 
-.spark-dot.out {
-  stroke: var(--anomaly);
-}
-
 /* The hero states the day's recovery in its chip and dial; the card itself
    carries no state-tinted glow (cards are solid surface). */
 .hero {

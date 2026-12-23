@@ -97,3 +97,10 @@ describe("MetricCard with two devices", () => {
     expect(html).not.toContain("56"); // the pooled mean of both devices
   });
 });
+
+test("the small line marks a usual range only after two weeks of readings", () => {
+  const card = (count: number) =>
+    renderToStaticMarkup(<MetricCard series={series("vital.resting_heart_rate", Array.from({ length: count }, (_, i) => 50 + (i % 5)))} fallbackTitle="" />);
+  expect(card(7)).not.toContain("spark-band");
+  expect(card(14)).toContain("spark-band");
+});
