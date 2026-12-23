@@ -476,8 +476,8 @@ def test_every_example_address_in_the_guide_can_be_used() -> None:
         "<user>": "me",
         "<password>": "secret",
         "<room>": "AbCdEfGhIjKlMnOpQr",
-        "<from number>": "+4915112345678",
-        "<to number>": "+4915187654321",
+        "<from number>": "+12025550123",
+        "<to number>": "+12025550124",
         "<path>": "note",
     }
     guide = (Path(__file__).parents[1] / "docs" / "messages.md").read_text()
