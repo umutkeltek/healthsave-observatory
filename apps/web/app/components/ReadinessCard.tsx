@@ -2,6 +2,7 @@ import { english } from "../lib/pageText";
 import type { MetricReadiness, Readiness } from "../lib/api";
 import { isOldReading } from "../lib/dataAge";
 import { formatAgo } from "../lib/format";
+import { friendlyName } from "../lib/provenance";
 import { OldDataNote, PairingButton } from "./OldDataNote";
 
 // Human-meaningful labels for the per-metric gates the backend grades.
@@ -128,7 +129,7 @@ export function ReadinessCard({ tr = english,
         <div className="chips">
           {readiness.sources.map((source) => (
             <span className="chip" key={source.source_plugin_id ?? "unknown"}>
-              {source.source_plugin_id ?? tr("unknown")} · {source.observation_count.toLocaleString(tr.locale)}
+              {source.source_plugin_id ? friendlyName(source.source_plugin_id) : tr("unknown")} · {source.observation_count.toLocaleString(tr.locale)}
             </span>
           ))}
         </div>

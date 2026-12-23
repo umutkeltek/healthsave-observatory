@@ -125,3 +125,10 @@ describe("old data on the readiness card", () => {
     expect(html).not.toContain(OLD);
   });
 });
+
+test("each source is shown under its own name", () => {
+  const html = render(readiness(HOUR, ["apple-healthkit-ios", "health-auto-export"]));
+  expect(html).toContain("Apple Health · 12");
+  expect(html).toContain("Health Auto Export · 12");
+  expect(html).not.toContain("health-auto-export");
+});

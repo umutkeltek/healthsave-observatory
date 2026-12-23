@@ -26,6 +26,7 @@ type IntegrationCard = {
 const KNOWN_SOURCES: Record<string, { name: string; kind: string }> = {
   apple_health: { name: "Apple Health", kind: "source · iOS app" },
   "apple-healthkit-ios": { name: "Apple Health", kind: "source · iOS app" },
+  "health-auto-export": { name: "Health Auto Export", kind: "source · iOS app" },
   whoop: { name: "Whoop", kind: "source · cloud API" },
   amazfit: { name: "Amazfit / Zepp", kind: "source · cloud API" },
 };
