@@ -6679,7 +6679,7 @@ body {
 .today-metric:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .today-metric-heading { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
 .today-metric-heading h2 { margin: 0; font-size: 13px; line-height: 1.35; font-weight: 550; }
-.today-metric-heading > span { color: var(--muted); }
+.today-metric-affordance { flex: none; width: 14px; height: 14px; margin-top: 2px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .today-metric-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
 .today-metric-reading strong { font-size: clamp(28px, 2.5vw, 38px); font-weight: 600; line-height: 1.05; letter-spacing: -0.04em; }
 .today-metric-reading > span { font-size: 12px; color: var(--muted); }
