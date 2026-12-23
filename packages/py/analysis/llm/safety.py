@@ -194,8 +194,8 @@ def scrub_narrative(text: str, *, allow_doctor: bool = False) -> ScrubResult:
     for line in text.splitlines():
         sentences = _SENTENCE_END.split(line)
         kept = []
-        for sentence in sentences:
-            wrong_way_round = heart.wrong_way_round(sentence)
+        for sentence, following in zip(sentences, [*sentences[1:], ""], strict=True):
+            wrong_way_round = heart.wrong_way_round(sentence, following)
             if (
                 wrong_way_round
                 or _FORBIDDEN.search(sentence)

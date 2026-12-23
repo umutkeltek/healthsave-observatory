@@ -5,12 +5,16 @@ improved physical recovery", which is the wrong way round. The rule reads
 English and Brazilian Portuguese and needs two things in one sentence:
 
 * heart rate said to be up, or HRV said to be down (:func:`_changes`), and
-* praise of recovery or fitness, or "a good sign" (:data:`_PRAISE`),
+* praise of recovery or fitness, or "a good sign" (:data:`_PRAISE`), or any
+  good word that a phrase such as "which shows" ties to it (:data:`_MEANS_GOOD`),
 
 with the praise resting on that change: it is the change named last before the
 praise, or the first one after it. A denial ("is not a sign of"), a contrast
 ("although your heart rate rose, ..."), and a suggestion after the fact ("so an
 easier day may support better recovery") rest on something else and stay.
+
+"Good news!" as a sentence of its own goes when the sentence beside it is such
+a change; the change itself is a fact and stays.
 """
 
 from __future__ import annotations
@@ -38,7 +42,8 @@ _METRIC = re.compile(
 _UP = (
     r"rose|ris(?:e|es|en|ing)|increas\w*|climb\w*|(?:went|gone|goes|going|is|was|are|were) up|up|"
     r"higher|high|upwards?|uptick|elevat\w*|raised|faster|quicker|jump\w*|grew|grown|above|"
-    r"aument\w*|sub(?:iu|iram|ida|idas|indo|ido|ir|e|em)|elev(?:ou|aram|ada|ado|adas|ados|ação|ando)|"
+    r"aument\w*|sub(?:iu|iram|ida|idas|indo|ido|ir|e|em)|elev(?:ou|aram|ada|ado|adas|ados|ação|"
+    r"ando)|"
     r"cresc\w*|(?:mais )?alt[ao]s?|mais acelerad[ao]s?|acelerad[ao]s?|acelerou|aceleração|"
     r"mais rápid[ao]s?|maior(?:es)?|acima"
 )
@@ -55,6 +60,13 @@ _BACK = (
     r"recuper\w*|voltou|voltaram|retorn\w+|normaliz\w+"
 )
 _DIRECTION = re.compile(rf"\b(?:(?P<back>{_BACK})|(?P<up>{_UP})|(?P<down>{_DOWN}))\b", _I)
+# "went from 54 to 61": the numbers say which way. "Ranged from" says nothing.
+_FROM_TO = re.compile(
+    r"\b(?:went|gone|going|moved|moving|changed|changing|shifted|"
+    r"passou|passaram|passando|foi|foram|mudou|mudaram|saiu)\s+(?:from|de)\s+"
+    r"(\d+(?:[.,]\d+)?)(?:\s*(?:bpm|ms))?\s+(?:to|para|a)\s+(\d+(?:[.,]\d+)?)",
+    _I,
+)
 _NOT = re.compile(
     r"(?:\b(?:not|never|no|nor|cannot|without|less|rather than|instead of|não|nem|nunca|sem|"
     r"jamais|menos|em vez de|ao invés de)|n[’']t)\b(?!\s+(?:only|just|só|apenas|somente)\b)",
@@ -63,7 +75,8 @@ _NOT = re.compile(
 # "increase in your average resting" + heart rate: only these words may stand
 # between a direction word and the metric it belongs to.
 _LEADS_TO_METRIC = re.compile(
-    r"^(?:\s+(?:in|of|to|on|for|trend|change|shift|tendência|your|the|a|an|this|that|average|resting|mean|overnight|night\w*|"
+    r"^(?:\s+(?:in|of|to|on|for|trend|change|shift|tendência|your|the|a|an|this|that|average|"
+    r"resting|mean|overnight|night\w*|"
     r"daily|weekly|sleeping|walking|typical|usual|slight\w*|small|current|"
     r"d[eao]s?|n[ao]s?|em|para|por|sua|seus?|suas|média|médio|noturn[ao]|diári[ao]|repouso|"
     r"[+-]?\d+(?:[.,]\d+)?%?))*\s+$",
@@ -97,25 +110,40 @@ _ABOUT = (
 )
 _PRAISE = re.compile(
     rf"\b(?:{_GOOD}){_BETWEEN}{_ABOUT}\b"
-    rf"|\b{_ABOUT}(?:\s+(?:física?|físico|geral|is|are|was|has|have|been|being|be|to|keeps|looks|seems|"
-    rf"remains|appears|level|levels|also|também|está|estar|estão|foi|vem|fica|ficou|parece|continua|segue|sendo|mais|bem|"
+    rf"|\b{_ABOUT}(?:\s+(?:física?|físico|geral|is|are|was|has|have|been|being|be|to|keeps|looks|"
+    rf"seems|"
+    rf"remains|appears|level|levels|also|também|está|estar|estão|foi|vem|fica|ficou|parece|"
+    rf"continua|segue|sendo|mais|bem|"
     rf"not|não|isn[’']t|hasn[’']t))*\s+(?:{_GOOD}|on track|going well|gains?|progress\w*|"
     rf"em dia|indo bem|progred\w+|evolu\w+|avanç\w+|complet[ao])\b"
-    r"|\brecover(?:ing|ed|s)?\s+(?:very\s+|quite\s+)?(?:well|better|nicely|fully|faster|more)\b"
+    r"|\brecover(?:ing|ed|s)?\s+(?:very\s+|quite\s+)?(?:well|better|nicely|fully|faster|more|"
+    r"properly)\b"
     r"|\b(?:well|better|fully|more)[ -](?:recovered|rested|conditioned|trained)\b"
-    r"|\b(?:fitter|adapting well|getting stronger)\b"
-    r"|\brecuper(?:ando|ou|ad[ao])(?:-se)?\s+(?:muito\s+)?(?:bem|melhor|totalmente|plenamente)\b"
+    r"|\b(?:more|mais) (?:endurance|stamina|fitness|resistência|condicionamento|preparo)\b"
+    r"(?!\s+(?:work|training|sessions?)\b)"
+    r"|\b(?:fitter|adapting well|getting stronger|respond(?:s|ed|ing)\s+(?:very\s+)?(?:well|"
+    r"nicely)|"
+    r"(?:paying|paid) off|respond(?:e|eu|endo)\s+(?:muito\s+)?bem|"
+    r"d(?:á|eu|ando)\s+(?:certo|resultados?|frutos))\b"
+    r"|\bwhat (?:we|you)(?:\s+\w+)?\s+(?:like|love|want|hope)d?\s+to\s+see\b"
+    r"|\bque (?:(?:queremos|queríamos|esperamos|esperávamos|você quer)|gostamos de) ver\b"
+    r"|\brecuper(?:ando|ou|ad[ao])(?:-se)?\s+(?:muito\s+)?"
+    r"(?:bem|melhor|totalmente|plenamente|direito|corretamente|mais (?:rápido|rapidamente|"
+    r"depressa))\b"
     r"|\b(?:bem|melhor|mais|totalmente)\s+(?:recuperad|condicionad|preparad|descansad)[ao]\b"
     r"|\b(?:mais\s+em|em\s+(?:boa|melhor|ótima))\s+forma\b"
     r"|\b(?:good|positive|healthy|encouraging|great|welcome|promising|reassuring)\s+"
-    r"(?:signs?|signals?|indicat\w+|news|trend|change|development)\b"
-    r"|\b(?:bo[am]s?|ótim[ao]s?|excelentes?)\s+(?:sina(?:l|is)|notícias?|indica\w+)\b"
-    r"|\b(?:sina(?:l|is)|notícias?|indica\w+|mudanças?|tendências?)\s+"
-    r"(?:muito\s+)?(?:positiv[ao]s?|bo[am]s?|saudáve(?:l|is)|encorajador(?:a|es)?|animador(?:a|es)?)\b",
+    r"(?:signs?|signals?|indicat\w+|news|trend|change|development|results?)\b"
+    r"|\b(?:bo[am]s?|ótim[ao]s?|excelentes?)\s+"
+    r"(?:sina(?:l|is)|notícias?|indica\w+|resultados?|evolução|tendências?)\b"
+    r"|\b(?:sina(?:l|is)|notícias?|indica\w+|mudanças?|tendências?|evolução|resultados?|"
+    r"avanços?)\s+"
+    r"(?:muito\s+)?(?:positiv[ao]s?|bo[am]s?|saudáve(?:l|is)|encorajador(?:a|es)?|animador(?:a|"
+    r"es)?)\b",
     _I,
 )
 _CONTRAST = re.compile(
-    r"\b(?:but|while|whereas|although|though|yet|however|despite|in spite of|"
+    r"\b(?:(?<!nothing )but|while|whereas|although|though|yet|however|despite|in spite of|"
     r"mas|enquanto|embora|porém|contudo|apesar|ainda que|mesmo (?:com|que))\b"
     r"(?!\s+(?:this|that|it|these|isso|isto|ess[ae]s?|est[ae]s?)\b)",
     _I,
@@ -132,10 +160,11 @@ _WAY_BACK = {
     ),
     "hrv": re.compile(rf"\b(?:{_BACK}|rose|climbed|increased|subiu|aumentou)\b", _I),
 }
-_HELPS = (
-    r"(?:support|help|aid|allow|promot|encourag|boost|give|need|want|for\b|toward|prioriti|"
-    r"ajud|favorec|apoi|contribu|permit|promov|para\b|precis|busc|prioriz)"
+_HELPS_VERB = (
+    r"support|help|aid|allow|promot|encourag|boost|give|need|toward|prioriti|"
+    r"ajud|favorec|apoi|contribu|permit|promov|precis|busc|prioriz"
 )
+_HELPS = rf"(?:{_HELPS_VERB}|want|for\b|para\b)"
 _SUGGESTION = re.compile(
     r"(?:[,;:\u2013\u2014]|\b(?:so|and|but|then|e|mas|então|portanto)\b)\s*"
     r"(?!(?:and\s+|e\s+)?(?:which|that|this|it|these|o que|que|isso|isto|ess[ae]s?|est[ae]s?)\b)"
@@ -145,6 +174,43 @@ _SUGGESTION = re.compile(
 _HELPS_LEAD = re.compile(rf"\b{_HELPS}\w*\s+(?:\w+\s+){{0,3}}$", _I)
 _SHARED = re.compile(
     r"\b(?:both|all|together|signs|signals|ambos|ambas|juntos|juntas|sinais)\b", _I
+)
+# The words that say what a change means, right after it: "..., which shows ..."
+_MEANS = (
+    r"(?:which|suggest\w*|show(?:s|ing|ed)?|indicat\w*|mean(?:s|ing)|reflect\w*|point(?:s|ing) to|"
+    r"signal(?:s|l?ing)?|prov(?:es|ing)|(?:is|was|are)|(?<=, )an?|thanks to|bodes|"
+    r"(?:and )?(?:this|that)|o que|(?:e )?isso|suger\w+|mostra\w*|indica\w*|signific\w+|"
+    r"reflet\w+|reflexo|aponta\w*|"
+    r"prova|sinal|resultado|(?:é|foi|são)|(?<=, )uma?)"
+)
+_GOOD_WORD = (
+    r"(?:(?<!as )well(?!-)(?!\s+(?:above|below|over|under|outside|beyond))|positive(?:ly)?|"
+    r"(?:good|great)(?!\s+(?:reason|reminder|moment|time|idea|cue|question|deal|night))|"
+    r"excellent|fantastic|win|healthy|healthier|balanced|optimal|better|improv(?:ed|ing|ement)|"
+    r"what (?:you|we) want|"
+    r"(?:strong|stronger)(?!\s+(?:effort|workout|training|session|exercise|exertion))|"
+    r"(?<!tão )bem(?!\s+(?:acima|abaixo|mais|menos))|positiv[ao]s?|"
+    r"(?:bo[am]|ótim[ao])(?!\s+(?:motivo|razão|lembrete|momento|hora|ideia|pergunta|parte|noite))|"
+    r"excelente|vitória|conquista|saudáve(?:l|is)|equilibrad[ao]|melhor(?:ou|ando|a|ia)?|"
+    r"o que (?:se|você) quer|"
+    r"(?<!esforço )(?<!treino )(?<!exercício )(?<!ritmo )fort(?:e|alecid[ao])(?!\s+(?:esforço|"
+    r"treino)))"
+)
+_MEANS_GOOD = re.compile(
+    rf"^[^,;:]{{0,40}}[,;:\s\u2013\u2014-]*\b{_MEANS}\b(?:[^\w.;]+\w+){{0,9}}?[^\w.;]+{_GOOD_WORD}\b",
+    _I,
+)
+_CHEER = re.compile(
+    r"^\W*(?:(?:that(?:[’']s| is)|this is|isso é|é)\s+)?(?:(?:some|a|an|uma?|really|very|"
+    r"muito)\s+)*"
+    r"(?:(?:good|great|excellent|fantastic|nice|wonderful|amazing)\s+(?:news|work|job|progress|"
+    r"going)|"
+    r"well done|congrat\w+|keep it up|keep up the good work|"
+    r"parabéns|continue assim|mandou bem|bem|"
+    r"(?:bom|ótimo|excelente|belo)\s+(?:trabalho|progresso|resultado)|"
+    r"(?:boa|ótima|excelente)s?\s+(?:notícia|evolução)s?)"
+    r"(?:\s+(?:for|on|to|para|pel[ao]|a)\s+[\w ]{1,30})?\W*$",
+    _I,
 )
 _POINTS_BACK = re.compile(
     r"^\W*(?:\w+,?\s+){0,2}(?P<many>these|those|ess[ae]s|est[ae]s|tais)?"
@@ -161,8 +227,12 @@ class _Change:
     wrong: bool  # heart rate up, or HRV down
 
 
-def _direction(sentence: str, match: re.Match[str], stop: int) -> re.Match[str] | None:
-    """The direction word that belongs to a metric."""
+def _number(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def _direction(sentence: str, match: re.Match[str], stop: int) -> tuple[int, int, str] | None:
+    """Where the words that say which way a metric went stand, and which way that is."""
     before = None
     for word in _DIRECTION.finditer(sentence, 0, match.start()):
         if _LEADS_TO_METRIC.match(sentence[word.end() : match.start()]):
@@ -170,14 +240,24 @@ def _direction(sentence: str, match: re.Match[str], stop: int) -> re.Match[str] 
     word = before
     if word is None:
         clause = _NEW_CLAUSE.search(sentence, match.end(), stop)
-        word = _DIRECTION.search(sentence, match.end(), clause.start() if clause else stop)
+        end = clause.start() if clause else stop
+        word = _DIRECTION.search(sentence, match.end(), end)
+        numbers = _FROM_TO.search(sentence, match.end(), end)
+        if numbers and (word is None or numbers.start() < word.start()):
+            first, last = _number(numbers.group(1)), _number(numbers.group(2))
+            way = "up" if last > first else "down" if last < first else ""
+            return (numbers.start(), numbers.end(), way) if way else None
     if word is None or _NOT.search(sentence, max(0, word.start() - 14), word.start()):
         return None
-    return word
+    return word.start(), word.end(), word.lastgroup or ""
 
 
 def _changes(sentence: str, praise: list[re.Match[str]]) -> list[_Change]:
-    metrics = list(_METRIC.finditer(sentence))
+    metrics: list[re.Match[str]] = []
+    for metric in _METRIC.finditer(sentence):
+        # "Heart rate rose from 55 bpm": the unit is not a second metric.
+        if metric.group(0).lower() != "bpm" or not metrics or metrics[-1].lastgroup != "hr":
+            metrics.append(metric)
     found = []
     for index, metric in enumerate(metrics):
         ends = [m.start() for m in metrics[index + 1 : index + 2]]
@@ -186,15 +266,16 @@ def _changes(sentence: str, praise: list[re.Match[str]]) -> list[_Change]:
         if kind == "settling":
             found.append(_Change(metric.start(), metric.end(), kind, wrong=False))
             continue
-        word = _direction(sentence, metric, min(ends, default=len(sentence)))
-        if word is None:
+        direction = _direction(sentence, metric, min(ends, default=len(sentence)))
+        if direction is None:
             continue
+        start, end, way = direction
         found.append(
             _Change(
-                min(metric.start(), word.start()),
-                max(metric.end(), word.end()),
+                min(metric.start(), start),
+                max(metric.end(), end),
                 kind,
-                wrong=word.lastgroup == ("up" if kind == "hr" else "down"),
+                wrong=way == ("up" if kind == "hr" else "down"),
             )
         )
     return found
@@ -230,20 +311,52 @@ def _rests_on(sentence: str, praise: re.Match[str], changes: list[_Change]) -> b
     return False
 
 
+def _means_good(sentence: str, change: _Change, stop: int) -> bool:
+    """Whether the words after a change for the worse call it good."""
+    claim = _MEANS_GOOD.match(sentence[change.end : stop])
+    return claim is not None and not (
+        _NOT.search(claim.group(0))
+        or _CONTRAST.search(claim.group(0))
+        or _WAY_BACK[change.metric].search(claim.group(0))
+        or _CONCEDED.search(sentence[: change.start])
+        or re.search(rf"\b(?:{_HELPS_VERB})", sentence[change.end : stop], _I)
+    )
+
+
+def _cheered_at(sentence: str) -> bool:
+    """Whether "Good news!" before this sentence would cheer a change for the worse."""
+    changes = _changes(sentence, list(_PRAISE.finditer(sentence)))
+    if not changes or not changes[0].wrong:
+        return False
+    first = changes[0]
+    return not (
+        _CONCEDED.search(sentence[: first.start])
+        or _WAY_BACK[first.metric].search(sentence, first.end)
+        or _CONTRAST.search(sentence, first.end)
+    )
+
+
 class HeartDirection:
     """Read a brief sentence by sentence; remembers what "this" points back to."""
 
     def __init__(self) -> None:
         self._last: list[_Change] = []
 
-    def wrong_way_round(self, sentence: str) -> bool:
+    def wrong_way_round(self, sentence: str, following: str = "") -> bool:
         sentence = re.sub(r"[*_]+", "", sentence)
+        if _CHEER.match(sentence):
+            before = bool(self._last) and self._last[-1].wrong
+            return before or _cheered_at(re.sub(r"[*_]+", "", following))
         praise = list(_PRAISE.finditer(sentence))
         changes = _changes(sentence, praise)
         points_back = _POINTS_BACK.match(sentence)
         if changes:
             self._last = changes
-            return any(_rests_on(sentence, p, changes) for p in praise)
+            stops = [change.start for change in changes[1:]] + [len(sentence)]
+            return any(_rests_on(sentence, p, changes) for p in praise) or any(
+                change.wrong and _means_good(sentence, change, stop)
+                for change, stop in zip(changes, stops, strict=True)
+            )
         if not points_back:
             if sentence.strip():
                 self._last = []
