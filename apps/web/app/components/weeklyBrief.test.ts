@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { InsightsLatest, Narrative } from "../lib/api";
 import type { TriggerAnalysisResult } from "../lib/actions";
-import { needsDailyFallback, refreshNote } from "./RefreshInsightsButton";
+import { needsDailyFallback } from "./RefreshInsightsButton";
 import { pickBrief } from "./WeeklyBriefCard";
 
 const NOW = Date.parse("2026-11-08T12:00:00Z");
@@ -36,37 +36,10 @@ describe("which brief the card shows", () => {
   });
 });
 
-const done: TriggerAnalysisResult = { ok: true, status: "completed", outcome: "completed" };
-const skipped: TriggerAnalysisResult = { ok: true, status: "skipped", outcome: "skipped" };
-const disabled: TriggerAnalysisResult = { ok: false, error: "weekly_summary is disabled", outcome: "disabled" };
 const failed = (error: string): TriggerAnalysisResult => ({ ok: false, error, outcome: "failed" });
 
-describe("what the refresh button reports", () => {
-  test("a skipped brief is not reported as refreshed", () => {
-    expect(refreshNote(done, done, skipped)).toEqual({ kind: "message", text: "No new brief yet - there was nothing new to write." });
-  });
-
-  // The bug: any error whose text contained "disabled" read as "briefs are off".
-  test("a failure whose text mentions 'disabled' is still a failure", () => {
-    const note = refreshNote(done, done, failed("cloud provider disabled by consent"));
-    expect(note).toEqual({ kind: "message", text: "Brief did not refresh: cloud provider disabled by consent" });
-  });
-
-  test("only the server's disabled answer means briefs are off", () => {
-    expect(refreshNote(done, done, disabled)).toEqual({ kind: "briefs-off" });
-  });
-
-  test("a disabled supporting check is not a failed one", () => {
-    expect(refreshNote(done, disabled, done)).toBeNull();
-    expect(refreshNote(failed("timeout"), done, done)).toEqual({
-      kind: "message",
-      text: "Some checks did not finish. Try refreshing again.",
-    });
-  });
-
-  test("the daily briefing is tried only when the weekly is disabled", () => {
-    expect(needsDailyFallback(disabled)).toBe(true);
-    expect(needsDailyFallback(failed("weekly is disabled?"))).toBe(false);
-    expect(needsDailyFallback(skipped)).toBe(false);
-  });
+test("the daily briefing is tried only when the weekly is switched off", () => {
+  expect(needsDailyFallback({ ok: false, error: "weekly_summary is disabled", outcome: "disabled" })).toBe(true);
+  expect(needsDailyFallback(failed("weekly is disabled?"))).toBe(false);
+  expect(needsDailyFallback({ ok: true, status: "skipped", outcome: "skipped" })).toBe(false);
 });

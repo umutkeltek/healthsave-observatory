@@ -8,11 +8,11 @@ You are generating today's morning briefing.
 Period summary (yesterday; averages, with your recent usual level):
 {period_summary}
 
-Detected anomalies (values more than a few standard deviations from the
-user's 30-day personal baseline):
+Readings outside the person's own usual range (one line per signal; the
+usual range comes from the 30 days before):
 {anomalies}
 
-If the anomaly block reads as "no unusual readings vs baseline", say so in
+If that block reads as "no unusual readings vs baseline", say so in
 one sentence and move on - do not invent anomalies. If it lists any,
 describe each in one or two sentences, highest severity first.
 

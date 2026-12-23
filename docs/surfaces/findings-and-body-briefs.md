@@ -18,7 +18,7 @@ The split is deliberate: the math stays deterministic and auditable; the LLM onl
 A two-brain daily briefing ships today. The MVP includes:
 
 - Daily HR / HRV summary
-- HR / HRV anomaly detection against your rolling baseline
+- HR, HRV and resting heart rate values outside your usual range, checked against your rolling baseline (once it holds one to two weeks of data)
 - HR / HRV trend detection over a configurable 30-day window
 - Workout recovery hints when HR or HRV deviates from baseline
 - Weekly rollups and cross-metric correlation analysis — not yet the productized Body Brief

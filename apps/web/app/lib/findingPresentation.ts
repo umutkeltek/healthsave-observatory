@@ -1,6 +1,7 @@
 import { english } from "./pageText";
 import type { CardEffectSize, Finding, FindingCard } from "./api";
 import { pValueLabel } from "./format";
+import { RECOVERY_SIGNALS, RECOVERY_SIGNALS_NOTE } from "./recoveryState";
 
 export type FindingGroupId = "needs-attention" | "improving" | "watching" | "background";
 
@@ -10,18 +11,6 @@ export type FindingDisplayGroup = {
   description: string;
   findings: Finding[];
 };
-
-export type FindingDisplayItem =
-  | { kind: "finding"; key: string; finding: Finding; count: 1 }
-  | {
-      kind: "cluster";
-      key: string;
-      title: string;
-      summary: string;
-      proof: string;
-      count: number;
-      findings: Finding[];
-    };
 
 const GROUPS: Omit<FindingDisplayGroup, "findings">[] = [
   {
@@ -87,6 +76,11 @@ function titleFromId(id: string): string {
   return (text[0]?.toUpperCase() ?? "") + text.slice(1);
 }
 
+// "Heart rate variability (SDNN)" inside a sentence; a short name such as "VO2" stays.
+function lowerFirst(text: string): string {
+  return /^\S+[A-Z0-9]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 export function userFindingTitle(finding: Finding, tr = english): string {
   if (finding.finding_type === "recovery_score") return tr("Recovery score");
   const metric = finding.metric;
@@ -94,7 +88,7 @@ export function userFindingTitle(finding: Finding, tr = english): string {
   // A relationship is stored as "a~b": name both sides.
   if (metric.includes("~")) {
     const [a, b] = metric.split("~");
-    return tr("{0} and {1}", tr.label(metricTitle(a)), tr.label(metricTitle(b)).toLowerCase());
+    return tr("{0} and {1}", tr.label(metricTitle(a)), lowerFirst(tr.label(metricTitle(b))));
   }
   return tr.label(metricTitle(metric));
 }
@@ -130,7 +124,8 @@ export function recoveryEvidence(finding: Finding | undefined): RecoveryEvidence
   ) {
     return null;
   }
-  return { score: Math.round(score), inputCount, inputTotal, evidenceLevel };
+  // Stored totals count sleep as a fifth input, which this formula never reads.
+  return { score: Math.round(score), inputCount, inputTotal: RECOVERY_SIGNALS, evidenceLevel };
 }
 
 export function findingGroupId(finding: Finding): FindingGroupId {
@@ -155,25 +150,32 @@ export function findingGroupId(finding: Finding): FindingGroupId {
   return "background";
 }
 
+// The days that hold data, not only the length of the period. Rows stored by
+// an older version do not say how many there were.
+function periodPhrase(data: Record<string, unknown>, tr = english): string {
+  const period = numberValue(data.period_days);
+  const days = numberValue(data.days_with_data);
+  if (period === null) return "";
+  return days === null
+    ? tr(" over the last {0} days", period)
+    : tr(", on {0} days with data in the last {1}", days, period);
+}
+
 export function userFindingSummary(finding: Finding, tr = english): string {
   const data = finding.structured_data ?? {};
   const type = finding.finding_type ?? "";
 
-  if (type === "anomaly") {
-    const direction = textValue(data.direction) === "down" ? "below" : "above";
-    const magnitude = numberValue(data.magnitude);
-    return tr("Outside your usual range{0}, {1} baseline.", magnitude !== null ? tr(" by {0} z", tr.decimal(Math.abs(magnitude).toFixed(1))) : "", tr.label(direction));
+  const direction = textValue(data.direction);
+  const coefficient = numberValue(data.coefficient);
+  if (type === "trend" && direction) {
+    return tr("{0}{1}.", direction === "down" ? tr("Went down") : tr("Went up"), periodPhrase(data, tr));
   }
-
-  if (type === "trend") {
-    const direction = textValue(data.direction);
-    const days = numberValue(data.period_days);
-    return tr("{0} movement{1}.", direction === "down" ? tr("Downward") : tr("Upward"), days ? tr(" over {0} days", Math.round(days)) : "");
-  }
-
-  if (type === "correlation") {
-    const coefficient = numberValue(data.coefficient);
-    return tr("Moves with another signal{0}.", coefficient !== null ? `, r=${tr.decimal(coefficient.toFixed(2))}` : "");
+  if (type === "correlation" && coefficient !== null) {
+    return tr(
+      "{0}{1}.",
+      coefficient < 0 ? tr("They moved in opposite directions") : tr("They moved together"),
+      periodPhrase(data, tr),
+    );
   }
 
   if (type === "recovery_score") {
@@ -215,79 +217,62 @@ export function findingProofLine(finding: Finding, tr = english): string {
   return tr("Period rollup against baseline.");
 }
 
-function dateValue(finding: Finding): number {
-  const value = finding.created_at ? new Date(finding.created_at).getTime() : NaN;
-  return Number.isFinite(value) ? value : 0;
-}
-
-function scoreRange(findings: Finding[]): { latest: number | null; min: number | null; max: number | null } {
-  const ordered = [...findings].sort((a, b) => dateValue(b) - dateValue(a));
-  const scores = findings
-    .map((finding) => numberValue(finding.structured_data?.score))
-    .filter((score): score is number => score !== null);
-
-  return {
-    latest: numberValue(ordered[0]?.structured_data?.score),
-    min: scores.length ? Math.min(...scores) : null,
-    max: scores.length ? Math.max(...scores) : null,
-  };
-}
-
-export function displayItemsForFindings(findings: Finding[], tr = english): FindingDisplayItem[] {
-  const recovery = findings.filter((finding) => finding.finding_type === "recovery_score");
-
-  if (recovery.length < 5) {
-    return findings.map((finding) => ({
-      kind: "finding",
-      key: `finding-${finding.id}`,
-      finding,
-      count: 1,
-    }));
-  }
-
-  const recoveryIds = new Set(recovery.map((finding) => finding.id));
-  const { latest, min, max } = scoreRange(recovery);
-  const range =
-    min !== null && max !== null
-      ? tr("Range {0}-{1}.", Math.round(min), Math.round(max))
-      : tr("Individual snapshots retained.");
-  const summary =
-    latest !== null
-      ? tr("{0} recovery checks. Latest score {1}. {2}", recovery.length, Math.round(latest), range)
-      : tr("{0} recovery checks. {1}", recovery.length, range);
-  const cluster: FindingDisplayItem = {
-    kind: "cluster",
-    key: "cluster-recovery-score",
-    title: tr("Recovery score history"),
-    summary,
-    proof: tr("Derived from the recovery scoring engine. Open details to inspect each snapshot."),
-    count: recovery.length,
-    findings: recovery,
-  };
-
-  const items: FindingDisplayItem[] = [];
-  let inserted = false;
-
-  for (const finding of findings) {
-    if (!recoveryIds.has(finding.id)) {
-      items.push({ kind: "finding", key: `finding-${finding.id}`, finding, count: 1 });
-      continue;
-    }
-
-    if (!inserted) {
-      items.push(cluster);
-      inserted = true;
-    }
-  }
-
-  return items;
-}
-
 export function groupFindingsForDisplay(findings: Finding[]): FindingDisplayGroup[] {
   const map = new Map<FindingGroupId, Finding[]>();
   for (const group of GROUPS) map.set(group.id, []);
   for (const finding of findings) map.get(findingGroupId(finding))?.push(finding);
   return GROUPS.map((group) => ({ ...group, findings: map.get(group.id) ?? [] }));
+}
+
+const OLD_WARNING_QUESTION =
+  /^Does (.+) return toward baseline over the next few days, or is this the start of a new regime\?$/;
+
+const OLD_RECOVERY_LIMITATIONS: Record<string, string[]> = {
+  "sleep_efficiency unavailable": [],
+  "hrv unavailable": ["Heart rate variability was not available for this score."],
+  "resting_heart_rate unavailable": ["Resting heart rate was not available for this score."],
+  "respiratory_rate unavailable": ["Respiratory rate was not available for this score."],
+  "temperature unavailable": ["Temperature was not available for this score."],
+  "Input completeness does not establish clinical validity or calibrated confidence.": [
+    "The score compares you with your own earlier readings. It is not a medical measurement.",
+  ],
+};
+
+// Cards keep the words of the version that stored them. This gives a stored
+// card the words the server writes today; its numbers stay as they are.
+export function currentCard(card: FindingCard): FindingCard {
+  let { current_window: window, coverage, limitations, next_question: question } = card;
+  if (card.finding_type === "recovery_score") {
+    const note = coverage?.note?.replace(/^(\d+) of 5 recovery inputs available$/, `$1 of ${RECOVERY_SIGNALS} signals available`);
+    if (coverage && note) coverage = { ...coverage, note };
+    if (limitations.includes("sleep_efficiency unavailable")) {
+      limitations = [RECOVERY_SIGNALS_NOTE, ...limitations.flatMap((line) => OLD_RECOVERY_LIMITATIONS[line] ?? [line])];
+    }
+    if (question?.prose === "Which input is moving recovery most — sleep, HRV, or resting heart rate?") {
+      question = {
+        ...question,
+        prose:
+          "Which signal moved the score most: heart rate variability, resting heart rate, respiratory rate or temperature?",
+      };
+    }
+  }
+  if (card.finding_type === "correlation") {
+    // An older version gave the length of the period as the number of days.
+    if (window && card.coverage?.days_with_data == null) window = { ...window, n: null };
+    // It also asked "next question" with the reason why there is no test to run.
+    if (question && !question.experiment_candidate) {
+      limitations = [...limitations, question.prose];
+      question = null;
+    }
+  }
+  if (question) {
+    const prose = question.prose.replace(
+      OLD_WARNING_QUESTION,
+      "Does $1 return to your usual range over the next few days?",
+    );
+    question = { ...question, prose };
+  }
+  return { ...card, current_window: window, coverage, limitations, next_question: question };
 }
 
 // ── FindingCard presentation (the ONE card grammar) ───────────────────
@@ -389,7 +374,10 @@ export function findingCardChips(card: FindingCard, tr = english): CardChip[] {
     }
   }
 
-  if (card.current_window?.n != null) {
+  const days = card.coverage?.days_with_data;
+  if (days != null) {
+    chips.push({ key: "days", label: "days with data", value: String(days), tone: "neutral" });
+  } else if (card.current_window?.n != null) {
     chips.push({
       key: "n",
       label: "window",

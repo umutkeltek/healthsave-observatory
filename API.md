@@ -155,6 +155,51 @@ include `start`, `end`, `classification`, `numberOfVoltageMeasurements`,
 `samplingFrequency`, and `averageHeartRate`. ECG records are not persisted by
 this small-footprint server because the current schema has no ECG table.
 
+### Sleep Samples
+
+A night is sent as `"metric": "sleep_analysis"` with one sample per sleep stage.
+The stage name goes in `value`; there is no `qty` and no `unit`.
+
+```json
+{
+  "metric": "sleep_analysis",
+  "batch_index": 0,
+  "total_batches": 1,
+  "samples": [
+    {
+      "startDate": "2026-04-09T22:30:00Z",
+      "endDate": "2026-04-10T01:00:00Z",
+      "value": "Core",
+      "source": "Apple Watch"
+    },
+    {
+      "startDate": "2026-04-10T01:00:00Z",
+      "endDate": "2026-04-10T02:15:00Z",
+      "value": "Deep",
+      "source": "Apple Watch"
+    }
+  ]
+}
+```
+
+| `value` | Counted as |
+|---------|------------|
+| `Deep` | deep sleep |
+| `REM` | REM sleep |
+| `Core`, `Light`, `Asleep`, `Asleep Unspecified` | light sleep |
+| `Awake` | awake, not part of the time asleep |
+| `In Bed`, `Unknown` | kept as a stage, in no total |
+
+- Upper and lower case do not matter. Use these names, not Apple's constants
+  (`HKCategoryValueSleepAnalysisAsleepDeep`): those are stored as stages but do
+  not make a session.
+- `startDate` and `endDate` are both needed, and the end must be later than the
+  start. Send a time zone (`Z` or an offset).
+- Send a whole night in one batch. Sessions are built inside one batch, and a
+  gap of more than four hours between two samples starts a new session.
+- `records` in the reply counts sessions, not samples: the night above answers 1.
+- On `POST /api/v2/apple/batch` each sample also needs its own `uuid`.
+
 ### Workout Payload Details
 
 Workout samples can include these fields:
@@ -560,6 +605,20 @@ The released iOS app already sends these optional headers on batch sync:
 Data Hub records them in `healthsave_sync_receipts` so operators can prove that a
 sync reached the API, see which batches were processed, and separate delivery
 receipt time from sample-window freshness and Grafana dashboard visibility.
+
+`X-HealthSave-Payload-Hash` is the SHA-256 of the exact body bytes you send, as
+`sha256:` followed by 64 lowercase hex digits. Without the `sha256:` prefix, or
+when the body was changed after hashing, the server answers `409 Conflict` with
+`"error_code": "payload_hash_body_mismatch"` and stores nothing. Leave the header
+out if you do not need it.
+
+```bash
+curl -X POST "$API_URL/api/apple/batch" \
+  -H "x-api-key: $API_KEY" -H "Content-Type: application/json" \
+  -H "X-HealthSave-Payload-Hash: sha256:$(sha256sum < batch.json | cut -d ' ' -f 1)" \
+  --data-binary @batch.json
+```
+
 If the same `Idempotency-Key` is reused with a different payload hash, Data Hub
 returns `409 Conflict` and does not ingest the replacement payload.
 
@@ -762,7 +821,7 @@ read key may name only its own. See [Participants](docs/operations/participants.
 
 | Endpoint | Method | Auth | Purpose |
 |----------|--------|------|---------|
-| `/api/v2/meta` | GET | open | v2 version axes (api_contract / ontology / normalizer / fusion_policy) |
+| `/api/v2/meta` | GET | open | the installed release (`versions.observatory`) and the v2 version axes (api_contract / ontology / normalizer / fusion_policy) |
 | `/api/v2/setup/diagnostics` | GET | open | self-describe the service so a misconfigured client (e.g. pointed at Grafana) detects it |
 | `/api/v2/metrics` | GET | open | list available canonical metrics |
 | `/api/v2/metrics/{metric_id}/series` | GET | key | time-series for one metric |

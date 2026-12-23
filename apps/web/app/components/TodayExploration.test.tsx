@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Finding } from "../lib/api";
 import type { TodayTrendOption } from "../lib/todayPresentation";
-import { TodayExploration, TodayReadingTile } from "./TodayExploration";
+import { TodayExploration, TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { TodayTrend } from "./TodayTrend";
 import { TodayFindings } from "./TodayFindings";
 
@@ -40,6 +40,21 @@ describe("Today exploration", () => {
     );
     expect(hidden).toContain('href="/library/vital.hrv_sdnn"');
     expect(hidden).not.toContain("aria-controls");
+  });
+
+  test("no card carries an arrow that reads as rising or falling", () => {
+    for (const enabled of [true, false]) {
+      const html = renderToStaticMarkup(
+        <TodayExploration enabled={enabled}>
+          <TodayReadingTile id="vital.resting_heart_rate" title="Resting HR" className="today-metric" readingLabel="74 bpm">
+            <TodayTileAffordance />
+          </TodayReadingTile>
+        </TodayExploration>,
+      );
+      expect(html).not.toMatch(/[←-⇿▲▼]/);
+      expect(html.includes('title="Show in the chart below"')).toBe(enabled);
+      expect(html.includes('aria-label="Explore Resting HR: 74 bpm"')).toBe(enabled);
+    }
   });
 
   test("daily totals explain partial days and expose dates and values outside the chart", () => {

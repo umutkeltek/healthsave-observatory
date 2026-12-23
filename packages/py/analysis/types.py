@@ -55,6 +55,8 @@ class Trend(BaseModel):
     slope: float
     direction: Direction
     period_days: int
+    # Days of the period that hold a value for every signal involved.
+    days_with_data: int | None = None
     p_value: float | None = None
     confidence: str | None = None
 
@@ -67,6 +69,8 @@ class Correlation(BaseModel):
     coefficient: float
     method: str = "spearman"
     period_days: int
+    # Days of the period that hold a value for every signal involved.
+    days_with_data: int | None = None
     p_value: float | None = None
 
 

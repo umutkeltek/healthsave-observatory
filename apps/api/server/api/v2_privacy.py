@@ -41,7 +41,8 @@ async def privacy(request: Request, session: AsyncSession = Depends(get_session)
     ``raw_observations_leave_host`` is always ``false`` — the privacy promise is
     an invariant, enforced unconditionally by the policy regardless of opt-in.
     """
-    base = request.app.state.analysis_config.llm
+    config = request.app.state.analysis_config
+    base = config.llm
     # Overlay DB Intelligence settings (mode/provider/opt-in) onto the env floor;
     # falls back to the env config when unconfigured or on any read error.
     llm = await resolve_llm_config(session, base=base)
@@ -72,6 +73,10 @@ async def privacy(request: Request, session: AsyncSession = Depends(get_session)
         )
 
     return {
+        # The model writes nothing but the daily and weekly brief: with both
+        # switched off a provider is only a setting, and no prompt is built.
+        "briefs_enabled": config.analysis.daily_briefing.enabled
+        or config.analysis.weekly_summary.enabled,
         "provider": provider,
         "destination": destination.value,
         "is_local": is_local,

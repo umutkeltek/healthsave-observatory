@@ -1,6 +1,6 @@
 """Anomaly detection - z-score deviation from a 30-day personal baseline.
 
-Phase 2 scope covers two metrics:
+Three metrics are checked:
 
 * ``heart_rate`` - hourly aggregates over yesterday vs hourly
   distribution over the preceding 30 days. Uses ``hr_hourly`` with a raw
@@ -8,11 +8,16 @@ Phase 2 scope covers two metrics:
   :class:`~analysis.statistical.aggregator.DataAggregator`.
 * ``hrv`` - raw rows in the ``hrv`` hypertable, since Apple Watch only
   records ~5-30 HRV samples per day and no continuous aggregate exists.
+* ``resting_heart_rate`` - the device's own value, one per day, from one
+  device. A day's value carries the time the day starts, so an ad-hoc check
+  looks one day further back for it; otherwise a phone that sends in the
+  morning delivers yesterday's value after its 24 hours are over.
 
-Both metrics go through the same z-score machinery: compute
+All go through the same z-score machinery: compute
 ``z = (x - baseline_mean) / baseline_stddev`` per observation in the
 lookback window, flag anything with ``|z| >= threshold``. Threshold
-scales with ``AnomalyConfig.sensitivity`` (low/normal/high).
+scales with ``AnomalyConfig.sensitivity`` (low/normal/high). A metric is
+judged only once its baseline holds 14 observations on 7 different days.
 
 Context filtering runs after detection to suppress physiologically
 explainable anomalies:
@@ -54,6 +59,10 @@ if TYPE_CHECKING:
         ) -> list[tuple[datetime, float]]: ...
 
         async def fetch_hrv_observations(
+            self, start: datetime, end: datetime
+        ) -> list[tuple[datetime, float]]: ...
+
+        async def fetch_resting_hr_observations(
             self, start: datetime, end: datetime
         ) -> list[tuple[datetime, float]]: ...
 
@@ -156,7 +165,16 @@ class AnomalyDetector:
             baseline_start=baseline_start,
             threshold=threshold,
         )
-        raw = hr + hrv
+        resting_start = start if end_at else start - timedelta(days=1)
+        resting = await self._zscore_anomalies(
+            metric="resting_heart_rate",
+            fetcher=self.data_source.fetch_resting_hr_observations,
+            window_start=resting_start,
+            window_end=end,
+            baseline_start=resting_start - timedelta(days=self._baseline_days),
+            threshold=threshold,
+        )
+        raw = hr + hrv + resting
         if not raw:
             return []
         return await self._filter_context(raw)
@@ -174,7 +192,7 @@ class AnomalyDetector:
         """Shared z-score loop for a single metric.
 
         ``fetcher`` is an async callable returning ``[(timestamp, value), ...]``
-        for a given window; HR and HRV differ only in which storage adapter
+        for a given window; the metrics differ only in which storage adapter
         fetcher is injected, so the z-score machinery is identical.
         """
         observations = await fetcher(window_start, window_end)

@@ -4,13 +4,15 @@ import { resolveWebAuth } from "../../lib/webAuthStore.server";
 import { getPageText } from "../../lib/i18n.server";
 import { cache } from "react";
 import Link from "next/link";
-import { type Finding, isNarratorOff, type Privacy, type Readiness } from "../../lib/api";
-import { type NarratorState, narratorState } from "../../lib/narrator";
+import type { Finding, Privacy, Readiness } from "../../lib/api";
+import { UTC_TIME_BASIS } from "../../lib/analyticalTime";
+import { isNarratorQuiet, type NarratorState, narratorState } from "../../lib/narrator";
 import {
   agoLabel,
   dataState,
   hasAnyData,
   loadReadinessSparklines,
+  safeAnalyticalTime,
   safeCandidates,
   safeExperiments,
   safeFindings,
@@ -25,6 +27,7 @@ import {
   safeStreams,
 } from "../../lib/load";
 import { recoveryEvidence } from "../../lib/findingPresentation";
+import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
 import { TodayTrend } from "../TodayTrend";
 import { friendlyName } from "../../lib/provenance";
@@ -92,7 +95,7 @@ function changeCount(findings: Finding[] | null): number {
   return findings?.filter((finding) => finding.finding_type !== "recovery_score").length ?? 0;
 }
 
-function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null, tr = english): string {
+export function todaySummary(score: number | null, findings: Finding[] | null, readiness: Readiness | null, tr = english): string {
   const ready = readyMetricCount(readiness);
   const changes = changeCount(findings);
   const readyLine = ready > 0 ? tr("{0} signals have enough history.", ready) : tr("Your baseline is still building.");
@@ -100,15 +103,16 @@ function todaySummary(score: number | null, findings: Finding[] | null, readines
   if (score === null) {
     return tr("Recovery is still building. {0}", readyLine);
   }
-  if (score >= 60) {
-    return changes > 0
-      ? tr("You look steady. The findings below show what changed. {0}", readyLine)
-      : tr("You look steady. No major changes need attention. {0}", readyLine);
+  switch (recoveryState(score).label) {
+    case "Steady":
+      return changes > 0
+        ? tr("You look steady. The findings below show what changed. {0}", readyLine)
+        : tr("You look steady. No major changes need attention. {0}", readyLine);
+    case "Worth watching":
+      return tr("Some signals are worth watching today. Start with the first change below. {0}", readyLine);
+    default:
+      return tr("Recovery is low today. The signal bars show what pulled it down. {0}", readyLine);
   }
-  if (score >= 45) {
-    return tr("Some signals are worth watching today. Start with the first change below. {0}", readyLine);
-  }
-  return tr("Recovery is low today. Focus on rest, sleep, and heart-rate signals first. {0}", readyLine);
 }
 
 // The Today vault's posture. A privacy read that failed is "unknown": it never
@@ -137,7 +141,7 @@ export function vaultReceipt(privacy: Privacy | null, readiness: Readiness | nul
     };
   }
   const cloudActive = privacy.cloud_active;
-  const briefs: VaultStep = isNarratorOff(privacy.provider)
+  const briefs: VaultStep = isNarratorQuiet(privacy)
     ? { label: tr("Briefs"), meta: tr("off") }
     : { label: privacy.is_local ? tr("Private briefs") : tr("Cloud briefs"), meta: privacy.is_local ? "local" : privacy.provider };
   return {
@@ -374,8 +378,9 @@ export function briefSummaryLabel(state: NarratorState, tr = english): string {
 export async function TodayStorySection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [latest, findings, privacy, narratives, candidates, experiments, trends] =
+  const [analyticalTime, latest, findings, privacy, narratives, candidates, experiments, trends] =
     await Promise.all([
+      safeAnalyticalTime(),
       safeLatest(),
       safeFindings(),
       safePrivacy(),
@@ -394,7 +399,7 @@ export async function TodayStorySection() {
         aria-label={tr("Trends and recent changes")}
       >
         <TodayTrend options={trends} now={new Date().toISOString()} />
-        <TodayFindings tr={tr} findings={findings} />
+        <TodayFindings tr={tr} findings={findings} basis={analyticalTime ?? UTC_TIME_BASIS} />
       </section>
       <div className="today-secondary">
         {hasBrief ? (

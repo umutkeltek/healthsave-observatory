@@ -3,7 +3,7 @@ import { isOldReading } from "../lib/dataAge";
 // The FindingCard - the ONE card grammar the product speaks: a plain-language
 // claim as the headline, PROOF IN PLACE (the finding's metric drawn against its
 // own baseline via BaselineRibbon), the computed delta/effect/coverage/
-// confidence as chips, limitations + confounders behind a drilldown, and the
+// confidence chips and the limitations + confounders behind drilldowns, and the
 // next-question CTA (promotable to an experiment when the card carries a
 // candidate). Every value is Brain-1 computed content; nothing here is narrated.
 //
@@ -14,14 +14,18 @@ import { isOldReading } from "../lib/dataAge";
 
 import type { ReactNode } from "react";
 
+import type { AnalyticalTimeBasis } from "../lib/analyticalTime";
 import type { Finding, FindingCard as FindingCardModel, MetricSeries } from "../lib/api";
+import type { FindingGroup } from "../lib/findingGroups";
 import {
   cardMetricIsPlottable,
+  currentCard,
   findingCardChips,
   userFindingTitle,
 } from "../lib/findingPresentation";
 import { experimentHref } from "../lib/experimentPrefill";
 import { BaselineRibbon } from "./BaselineRibbon";
+import { FindingRows } from "./FindingRows";
 
 // The proof-figure window. Exported so FindingsSections can resolve the series
 // for EVERY card in one batched /api/v2/series call (see the pure FindingCard
@@ -35,8 +39,7 @@ function fmtDate(iso: string | null, tr = english): string {
 
 // A per-card label so N proof ribbons are distinguishable to assistive tech
 // (the ribbon's default label is identical for every figure on the page).
-function proofAriaLabel(card: FindingCardModel, tr = english): string {
-  const claim = tr.report(card.claim);
+function proofAriaLabel(card: FindingCardModel, claim: string, tr = english): string {
   return tr("{0} — proof for: {1}", card.metric, claim);
 }
 
@@ -44,6 +47,8 @@ type ViewProps = {
   card: FindingCardModel;
   // Proof series (resolved by the async wrapper; omit to render claim-only).
   values?: number[] | null;
+  // The first and the last date the chart draws.
+  axis?: [string, string];
   hoverLabels?: string[];
   unit?: string | null;
   live?: boolean;
@@ -52,17 +57,26 @@ type ViewProps = {
   // (e.g. a LOINC lab marker): a caller-supplied title and proof figure.
   title?: string;
   figure?: ReactNode;
+  // Replaces the stored claim when the card stands for several stored rows.
+  claim?: string;
+  rows?: ReactNode;
+  // The page of one finding opens its numbers; a list keeps them folded.
+  numbersOpen?: boolean;
 };
 
 export function FindingCardView({ tr = english,
   card,
   values,
+  axis,
   hoverLabels,
   unit,
   live,
   createdAt,
   title,
   figure,
+  claim = tr.report(card.claim),
+  rows,
+  numbersOpen = false,
 }: ViewProps & { tr?: typeof english }) {
   const chips = findingCardChips(card, tr);
   const plottable = values && values.length >= 2 && cardMetricIsPlottable(card.metric);
@@ -79,7 +93,7 @@ export function FindingCardView({ tr = english,
         {createdAt && <span className="fc-when mono">{fmtDate(createdAt, tr)}</span>}
       </header>
 
-      <h3 className="fc-claim">{tr.report(card.claim)}</h3>
+      <h3 className="fc-claim">{claim}</h3>
 
       {figure ? (
         <div className="fc-fig">{figure}</div>
@@ -88,30 +102,40 @@ export function FindingCardView({ tr = english,
           <BaselineRibbon tr={tr}
             values={values as number[]}
             anomalies={[]}
-            axis={[tr.report(card.baseline_window?.label ?? "baseline"), tr.report(card.current_window?.label ?? "now")]}
+            axis={axis}
             hoverLabels={hoverLabels}
             unit={unit}
             live={live}
-            ariaLabel={proofAriaLabel(card, tr)}
+            ariaLabel={proofAriaLabel(card, claim, tr)}
           />
         </div>
-      ) : (
+      ) : card.finding_type === "recovery_score" ? null : (
         <p className="fc-nofig">
           {cardMetricIsPlottable(card.metric)
-            ? tr("Proof series not available for this window.")
+            ? tr("The chart for these days could not be drawn.")
             : tr("A relationship between two signals — see the pair on Relationships.")}
         </p>
       )}
 
+      {rows}
+
       {chips.length > 0 && (
-        <ul className="fc-chips">
-          {chips.map((chip) => (
-            <li key={chip.key} className={`fc-chip fc-chip-${chip.tone}`}>
-              <span className="fc-chip-k">{tr.label(chip.label)}</span>
-              <span className="fc-chip-v mono">{chip.value}</span>
-            </li>
-          ))}
-        </ul>
+        <details className="fc-drill" open={numbersOpen}>
+          <summary>{tr("The numbers behind this")}</summary>
+          <ul className="fc-chips">
+            {chips.map((chip) => (
+              <li key={chip.key} className={`fc-chip fc-chip-${chip.tone}`}>
+                <span className="fc-chip-k">{tr.label(chip.label)}</span>
+                <span className="fc-chip-v mono">{chip.value}</span>
+              </li>
+            ))}
+          </ul>
+          {card.effect_size?.kind === "z_score" && (
+            <p className="fc-note">
+              {tr("Your usual range is the average of the days before, give or take one standard deviation (z = 1). The reading is this many standard deviations away from that average.")}
+            </p>
+          )}
+        </details>
       )}
 
       {drilldown && (
@@ -172,12 +196,13 @@ const FALLBACK_FINDING = {
 // metric, or thin window) drops the figure only; the card still renders.
 function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, tr = english) {
   if (!series || !cardMetricIsPlottable(card.metric)) {
-    return { values: null as number[] | null, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
+    return { values: null as number[] | null, axis: undefined as [string, string] | undefined, hoverLabels: undefined as string[] | undefined, unit: null as string | null, live: false };
   }
   const points = series.points.filter((p) => p.value !== null);
   const last = points.at(-1);
   return {
     values: points.map((p) => p.value as number),
+    axis: last && ([fmtDate(points[0].t, tr), fmtDate(last.t, tr)] as [string, string]),
     hoverLabels: points.map((p) => new Date(p.t).toLocaleDateString(tr.locale)),
     unit: series.metric.canonical_unit ?? points.find((p) => p.unit)?.unit ?? null,
     live: !isOldReading(last?.t),
@@ -185,20 +210,30 @@ function proofFigureProps(card: FindingCardModel, series: MetricSeries | null, t
 }
 
 // Pure card: the caller resolves the proof series (batched) and passes it in.
-export function FindingCard({ tr = english, finding, series }: { finding: Finding; series: MetricSeries | null } & { tr?: typeof english }) {
-  const card = finding.card;
-  if (!card) return null; // legacy findings render via EvidenceCard
+export function FindingCard({ tr = english, group, basis, series, numbersOpen }: {
+  group: FindingGroup;
+  basis: AnalyticalTimeBasis;
+  series: MetricSeries | null;
+  numbersOpen?: boolean;
+} & { tr?: typeof english }) {
+  const { finding } = group;
+  if (!finding.card) return null; // legacy findings render via EvidenceCard
+  const card = currentCard(finding.card);
 
-  const { values, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
+  const { values, axis, hoverLabels, unit, live } = proofFigureProps(card, series, tr);
 
   return (
     <FindingCardView tr={tr}
       card={card}
       values={values}
+      axis={axis}
       hoverLabels={hoverLabels}
       unit={unit}
       live={live}
-      createdAt={finding.created_at}
+      createdAt={group.kind === "event" ? null : finding.created_at}
+      claim={group.claim}
+      rows={<FindingRows tr={tr} group={group} basis={basis} />}
+      numbersOpen={numbersOpen}
     />
   );
 }

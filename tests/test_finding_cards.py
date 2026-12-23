@@ -22,7 +22,7 @@ def test_anomaly_card_carries_zscore_without_confusing_severity_with_confidence(
     assert isinstance(card, FindingCard)
     assert card.schema_version == FINDING_CARD_SCHEMA_VERSION
     assert card.metric == "vital.resting_heart_rate"
-    assert card.claim == "Resting heart rate was 3.2σ above your personal baseline"
+    assert card.claim == "Resting heart rate was 72 bpm. Your usual range is 50 to 60 bpm."
     assert card.effect_size.kind == "z_score"
     assert card.effect_size.value == 3.2
     assert card.effect_size.label == "large"
@@ -42,7 +42,33 @@ def test_anomaly_card_post_workout_suppression_becomes_confounder():
     card = build_card("anomaly", "vital.hrv_sdnn", sd, "info")
     assert [c.kind for c in card.confounders] == ["post_workout"]
     assert card.confounders[0].metric == "vital.hrv_sdnn"
-    assert "below" in card.claim
+    assert card.claim == "Heart rate variability (SDNN) was below your usual range."
+
+
+def test_anomaly_card_reads_plainly_for_the_short_names_the_check_stores():
+    sd = {
+        "magnitude": -2.9,
+        "direction": "down",
+        "context": {"value": 21.4, "baseline_mean": 46.6, "baseline_stddev": 8.7},
+    }
+    card = build_card("anomaly", "hrv", sd, "watch")
+    assert card.claim == (
+        "Heart rate variability (SDNN) was 21 ms. Your usual range is 38 to 55 ms."
+    )
+    assert card.next_question.prose == (
+        "Does heart rate variability (SDNN) return to your usual range over the next few days?"
+    )
+
+
+def test_anomaly_card_keeps_one_decimal_when_the_range_is_narrow():
+    sd = {
+        "magnitude": 2.4,
+        "direction": "up",
+        "context": {"value": 36.9, "baseline_mean": 36.2, "baseline_stddev": 0.2},
+    }
+    card = build_card("anomaly", "body.temperature", sd, "info")
+    assert "was 36.9" in card.claim
+    assert "usual range is 36.0 to 36.4" in card.claim
 
 
 def test_trend_card_does_not_promote_legacy_heuristic_confidence():
@@ -57,8 +83,7 @@ def test_trend_card_does_not_promote_legacy_heuristic_confidence():
     assert card.effect_size.kind == "slope_per_day"
     assert card.effect_size.value == -0.8
     assert card.effect_size.p_value == 0.004
-    # The span lives in the label; n stays null (the model carries no point
-    # count, and the span would overstate coverage — a 30-day fit ≈ 21 points).
+    # A row stored before the day count was kept: the span would overstate it.
     assert card.current_window.label == "last 30 days"
     assert card.current_window.n is None
     assert card.confidence is None
@@ -77,7 +102,7 @@ def test_correlation_card_testable_pair_carries_experiment_candidate():
     card = build_card("correlation", "activity.steps~vital.resting_heart_rate", sd, "info")
     assert card.effect_size.kind == "spearman_rho"
     assert card.effect_size.label == "moderate"
-    assert "inversely" in card.claim
+    assert "in opposite directions" in card.claim
     ec = card.next_question.experiment_candidate
     assert ec is not None
     # Vocabulary matches /api/v2/experiments/candidates (lever = the behavior).
@@ -89,7 +114,7 @@ def test_correlation_card_testable_pair_carries_experiment_candidate():
     assert card.confidence is None  # a small p-value does not establish confidence
 
 
-def test_correlation_card_non_controllable_pair_has_prose_only():
+def test_correlation_card_without_a_testable_side_asks_nothing():
     sd = {
         "metric_a": "vital.hrv_sdnn",
         "metric_b": "vital.resting_heart_rate",
@@ -99,8 +124,8 @@ def test_correlation_card_non_controllable_pair_has_prose_only():
         "p_value": 0.0001,
     }
     card = build_card("correlation", "vital.hrv_sdnn~vital.resting_heart_rate", sd, "info")
-    assert card.next_question.experiment_candidate is None
-    assert card.next_question.prose  # rationale from the readiness classifier
+    assert card.next_question is None
+    assert any(line.startswith("Both metrics are physiological") for line in card.limitations)
 
 
 def test_recovery_card_exposes_evidence_completeness_and_missing_inputs():
@@ -118,10 +143,32 @@ def test_recovery_card_exposes_evidence_completeness_and_missing_inputs():
     assert card is not None
     assert card.claim == "Recovery score 63"
     assert card.coverage.observation_count == 3
-    assert card.coverage.note == "3 of 5 recovery inputs available"
+    assert card.coverage.note == "3 of 4 signals available"
     assert card.confidence is None  # coverage remains in its own field
-    assert "temperature unavailable" in card.limitations
-    assert "sleep_efficiency unavailable" in card.limitations
+    assert card.limitations == [
+        "The score uses heart rate variability, resting heart rate, respiratory rate and "
+        "temperature. Sleep is not part of it.",
+        "Temperature was not available for this score.",
+        "The score compares you with your own earlier readings. It is not a medical measurement.",
+    ]
+    assert "sleep" not in card.next_question.prose.lower()
+
+
+def test_recovery_card_says_which_signals_the_score_uses_as_the_code_does():
+    from analysis.statistical.finding_cards import RECOVERY_SIGNAL_NAMES
+    from analysis.statistical.recovery import recovery_finding_data
+
+    full = {
+        "vital.hrv_sdnn": {"delta_pct_vs_baseline": 1.0},
+        "vital.resting_heart_rate": {"delta_pct_vs_baseline": 1.0},
+        "vital.respiratory_rate": {"delta_pct_vs_baseline": 1.0},
+        "vital.wrist_temperature_deviation": {"avg": 0.1},
+    }
+    sd = recovery_finding_data(full)
+    assert list(RECOVERY_SIGNAL_NAMES) == sd["signals_available"]
+    card = build_card("recovery_score", "recovery", sd, "info")
+    assert card.coverage.note == "4 of 4 signals available"
+    assert not any("not available" in line or "_" in line for line in card.limitations)
 
 
 def test_recovery_card_suppresses_legacy_or_thin_scores():
@@ -207,8 +254,54 @@ def test_claims_use_catalog_names_in_sentence_case():
         },
         "info",
     )
-    assert pair.claim == "Steps and active energy moved together (ρ=0.88) over 90 days"
-    assert pair.next_question.prose.startswith("Both metrics are behaviors")
+    assert pair.claim == "Steps and active energy moved together over the last 90 days"
+
+
+def test_claims_count_the_days_that_hold_data_not_the_window():
+    pair = build_card(
+        "correlation",
+        "activity.steps~activity.active_energy",
+        {
+            "metric_a": "activity.steps",
+            "metric_b": "activity.active_energy",
+            "coefficient": 0.88,
+            "period_days": 90,
+            "days_with_data": 61,
+        },
+        "info",
+    )
+    assert pair.claim == (
+        "Steps and active energy moved together, on 61 days with data in the last 90"
+    )
+    assert pair.current_window.n == 61
+    assert pair.coverage.days_with_data == 61
+
+    trend = build_card(
+        "trend",
+        "hrv",
+        {"slope": -0.3, "direction": "down", "period_days": 30, "days_with_data": 28},
+        "info",
+    )
+    assert trend.claim == (
+        "Heart rate variability (SDNN) is trending down, on 28 days with data in the last 30"
+    )
+    assert trend.current_window.n == 28
+    assert trend.coverage.days_with_data == 28
+
+
+def test_an_old_relationship_does_not_pass_its_window_off_as_a_day_count():
+    pair = build_card(
+        "correlation",
+        "activity.steps~activity.active_energy",
+        {
+            "metric_a": "activity.steps",
+            "metric_b": "activity.active_energy",
+            "coefficient": 0.88,
+            "period_days": 90,
+        },
+        "info",
+    )
+    assert pair.current_window.n is None
 
 
 def test_summary_average_reads_like_a_number_a_person_writes():

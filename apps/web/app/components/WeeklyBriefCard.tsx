@@ -109,16 +109,18 @@ export function WeeklyBriefCard({ tr = english,
         <div className="brief-head">
           <div>
             <h2>{tr("Weekly Brief")}</h2>
-            <p className="brief-kicker">{tr("A short read appears here once enough data is synced.")}</p>
+            {!narratorOff && (
+              <p className="brief-kicker">{tr("A short read appears here once enough data is synced.")}</p>
+            )}
           </div>
-          <RefreshInsightsButton />
+          <RefreshInsightsButton briefsOff={narratorOff} />
         </div>
 
         <p className="empty">
           {narratorOff ? (
             <>
-              {tr("Briefs are off. Your changes still appear in")} <strong>{tr("What changed")}</strong>.{" "}
-              <a href="/intelligence">{tr("Turn on briefs")}</a>.
+              {tr("Briefs are off. Findings work without them.")}{" "}
+              <a href="/intelligence">{tr("How to turn briefs on")}</a>.
             </>
           ) : lastRun?.status === "failed" ? (
             tr("The last refresh did not finish.")
@@ -151,7 +153,7 @@ export function WeeklyBriefCard({ tr = english,
             {stale && <span className="brief-stale">{tr("Refresh suggested")}</span>}
           </p>
         </div>
-        <RefreshInsightsButton />
+        <RefreshInsightsButton briefsOff={narratorOff} />
       </div>
 
       {lastRun?.status === "failed" && brief.created_at !== null && (lastRun.at ?? "") > brief.created_at && (

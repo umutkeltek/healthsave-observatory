@@ -15,7 +15,16 @@ export function isNarratorOff(provider: string | null | undefined): boolean {
 // "unknown": never reported as off (or on).
 export type NarratorState = "on" | "off" | "unknown";
 
-export function narratorState(privacy: { provider: string | null } | null | undefined): NarratorState {
+type NarratorSettings = { provider: string | null; briefs_enabled?: boolean; cloud_active?: boolean };
+
+// The settings name a provider ("ollama") even where no brief is ever written,
+// so a server that says its briefs are off is off, whatever the provider.
+export function narratorState(privacy: NarratorSettings | null | undefined): NarratorState {
   if (!privacy) return "unknown";
-  return isNarratorOff(privacy.provider) ? "off" : "on";
+  return isNarratorOff(privacy.provider) || privacy.briefs_enabled === false ? "off" : "on";
+}
+
+/** Off, and no cloud provider has consent: only then may a page call it the "on-host" posture. */
+export function isNarratorQuiet(privacy: NarratorSettings): boolean {
+  return isNarratorOff(privacy.provider) || (narratorState(privacy) === "off" && !privacy.cloud_active);
 }

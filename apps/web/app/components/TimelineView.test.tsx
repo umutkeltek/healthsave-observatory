@@ -83,11 +83,12 @@ describe("TimelineView", () => {
     expect(html).toContain("Legacy prose: HRV dropped 12%.");
   });
 
-  test("falls back to 'type · metric' when neither card nor structured_data has a claim", () => {
+  test("names the signal in words when neither card nor structured_data has a claim", () => {
     const html = renderToStaticMarkup(
       <TimelineView moments={[]} findings={[makeFinding()]} />,
     );
-    expect(html).toContain("recovery · vital.hrv_sdnn");
+    expect(html).toContain("Heart rate variability (SDNN)");
+    expect(html).not.toContain("vital.hrv_sdnn");
   });
 
   test("interleaves moments and findings in descending time order", () => {

@@ -18,8 +18,8 @@ Field provenance (all deterministic, from existing math):
 * coverage             → the ``gates.py`` sufficiency thresholds the finding cleared.
 * confounders          → the detectors' context suppressions (post-workout HRV
   downgrade, etc.).
-* next_question        → rule-generated per type; correlations additionally carry
-  a promotable :class:`ExperimentCandidateRef` via the readiness classifier.
+* next_question        → rule-generated per type; a correlation has one only when
+  the readiness classifier finds a promotable :class:`ExperimentCandidateRef`.
 """
 
 from __future__ import annotations
@@ -60,8 +60,13 @@ def _short(metric_id: str | None) -> str:
 
 
 # Short names the anomaly and trend checks still store, mapped to the wire
-# name the ontology knows them by.
+# name the ontology knows them by, and to the catalog id that holds their unit.
 _LEGACY_WIRE = {"hrv": "heart_rate_variability"}
+_LEGACY_ID = {
+    "heart_rate": "vital.heart_rate",
+    "hrv": "vital.hrv_sdnn",
+    "resting_heart_rate": "vital.resting_heart_rate",
+}
 _BY_WIRE: dict[str, str] = {}
 for _metric in ontology.all_metrics():
     for _mapping in _metric.source_mappings:
@@ -111,9 +116,55 @@ def metric_unit(metric_id: str | None) -> str | None:
     """The catalog unit worth printing after a value (``bpm``, ``ms``, ``kg``); none for counts."""
     if not metric_id:
         return None
-    definition = ontology.get_metric(metric_id)
+    definition = ontology.get_metric(_LEGACY_ID.get(metric_id, metric_id))
     unit = definition.canonical_unit if definition is not None else None
     return None if unit in (None, "", "count", "1") else unit
+
+
+def reading_and_usual_range(
+    metric_id: str | None, context: dict[str, Any]
+) -> tuple[str, str] | None:
+    """``("21 ms", "38 to 55 ms")``: a reading beside the person's usual range.
+
+    The range is the baseline mean plus and minus one standard deviation, in
+    whole numbers unless both ends would then read the same. ``None`` when the
+    stored context lacks a number.
+    """
+    reading = _num(context.get("value"))
+    mean = _num(context.get("baseline_mean"))
+    spread = _num(context.get("baseline_stddev"))
+    if reading is None or mean is None or spread is None:
+        return None
+    low, high = mean - spread, mean + spread
+    digits = 1 if f"{low:.0f}" == f"{high:.0f}" else 0
+    unit = metric_unit(metric_id)
+    suffix = f" {unit}" if unit else ""
+    return (
+        f"{reading:,.{digits}f}{suffix}",
+        f"{low:,.{digits}f} to {high:,.{digits}f}{suffix}",
+    )
+
+
+def period_phrase(sd: dict[str, Any]) -> str:
+    """``, on 61 days with data in the last 90``; the period alone when an older
+    row does not say how many of its days held data."""
+    period, days = sd.get("period_days"), sd.get("days_with_data")
+    if not period:
+        return ""
+    if not isinstance(days, int):
+        return f" over the last {period} days"
+    return f", on {days} days with data in the last {period}"
+
+
+def moved_phrase(coefficient: float) -> str:
+    return "moved in opposite directions" if coefficient < 0 else "moved together"
+
+
+def _days_coverage(sd: dict[str, Any], **fields: Any) -> Coverage | None:
+    days = sd.get("days_with_data")
+    if isinstance(days, int):
+        fields["days_with_data"] = days
+    return Coverage(**fields) if fields else None
 
 
 def _amount(value: float) -> str:
@@ -159,8 +210,12 @@ def _anomaly_card(
     value = _num(context.get("value"))
     baseline_mean = _num(context.get("baseline_mean"))
 
-    above_below = "above" if direction == "up" else "below"
-    claim = f"{_name(metric, start=True)} was {abs(z):.1f}σ {above_below} your personal baseline"
+    plain = reading_and_usual_range(metric, context)
+    if plain is not None:
+        claim = f"{_name(metric, start=True)} was {plain[0]}. Your usual range is {plain[1]}."
+    else:
+        above_below = "above" if direction == "up" else "below"
+        claim = f"{_name(metric, start=True)} was {above_below} your usual range."
 
     delta = None
     if value is not None and baseline_mean is not None:
@@ -202,10 +257,7 @@ def _anomaly_card(
         limitations=["Deviation size is not a calibrated confidence or medical-risk estimate."],
         confounders=confounders,
         next_question=NextQuestion(
-            prose=(
-                f"Does {_name(metric)} return toward baseline over the next few days, "
-                "or is this the start of a new regime?"
-            )
+            prose=f"Does {_name(metric)} return to your usual range over the next few days?"
         ),
     )
 
@@ -218,22 +270,16 @@ def _trend_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None:
     period_days = sd.get("period_days")
     p_value = _num(sd.get("p_value"))
 
-    claim = (
-        f"{_name(metric, start=True)} is trending {direction or 'flat'} "
-        f"over the last {period_days} days"
-    )
+    claim = f"{_name(metric, start=True)} is trending {direction or 'flat'}{period_phrase(sd)}"
     req = MINIMUM_DATA_REQUIREMENTS["trend_analysis"]
     return FindingCard(
         claim=claim,
         metric=metric,
         finding_type="trend",
-        # The Trend model carries only the regression *span* (period_days), not
-        # the count of observations the fit ran on — a 30-day span may hold ~21
-        # points. Reporting the span as ``n`` would overstate coverage, so ``n``
-        # is left null and the span lives in the label only.
-        current_window=WindowRef(label=f"last {period_days} days"),
+        current_window=WindowRef(label=f"last {period_days} days", n=sd.get("days_with_data")),
         effect_size=EffectSize(value=slope, kind="slope_per_day", p_value=p_value),
-        coverage=Coverage(
+        coverage=_days_coverage(
+            sd,
             is_sufficient=True,
             note=(
                 f"cleared ≥{int(req['min_observations'])} observations over "
@@ -263,13 +309,14 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
         return None
     period_days = sd.get("period_days")
     p_value = _num(sd.get("p_value"))
-    together = "inversely" if coefficient < 0 else "together"
 
     claim = (
-        f"{_name(metric_a, start=True)} and {_name(metric_b)} moved {together} "
-        f"(ρ={coefficient:.2f}) over {period_days} days"
+        f"{_name(metric_a, start=True)} and {_name(metric_b)} "
+        f"{moved_phrase(coefficient)}{period_phrase(sd)}"
     )
 
+    next_q = None
+    no_experiment = []
     verdict = readiness.classify_candidate(metric_a, metric_b)
     if verdict.verdict == readiness.TESTABLE:
         next_q = NextQuestion(
@@ -285,7 +332,7 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
             ),
         )
     else:
-        next_q = NextQuestion(prose=verdict.rationale)
+        no_experiment = [verdict.rationale]
 
     return FindingCard(
         claim=claim,
@@ -293,8 +340,9 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
         finding_type="correlation",
         current_window=WindowRef(
             label=f"last {period_days} days",
-            n=int(period_days) if isinstance(period_days, int) else None,
+            n=sd.get("days_with_data"),
         ),
+        coverage=_days_coverage(sd),
         effect_size=EffectSize(
             value=coefficient,
             kind="spearman_rho",
@@ -306,9 +354,20 @@ def _correlation_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | N
             "correlation is not causation; same-day alignment only (no lag modeled yet)",
             "Exploratory p-value; repeated tests and serial dependence are not accounted for. "
             "Medical significance is not assessed.",
+            *no_experiment,
         ],
         next_question=next_q,
     )
+
+
+# What the score uses today, in the order the mapping reads it (``recovery.py``).
+# Sleep has a published weight but never reaches the score.
+RECOVERY_SIGNAL_NAMES: dict[str, str] = {
+    "hrv": "heart rate variability",
+    "resting_heart_rate": "resting heart rate",
+    "respiratory_rate": "respiratory rate",
+    "temperature": "temperature",
+}
 
 
 def _recovery_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None:
@@ -317,6 +376,8 @@ def _recovery_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None
     input_total = sd.get("input_total")
     formula_version = sd.get("formula_version")
     missing = sd.get("missing_inputs") or []
+    names = list(RECOVERY_SIGNAL_NAMES.values())
+    signals = f"{', '.join(names[:-1])} or {names[-1]}"
     if (
         score is None
         or not isinstance(input_count, int)
@@ -333,14 +394,20 @@ def _recovery_card(metric: str | None, sd: dict[str, Any]) -> FindingCard | None
         coverage=Coverage(
             is_sufficient=True,
             observation_count=input_count,
-            note=f"{input_count} of {input_total} recovery inputs available",
+            note=f"{input_count} of {len(names)} signals available",
         ),
         confidence=None,
-        limitations=[f"{name} unavailable" for name in missing if isinstance(name, str)]
-        + ["Input completeness does not establish clinical validity or calibrated confidence."],
-        next_question=NextQuestion(
-            prose="Which input is moving recovery most — sleep, HRV, or resting heart rate?"
-        ),
+        limitations=[
+            f"The score uses {signals.replace(' or ', ' and ')}. Sleep is not part of it.",
+            *(
+                f"{name.capitalize()} was not available for this score."
+                for key, name in RECOVERY_SIGNAL_NAMES.items()
+                if key in missing
+            ),
+            "The score compares you with your own earlier readings. "
+            "It is not a medical measurement.",
+        ],
+        next_question=NextQuestion(prose=f"Which signal moved the score most: {signals}?"),
     )
 
 
@@ -444,4 +511,12 @@ def build_card(
     return builder(metric, sd, severity)
 
 
-__all__ = ["build_card", "metric_name", "metric_unit"]
+__all__ = [
+    "RECOVERY_SIGNAL_NAMES",
+    "build_card",
+    "metric_name",
+    "metric_unit",
+    "moved_phrase",
+    "period_phrase",
+    "reading_and_usual_range",
+]

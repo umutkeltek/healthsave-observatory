@@ -35,7 +35,14 @@ from .llm.prompts.weekly_summary import WEEKLY_SUMMARY_PROMPT_TEMPLATE
 from .statistical.aggregator import DataAggregator
 from .statistical.anomaly import AnomalyDetector
 from .statistical.correlations import CorrelationAnalyzer
-from .statistical.finding_cards import build_card, metric_name, metric_unit
+from .statistical.finding_cards import (
+    build_card,
+    metric_name,
+    metric_unit,
+    moved_phrase,
+    period_phrase,
+    reading_and_usual_range,
+)
 from .statistical.recovery import RECOVERY_INPUT_METRICS, recovery_finding_data
 from .statistical.trends import TrendAnalyzer
 from .types import Anomaly, Finding, Insight
@@ -94,6 +101,12 @@ class _TimescaleAnomalyDataSource:
     ) -> list[tuple[datetime, float]]:
         async with self._session_factory() as session:
             return await _sql().fetch_hrv_observations(session, start, end)
+
+    async def fetch_resting_hr_observations(
+        self, start: datetime, end: datetime
+    ) -> list[tuple[datetime, float]]:
+        async with self._session_factory() as session:
+            return await _sql().fetch_resting_hr_observations(session, start, end)
 
     async def fetch_workouts(self, start: datetime, end: datetime) -> list[dict[str, datetime]]:
         async with self._session_factory() as session:
@@ -750,6 +763,9 @@ class AnalysisEngine:
     async def _fetch_recent_findings(self, session, finding_type: str, limit: int = 5) -> list[Any]:
         """Best-effort read of the latest persisted findings of a type, for prompt context.
 
+        Each run stores its results again, so only the newest per subject and
+        period is kept; otherwise a few refreshes fill the prompt with copies.
+
         Trends and correlations are produced by separate Brain-1 runs; a briefing
         surfaces the most recent ones as narrative context. A read hiccup must
         never kill the briefing, so failures degrade to an empty list (the
@@ -758,10 +774,16 @@ class AnalysisEngine:
         briefings = _briefings()
         try:
             if finding_type == "trend":
-                return await briefings.fetch_trends(session, limit=limit)
-            if finding_type == "correlation":
-                return await briefings.fetch_correlations(session, limit=limit)
-            return []
+                rows = await briefings.fetch_trends(session)
+            elif finding_type == "correlation":
+                rows = await briefings.fetch_correlations(session)
+            else:
+                return []
+            newest: dict[tuple, Any] = {}
+            for row in rows:
+                subject = tuple(sorted((row.metric or "").split("~")))
+                newest.setdefault((subject, row.structured_data.get("period_days")), row)
+            return list(newest.values())[:limit]
         except Exception as exc:  # pragma: no cover - defensive
             log.warning("fetch of recent %s findings failed; continuing: %s", finding_type, exc)
             return []
@@ -825,16 +847,36 @@ def _format_period_summary(metrics: dict[str, dict]) -> str:
     return "\n".join(lines) if lines else "no readings in this period"
 
 
+_SEVERITY_ORDER = ("info", "watch", "alert")
+
+
 def _format_anomalies_for_prompt(anomalies: list[Anomaly]) -> str:
-    """Turn an anomaly list into a short bullet block for the LLM prompt."""
+    """One line per signal and direction, from its strongest reading.
+
+    A single restless night leaves many unusual readings; a line for each made
+    the brief repeat itself.
+    """
     if not anomalies:
         return "no unusual readings vs baseline"
-    return "\n".join(
-        f"- {metric_name(a.metric, start=True)}: "
-        f"{'above' if a.direction == 'up' else 'below'} your usual range, "
-        f"z = {abs(a.magnitude):.1f} (severity {a.severity})"
-        for a in anomalies
-    )
+    groups: dict[tuple[str, str], list[Anomaly]] = {}
+    for anomaly in anomalies:
+        groups.setdefault((anomaly.metric, anomaly.direction), []).append(anomaly)
+    lines = []
+    for (metric, direction), readings in sorted(
+        groups.items(), key=lambda item: -max(abs(a.magnitude) for a in item[1])
+    ):
+        strongest = max(readings, key=lambda a: abs(a.magnitude))
+        up = direction == "up"
+        line = f"- {metric_name(metric, start=True)}: {'above' if up else 'below'} your usual range"
+        plain = reading_and_usual_range(metric, strongest.context)
+        if plain is not None:
+            extreme = f"{'highest' if up else 'lowest'} " if len(readings) > 1 else ""
+            line += f", {extreme}{plain[0]} where {plain[1]} is usual"
+        if len(readings) > 1:
+            line += f", {len(readings)} readings"
+        severity = max((a.severity for a in readings), key=_SEVERITY_ORDER.index)
+        lines.append(f"{line} (severity {severity})")
+    return "\n".join(lines)
 
 
 def _format_trends_for_prompt(trends: list[Any]) -> str:
@@ -845,9 +887,10 @@ def _format_trends_for_prompt(trends: list[Any]) -> str:
     for trend in trends:
         data = trend.structured_data
         metric = trend.metric or data.get("metric")
-        line = f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
-        if data.get("period_days"):
-            line += f" over the last {data.get('period_days')} days"
+        line = (
+            f"- {metric_name(metric, start=True)}: trending {data.get('direction')}"
+            f"{period_phrase(data)}"
+        )
         details = []
         slope = data.get("slope")
         if isinstance(slope, int | float):
@@ -869,17 +912,12 @@ def _format_correlations_for_prompt(correlations: list[Any]) -> str:
         coefficient = data.get("coefficient")
         if not isinstance(coefficient, int | float):
             continue
-        together = "inversely" if coefficient < 0 else "together"
-        line = (
+        method = f"{data.get('method')} " if data.get("method") else ""
+        lines.append(
             f"- {metric_name(data.get('metric_a'), start=True)} and "
-            f"{metric_name(data.get('metric_b'))}: moved {together}, "
-            f"correlation {coefficient:.2f}"
+            f"{metric_name(data.get('metric_b'))}: {moved_phrase(coefficient)}"
+            f"{period_phrase(data)} ({method}correlation {coefficient:.2f})"
         )
-        if data.get("method"):
-            line += f" ({data.get('method')})"
-        if data.get("period_days"):
-            line += f" over {data.get('period_days')} days"
-        lines.append(line)
     return "\n".join(lines) if lines else "no notable correlations detected"
 
 

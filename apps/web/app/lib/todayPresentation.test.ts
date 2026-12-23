@@ -13,6 +13,7 @@ import {
   DEFAULT_TODAY_METRICS,
   presentTodayDefs,
 } from "./todayPresentation";
+import { UTC_TIME_BASIS } from "./analyticalTime";
 import { METRIC_NOTES, metricOneLiner } from "./metricNotes";
 
 function point(
@@ -218,10 +219,10 @@ test("Today findings show the latest check per metric and kind, with attention f
     finding(4, "anomaly", "vital.resting_heart_rate", "2026-10-03"),
     finding(5, "summary", "sleep.stage", "2026-10-04"),
     finding(6, "summary", "body.weight", "2026-10-04"),
-  ]);
-  expect(selected[0].id).toBe(4);
-  expect(selected.map((f) => f.id)).not.toContain(1);
-  expect(selected.map((f) => f.id)).not.toContain(2);
+  ], UTC_TIME_BASIS).map((group) => group.finding.id);
+  expect(selected[0]).toBe(4);
+  expect(selected).not.toContain(1);
+  expect(selected).not.toContain(2);
   expect(selected).toHaveLength(3);
 });
 

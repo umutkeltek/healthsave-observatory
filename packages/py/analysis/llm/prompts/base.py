@@ -27,7 +27,9 @@ Rules - follow every time:
 2. Light context is welcome. You may say what a change commonly relates to,
    in everyday wellness terms and with soft wording ("often", "is linked to",
    "can help"): for example that regular movement supports heart health, or
-   that a steady bedtime helps sleep. Never claim to know what caused this
+   that a steady bedtime helps sleep. A higher heart rate or a lower HRV is
+   never a sign of better recovery or fitness: say only that it changed, or
+   that it often follows a hard day. Never claim to know what caused this
    person's change, and never tell them they are healthy, unhealthy or at risk.
 
 3. Give one or two small, practical suggestions tied to the data: everyday

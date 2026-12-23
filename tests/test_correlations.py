@@ -105,6 +105,14 @@ def test_constant_series_yields_no_correlation() -> None:
     assert correlate("a", "b", a, b, period_days=30) is None
 
 
+def test_correlation_counts_the_days_both_signals_hold() -> None:
+    a = _series([float(i) for i in range(40)])
+    b = {day: value for day, value in list(a.items())[4:]}
+    found = correlate("a", "b", a, b, period_days=90)
+    assert found is not None
+    assert (found.days_with_data, found.period_days) == (36, 90)
+
+
 def test_insufficient_data_short_circuits_to_none() -> None:
     a = _series([float(i) for i in range(10)])
     b = _series([float(i) for i in range(10)])

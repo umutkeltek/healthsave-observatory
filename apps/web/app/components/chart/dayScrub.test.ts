@@ -58,7 +58,7 @@ describe("day ruler series", () => {
     });
     expect(scrubAnswer(series.days[0], series)).toEqual({
       value: "56 ms",
-      rest: " on Thu, Nov 5 · below your usual 60 to 68",
+      rest: " on Thu, Nov 5 · below your usual daily range, 60 to 68",
     });
   });
 
@@ -101,7 +101,7 @@ describe("day ruler series", () => {
       format: (v) => `${Math.floor(v / 60)}h ${v % 60}m`,
     });
     expect(scrubAnswer(series.days[0], series).rest).toBe(
-      " on Thu, Nov 5 · above your usual 6h 40m to 7h 30m · longest of 2 sleep sessions",
+      " on Thu, Nov 5 · above your usual daily range, 6h 40m to 7h 30m · longest of 2 sleep sessions",
     );
   });
 

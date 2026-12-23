@@ -62,6 +62,23 @@ def _run_status(row) -> dict | None:
     }
 
 
+def _checks(analysis) -> dict:
+    """Which checks run by themselves, and when, as this server is set up."""
+
+    def check(block, *, after_sync: bool = False) -> dict:
+        return {"enabled": block.enabled, "cron": block.cron, "after_sync": after_sync}
+
+    anomaly = analysis.anomaly_detection
+    return {
+        "anomaly_check": check(anomaly, after_sync=anomaly.on_ingest),
+        "recovery_check": check(analysis.recovery),
+        "trend_analysis": check(analysis.trend_analysis),
+        "correlation_analysis": check(analysis.correlation_analysis),
+        "daily_briefing": check(analysis.daily_briefing),
+        "weekly_summary": check(analysis.weekly_summary),
+    }
+
+
 def _validate_period(period: str | None) -> str | None:
     """Return the leading day-count of a ``30d``/``90d`` period, or None."""
     if period is None:
@@ -99,7 +116,7 @@ async def list_correlations(
 
 
 @router.get("/latest")
-async def latest_narratives(session: AsyncSession = Depends(get_session)) -> dict:
+async def latest_narratives(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
     """Most recent daily-briefing + weekly-summary narratives (the weekly-brief card).
 
     ``runs`` carries the latest ``analysis_runs`` attempt per narrator job —
@@ -119,6 +136,7 @@ async def latest_narratives(session: AsyncSession = Depends(get_session)) -> dic
             "daily_briefing": _run_status(runs.get("daily_briefing")),
             "weekly_summary": _run_status(runs.get("weekly_summary")),
         },
+        "checks": _checks(request.app.state.analysis_config.analysis),
     }
 
 

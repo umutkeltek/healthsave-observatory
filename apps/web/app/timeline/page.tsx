@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { MomentForm } from "../components/MomentForm";
 import { TimelineView } from "../components/TimelineView";
 import { CardSkeleton } from "../components/Skeletons";
-import { safeFindings, safeMoments } from "../lib/load";
+import { UTC_TIME_BASIS } from "../lib/analyticalTime";
+import { safeAnalyticalTime, safeFindings, safeMoments } from "../lib/load";
 
 export const revalidate = 30;
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,8 +16,19 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function TimelineSection() {
   const tr = await getPageText();
-  const [moments, findings] = await Promise.all([safeMoments(), safeFindings()]);
-  return <TimelineView tr={tr} moments={moments ?? []} findings={findings ?? []} />;
+  const [moments, findings, analyticalTime] = await Promise.all([
+    safeMoments(),
+    safeFindings(),
+    safeAnalyticalTime(),
+  ]);
+  return (
+    <TimelineView
+      tr={tr}
+      moments={moments ?? []}
+      findings={findings ?? []}
+      basis={analyticalTime ?? UTC_TIME_BASIS}
+    />
+  );
 }
 
 export default function TimelinePage() {
