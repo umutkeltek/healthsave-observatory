@@ -43,7 +43,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT date AS time, steps FROM daily_activity WHERE owner_id = '$person' AND steps IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) ORDER BY date",
+        "rawSql": "SELECT date AS time, max(steps) AS steps FROM daily_activity WHERE owner_id = '$person' AND steps IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) GROUP BY date ORDER BY date",
         "format": "time_series",
         "refId": "A"
       }],
@@ -79,7 +79,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT date AS time, active_calories FROM daily_activity WHERE owner_id = '$person' AND active_calories IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) ORDER BY date",
+        "rawSql": "SELECT date AS time, max(active_calories) AS active_calories FROM daily_activity WHERE owner_id = '$person' AND active_calories IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) GROUP BY date ORDER BY date",
         "format": "time_series",
         "refId": "A"
       }],
@@ -111,7 +111,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT date AS time, active_minutes FROM daily_activity WHERE owner_id = '$person' AND active_minutes IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) ORDER BY date",
+        "rawSql": "SELECT date AS time, max(active_minutes) AS active_minutes FROM daily_activity WHERE owner_id = '$person' AND active_minutes IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) GROUP BY date ORDER BY date",
         "format": "time_series",
         "refId": "A"
       }],
@@ -143,7 +143,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT date AS time, distance_m/1000.0 AS distance_km FROM daily_activity WHERE owner_id = '$person' AND distance_m IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) ORDER BY date",
+        "rawSql": "SELECT date AS time, max(distance_m)/1000.0 AS distance_km FROM daily_activity WHERE owner_id = '$person' AND distance_m IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) GROUP BY date ORDER BY date",
         "format": "time_series",
         "refId": "A"
       }],
@@ -175,7 +175,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT date AS time, floors_climbed FROM daily_activity WHERE owner_id = '$person' AND floors_climbed IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) ORDER BY date",
+        "rawSql": "SELECT date AS time, max(floors_climbed) AS floors_climbed FROM daily_activity WHERE owner_id = '$person' AND floors_climbed IS NOT NULL AND $__timeFilter(date) AND device_id IN ($device) GROUP BY date ORDER BY date",
         "format": "time_series",
         "refId": "A"
       }],
@@ -206,7 +206,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.owner_id = '$person' AND stored.date >= current_date - 32 AND stored.steps IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(steps)::int AS value FROM days WHERE day >= today - 30 AND day < today",
+        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.owner_id = '$person' AND stored.date >= current_date - 32 AND stored.steps IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(steps)::int AS value FROM (SELECT max(steps) AS steps FROM days WHERE day >= today - 30 AND day < today GROUP BY day) AS one_a_day",
         "format": "table",
         "refId": "A"
       }],
@@ -238,7 +238,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT sum(active_calories)::int AS value FROM daily_activity WHERE owner_id = '$person' AND date > (now() AT TIME ZONE COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC'))::date - 7 AND device_id IN ($device)",
+        "rawSql": "SELECT sum(active_calories)::int AS value FROM (SELECT max(active_calories) AS active_calories FROM daily_activity WHERE owner_id = '$person' AND date > (now() AT TIME ZONE COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC'))::date - 7 AND device_id IN ($device) GROUP BY date) AS one_a_day",
         "format": "table",
         "refId": "A"
       }],
@@ -270,7 +270,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC') AS zone), days AS (SELECT stored.active_minutes, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.exercise_minutes' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.owner_id = '$person' AND stored.date >= current_date - 32 AND stored.active_minutes IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(active_minutes)::int AS value FROM days WHERE day >= today - 30 AND day < today",
+        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id IN ('$person', '00000000-0000-0000-0000-000000000001') ORDER BY owner_id = '$person' DESC LIMIT 1), 'UTC') AS zone), days AS (SELECT stored.active_minutes, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.exercise_minutes' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.owner_id = '$person' AND stored.date >= current_date - 32 AND stored.active_minutes IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(active_minutes)::int AS value FROM (SELECT max(active_minutes) AS active_minutes FROM days WHERE day >= today - 30 AND day < today GROUP BY day) AS one_a_day",
         "format": "table",
         "refId": "A"
       }],
@@ -440,7 +440,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT to_char(date, 'Dy') AS day, avg(steps)::int AS avg_steps FROM daily_activity WHERE owner_id = '$person' AND steps IS NOT NULL AND date > current_date - 90 AND device_id IN ($device) GROUP BY extract(dow from date), to_char(date, 'Dy') ORDER BY extract(dow from date)",
+        "rawSql": "SELECT to_char(date, 'Dy') AS day, avg(steps)::int AS avg_steps FROM (SELECT date, max(steps) AS steps FROM daily_activity WHERE owner_id = '$person' AND steps IS NOT NULL AND date > current_date - 90 AND device_id IN ($device) GROUP BY date) AS one_a_day GROUP BY extract(dow from date), to_char(date, 'Dy') ORDER BY extract(dow from date)",
         "format": "table",
         "refId": "A"
       }],

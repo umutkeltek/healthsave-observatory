@@ -214,6 +214,26 @@ def test_overview_daily_steps_ignores_null_duplicate_daily_rows():
     assert "COALESCE(steps, 0)" not in sql
 
 
+def test_a_day_with_two_rows_is_one_day_on_every_board():
+    """`daily_activity` has one row per day and source: a day shows its largest value."""
+    columns = "steps|active_calories|active_minutes|distance_m|floors_climbed"
+    apart = "JOIN devices d ON d.id = da.device_id"
+    offenders = [
+        (file_name, sql)
+        for file_name, sql in _raw_sql()
+        if "FROM daily_activity" in sql
+        and apart not in sql
+        and re.search(rf"\b(?:{columns})\b", sql)
+        and not re.search(rf"max\((?:{columns})\)|ORDER BY day DESC, steps DESC LIMIT 1", sql)
+    ]
+    assert offenders == []
+
+    package = (ROOT / "integrations/home-assistant/healthsave-package.yaml").read_text()
+    assert "max(steps)" in package
+    for table in ("heart_rate", "hrv", "sleep_sessions"):
+        assert re.search(rf"FROM {table}\s+WHERE status = 'active'", package), table
+
+
 def test_insights_respiratory_stat_uses_all_public_respiration_paths():
     sql = _panel_sql("insights.json", "Avg Respiratory Rate")
 

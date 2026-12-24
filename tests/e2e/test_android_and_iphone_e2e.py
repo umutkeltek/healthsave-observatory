@@ -155,3 +155,36 @@ async def test_an_upload_during_the_repair_can_be_put_back(person: _Person) -> N
     await _settle_older_uploads()
     _same(back, before)
     assert await person.day_rows() == [(NOON.date(), 5200)]
+
+
+async def test_a_day_with_two_phones_is_not_added_up_on_a_board(
+    person: _Person,  # noqa: F811
+) -> None:
+    today = date.fromisoformat(str((await person.rows("SELECT current_date"))[0][0]))
+    for back in range(1, 7):
+        day = datetime.combine(today - timedelta(days=back), time(), UTC)
+        for metric, iphone, android in (
+            ("step_count", 8000, 5000),
+            ("active_energy_burned", 400, 300),
+        ):
+            total = {"date": _z(day), "qty": iphone, "aggregation": "day_total"}
+            total |= {"localDate": day.date().isoformat(), "uuid": str(uuid4())}
+            await person.iphone(metric, [total], source="HealthKit Statistics")
+            reading = _reading(day + timedelta(hours=9), android, f"{metric}{back}")
+            await person.android(metric, [reading])
+    assert len(await person.day_rows()) == 12
+
+    boards = json.loads((ROOT / "deploy/grafana/dashboards/activity.json").read_text())
+    shown = {}
+    for panel in boards["panels"]:
+        for target in panel.get("targets", []):
+            sql = target["rawSql"].replace("$person", str(person.owner))
+            sql = sql.replace("IN ($device)", "IN (SELECT id FROM devices)")
+            sql = re.sub(r"\$__timeFilter\([\w.]+\)", "TRUE", sql)
+            shown[panel["title"]] = [row[-1] for row in await person.rows(sql)]
+    assert shown["Daily Steps"] == [8000] * 6
+    assert shown["Active Calories Trend"] == [400.0] * 6
+    assert shown["Avg Daily Steps (30d)"] == [8000]
+    assert shown["Total Calories This Week"] == [2400]
+    assert shown["Steps Heatmap by Day of Week"] == [8000] * 6
+    assert len(shown["Daily Steps by Device"]) == 12
