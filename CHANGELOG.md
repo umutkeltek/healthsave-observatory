@@ -13,8 +13,14 @@ Plugins carry their own versions.
 
 - Run `healthsave update --to v1.9.4`. On TrueNAS, update the app when the
   catalogue offers 1.9.4. The update makes the database container again, from the
-  same image and on the same data. It adds no tables and changes nothing that is
-  stored.
+  same image and on the same data. From 1.9.1 or later it adds no tables and
+  changes nothing that is stored.
+- **Coming from an older version?** Then the update also does what the versions
+  between brought. From before 1.9.1, it removes readings that you had deleted in
+  Apple Health and that had stayed on the server, so you can see fewer rows than
+  before. Where such a reading had covered another one at the same time, that one is
+  shown again. From before 1.8.0, it also adds three tables, and more if you come
+  from before 1.5.0.
 - **Does your server hold about five years of data or more? Then readings can be
   missing on it.** Since 1.1.0 it could refuse uploads, and HealthSave gave a
   refused upload up. Signs on the iPhone: Server Sync shows "Run Backfill Past Data
@@ -22,8 +28,8 @@ Plugins carry their own versions.
   missing readings without having seen either.
 - **To get them back,** update, then open HealthSave on the iPhone, tap **Sync Latest
   Changes** and then **Backfill Past Data** (needs HealthSave Pro if you installed
-  HealthSave with 1.9.7 or later). It sends the missing readings again, and the
-  server keeps one copy of each.
+  HealthSave with 1.9.7 or later). It sends readings again, and the server keeps one
+  copy of each. It may not bring back all of the missing ones: see Known limits.
 - Backfill does not send deletions. A reading that you deleted in Apple Health while
   uploads failed can still be on your server, and for a reading you edited the old
   value can stay beside the new one.
@@ -75,7 +81,7 @@ Plugins carry their own versions.
 - When the server itself is out of room (locks, memory, disk or connections), it
   now tells the phone to try again later. Before, it called the upload invalid,
   and the phone gave up. If the server stays out of room for days, the phone stops
-  trying; then run Backfill Past Data.
+  trying; then run Backfill Past Data (it can end too early, see Known limits).
 - The bundled database has room for more locks. This takes about 20 MB of memory
   on a small machine.
 - `healthsave backup` counts the rows of a long history too. Before, the backup
@@ -84,6 +90,13 @@ Plugins carry their own versions.
 
 ### Known limits
 
+- **Backfill Past Data on the iPhone can end too early.** For one kind of data,
+  workouts for example, it can end at an entry that was deleted in Apple Health and
+  still say that it finished. What was saved in Apple Health after that entry is not
+  sent for that kind of data, and a second Backfill ends at the same place. We saw
+  this in our tests on a simulator, not yet on a real iPhone. The readings stay in
+  Apple Health on your iPhone. A repair is being tested for a coming version of the
+  iPhone app.
 - On a slow disk with very many years of data, an upload in the first minutes after
   the machine starts can need several more tries. The phone sends it again by itself.
   In our test with 20 years on a slow hard disk, with a backup running as well, the
