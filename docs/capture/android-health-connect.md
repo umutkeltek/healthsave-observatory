@@ -56,6 +56,11 @@ first: [Participants](../operations/participants.md).
 
 ## Known limits
 
+- **The same ring, watch or sleep app on an iPhone and an Android phone** has one name on
+  both. Around the time that the iPhone has sent data under that name, a corrected record
+  still counts twice, and the Android phone gives no day totals. Let the app write on one
+  phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
+  Health app, your picture, **Apps**, the app.
 - A record that you delete in Health Connect stays on the server.
 - When two sleep apps write the same night on one phone, Grafana adds up the hours
   of both.

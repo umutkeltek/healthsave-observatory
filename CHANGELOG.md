@@ -41,6 +41,7 @@ from an iPhone stays as it is, also for a person with both phones.
 - **A night that is sent again is one night.** When the phone added the sleep stages later,
   or corrected the start, the older night stayed next to the new one, and the hours
   doubled. A night that came in two uploads was two nights.
+- New guide: [connect an Android phone](docs/capture/android-health-connect.md).
 
 ### Fixed, for everybody
 
@@ -50,6 +51,8 @@ from an iPhone stays as it is, also for a person with both phones.
   and mixed them in the averages. "Daily Steps by Device" still shows each source.
 - The example package for Home Assistant takes the largest value too, and leaves out
   nights and readings that were replaced or deleted.
+- The page **Settings → Pair** offers the HTTPS address also when the server is reached
+  over Tailscale.
 - The move of day totals from 1.9.5 works with five temporary tables. If you had made a
   table of your own in the same database with the name `sent_totals`, `last_named`,
   `stored_cells`, `day_cells` or `day_changes`, it was dropped. Now it is left alone.
