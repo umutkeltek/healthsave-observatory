@@ -149,7 +149,8 @@ def _export_has_elevation(read_key: str) -> bool:
 
 def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> None:
     read_key, seeded = synthetic_year
-    today = dt.datetime.now(dt.UTC).date()
+    now = dt.datetime.now(dt.UTC)
+    today = now.date()
     names, instructions, (sleep, year, overview, found, sessions) = asyncio.run(
         _ask(
             read_key,
@@ -172,8 +173,12 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
     if cut is not None:  # late in December a year of stages passes the 5,000 cap
         kept_from = cut["detail"].split(" before ")[1][:10]
         expected = [n for n in expected if n >= kept_from]
-    assert sleep["summary"]["nights"] == len(expected), sleep["summary"]
-    if expected:  # on January 1 the year has no night yet
+    # Shortly after midnight the last night can hold less than the hour of sleep
+    # that makes it a night.
+    just_begun = 1 if expected and now.hour < 2 else 0
+    nights = sleep["summary"]["nights"]
+    assert len(expected) - just_begun <= nights <= len(expected), sleep["summary"]
+    if nights:  # on January 1 the year has no night yet
         assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
         assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
     assert "time_basis_utc" in codes  # a participant read key cannot read the time setting
