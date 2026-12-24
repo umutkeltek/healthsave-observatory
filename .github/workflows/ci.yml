@@ -7,6 +7,11 @@ on:
       - main
 
 # The jobs run side by side; the answer time is the slowest one.
+# A newer push to a pull request replaces its older run. Runs on main all finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest

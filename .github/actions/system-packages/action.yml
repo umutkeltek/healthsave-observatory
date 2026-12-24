@@ -40,24 +40,29 @@ runs:
         archives=/var/cache/apt/archives
         mkdir -p "$saved"
         read -ra packages <<< "$PACKAGES"
-        apt() { sudo apt-get -y -o DPkg::Lock::Timeout=60 "$@"; }
+        # apt_get SECONDS ...: stop after that time, 0 is no limit
+        apt_get() { sudo timeout "$1" apt-get -y -o DPkg::Lock::Timeout=60 "${@:2}"; }
 
+        # dpkg, not apt: apt downloads a package again that it knows from the mirror.
         from_saved() {
-          compgen -G "$saved/*.deb" > /dev/null && apt install "$saved"/*.deb
+          compgen -G "$saved/*.deb" > /dev/null && sudo dpkg --install "$saved"/*.deb
         }
         from_mirror() {
-          apt clean && apt update && apt install --download-only "${packages[@]}" || return 1
+          apt_get 0 clean
+          apt_get "$1" update || return 1
+          apt_get "$1" install --download-only "${packages[@]}" || return 1
           rm -f "$saved"/*.deb
           cp "$archives"/*.deb "$saved"/ 2>/dev/null || true
-          apt install "${packages[@]}"
+          apt_get 0 install "${packages[@]}"
         }
 
         if [ "$SAVED_FOR_THIS_IMAGE" = true ] && from_saved; then
           echo "installed from the saved copy"
-        elif from_mirror; then
+        elif from_mirror 60; then
           echo "installed from the package mirror"
+        elif from_saved; then
+          echo "::warning::The package mirror is down or slow; used the copy saved for an earlier runner image."
         else
-          echo "::warning::The package mirror failed; using the copy saved for an earlier runner image."
-          from_saved
+          from_mirror 0
         fi
         dpkg -s "${packages[@]}" > /dev/null
