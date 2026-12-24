@@ -1,8 +1,10 @@
 """An upload locks the weeks it changes, not all of history (migration 042)."""
 
 import asyncio
+import json
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -10,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale import measurements
 from storage.timescale.analysis import fetch_canonical_coverage, fetch_canonical_sources
+from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
 
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
 WEEKS = 40
@@ -374,5 +377,35 @@ def test_a_reading_at_the_edge_of_the_calendar_does_not_stop_deletions(day):
         )
         assert changed["heart_rate"] == 1
         assert await fetch_canonical_sources(session, owner_id=owner)
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_home_assistant_reads_only_the_weeks_it_shows():
+    async def check(session, owner, device, history):
+        repository = TimescaleHealthSnapshotRepository(owner)
+        await repository.fetch_snapshots_by_source(session)
+        await repository._latest_quantity_value(session, "resting_heart_rate", 7 * 24)
+        locked = await _weeks_locked(session)
+        assert {table: weeks for table, weeks in locked.items() if weeks > 7} == {}
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_the_heart_dashboard_reads_only_the_weeks_it_shows():
+    path = Path(__file__).resolve().parents[2] / "deploy/grafana/dashboards/heart.json"
+    dashboard = json.loads(path.read_text())
+    queries = [target["rawSql"] for panel in dashboard["panels"] for target in panel["targets"]]
+    queries += [variable["query"] for variable in dashboard["templating"]["list"]]
+    heart = [query for query in queries if "LIMIT 1" in query or "DISTINCT source_id" in query]
+    assert len(heart) == 3
+
+    async def check(session, owner, device, history):
+        connection = await session.connection()
+        for query in heart:
+            query = query.replace("$__timeFilter(time)", "time > now() - interval '30 days'")
+            await connection.exec_driver_sql(query.replace("($device)", "(1)"))
+        locked = await _weeks_locked(session)
+        assert {table: weeks for table, weeks in locked.items() if weeks > 7} == {}
 
     asyncio.run(_in_a_long_history(check))

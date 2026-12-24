@@ -154,8 +154,10 @@ def _midnight(zone: str, days_ago: int) -> datetime:
     return _evening(zone, days_ago, 0)
 
 
-async def _bars(screens, dashboard: str, title: str, column: str, target: int = 0) -> list:
-    rows = await screens.panel(dashboard, title, target=target)
+async def _bars(
+    screens, dashboard: str, title: str, column: str, target: int = 0, end=None
+) -> list:
+    rows = await screens.panel(dashboard, title, target=target, end=end)
     return [(row["time"], float(row[column])) for row in rows]
 
 
@@ -204,6 +206,43 @@ async def test_a_nap_is_not_a_night(screens) -> None:
         ], title
     [average] = await screens.panel("dashboards/sleep.json", "Avg Sleep Duration (7d)")
     assert float(average["Avg Sleep (h)"]) == 6.5
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+async def test_a_nap_of_this_afternoon_is_not_tonight(screens, zone) -> None:
+    await screens.save_zone(zone)
+    for back in (3, 2, 1):
+        await screens.night(_evening(zone, back, 22), 7.5)
+    await screens.night(_evening(zone, 0, 14), 1.5)
+
+    tomorrow = datetime.now(UTC) + DAY
+    for dashboard, title, column in SLEEP_BARS:
+        assert await _bars(screens, dashboard, title, column, end=tomorrow) == [
+            (_midnight(zone, back), 7.5) for back in (3, 2, 1)
+        ], title
+    [average] = await screens.panel("dashboards/sleep.json", "Avg Sleep Duration (7d)")
+    assert float(average["Avg Sleep (h)"]) == 7.5
+
+
+async def test_without_a_saved_zone_the_newest_night_is_not_held_back(screens) -> None:
+    """A night in Tokyo begins and ends on one UTC date."""
+    today = datetime.combine(datetime.now(UTC).date(), time(13), UTC)
+    await screens.night(today, 7.5)
+
+    tomorrow = datetime.now(UTC) + DAY
+    for dashboard, title, column in SLEEP_BARS:
+        shown = await _bars(screens, dashboard, title, column, end=tomorrow)
+        assert shown == [(today - 13 * HOUR, 7.5)], title
+
+
+async def test_an_impossible_night_does_not_replace_a_real_one(screens) -> None:
+    await screens.save_zone("UTC")
+    bed = _last_bed(datetime.now(UTC))
+    await screens.night(bed, 8.0)
+    await screens.night(bed - 9 * HOUR, 17.0, "Broken app")
+
+    assert (await screens.home_assistant())[0].last_sleep_hours == 8.0
+    assert await _bars(screens, *SLEEP_BARS[0]) == [(bed - 22 * HOUR, 8.0)]
 
 
 async def test_home_assistant_shows_the_night_and_not_the_nap(screens) -> None:
@@ -331,6 +370,7 @@ async def test_a_source_with_deleted_readings_only_is_not_offered(screens) -> No
 
     variables = json.loads((GRAFANA / "dashboards/heart.json").read_text())["templating"]["list"]
     [query] = [variable["query"] for variable in variables if variable["name"] == "source"]
+    query = query.replace("$__timeFilter(time)", f"time > '{at - DAY:%Y-%m-%dT%H:%M:%SZ}'")
     rows = await (await screens.session.connection()).exec_driver_sql(query)
     assert [row[0] for row in rows] == ["Watch"]
 

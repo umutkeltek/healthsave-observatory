@@ -129,7 +129,8 @@ _ENERGY_TODAY = _today("energy_today", "active_calories", "activity.active_energ
 # Finished nights, by the rules of the Sleep page: pieces of one source less than
 # four hours apart are one sleep, and under an hour asleep is not a night. A sleep
 # belongs to the evening it began; one that began after today's noon (a nap, or
-# tonight still running) is not last night. The longest sleep of an evening counts.
+# tonight still running) is not last night. The longest sleep of an evening counts;
+# one of more than 16 hours is an error of its app and counts only when it is alone.
 _NIGHTS = f"""{_HOME}, stored AS (
     SELECT source_id, device_id, start_time, end_time, total_duration_ms, awake_ms,
            max(end_time) OVER (
@@ -159,7 +160,7 @@ _NIGHTS = f"""{_HOME}, stored AS (
     SELECT source_id, evening, asleep_ms, awake_ms
     FROM (
         SELECT *, row_number() OVER (
-                   PARTITION BY source_id, evening ORDER BY asleep_ms DESC
+                   PARTITION BY source_id, evening ORDER BY asleep_ms > 57600000, asleep_ms DESC
                ) AS place
         FROM sleeps
     ) AS placed
@@ -188,15 +189,21 @@ class TimescaleHealthSnapshotRepository:
     def owner_id(self) -> UUID:
         return self._owner_id
 
-    def _text(self, sql: str) -> TextClause:
-        """``text()`` with the owner scope filled in and ``:owner_id`` bound."""
+    def _text(self, sql: str, fresh_hours: int = 0) -> TextClause:
+        """``text()`` with the owner scope filled in and ``:owner_id`` bound.
+
+        ``{FRESH}`` is the oldest moment that counts. It stands in the text and is
+        not bound: only then does the plan leave the older weeks alone, instead of
+        locking all of history every minute.
+        """
 
         if self._owner_id == DEFAULT_OWNER_ID:
             receipt = "(owner_id = CAST(:owner_id AS UUID) OR owner_id IS NULL)"
         else:
             receipt = "owner_id = CAST(:owner_id AS UUID)"
         sql = (
-            sql.replace("{STEPS_TODAY}", _STEPS_TODAY)
+            sql.replace("{FRESH}", f"now() - interval '{fresh_hours} hours'")
+            .replace("{STEPS_TODAY}", _STEPS_TODAY)
             .replace("{ENERGY_TODAY}", _ENERGY_TODAY)
             .replace("{NIGHTS}", _NIGHTS)
             .replace("{OWNER_RECEIPT}", receipt)
@@ -217,12 +224,13 @@ class TimescaleHealthSnapshotRepository:
                     SELECT value
                     FROM quantity_samples
                     WHERE {OWNER} AND metric_name = :metric_name
-                      AND time > now() - make_interval(hours => :hrs)
+                      AND time > {FRESH}
                     ORDER BY time DESC
                     LIMIT 1
-                    """
+                    """,
+                    fresh_hours,
                 ),
-                {"metric_name": metric_name, "hrs": fresh_hours},
+                {"metric_name": metric_name},
             )
         ).scalar_one_or_none()
 
@@ -236,13 +244,13 @@ class TimescaleHealthSnapshotRepository:
                         """
                         SELECT bpm
                         FROM heart_rate
-                        WHERE {OWNER} AND time > now() - make_interval(hours => :hrs)
+                        WHERE {OWNER} AND time > {FRESH}
                           AND status = 'active'
                         ORDER BY time DESC
                         LIMIT 1
-                        """
+                        """,
+                        _HR_FRESH_HOURS,
                     ),
-                    {"hrs": _HR_FRESH_HOURS},
                 )
             ).scalar_one_or_none()
         )
@@ -253,12 +261,12 @@ class TimescaleHealthSnapshotRepository:
                     FROM heart_rate
                     WHERE {OWNER} AND context = 'resting'
                       AND status = 'active'
-                      AND time > now() - make_interval(hours => :hrs)
+                      AND time > {FRESH}
                     ORDER BY time DESC
                     LIMIT 1
-                    """
+                    """,
+                _READING_FRESH_HOURS,
             ),
-            {"hrs": _READING_FRESH_HOURS},
         )
         resting_heart_rate_value = resting_heart_rate_raw.scalar_one_or_none()
         if resting_heart_rate_value is None:
@@ -289,12 +297,12 @@ class TimescaleHealthSnapshotRepository:
                         SELECT value_ms
                         FROM hrv
                         WHERE {OWNER} AND status = 'active'
-                          AND time > now() - make_interval(hours => :hrs)
+                          AND time > {FRESH}
                         ORDER BY time DESC
                         LIMIT 1
-                        """
+                        """,
+                        _READING_FRESH_HOURS,
                     ),
-                    {"hrs": _READING_FRESH_HOURS},
                 )
             ).scalar_one_or_none(),
             1,
@@ -353,7 +361,7 @@ class TimescaleHealthSnapshotRepository:
                         {NIGHTS}
                         SELECT asleep_ms / 3600000.0
                         FROM nights
-                        ORDER BY evening DESC, asleep_ms DESC
+                        ORDER BY evening DESC, asleep_ms > 57600000, asleep_ms DESC
                         LIMIT 1
                         """
                     )
@@ -367,7 +375,7 @@ class TimescaleHealthSnapshotRepository:
                     {NIGHTS}
                     SELECT asleep_ms::float / (asleep_ms + awake_ms) * 100.0
                     FROM nights
-                    ORDER BY evening DESC, asleep_ms DESC
+                    ORDER BY evening DESC, asleep_ms > 57600000, asleep_ms DESC
                     LIMIT 1
                     """
             )
@@ -386,12 +394,12 @@ class TimescaleHealthSnapshotRepository:
                         SELECT spo2_pct
                         FROM blood_oxygen
                         WHERE {OWNER} AND status = 'active'
-                          AND time > now() - make_interval(hours => :hrs)
+                          AND time > {FRESH}
                         ORDER BY time DESC
                         LIMIT 1
-                        """
+                        """,
+                        _READING_FRESH_HOURS,
                     ),
-                    {"hrs": _READING_FRESH_HOURS},
                 )
             ).scalar_one_or_none(),
             1,
@@ -401,12 +409,12 @@ class TimescaleHealthSnapshotRepository:
                 """
                     SELECT score
                     FROM recovery
-                    WHERE {OWNER} AND time > now() - make_interval(hours => :hrs)
+                    WHERE {OWNER} AND time > {FRESH}
                     ORDER BY time DESC
                     LIMIT 1
-                    """
+                    """,
+                _DAY_VALUE_FRESH_HOURS,
             ),
-            {"hrs": _DAY_VALUE_FRESH_HOURS},
         )
         recovery_score_value = recovery_score_raw.scalar_one_or_none()
         if recovery_score_value is None:
@@ -606,12 +614,12 @@ class TimescaleHealthSnapshotRepository:
                     """
                     SELECT DISTINCT ON (source_id) source_id, bpm
                     FROM heart_rate
-                    WHERE {OWNER} AND time > now() - make_interval(hours => :hrs)
+                    WHERE {OWNER} AND time > {FRESH}
                       AND status = 'active'
                     ORDER BY source_id, time DESC
-                    """
+                    """,
+                    _SOURCE_HR_FRESH_HOURS,
                 ),
-                {"hrs": _SOURCE_HR_FRESH_HOURS},
             )
         ).all()
 

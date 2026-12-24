@@ -22,7 +22,7 @@
       "targets": [
         {
           "datasource": { "type": "postgres", "uid": "healthsave-pg" },
-          "rawSql": "SELECT value::int AS bpm FROM quantity_samples WHERE metric_name='resting_heart_rate' AND device_id IN ($device) ORDER BY time DESC LIMIT 1",
+          "rawSql": "SELECT value::int AS bpm FROM quantity_samples WHERE metric_name='resting_heart_rate' AND $__timeFilter(time) AND device_id IN ($device) ORDER BY time DESC LIMIT 1",
           "format": "table",
           "refId": "A"
         }
@@ -70,7 +70,7 @@
       "targets": [
         {
           "datasource": { "type": "postgres", "uid": "healthsave-pg" },
-          "rawSql": "SELECT value_ms::int FROM hrv WHERE status = 'active' AND device_id IN ($device) ORDER BY time DESC LIMIT 1",
+          "rawSql": "SELECT value_ms::int FROM hrv WHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) ORDER BY time DESC LIMIT 1",
           "format": "table",
           "refId": "A"
         }
@@ -657,7 +657,7 @@
     {
       "id": 11,
       "title": "Heart Rate Zones Distribution",
-      "description": "Time spent in each heart rate zone. A reading lasts until the next one, 10 minutes at most.",
+      "description": "Time spent in each heart rate zone. A reading lasts until the next one. Before a gap of more than 10 minutes it lasts as long as the one before it.",
       "type": "piechart",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
       "datasource": { "type": "postgres", "uid": "healthsave-pg" },
@@ -955,13 +955,13 @@
       {
         "current": { "selected": true, "text": "All", "value": "$__all" },
         "datasource": { "type": "postgres", "uid": "healthsave-pg" },
-        "definition": "SELECT DISTINCT source_id AS __value, source_id AS __text FROM heart_rate WHERE status = 'active' AND source_id IS NOT NULL ORDER BY source_id",
+        "definition": "SELECT DISTINCT source_id AS __value, source_id AS __text FROM heart_rate WHERE status = 'active' AND $__timeFilter(time) AND source_id IS NOT NULL ORDER BY source_id",
         "includeAll": true,
         "multi": true,
         "name": "source",
         "label": "Source",
-        "query": "SELECT DISTINCT source_id AS __value, source_id AS __text FROM heart_rate WHERE status = 'active' AND source_id IS NOT NULL ORDER BY source_id",
-        "refresh": 1,
+        "query": "SELECT DISTINCT source_id AS __value, source_id AS __text FROM heart_rate WHERE status = 'active' AND $__timeFilter(time) AND source_id IS NOT NULL ORDER BY source_id",
+        "refresh": 2,
         "type": "query"
       }
     ]
