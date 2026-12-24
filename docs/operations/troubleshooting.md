@@ -43,6 +43,16 @@ Most first-time failures are Docker memory limits or missing config. If config i
 ./healthsave setup basic
 ```
 
+## Uploads Fail With "out of shared memory"
+
+The phone says "Sync failed" and `./healthsave logs database` shows `out of shared memory` and `You might need to increase max_locks_per_transaction`. This happened on servers with many years of data before 1.9.4. Run `healthsave update`, sync, then tap Backfill once in the app.
+
+If a newer version still says it, write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env` and run `./healthsave up`. Do not edit `docker-compose.yml`: `healthsave update` stops at an edited file. If your own `docker-compose.override.yml` sets a `command:` for `db`, that one is used instead; add `-c max_locks_per_transaction=1024` to it. For your own PostgreSQL server or the one on TrueNAS, run this as the database's superuser and restart the database:
+
+```sql
+ALTER SYSTEM SET max_locks_per_transaction = 1024;
+```
+
 ## App Cannot Reach Server
 
 The HealthSave iOS app syncs to the host's LAN IP on port `8000`, not `localhost`.
