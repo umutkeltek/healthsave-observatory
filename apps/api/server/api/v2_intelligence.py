@@ -35,6 +35,7 @@ from analysis.config import LLMConfig
 from analysis.egress import Destination, EgressRoute, classify_destination
 from analysis.llm.client import HealthLLMClient
 from analysis.netguard import SsrfError
+from auth import TokenEncryptionError
 from contracts._base import V2Model
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
@@ -47,6 +48,11 @@ from .deps import get_session, verify_api_key
 _log = logging.getLogger("healthsave.api.v2_intelligence")
 
 router = APIRouter(prefix="/api/v2/intelligence", dependencies=[Depends(verify_api_key)])
+
+NO_KEY = (
+    "This server has no key to lock an API key with. Set HDH_TOKEN_ENC_KEY in the .env file "
+    "and restart the server."
+)
 
 # Injectable seams (monkeypatched in tests so route tests stay DB-/network-free).
 _repo = repo_module
@@ -153,15 +159,18 @@ async def _upsert_provider_connection(
     credential_id = existing[0].credential_id if existing else None
 
     if conn.api_key:
-        if credential_id is not None:
-            await _repo.default_repository.rotate_credential(
-                session, credential_id=credential_id, api_key=conn.api_key
-            )
-        else:
-            ref = await _repo.default_repository.put_credential(
-                session, provider=conn.provider, api_key=conn.api_key
-            )
-            credential_id = ref.id
+        try:
+            if credential_id is not None:
+                await _repo.default_repository.rotate_credential(
+                    session, credential_id=credential_id, api_key=conn.api_key
+                )
+            else:
+                ref = await _repo.default_repository.put_credential(
+                    session, provider=conn.provider, api_key=conn.api_key
+                )
+                credential_id = ref.id
+        except TokenEncryptionError as exc:
+            raise HTTPException(status_code=409, detail=NO_KEY) from exc
 
     destination = _classify(conn.provider, conn.base_url, trusted)
     saved = await _repo.default_repository.upsert_connection(

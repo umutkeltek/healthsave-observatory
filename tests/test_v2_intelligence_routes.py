@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "api"))
 
 from analysis.llm.client import HealthcheckResult  # noqa: E402
 from analysis.netguard import SsrfError  # noqa: E402
-from auth import last4  # noqa: E402
+from auth import TokenEncryptionError, last4  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 from server.api import v2_intelligence as mod  # noqa: E402
 from storage.timescale.intelligence import (  # noqa: E402
@@ -278,6 +278,23 @@ async def test_put_cloud_primary_classifies_seals_and_hides_key(repo):
     assert view["allow_cloud_egress"] is False
     assert view["consent"]["granted"] is False
     assert "credential_set" in repo.audit
+
+
+async def test_put_key_on_a_server_that_cannot_lock_it_says_what_to_set(repo, monkeypatch):
+    async def _no_key(session, *, provider, api_key):
+        raise TokenEncryptionError("no encryption key configured")
+
+    monkeypatch.setattr(repo, "put_credential", _no_key)
+    body = mod.ApplyIntelligenceRequest(
+        mode="cloud",
+        primary=mod.PrimaryInput(provider="deepseek", model="m", api_key="sk-SECRET"),
+    )
+    with pytest.raises(HTTPException) as refused:
+        await mod.put_intelligence(request=_request(), body=body, session=_FakeSession())
+    assert refused.value.status_code == 409
+    assert "HDH_TOKEN_ENC_KEY" in refused.value.detail
+    assert "sk-SECRET" not in refused.value.detail
+    assert repo.connections == []
 
 
 async def test_put_local_ollama_is_classified_local(repo):
