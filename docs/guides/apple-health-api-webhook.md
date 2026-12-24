@@ -1,6 +1,8 @@
-# Apple Health by API or webhook
+# Apple Health by REST API or webhook, on your own server
 
-Apple has no web API for Apple Health. The data leaves an iPhone only through an app on that phone. The HealthSave app gives you two ways to get it into your own program:
+HealthSave Observatory gives your Apple Health data a REST API on a server you own: the HealthSave iPhone app sends the data there, and your program reads JSON or CSV. If you want a webhook instead, the same app can post JSON straight to an address you write yourself.
+
+Apple has no web API for Apple Health. The data leaves an iPhone only through an app on that phone. So there are two ways to get it into your own program:
 
 | You want | Use |
 |---|---|
@@ -36,6 +38,33 @@ curl -s -H "X-API-Key: $KEY" "$API/api/v2/series?ids=vital.hrv_sdnn,activity.ste
 # a CSV file for a spreadsheet
 curl -s -H "X-API-Key: $KEY" "$API/api/v2/export?metric=heart_rate&format=csv" -o heart_rate.csv
 ```
+
+The heart rate answer looks like this. We left out most readings and some fields:
+
+```json
+{"metric": {"id": "vital.heart_rate", "display_name": "Heart Rate", "canonical_unit": "bpm"},
+ "range": "7d",
+ "points": [{"t": "2026-12-17T03:00:00+00:00", "value": 51.0, "unit": "bpm"},
+            {"t": "2026-12-17T03:30:00+00:00", "value": 47.0, "unit": "bpm"}]}
+```
+
+And the CSV file:
+
+```text
+time,bpm,context,source_id
+2026-12-24 02:30:00+00:00,53,,apple-health-healthsave
+2026-12-24 02:00:00+00:00,51,,apple-health-healthsave
+```
+
+| Address | What you get |
+|---|---|
+| `/api/v2/metrics` | Every kind of data, with its id |
+| `/api/v2/metrics/{id}/series?range=7d` | Each reading |
+| `/api/v2/metrics/{id}/daily?range=30d` | One line a day for each source, with mean, lowest, highest and latest value. `time_zone` in the answer says where the days are cut |
+| `/api/v2/series?ids=…&range=30d` | Several kinds in one answer |
+| `/api/v2/export/metrics` | The names for the CSV export, and how much you have of each |
+| `/api/v2/export?metric=…&format=csv` | A CSV file |
+| `/api/v2/changes` | Whether something new arrived |
 
 From another computer, use the server's network address instead of `localhost`. The key opens all your data, so keep it out of web pages and public code.
 
@@ -95,7 +124,7 @@ class Receiver(BaseHTTPRequestHandler):
         else:
             samples = body["samples"]
             received[body["metric"]] += len(samples)
-            print(body["metric"], samples[:1], flush=True)  # your code goes here
+            print(body["metric"], samples[:1], flush=True)  # store them here, before the answer
             self.answer(200, {
                 "status": "processed" if samples else "empty",
                 "metric": body["metric"],
@@ -108,26 +137,43 @@ class Receiver(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("0.0.0.0", 8000), Receiver).serve_forever()
 ```
 
-Save it as `receiver.py` and start it with a key of your choice:
+Save it as `receiver.py` and start it with a key of your choice. If Observatory runs on the same computer, port 8000 is taken, so change it in the last line first:
 
 ```bash
 KEY=choose-a-long-key python3 receiver.py
 ```
 
-In the app, enter `http://<address-of-that-computer>:8000` and the same key, then tap **Sync Latest Changes**. To try it without the phone:
+In the app, open **Settings → Server Sync**, enter `http://<address-of-that-computer>:8000` and the same key, then tap **Sync Latest Changes**. To try it without the phone:
 
 ```bash
 curl -X POST http://localhost:8000/api/apple/batch -H "X-API-Key: choose-a-long-key" \
   -d '{"metric":"heart_rate","batch_index":0,"total_batches":1,"samples":[{"date":"2026-12-23T08:17:39Z","qty":62,"unit":"count/min","source":"Apple Watch"}]}'
 ```
 
-Three things to know before you build on it:
+It answers:
+
+```json
+{"status": "processed", "metric": "heart_rate", "batch": 0, "total_batches": 1, "records": 1}
+```
+
+What the app sends in each batch:
+
+| Key | Meaning |
+|---|---|
+| `metric` | The kind of data, such as `heart_rate` |
+| `batch_index`, `total_batches` | Which part this is. The first is 0 |
+| `samples` | The readings |
+| `date`, `qty`, `unit`, `source` in a reading | Time in UTC, value, unit, and the device or app that measured it |
+
+Five things to know before you build on it:
 
 - **The same reading can arrive twice,** after a lost connection for example. Store it by kind, time and source, and replace instead of adding.
 - **Today's step total is sent again** each time with a higher number. Keep the last one.
+- **A day ends at your midnight, not at midnight UTC.** The times are in UTC, so an evening workout can land on the wrong day if you cut the text at the date.
+- **The simple format above does not report deletions.** The newer one, `POST /api/v2/apple/batch`, does, but a deletion names only the reading's `uuid`, not its time or value. Save the `uuid` with every reading, or you cannot find it again. A deleted reading can also come back, for example after you restore a phone. [API.md](../../API.md) describes this format.
 - **Answer with a 2xx only after you have stored the batch.** The app then counts it as delivered. After a `500` it tries again.
 
-**A larger example is ready to run:** [examples/webhook-receiver](../../examples/webhook-receiver/README.md) is also one Python file. It does these three things for you, keeps the readings in SQLite, follows deletions, and passes each change on to your webhook, a Google Sheet or InfluxDB.
+**A larger example is ready to run:** [examples/webhook-receiver](../../examples/webhook-receiver/README.md) is also one Python file. It handles repeated readings and step totals for you, keeps the readings in SQLite, follows deletions, and passes each change on to your webhook, a Google Sheet or InfluxDB.
 
 The names of all kinds of data and the shape of sleep and workouts are in [API.md](../../API.md). The first version of this format is frozen: a receiver you write today keeps working.
 
@@ -135,4 +181,26 @@ The names of all kinds of data and the shape of sleep and workouts are in [API.m
 
 Google Sheets cannot reach a server in your home, so it cannot fetch the data itself. The [example receiver](../../examples/webhook-receiver/README.md) can send it there, one row a day. Or import the file that the CSV line above gives you. For a file now and then you need no server at all: the HealthSave app exports CSV by itself, up to 7 days at a time without Pro.
 
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| `{"detail":"Invalid API key"}`, status 401 | Send the header `X-API-Key` with the value of `API_KEY` in `.env` |
+| `{"detail":"unknown metric: heart_rate"}`, status 404 | The series addresses use the ids from `/api/v2/metrics`, such as `vital.heart_rate`. The export uses the short names, such as `heart_rate` |
+| `points` is empty | Nothing in that range. A first free sync holds the last 7 days |
+| The app cannot reach your receiver | Use the computer's network address, not `localhost`. The phone must be in the same network, and the firewall must let port 8000 in |
+| It works at home but not outside | Use a VPN such as [Tailscale](../operations/remote-access.md). The connection is plain HTTP, so do not open the port to the internet |
+
+## Other projects that do this
+
+| Project | What it is | Good to know |
+|---|---|---|
+| [Health Auto Export](https://www.healthyapps.dev/) | An iPhone app that posts JSON to an address of yours on a schedule | Its automations need its paid plan. Observatory [takes in this format](../capture/health-auto-export.md) too |
+| [Open Wearables](https://github.com/the-momentum/open-wearables) | A server for app makers with one API and webhooks for many wearables | MIT licence. Made for products with many users |
+| [healthkit-relay](https://github.com/leblancfg/healthkit-relay) | A free iPhone app and a small server that keeps Parquet files | MIT licence. Look on its page whether the app is in the App Store yet |
+
+Read from their pages on 24 December 2026. Observatory is free to run on your own server and its source is public, under the [Elastic License 2.0](../../LICENSING.md).
+
 More: [Apple Health in Home Assistant](apple-health-home-assistant.md) · [Apple Health in Grafana](apple-health-grafana.md) · [Apple Health without a cloud](apple-health-without-a-cloud.md)
+
+<sub>Commands on this page were run on 24 December 2026 with v1.9.3 on a fresh Debian computer, with made-up data. The steps in the iPhone app were not part of that run.</sub>

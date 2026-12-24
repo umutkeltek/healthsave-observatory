@@ -1,10 +1,12 @@
 # Apple Health in Home Assistant
 
-Yes, it works, and there are three ways. Start with the first if a few current values are enough.
+For daily numbers such as steps, heart rate, weight and last night's sleep, Home Assistant's own free iPhone app is enough. You need nothing from this page except [the first part](#1-home-assistants-own-app).
+
+It does not send workouts, the history already on your phone, or every single reading with its own time. If you want those, or the same data in a database, in Grafana or in your own program, HealthSave Observatory keeps them on your server and passes the current values to Home Assistant over MQTT.
 
 | Way | What you get in Home Assistant | What it costs |
 |---|---|---|
-| **1. Home Assistant's own iPhone app** | About 30 sensors with the latest value: steps, heart rate, HRV, sleep, weight and more | Free |
+| **1. Home Assistant's own iPhone app** | 33 sensors with the latest value: steps, heart rate, HRV, sleep, weight and more | Free |
 | **2. Observatory over MQTT** (this repository) | 16 sensors with a 7-day HRV average, one device for each watch or app that sent data, a ready-made dashboard, three automations. Your readings also stay in a database on your server | The server is free. In the HealthSave app, sending the last 7 days by hand is free; automatic sending needs Pro |
 | **3. The HealthSave app writes sensors directly**, no server | A small set of sensors named `sensor.healthsave_…` | Needs Pro |
 
@@ -16,7 +18,18 @@ HealthSave Pro is one payment, [$24.99 in the US](https://healthsave.app/pricing
 
 In the Home Assistant app on your iPhone, open **Settings → Companion app → Sensors → Apple Health Sensors** and switch on what you want. All of them are off until you do. The [Home Assistant documentation](https://companion.home-assistant.io/docs/core/sensors/) lists every sensor.
 
-It sends the latest values, not the years that are already on your phone.
+It sends the latest values, not the years that are already on your phone. Home Assistant writes its own history from the day you switch a sensor on.
+
+**A value can be old without looking old.** If your watch stayed on the charger, the sleep sensor still shows the night before. Put this condition in front of an automation that uses last night's sleep:
+
+```yaml
+condition: template
+value_template: >
+  {{ now() - states.sensor.iphone_sleep_duration.last_changed
+     < timedelta(hours=18) }}
+```
+
+Write the name of your own sensor. We ran this condition on Home Assistant 2026.12.3 with a made-up value, not with a real iPhone. It has two weak points. After Home Assistant restarts, an old value looks new. And if you sleep exactly as long two nights in a row, the value does not change, so the automation skips that day.
 
 ## 2. Observatory over MQTT
 
@@ -56,12 +69,14 @@ The three automations:
 - softer, warmer light in the evening after a short night;
 - a warning when no new data has arrived for some hours.
 
+In v1.9.4, the sleep sensor can show too few hours when a night reached the server in two parts. Look at the value before you let an automation depend on it.
+
 ### If it does not work
 
 | What you see | What to do |
 |---|---|
 | Home Assistant cannot connect to the broker | Use the computer's network address, not `localhost`. Port 1883 must be open on it |
-| The device appears but the values are empty | Nothing has arrived from the phone yet. Open the Observatory dashboard: if Today is empty too, send again from the app |
+| The device appears but the values are empty | Nothing has arrived from the phone yet. Open the Observatory dashboard, `http://<address-of-that-computer>:4173`: if Today is empty too, send again from the app |
 | The dashboard says "entity not found" | Your sensors have other names, for example because you installed before v1.8.0. See [Older installs](../integrations/home-assistant.md#older-installs-change-to-the-current-names) |
 
 ## 3. Directly from the HealthSave app
@@ -71,3 +86,5 @@ If you want no server at all, the app can write its own sensors to Home Assistan
 Use the sensors for comfort and for looking at your own numbers. Do not use them for anything that must not fail, or for medical decisions.
 
 More: [Home Assistant and MQTT, every setting](../integrations/home-assistant.md) · [Apple Health in Grafana](apple-health-grafana.md) · [Apple Health by API or webhook](apple-health-api-webhook.md) · [Apple Health without a cloud](apple-health-without-a-cloud.md)
+
+<sub>Read on 24 December 2026: the sensor list of the Home Assistant app 2026.12, in its source code. Run that day with v1.9.3 and made-up data: the install and the MQTT bridge.</sub>
