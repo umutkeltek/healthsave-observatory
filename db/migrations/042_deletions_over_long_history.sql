@@ -12,6 +12,7 @@
 -- Now half a year is read at a time, in a block that is rolled back, which gives
 -- its locks back. Then only the weeks that hold a deleted sample are changed,
 -- each by its own name. What is removed or put back is the same as before.
+-- A week the owner has compressed can only be changed through the whole table.
 --
 -- Additive only: no table, index or row changes, so this needs no lock on the
 -- history either. An older version keeps working on this schema.
@@ -75,6 +76,7 @@ AS $$
 DECLARE
     part RECORD;
     changed_part TEXT;
+    compressed_here BOOLEAN;
     times_here TIMESTAMPTZ[];
     readings_here quantity_reading[];
     slots_here quantity_slot[];
@@ -228,12 +230,20 @@ SELECT ARRAY(SELECT ROW(time, device_id, numeric_value, canonical_unit, NULL, uu
              FROM removable)
 INTO put_back_slots, removed_slots;
 
+SELECT EXISTS (
+    SELECT 1 FROM timescaledb_information.chunks AS chunk
+    WHERE chunk.hypertable_schema = 'public' AND chunk.hypertable_name = 'quantity_samples'
+      AND chunk.is_compressed
+      AND format('%I.%I', chunk.chunk_schema, chunk.chunk_name)
+          IN (SELECT slot.part FROM unnest(all_slots) AS slot)
+) INTO compressed_here;
+
 FOR changed_part IN
-    SELECT slot.part
+    SELECT CASE WHEN compressed_here THEN 'quantity_samples' ELSE slot.part END
     FROM unnest(all_slots) AS slot
     JOIN unnest(put_back_slots || removed_slots) AS changed
       ON changed.time = slot.time AND changed.device_id = slot.device_id
-    GROUP BY slot.part
+    GROUP BY 1
     ORDER BY min(slot.time)
 LOOP
     EXECUTE format($sql$

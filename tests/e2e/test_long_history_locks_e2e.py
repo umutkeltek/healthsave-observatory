@@ -210,3 +210,53 @@ def test_the_readiness_page_reads_all_of_history_and_keeps_no_week_locked():
         assert await _weeks_locked(session) == {}
 
     asyncio.run(_in_a_long_history(check))
+
+
+async def _compress_week(session, owner, table, at):
+    await session.execute(
+        text(
+            f"""
+            ALTER TABLE {table} SET (timescaledb.compress,
+                timescaledb.compress_segmentby = 'owner_id', timescaledb.compress_orderby = 'time')
+            """
+        )
+    )
+    name = await session.execute(
+        text(
+            f"SELECT tableoid::regclass::text FROM {table} WHERE owner_id = :owner AND time = :at"
+        ),
+        {"owner": owner, "at": datetime.fromisoformat(at)},
+    )
+    await session.execute(
+        text("SELECT compress_chunk(CAST(:name AS regclass))"), {"name": name.scalar()}
+    )
+
+
+@pytest.mark.parametrize("metric", TABLES)
+def test_a_deletion_reaches_a_week_the_owner_compressed(metric):
+    async def check(session, owner, device, history):
+        gone = history[metric][20]
+        await _compress_week(session, owner, TABLES[metric], gone["date"])
+        changed = await measurements.mark_v1_dedicated_superseded(
+            session, owner_id=owner, uuids=[gone["uuid"]]
+        )
+        assert {table: n for table, n in changed.items() if n} == {TABLES[metric]: 1}
+        assert await _active(session, owner, TABLES[metric]) == WEEKS - 1
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_a_deleted_amount_leaves_a_week_the_owner_compressed():
+    async def check(session, owner, device, history):
+        gone = history[AUDIO][20]
+        await _compress_week(session, owner, "quantity_samples", gone["date"])
+        await measurements.delete_quantity_projections(
+            session, owner_id=owner, metric=AUDIO, uuids=[gone["uuid"]]
+        )
+        left = await session.execute(
+            text("SELECT source_uuid FROM quantity_samples WHERE owner_id = :owner"),
+            {"owner": owner},
+        )
+        assert set(left.scalars()) == {sample["uuid"] for sample in history[AUDIO]} - {gone["uuid"]}
+
+    asyncio.run(_in_a_long_history(check))

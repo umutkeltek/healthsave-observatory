@@ -67,6 +67,17 @@ _PART_RANGES = text(
 )
 
 
+_COMPRESSED_PART = text(
+    """
+    SELECT EXISTS (
+        SELECT 1 FROM timescaledb_information.chunks
+         WHERE hypertable_schema = 'public' AND hypertable_name = :table_name AND is_compressed
+           AND format('%I.%I', chunk_schema, chunk_name) = ANY(:parts)
+    )
+    """
+)
+
+
 async def whole_history(session: AsyncSession, table: str) -> list[Span]:
     """The time a table covers, half a year at a time."""
     parts = (await session.execute(_PART_RANGES, {"table_name": table})).all()
@@ -130,6 +141,9 @@ async def parts_holding(
 
     ``condition`` is SQL about the row, called ``existing``. A part is the table
     to name in the UPDATE that follows; it has the columns and indexes of ``table``.
+
+    A part the owner has compressed is the exception: a change by its own name finds
+    no row and reports no error. The answer is then the whole table.
     """
     search = text(
         f"""
@@ -145,4 +159,8 @@ async def parts_holding(
         async for rows in rows_by_span(session, search, params, spans):
             for name, first in rows:
                 found[name] = min(first, found.get(name, first))
+    if found:
+        named = {"table_name": table, "parts": list(found)}
+        if (await session.execute(_COMPRESSED_PART, named)).scalar():
+            return [table]
     return sorted(found, key=lambda name: found[name])
