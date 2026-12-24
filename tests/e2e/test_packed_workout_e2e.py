@@ -289,6 +289,64 @@ def test_ordinary_readings_with_ids_over_months_stored_without_ids(person):
     assert _shown(owner) == {"heart_rate": EVERY, "canonical_observations": TWICE}
 
 
+@pytest.mark.parametrize("deletions", ["kept back", "an earlier page", "a later page"])
+def test_the_averaged_line_with_the_deletions_of_its_own_page_kept_back(person, deletions):
+    """An app that sends the averaged line, but no deletion that comes in the same page.
+
+    In the charts' table the line takes the place of the first reading, which starts at the
+    same instant. canonical_observations keeps it beside them.
+    """
+    owner, key = person
+    singles, packed = _single(), uuid4()
+    _push(key, singles)
+    if deletions == "an earlier page":
+        _push(key, deletions=_ids(singles))
+    _push(key, [_line(packed)])
+    if deletions == "a later page":
+        _push(key, deletions=_ids(singles))
+    if deletions == "kept back":
+        assert _held(owner) == {
+            "heart_rate": (240, TOTAL - BEATS[0] + AVERAGE, 191, 1),
+            "canonical_observations": (241, TOTAL + AVERAGE, 191, 0),
+        }
+        _push(key, _opened(packed), deletions=_ids(singles))
+        assert _held(owner) == _both(*EVERY, 240)
+    else:
+        assert _held(owner) == _both(*ONE_LINE, 240)
+
+
+def _energy(owner):
+    row = asyncio.run(
+        _query(
+            "SELECT count(*) AS parts, round(sum(numeric_value)) AS total "
+            "FROM canonical_observations WHERE owner_id = $1 AND status = 'active'",
+            owner,
+        )
+    )[0]
+    print("HSPACKED energy", row)
+    return row["parts"], int(row["total"])
+
+
+def test_parts_of_a_sum_count_twice_when_only_their_deletions_are_kept_back(person):
+    owner, key = person
+    packed = uuid4()
+
+    def parts(name):
+        return [
+            _sample(name(), 10, START + STEP * index, START + STEP * (index + 1)) | {"unit": "kcal"}
+            for index in range(20)
+        ]
+
+    singles = parts(uuid4)
+    whole = _sample(packed, 200, START, START + STEP * 20) | {"unit": "kcal"}
+    _push(key, singles, metric="active_energy_burned")
+    assert _energy(owner) == (20, 200)
+    _push(key, [whole], metric="active_energy_burned")
+    assert _energy(owner) == (21, 400)
+    _push(key, parts(lambda: packed), deletions=_ids(singles), metric="active_energy_burned")
+    assert _energy(owner) == (20, 200)
+
+
 def test_the_backfill_command_does_not_bring_the_single_readings_back(person, monkeypatch):
     from scripts.backfill_metric import run
 
