@@ -22,7 +22,7 @@ from normalization.apple import ANDROID_PLATFORM
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from storage.timescale.history import in_background, step_aside
+from storage.timescale.history import LONGEST_STEP_ASIDE_SECONDS, in_background, step_aside
 from storage.timescale.measurements import lock_quantity_projection_writer
 from storage.timescale.phone_names import (
     ALWAYS,
@@ -158,8 +158,10 @@ async def note_uploads(session_factory: Callable[[], Any], owner_id: UUID) -> No
         last = (await session.execute(text("SELECT max(id) FROM raw_ingestion_log"))).scalar() or 0
         place = await _place(session, owner_id)
         await session.commit()
+    # Phones that send all day must not hold this back for longer than that in all.
+    patience = LONGEST_STEP_ASIDE_SECONDS
     while place < last:
-        await step_aside()
+        patience = await step_aside(patience)
         async with session_factory() as session:
             window = {"after": place, "many": _AT_ONCE}
             end = (await session.execute(NEXT_UPLOADS, window)).scalar() or last

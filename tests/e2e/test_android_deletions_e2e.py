@@ -326,6 +326,28 @@ async def test_a_reading_goes_when_no_record_holds_it_any_more(
     assert [row[1] for row in await person.active("body.weight")] == [61.0]
 
 
+async def test_a_reading_stays_with_the_record_that_was_only_cleaned_up(
+    person: _Person,  # noqa: F811
+) -> None:
+    """Health Connect dropped the one record for its age, and the person deleted the other."""
+    for minute, together in enumerate((False, True)):
+        at = NOON + timedelta(minutes=minute)
+        old, new = f"old{minute}", f"new{minute}"
+        await person.android("body_mass", [_reading(at, 70, old)])
+        await person.android("body_mass", [_reading(at, 70, new)])
+        line = {"only_from": _z(at + timedelta(days=1))}
+        if together:
+            both = [{"id": old, **line}, {"id": new, "only_from": _z(SEEN)}]
+            block = {"metrics": ["body_mass"], "records": both}
+            assert await _delete(person, "body_mass", phone_deletions=block) == _answer(1, 1)
+        else:
+            assert await _delete(
+                person, "body_mass", old, only_from=at + timedelta(days=1)
+            ) == _answer(0, 1)
+            assert await _delete(person, "body_mass", new) == _answer(1)
+        assert len(await person.active("body.weight")) == minute + 1
+
+
 async def test_the_same_steps_of_two_apps_keep_the_days_total(
     person: _Person,  # noqa: F811
 ) -> None:

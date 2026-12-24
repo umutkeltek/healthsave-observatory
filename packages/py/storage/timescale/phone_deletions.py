@@ -46,6 +46,7 @@ from storage.timescale.phone_records import (
     MOVES_AT_MOST,
     Copies,
     Replaced,
+    SentRecord,
     android_upload_begins,
     record_and_part,
     sent_records,
@@ -186,9 +187,14 @@ _SAMPLES = """
            WITH ORDINALITY AS sent(sample, place)
      WHERE raw.id = ANY(CAST(:raw_ids AS bigint[])) AND jsonb_typeof(sample) = 'object'
 """
+_START = "COALESCE(sample->>'date', sample->>'startDate', sample->>'start', sample->>'start_date')"
+_START_TIME = (
+    f"CASE WHEN pg_input_is_valid({_START}, 'timestamptz') THEN ({_START})::timestamptz END"
+)
 _PARTS_SENT = text(
     f"""
     SELECT raw.id, array_agg(sample->>'provider_object_id' ORDER BY place),
+           array_agg({_START_TIME} ORDER BY place),
            min(raw.raw_payload->'samples'->-1->>'provider_object_id'),
            min(COALESCE(raw.raw_payload->>'batch_index', '0')),
            min(COALESCE(raw.raw_payload->>'total_batches', '1'))
@@ -197,13 +203,11 @@ _PARTS_SENT = text(
      GROUP BY raw.id
     """
 )
-_STARTS = "COALESCE(sample->>'date', sample->>'startDate', sample->>'start', sample->>'start_date')"
 _SAME_MOMENT = text(
     f"""
     SELECT raw.id, raw.ingested_at, sample::text
     {_SAMPLES}
-       AND CASE WHEN pg_input_is_valid({_STARTS}, 'timestamptz')
-                THEN ({_STARTS})::timestamptz = ANY(CAST(:starts AS timestamptz[])) END
+       AND {_START_TIME} = ANY(CAST(:starts AS timestamptz[]))
      ORDER BY raw.id, place
     """
 )
@@ -235,24 +239,35 @@ async def _values(
     return found
 
 
+@dataclass(frozen=True, slots=True)
+class _Held:
+    """What one upload holds of one record."""
+
+    sent: SentRecord
+    # None: a time that cannot be read.
+    first: datetime | None
+
+
 async def _parts_sent(
     session: AsyncSession, uploads: Iterable[_Upload], records: Iterable[str]
-) -> dict[tuple[int, str], Any]:
+) -> dict[tuple[int, str], _Held]:
     """What each of these uploads holds of these records."""
     rows = await session.execute(
         _PARTS_SENT,
         {"raw_ids": sorted(one.raw_id for one in uploads), "records": sorted(set(records))},
     )
-    held: dict[tuple[int, str], Any] = {}
-    for raw_id, parts, last_part, batch, batches in rows.all():
+    held: dict[tuple[int, str], _Held] = {}
+    for raw_id, parts, starts, last_part, batch, batches in rows.all():
         cut, _ = record_and_part(last_part or "")
         more_to_come = int(batch) + 1 < int(batches)
-        of_record: dict[str, list[str]] = defaultdict(list)
-        for part in parts:
-            of_record[record_and_part(part)[0]].append(part)
-        for record, ids in of_record.items():
+        of_record: dict[str, list[tuple[str, datetime | None]]] = defaultdict(list)
+        for part, start in zip(parts, starts, strict=True):
+            of_record[record_and_part(part)[0]].append((part, start))
+        for record, found in of_record.items():
             last_batch = not (more_to_come and record == cut)
-            held[raw_id, record] = sent_records(ids, last_batch=last_batch)[record]
+            sent = sent_records([part for part, _ in found], last_batch=last_batch)[record]
+            times = [start for _, start in found if start is not None]
+            held[raw_id, record] = _Held(sent, min(times) if len(times) == len(found) else None)
     return held
 
 
@@ -290,10 +305,8 @@ async def _twins(
         )
         for obs in read.observations:
             record, part = record_and_part(obs.provenance.phone_record_id or "")
-            upload = from_android[raw_id]
-            deleted_now = upload.install_id == deletions.install_id and record in deletions.records
-            if record and not deleted_now and (obs.dedup_key, obs.interval_start) in places:
-                candidates.append((upload, record, part, obs))
+            if record and (obs.dedup_key, obs.interval_start) in places:
+                candidates.append((from_android[raw_id], record, part, obs))
     if not candidates:
         return {}
     records = {record for _, record, _, _ in candidates}
@@ -305,23 +318,39 @@ async def _twins(
     install_of = {one.raw_id: one.install_id for one in around}
     gone = await session.execute(
         text(
-            "SELECT install_id, record_id, raw_id FROM phone_deleted_records "
+            "SELECT install_id, record_id, raw_id, only_from FROM phone_deleted_records "
             "WHERE owner_id = CAST(:owner_id AS uuid) AND metric = :metric "
             "AND record_id = ANY(CAST(:records AS text[]))"
         ),
         {"owner_id": str(owner_id), "metric": metric, "records": sorted(records)},
     )
-    deleted = {(install, record): raw_id for install, record, raw_id in gone.all()}
+    deleted = {(install, record): (at, line) for install, record, at, line in gone.all()}
+
+    def is_gone(upload: _Upload, record: str) -> bool:
+        """Said to be deleted since, and not only cleaned up for its age."""
+        if upload.install_id == deletions.install_id and record in deletions.records:
+            line = deletions.records[record]
+        else:
+            at, line = deleted.get((upload.install_id, record), (0, None))
+            if at < upload.raw_id or line is None:
+                return False
+        starts = [
+            one.first
+            for (raw_id, other), one in held.items()
+            if other == record and install_of[raw_id] == upload.install_id
+        ]
+        return all(start is not None and start >= line for start in starts)
+
     twins: dict[Place, Observation] = {}
     for upload, record, part, obs in candidates:
         corrected = any(
             raw_id > upload.raw_id
             and other == record
             and install_of[raw_id] == upload.install_id
-            and sent.replaces(part)
-            for (raw_id, other), sent in held.items()
+            and one.sent.replaces(part)
+            for (raw_id, other), one in held.items()
         )
-        if not corrected and deleted.get((upload.install_id, record), 0) < upload.raw_id:
+        if not corrected and not is_gone(upload, record):
             twins[obs.dedup_key or "", obs.interval_start] = obs
     return twins
 
