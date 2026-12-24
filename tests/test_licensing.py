@@ -306,6 +306,31 @@ def test_module_cli_refuses_expired_and_missing(key, tmp_path, capsys):
     assert "No licence file" in capsys.readouterr().err
 
 
+def test_a_buyer_who_already_paid_reads_how_to_get_the_new_file(key, tmp_path, capsys):
+    # Observatory never asks the shop, so it cannot know that a plan renewed. Saying only
+    # "renew it" to somebody whose card was charged yesterday sends them the wrong way.
+    file = tmp_path / "healthsave.license"
+    for days_ago, command in (
+        (2, ["show"]),
+        (2, ["check", "care.backup.offsite"]),
+        (30, ["show"]),
+        (30, ["check", "care.backup.offsite"]),
+    ):
+        file.write_text(mint(key, **expired(days_ago=days_ago)))
+        licensing_main([*command, "--file", str(file)])
+        said = capsys.readouterr()
+        assert "healthsave license fetch CODE" in said.err, (days_ago, command)
+        assert "Already paid" in said.err, (days_ago, command)
+
+
+def test_a_running_licence_says_nothing_about_renewing(key, tmp_path, capsys):
+    file = tmp_path / "healthsave.license"
+    file.write_text(mint(key))
+    assert licensing_main(["show", "--file", str(file)]) == 0
+    assert licensing_main(["check", "care.backup.offsite", "--file", str(file)]) == 0
+    assert capsys.readouterr().err == ""
+
+
 # --- no phone-home ----------------------------------------------------------
 
 NETWORK_MODULES = {

@@ -202,6 +202,16 @@ def test_fetch_downloads_verifies_and_installs(tmp_path):
     assert (checkout / "healthsave.license").stat().st_mode & 0o777 == 0o600
 
 
+def test_activation_says_to_fetch_again_after_each_renewal(tmp_path):
+    checkout, bin_dir, log, key, shim = _with_test_key(tmp_path)
+    _fake_curl(bin_dir, log, mint(key))
+    proc = _cli(checkout, bin_dir, shim, "license", "activate", CODE)
+    assert proc.returncode == 0, proc.stderr
+    assert "After each renewal of your plan" in proc.stdout
+    assert "license fetch CODE" in proc.stdout
+    assert CODE not in proc.stdout, "the code is the only key to the licence file"
+
+
 def test_activate_with_a_code_fetches_from_the_given_url(tmp_path):
     checkout, bin_dir, log, key, shim = _with_test_key(tmp_path)
     _fake_curl(bin_dir, log, mint(key))

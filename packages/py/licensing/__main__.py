@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from .verify import (
+    ALREADY_PAID,
     KNOWN_FEATURES,
     License,
     LicenseError,
@@ -62,10 +63,12 @@ def _show(file: str | None) -> int:
     print(f"Features:  {features}")
     print(f"Customer:  {license.sub}")
     print(f"Issued:    {_day(license.issued_at)}")
+    if license.state() is LicenseState.GRACE:
+        print(ALREADY_PAID, file=sys.stderr)
     if license.state() is LicenseState.EXPIRED:
         print(
             "This licence has expired. Renew it to use Care features again; "
-            "free features keep working.",
+            f"free features keep working. {ALREADY_PAID}",
             file=sys.stderr,
         )
         return 1
@@ -77,7 +80,8 @@ def _check(feature: str, file: str | None) -> int:
     if license.state() is LicenseState.GRACE:
         print(
             f"Note: the {license.tier} licence expired on {_day(license.expires_at)}; "
-            f"its features keep working until {_day(license.grace_ends_at)}. Renew to keep them.",
+            f"its features keep working until {_day(license.grace_ends_at)}. Renew to keep them. "
+            f"{ALREADY_PAID}",
             file=sys.stderr,
         )
     return 0

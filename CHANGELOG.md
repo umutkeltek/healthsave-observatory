@@ -44,6 +44,10 @@ Plugins carry their own versions.
 - When the first uploads of a new device arrived together, the server could refuse all but
   one of them with an error 500. The app sent them again, so nothing was lost. Now they are
   almost always stored at once.
+- **Observatory Care: after each renewal, fetch the licence again** with `healthsave license
+  fetch CODE`, every month or every year. The server never asks whether you paid, so without
+  the new file Care features and scheduled backups stop 14 days after the expiry date. The
+  messages about an ended licence, the activation and the Care guide now say so.
 
 ### Known limits
 

@@ -65,6 +65,13 @@ class LicenseInvalid(LicenseError):
     """The file is malformed, or its signature does not match its contents."""
 
 
+# Nothing here ever asks the shop, so a plan that renewed yesterday still looks expired.
+ALREADY_PAID = (
+    "Already paid for the new period? Run 'healthsave license fetch CODE' "
+    "with the code from your purchase."
+)
+
+
 class LicenseExpired(LicenseError):
     """The licence expired and its grace period is over."""
 
@@ -216,7 +223,7 @@ def check_feature(license: License, feature: str, *, now: datetime | None = None
         raise LicenseExpired(
             f"The Observatory {license.tier} licence expired on {_day(license.expires_at)} "
             f"and its 14-day grace period ended on {_day(license.grace_ends_at)}. "
-            "Renew it to use this feature again; free features keep working.",
+            f"Renew it to use this feature again; free features keep working. {ALREADY_PAID}",
             license,
         )
     if not license.includes(feature):
