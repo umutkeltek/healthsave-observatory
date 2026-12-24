@@ -15,12 +15,18 @@ Plugins carry their own versions.
   catalogue offers 1.9.4. The update makes the database container again, from the
   same image and on the same data. It adds no tables and changes nothing that is
   stored.
-- **Did your phone say "Sync failed" and does your server hold about five years of
-  data or more?** Update, open HealthSave and sync, then tap **Backfill** once. What the
-  server refused before was not stored, and Backfill sends it again.
-- A reading that you deleted in Apple Health while the uploads failed can still
-  be on your server. HealthSave sends a refused deletion only once more, and
-  Backfill does not send deletions.
+- **Does your server hold about five years of data or more? Then readings can be
+  missing on it.** Since 1.1.0 it could refuse uploads, and HealthSave gave a
+  refused upload up. Signs on the iPhone: Server Sync shows "Run Backfill Past Data
+  to recover" beside a data type, or the widget says "Sync failed". You can have
+  missing readings without having seen either.
+- **To get them back,** update, then open HealthSave on the iPhone, tap **Sync Latest
+  Changes** and then **Backfill Past Data** (needs HealthSave Pro if you installed
+  HealthSave with 1.9.7 or later). It sends the missing readings again, and the
+  server keeps one copy of each.
+- Backfill does not send deletions. A reading that you deleted in Apple Health while
+  uploads failed can still be on your server, and for a reading you edited the old
+  value can stay beside the new one.
 - **Did you edit `docker-compose.yml` to raise `max_locks_per_transaction`?**
   `healthsave update` stops at an edited file. Undo the edit first; the new
   release brings the setting itself:
@@ -64,7 +70,8 @@ Plugins carry their own versions.
   of 12 failed to 0 of 12.
 - When the server itself is out of room (locks, memory, disk or connections), it
   now tells the phone to try again later. Before, it called the upload invalid,
-  and the phone gave up.
+  and the phone gave up. If the server stays out of room for days, the phone stops
+  trying; then run Backfill Past Data.
 - The bundled database has room for more locks. This takes about 20 MB of memory
   on a small machine.
 - `healthsave backup` counts the rows of a long history too. Before, the backup
