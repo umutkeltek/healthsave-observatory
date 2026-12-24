@@ -439,8 +439,10 @@ when you run it: one HTTPS request to BASE/license/CODE (default
 https://billing.healthsave.app) that sends nothing but the code. Checking the
 licence afterwards happens on this machine.
 
-Renewing means fetching or activating the new file. After a licence expires,
-Care features keep working for 14 more days. Everything free works without one.
+After each renewal of your plan (every month or every year), fetch the licence
+again with the same code: Observatory cannot see that you paid. After a licence
+expires, Care features and scheduled backups keep working for 14 more days.
+Everything free works without one.
 EOF
 }
 
@@ -3140,6 +3142,8 @@ install_license_file() {
     mv -f "$tmp" "$dest"
     log_ok "Licence activated: ${dest}"
     log_info "It is checked on this machine only; nothing is sent anywhere."
+    log_info "After each renewal of your plan (every month or every year), run: ${CLI} license fetch CODE"
+    log_info "Without the new file, Care features and scheduled backups stop 14 days after the expiry date."
 }
 
 is_license_code() {
