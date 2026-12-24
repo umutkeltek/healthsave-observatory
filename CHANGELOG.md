@@ -19,6 +19,12 @@ Plugins carry their own versions.
 - While the server still repairs older uploads (see 1.9.7), or still reads a phone's many
   uploads for the first time, it answers "not yet", and the app asks again later.
 
+### Fixed
+
+- When the first uploads of a new device arrived together, the server could refuse all but
+  one of them with an error 500. The app sent them again, so nothing was lost. Now they are
+  all stored at once.
+
 ### Known limits
 
 - These stay on the server: a record that was sent before the app was installed again, a
