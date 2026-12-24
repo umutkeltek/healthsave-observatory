@@ -178,7 +178,13 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         for seed, _, repaired, _, _ in pairs:
             for line in _differences(await repaired.everything(), before[seed]):
                 wrong.append(f"phone {seed}, put back: {line}")
-        assert (await _settle_older_uploads()).skipped == 0
+        for _ in range(3):
+            cut_off = asyncio.create_task(_settle_older_uploads())
+            await asyncio.sleep(0.4)
+            cut_off.cancel()
+            await asyncio.gather(cut_off, return_exceptions=True)
+        two_servers = await asyncio.gather(_settle_older_uploads(), _settle_older_uploads())
+        assert [settled.skipped for settled in two_servers] == [0, 0]
         wrong += await compare("repaired again")
 
         for _, _, repaired, _, _ in pairs:
