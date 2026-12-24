@@ -68,11 +68,14 @@ class Screens:
         "quantity_samples",
         "recovery",
         "canonical_observations",
+        "sources",
+        "api_keys",
     )
     OWNER = "00000000-0000-0000-0000-000000000001"
 
     def __init__(self, session) -> None:
         self.session = session
+        self.person = self.OWNER
         self._devices: dict[str, int] = {}
 
     async def _run(self, sql: str, **values):
@@ -85,15 +88,15 @@ class Screens:
             await self._run(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING DEFAULTS)")
 
     async def save_zone(self, zone: str, boundary: int = 240) -> None:
-        await self._run("DELETE FROM observatory_settings")
-        await self.add(
-            "observatory_settings",
-            owner_id=self.OWNER,
-            time_zone=zone,
-            day_boundary_minutes=boundary,
+        await self._run(
+            "DELETE FROM observatory_settings WHERE owner_id = :person", person=self.person
         )
+        await self.add("observatory_settings", time_zone=zone, day_boundary_minutes=boundary)
 
     async def add(self, table: str, **values) -> None:
+        """One row, of the person that ``self.person`` names now."""
+        if table != "devices":
+            values.setdefault("owner_id", self.person)
         names = ", ".join(values)
         await self._run(
             f"INSERT INTO {table} ({names}) VALUES ({', '.join(':' + name for name in values)})",
@@ -125,7 +128,10 @@ class Screens:
     async def panel(
         self, dashboard: str, title: str, *, start=None, end=None, target: int = 0
     ) -> list[dict]:
-        """What one panel shows. ``dashboard`` is a file name under ``deploy/grafana``."""
+        """What one panel shows for ``self.person``.
+
+        ``dashboard`` is a file name under ``deploy/grafana``.
+        """
         import json
         import re
         from datetime import UTC, datetime, timedelta
@@ -155,6 +161,7 @@ class Screens:
         )
         sql = sql.replace("$__timeFrom()", first).replace("$__timeTo()", last)
         sql = re.sub(r"IN \(\$(?:device|source)\)", "IS NOT NULL", sql)
+        sql = sql.replace("$person", str(self.person))
         connection = await self.session.connection()
         shown = await connection.exec_driver_sql(sql)
         return [dict(row) for row in shown.mappings()]

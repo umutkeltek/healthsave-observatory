@@ -62,7 +62,7 @@ Commands:
   layers                    Explain API, DB, worker, web, Grafana, AI layers
   doctor                    Check platform, config, services, and URLs
   pair [--new-key]          Show the server URL, API key and pairing QR for the app
-  participants add|list|revoke  One key per participant (coach or clinic, one Observatory)
+  participants add|list|zone|revoke  One key per participant (coach or clinic, one Observatory)
   lan on|off|status         Open the dashboard to your home network, or close it
   mcp [key|--check]         Let your own AI client (Claude Code, Claude Desktop) read your record
   update [--to TAG] [--yes] Move to the newest release (takes a backup first)
@@ -250,6 +250,7 @@ needs nothing new: the participant scans the QR exactly as with 'pair'.
 Usage:
   healthsave participants add NAME [--url URL] [--read]
   healthsave participants list
+  healthsave participants zone NAME ZONE
   healthsave participants revoke NAME
 
 Options:
@@ -260,6 +261,9 @@ Options:
 The key is printed once and only its SHA-256 is stored. Treat the output like
 a password. 'revoke' stops new data from that key; the person's history stays.
 Adding a revoked NAME again gives a new key for the same person.
+
+'zone' sets the time zone in which that person's days begin, for example
+Europe/Berlin. Without it the person has the time zone you saved for yourself.
 EOF
 }
 
@@ -1733,6 +1737,20 @@ cmd_participants() {
                 exit "$rc"
             fi
             log_ok "Revoked ${output#revoked=} key(s) for $1. That phone stops syncing; the data already sent stays."
+            ;;
+        zone)
+            if [ "$#" -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+                log_error "participants zone needs a NAME and a ZONE, for example: ${CLI} participants zone \"Alice Smith\" Europe/Berlin"
+                exit 2
+            fi
+            require_api_running
+            local saved=""
+            local zone_rc=0
+            saved="$(participants_exec zone "$1" "$2")" || zone_rc=$?
+            if [ "$zone_rc" -ne 0 ]; then
+                exit "$zone_rc"
+            fi
+            log_ok "The days of $1 now follow the time zone ${saved#zone=}. Reload an open dashboard to see it."
             ;;
         ""|-h|--help|help)
             print_participants_usage

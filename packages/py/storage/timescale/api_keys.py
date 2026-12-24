@@ -153,6 +153,12 @@ async def _owner_for_label(session, label: str) -> UUID | None:
     return UUID(str(row[0])) if row is not None else None
 
 
+async def find_participant(session, label: str) -> UUID | None:
+    """The owner behind a participant's name, also when the key is revoked."""
+
+    return await _owner_for_label(session, normalize_label(label))
+
+
 async def create_api_key(
     session,
     *,

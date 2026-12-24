@@ -37,12 +37,29 @@ people. Pick one and every page re-reads for that person:
 | Today, Sleep and Activity charts, Data, Explore, Compare, Library | Findings, Relationships and the weekly Body Brief |
 | Sources, devices and streams | Experiments |
 | Data readiness and "synced" status | Moments (life events) and Timeline |
-| Export | Receipts, analytical time settings |
+| Export | Receipts, the time setting in Settings |
 
 The pages in the right-hand column show nothing while a participant is selected, and they refuse
 changes, so a participant's charts never sit next to your own findings. The choice resets when the
 browser closes. Privacy and Intelligence settings belong to the machine, not to a person, and look
 the same for everyone.
+
+## Another time zone
+
+A person's days begin in the time zone that you saved for yourself in Settings. For somebody who
+lives in another one, set it by name:
+
+```bash
+healthsave participants zone "Alice Smith" America/New_York
+```
+
+From then on the web pages and the Grafana dashboards cut that person's days in that zone. Nothing
+stored changes, so you can set it again at any time.
+
+## In Grafana
+
+Each bundled dashboard has a **Person** list at the top. It begins with the primary person (you).
+Pick somebody else and every panel shows that person only, in that person's time zone.
 
 ## List, revoke, re-pair
 
@@ -51,7 +68,8 @@ healthsave participants list
 healthsave participants revoke "Alice Smith"
 ```
 
-`list` shows each person, whether their key is live, and when their data last arrived. `revoke`
+`list` shows each person, whether their key is live, when their data last arrived, and their time
+zone ("yours" when they have none of their own). `revoke`
 stops that key at once (the phone gets `401` and stops syncing). Their data stays and stays visible
 to you. If a phone is lost, revoke the name and add it again: the new key writes into the same
 person's history.
@@ -84,14 +102,12 @@ Anything else answers `403`. A revoked key answers `401`. The admin lists people
 
 - Participants do not sign in to the dashboard. You see their data; they see their own phone.
 - Findings, Body Briefs and experiments are computed for the primary person only.
-- A participant view groups days by the default calendar (UTC midnight); the analytical-time
-  setting in Settings is the primary person's.
+- The time setting in Settings is the primary person's. A participant's zone is set with
+  `healthsave participants zone`.
 - The Home Assistant / MQTT bridge publishes one person: the primary person (the owner your `.env`
   admin key maps to), or the one named in `HEALTHSAVE_BRIDGE_OWNER`. It never publishes a
   participant's rows to your Home Assistant ([Home Assistant and MQTT](../integrations/home-assistant.md)).
-- The bundled Grafana dashboards read every row on the machine, across people. On an Observatory
-  that holds participants, filter the panels by `owner_id` yourself
-  ([Multi-user / household](multi-user.md)).
+- Whoever may open Grafana can pick any person in the list. It is a choice of view, not a lock.
 
 ## See also
 

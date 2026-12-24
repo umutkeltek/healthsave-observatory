@@ -39,6 +39,7 @@ async def test_walking_asymmetry_is_percent_for_fractions_and_for_percent_rows()
                 {"device": device, "value": value, "unit": unit},
             )
         query = query.replace("$__timeFilter(time)", "time >= '2026-07-01'")
+        query = query.replace("$person", "00000000-0000-0000-0000-000000000001")
         shown = await connection.execute(text(query.replace("$device", str(device))))
         assert [float(row.asymmetry_pct) for row in shown] == [12.0, 12.0, 0.5]
         await outer.rollback()

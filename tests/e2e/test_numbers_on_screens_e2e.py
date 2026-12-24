@@ -420,6 +420,7 @@ async def test_a_source_with_deleted_readings_only_is_not_offered(screens) -> No
     variables = json.loads((GRAFANA / "dashboards/heart.json").read_text())["templating"]["list"]
     [query] = [variable["query"] for variable in variables if variable["name"] == "source"]
     query = query.replace("$__timeFilter(time)", f"time > '{at - DAY:%Y-%m-%dT%H:%M:%SZ}'")
+    query = query.replace("$person", screens.person)
     rows = await (await screens.session.connection()).exec_driver_sql(query)
     assert [row[0] for row in rows] == ["Watch"]
 
@@ -650,3 +651,189 @@ async def test_sleep_by_device_counts_nights_and_not_pieces(
     rows = await screens.panel(f"dashboards/{dashboard}.json", title)
 
     assert [(row["metric"], round(row["value"])) for row in rows] == [("Watch", expected)]
+
+
+OTHER = "7d0c4f8e-2b6a-4a51-9a7e-0d6a3c2b1f00"
+BUNDLED = sorted((GRAFANA / "dashboards").glob("*.json"))
+METRICS = (
+    "recovery_score",
+    "respiratory_rate",
+    "resting_heart_rate",
+    "sleep_duration_hours",
+    "sleep_efficiency_percentage",
+    "sleep_respiratory_rate",
+    "strain",
+    "vo2_max",
+    "walking_asymmetry",
+    "walking_speed",
+    "walking_step_length",
+)
+
+
+async def _live(screens, zone: str, size: float) -> None:
+    """Something for every panel, on the same device and in the same apps for everybody."""
+    await screens.save_zone(zone)
+    watch = await screens.device()
+    for back in (0, 1, 2, 3):
+        await _day_total(screens, zone, back, "steps", round(8_000 * size), named=True)
+        await screens.add(
+            "daily_activity",
+            date=datetime.now(ZoneInfo(zone)).date() - back * DAY,
+            device_id=watch,
+            source_id="Watch",
+            distance_m=6_000 * size,
+            active_calories=round(500 * size),
+            total_calories=round(2_000 * size),
+            floors_climbed=round(10 * size),
+            active_minutes=round(40 * size),
+            stand_hours=round(12 * size),
+        )
+    now = datetime.now(UTC)
+    for at in (_evening(zone, 2, 23), _evening(zone, 1, 23), now - timedelta(minutes=5)):
+        for table, column, value in (
+            ("heart_rate", "bpm", 60),
+            ("hrv", "value_ms", 40),
+            ("blood_oxygen", "spo2_pct", 80),
+            ("body_temperature", "temp_celsius", 30),
+        ):
+            await screens.add(
+                table, time=at, device_id=watch, source_id="Watch", **{column: round(value * size)}
+            )
+        for name in METRICS:
+            await screens.add(
+                "quantity_samples",
+                time=at,
+                device_id=watch,
+                metric_name=name,
+                value=7 * size,
+                source_id="Watch",
+            )
+    for back in (3, 2, 1):
+        bed = _evening(zone, back, 22)
+        await screens.night(
+            bed,
+            6.0 * size,
+            awake_ms=round(1_200_000 * size * size),
+            deep_ms=3_600_000 * size,
+            rem_ms=3_000_000 * size,
+            light_ms=14_000_000 * size,
+            respiratory_rate=12.0 * size,
+        )
+        await screens.add(
+            "sleep_stages",
+            time=bed + HOUR * size,
+            device_id=watch,
+            stage="deep" if size > 1 else "core",
+        )
+    for at in (now - 2 * HOUR * size, _midnight(zone, 0).replace(day=1) + HOUR * size):
+        await screens.add(
+            "workouts",
+            start_time=at,
+            end_time=at + HOUR / 2,
+            device_id=watch,
+            sport_type="running",
+            duration_ms=round(1_800_000 * size),
+            avg_hr=120 * size,
+            max_hr=150 * size,
+            calories=300 * size,
+            distance_m=5_000 * size,
+            source_id="Watch",
+        )
+
+
+async def _every_panel(screens, person: str, end: datetime) -> dict:
+    screens.person = person
+    return {
+        (path.name, panel["title"], number): await screens.panel(
+            f"dashboards/{path.name}", panel["title"], target=number, end=end
+        )
+        for path in BUNDLED
+        for panel in json.loads(path.read_text())["panels"]
+        for number, _ in enumerate(panel.get("targets", []))
+    }
+
+
+async def test_every_panel_shows_one_person_in_the_time_of_that_person(screens) -> None:
+    end = datetime.now(UTC) + DAY
+    await _live(screens, "America/Los_Angeles", 1.0)
+    alone = await _every_panel(screens, screens.OWNER, end)
+    assert [key for key, rows in alone.items() if not rows] == []
+
+    screens.person = OTHER
+    await _live(screens, "Pacific/Auckland", 1.25)
+    together = await _every_panel(screens, screens.OWNER, end)
+    other = await _every_panel(screens, OTHER, end)
+
+    assert [key for key in alone if together[key] != alone[key]] == []
+    for table in screens.TABLES:
+        if table not in ("devices", "observatory_settings"):
+            await screens._run(f"DELETE FROM {table} WHERE owner_id = :one", one=screens.OWNER)
+    other_alone = await _every_panel(screens, OTHER, end)
+    assert [key for key in other if other[key] != other_alone[key]] == []
+    assert [key for key, rows in other.items() if not rows] == []
+
+
+@pytest.mark.parametrize(
+    ("own", "primary", "used"),
+    [
+        ("Pacific/Auckland", "America/Los_Angeles", "Pacific/Auckland"),
+        (None, "America/Los_Angeles", "America/Los_Angeles"),
+        (None, None, "UTC"),
+    ],
+)
+async def test_a_person_without_a_saved_zone_has_the_one_of_the_primary_person(
+    screens, own, primary, used
+) -> None:
+    if primary:
+        await screens.save_zone(primary)
+    screens.person = OTHER
+    if own:
+        await screens.save_zone(own)
+    await screens.night(_evening(used, 2, 23), 7.0)
+
+    for dashboard, title, column in SLEEP_BARS:
+        assert await _bars(screens, dashboard, title, column) == [(_midnight(used, 2), 7.0)], title
+
+
+async def test_the_list_of_people_has_everybody_once_and_the_primary_person_first(screens) -> None:
+    [query] = {
+        variable["query"]
+        for path in BUNDLED
+        for variable in json.loads(path.read_text())["templating"]["list"]
+        if variable["name"] == "person"
+    }
+
+    async def people() -> list:
+        rows = await (await screens.session.connection()).exec_driver_sql(query)
+        return [tuple(row) for row in rows]
+
+    assert await people() == [(screens.OWNER, "Primary person")]
+
+    zoe, unnamed = str(uuid4()), "0a1b2c3d-0000-4000-8000-000000000000"
+    now = datetime.now(UTC)
+    for owner, label, scope, age in (
+        (screens.OWNER, "My reader", "read", 1),
+        (str(uuid4()), "A second admin", "admin", 1),
+        (zoe, "Zoe before", "ingest", 9),
+        (zoe, "Zoe", "ingest", 1),
+        (zoe, "Zoe", "read", 2),
+        (OTHER, "alice", "ingest", 1),
+    ):
+        await screens.add(
+            "api_keys",
+            id=uuid4(),
+            owner_id=owner,
+            label=label,
+            scope=scope,
+            key_hash=uuid4().hex,
+            created_at=now - age * DAY,
+        )
+    for owner in (screens.OWNER, zoe, unnamed):
+        await screens.add("daily_activity", owner_id=owner, date=now.date(), device_id=1, steps=1)
+
+    assert await people() == [
+        (screens.OWNER, "Primary person"),
+        (OTHER, "alice"),
+        (zoe, "Zoe"),
+        (unnamed, "Person 0a1b2c3d"),
+    ]

@@ -93,7 +93,15 @@ daily activity dates are grouped in UTC.
 
 Grafana reads the canonical TimescaleDB schema directly. Any panel you can express in SQL can work.
 
-For multi-person households, add an `owner_id` dashboard variable and filter panel queries by owner.
+### More than one person
+
+The bundled dashboards have a **Person** list at the top. It begins with the primary person, and
+every panel shows one person only, in that person's time zone: their own, or yours when they have
+none ([Participants](../operations/participants.md)). In a panel of your own, write
+`owner_id = '$person'` for each table with health data. `devices` has no person, because one device
+name can belong to several.
+
+The dashboard for an existing Grafana always shows the primary person.
 
 ## Metrics
 

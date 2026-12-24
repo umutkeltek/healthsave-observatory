@@ -16,13 +16,10 @@ Nothing to configure. When the `X-User-Id` header is absent, ingest writes under
 
 2. **Send it as a header.** Configure each HealthSave client / import script to send that UUID as the `X-User-Id` header on every `POST /api/apple/batch` call.
 
-3. **Filter dashboards by owner.** In Grafana, add a dashboard variable bound to:
-
-   ```sql
-   SELECT DISTINCT owner_id FROM heart_rate
-   ```
-
-   then drop `WHERE owner_id = '$owner'` into each panel query.
+3. **Pick the person in Grafana.** The bundled dashboards have a **Person** list at the top, and
+   every panel shows one person. Somebody without a [participant key](participants.md) has no name
+   there: the list shows "Person" and the first eight characters of the UUID. In a panel of your
+   own, use the same list with `WHERE owner_id = '$person'`.
 
 4. **Point Home Assistant at one person.** The Home Assistant / MQTT bridge reads and publishes a
    single owner, never everyone. By default that is the sentinel owner above (the person your `.env`
