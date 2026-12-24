@@ -36,18 +36,21 @@ from normalization.parsers import parse_ts
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from storage.timescale import measurements
 from storage.timescale.health_auto_export import HEALTHSAVE_SOURCE_ID
-from storage.timescale.history import Span, rows_by_span, whole_history
+from storage.timescale.history import Span, rows_by_span, spans_of, whole_history
 from storage.timescale.measurements import lock_quantity_projection_writer
 from storage.timescale.phone_names import ALWAYS, OwnNames, own_names
 from storage.timescale.phone_records import (
     ACTIVE,
     HEART_RATE,
     MOVES_AT_MOST,
+    SLEEP,
     Copies,
     Replaced,
     SentRecord,
     android_upload_begins,
+    devices_by_stream,
     record_and_part,
     sent_records,
     settle_around,
@@ -213,6 +216,20 @@ _SAME_MOMENT = text(
 )
 
 
+_STILL_COUNTS = text(
+    f"""
+    SELECT COALESCE(existing.provenance->>'phone_record_id', existing.dedup_key),
+           existing.interval_start, existing.stream_id::text,
+           existing.provenance->>'raw_payload_ref'
+      FROM canonical_observations AS existing
+     WHERE {ACTIVE} AND existing.metric_id = :metric_id
+       AND existing.stream_id = ANY(CAST(:streams AS uuid[]))
+       AND existing.interval_start BETWEEN :span_start AND :span_end
+       AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
+    """
+)
+
+
 async def _values(
     session: AsyncSession, who: dict[str, str], deletions: Deletions
 ) -> dict[str, list[_Row]]:
@@ -271,6 +288,35 @@ async def _parts_sent(
     return held
 
 
+async def _sent_at(
+    session: AsyncSession,
+    owner_id: UUID,
+    metric: str,
+    raw_ids: Iterable[int],
+    starts: Iterable[datetime],
+) -> list[tuple[int, dict[str, Any], Sequence[Observation]]]:
+    """What these uploads hold at these moments, in the order it was sent."""
+    rows = await session.execute(
+        _SAME_MOMENT, {"raw_ids": sorted(raw_ids), "starts": sorted(starts)}
+    )
+    found = []
+    for raw_id, received, stored in rows.all():
+        sample = loads(stored)
+        read = normalize_apple_batch(
+            {"metric": metric, "samples": [sample], "client_platform": ANDROID_PLATFORM},
+            source_id=HEALTHSAVE_SOURCE_ID,
+            provenance=Provenance(
+                source_plugin_id="apple-health-healthsave",
+                sdk_version="",
+                captured_at=received,
+                raw_payload_ref=str(raw_id),
+            ),
+            owner_id=owner_id,
+        )
+        found.append((raw_id, sample, read.observations))
+    return found
+
+
 async def _twins(
     session: AsyncSession,
     owner_id: UUID,
@@ -289,21 +335,9 @@ async def _twins(
     }
     if not from_android:
         return {}
-    found = await session.execute(_SAME_MOMENT, {"raw_ids": sorted(from_android), "starts": starts})
     candidates: list[tuple[_Upload, str, int | None, Observation]] = []
-    for raw_id, received, sample in found.all():
-        read = normalize_apple_batch(
-            {"metric": metric, "samples": [loads(sample)], "client_platform": ANDROID_PLATFORM},
-            source_id=HEALTHSAVE_SOURCE_ID,
-            provenance=Provenance(
-                source_plugin_id="apple-health-healthsave",
-                sdk_version="",
-                captured_at=received,
-                raw_payload_ref=str(raw_id),
-            ),
-            owner_id=owner_id,
-        )
-        for obs in read.observations:
+    for raw_id, _, observations in await _sent_at(session, owner_id, metric, from_android, starts):
+        for obs in observations:
             record, part = record_and_part(obs.provenance.phone_record_id or "")
             if record and (obs.dedup_key, obs.interval_start) in places:
                 candidates.append((from_android[raw_id], record, part, obs))
@@ -444,6 +478,55 @@ async def _remove(
             own=own,
             copies=copies,
         )
+        if metric != SLEEP:
+            await _show_what_is_left(session, owner_id, metric, definition.id, rows)
+
+
+async def _show_what_is_left(
+    session: AsyncSession, owner_id: UUID, metric: str, metric_id: str, rows: Sequence[_Row]
+) -> None:
+    """Records of one phone that begin together share one row in the older table.
+
+    It can still hold the number of the one that is gone. So it is written again from the
+    uploads of those that are left. They are found by the record's id: the key of a workout
+    depends on the order of its fields, and the stored upload has another one.
+    """
+    starts = {row.start for row in rows}
+    params = {
+        **who_is(owner_id),
+        "metric_id": metric_id,
+        "streams": sorted({row.stream_id for row in rows}),
+        "starts": sorted(starts),
+    }
+    left: dict[tuple[int, str, datetime], str] = {}
+    async for found in rows_by_span(session, _STILL_COUNTS, params, spans_of(starts)):
+        for name, start, stream_id, ref in found:
+            if ref and ref.isascii() and ref.isdecimal():
+                left[int(ref), name, start] = stream_id
+    if not left:
+        return
+    devices = await devices_by_stream(session, owner_id)
+    sent: dict[tuple[int, str], tuple[list[dict[str, Any]], list[Observation]]] = {}
+    for raw_id, sample, observations in await _sent_at(
+        session, owner_id, metric, {raw_id for raw_id, _, _ in left}, {at for _, _, at in left}
+    ):
+        for obs in observations:
+            name = obs.provenance.phone_record_id or obs.dedup_key or ""
+            stream_id = left.get((raw_id, name, obs.interval_start))
+            if stream_id in devices:
+                samples, readings = sent.setdefault((raw_id, stream_id), ([], []))
+                samples.append(sample)
+                readings.append(obs)
+    for (_, stream_id), (samples, readings) in sorted(sent.items()):
+        device_id = devices[stream_id][0]
+        written = await measurements.default_projection_repository.project_observations(
+            session, device_id, metric, readings, owner_id
+        )
+        if not written.accepted:
+            # Workouts and the like, which an upload hands over as they were sent.
+            await measurements._ingest_metric(
+                session, device_id, metric, samples, owner_id=owner_id
+            )
 
 
 async def _said_before(

@@ -25,9 +25,8 @@ Plugins carry their own versions.
   record that a second phone sent too, a record under a name that an iPhone uses too, and a
   record that began more than about 85 days before you deleted it. Health Connect removes
   old records by itself, and the app cannot tell the two apart.
-- When two different records of one app begin at the same second, the older tables, which
-  Grafana reads, keep one of them. After you delete one, they can still show its number. The
-  web pages are right.
+- When two records of one phone begin at the same second, the older tables, which Grafana
+  reads, keep one of them. After you delete one, they show the other.
 
 ## [1.9.7] - 2026-12-25
 

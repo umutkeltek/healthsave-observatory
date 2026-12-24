@@ -17,6 +17,7 @@ from uuid import uuid4
 import pytest
 
 from tests.e2e.test_android_numbers_e2e import (  # noqa: F401 - the fixture is used by name
+    FIT,
     NIGHT,
     NOON,
     SAMSUNG,
@@ -112,6 +113,53 @@ async def test_the_apps_own_bytes_remove_both_halves_of_a_blood_pressure(
     assert answer["phone_deletions"] == _answer(1, 1)
     assert await person.active("blood_pressure.systolic") == []
     assert await person.active("blood_pressure.diastolic") == []
+
+
+@pytest.mark.parametrize("second_app", [FIT, SAMSUNG])
+@pytest.mark.parametrize(
+    ("metric", "table", "column"),
+    [
+        ("body_mass", "quantity_samples", "value"),
+        ("step_count", "quantity_samples", "value"),
+        ("oxygen_saturation", "blood_oxygen", "spo2_pct"),
+        ("heart_rate", "heart_rate", "bpm"),
+        ("workouts", "workouts", "duration_ms / 1000"),
+    ],
+)
+async def test_the_older_tables_show_the_record_that_is_left(
+    person: _Person,  # noqa: F811
+    metric: str,
+    table: str,
+    column: str,
+    second_app: str,
+) -> None:
+    """Two records that begin together share one row there: never the deleted number."""
+
+    def one(name: str, value: int) -> dict:
+        if metric != "workouts":
+            return _reading(NOON, value, name)
+        end = _z(NOON + timedelta(seconds=value))
+        return {
+            "name": "Running",
+            "start": _z(NOON),
+            "end": end,
+            "duration": value,
+            "provider_object_id": name,
+        }
+
+    async def older() -> list:
+        return await person.rows(
+            f"SELECT {column} FROM {table} WHERE owner_id = $1",  # noqa: S608
+            person.owner,
+        )
+
+    await person.android(metric, [one("stays", 91)], app=FIT)
+    await person.android(metric, [one("goes", 97)], app=second_app)
+    assert await older() == [(97,)]
+    assert await _delete(person, metric, "goes") == _answer(1)
+    assert await older() == [(91,)]
+    assert await _delete(person, metric, "stays") == _answer(1)
+    assert await older() == []
 
 
 async def test_a_deleted_night_is_gone_with_its_stages(person: _Person) -> None:  # noqa: F811

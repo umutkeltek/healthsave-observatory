@@ -629,7 +629,7 @@ async def _count_days(
             )
 
 
-async def _devices_by_stream(session: AsyncSession, owner_id: UUID) -> dict[str, tuple[int, str]]:
+async def devices_by_stream(session: AsyncSession, owner_id: UUID) -> dict[str, tuple[int, str]]:
     devices = await session.execute(text("SELECT id, device_type FROM devices ORDER BY id DESC"))
     return {
         str(identity.resolve_apple_origin(owner_id, name).stream_id): (id_, name)
@@ -700,7 +700,7 @@ async def settle_around(
     copies: Copies,
 ) -> None:
     """The older tables, the nights and the day totals, where values changed."""
-    devices = await _devices_by_stream(session, owner_id)
+    devices = await devices_by_stream(session, owner_id)
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     older: dict[str, list[Replaced]] = defaultdict(list)
     for row in replaced:
@@ -792,7 +792,7 @@ async def phone_day_steps(
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     devices = {
         id_: stream_id
-        for stream_id, (id_, _) in (await _devices_by_stream(session, owner_id)).items()
+        for stream_id, (id_, _) in (await devices_by_stream(session, owner_id)).items()
         if stream_id in own.others
     }
     rows = await session.execute(
@@ -858,7 +858,7 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
     async for rows in rows_by_span(session, _PHONE_DAYS, params, spans):
         for stream_id, metric_id, day in rows:
             days[stream_id, metric_id].add(day)
-    devices = await _devices_by_stream(session, owner_id)
+    devices = await devices_by_stream(session, owner_id)
     own = await own_names(session, owner_id, to_settle=True)
     for (stream_id, metric_id), counted in sorted(days.items()):
         if stream_id not in devices:
