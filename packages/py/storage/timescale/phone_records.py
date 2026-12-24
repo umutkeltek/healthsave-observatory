@@ -377,6 +377,20 @@ _NIGHTS_THERE = (
 _STAGES_THERE = "existing.device_id = :device_id AND existing.owner_id = CAST(:owner_id AS uuid)"
 
 
+_SETTLED = text(
+    "SELECT raw_id::text FROM phone_uploads_settled WHERE raw_id = ANY(CAST(:refs AS bigint[]))"
+)
+
+
+async def _still_waiting(session: AsyncSession, refs: set[str], raw_id: int) -> set[str]:
+    """Those of the uploads that came after this one and are not settled yet."""
+    later = {ref for ref in refs if ref.isdecimal() and int(ref) > raw_id}
+    if not later:
+        return later
+    settled = await session.execute(_SETTLED, {"refs": sorted(map(int, later))})
+    return later - set(settled.scalars())
+
+
 def _nights_of(device_id: int, parts: Iterable[list[dict[str, Any]]]) -> list[dict[str, Any]]:
     samples = sorted(chain.from_iterable(parts), key=itemgetter("startDate", "endDate"))
     return measurements.sleep_session_rows(device_id, samples)
@@ -429,20 +443,22 @@ async def _build_nights(
     low, high = changed
     around = _pieces(low - _LONGEST_NIGHT, high + _LONGEST_NIGHT)
     records: dict[tuple[int, str, str], list[dict[str, Any]]] = defaultdict(list)
+    found: list[Any] = []
     async for rows in rows_by_span(
         session, _STAGES, {**_who(owner_id), "stream_id": stream_id}, around
     ):
-        for start, end, code, app, record_id, ref in rows:
-            record, _ = record_and_part(record_id or "")
-            later = not record_id and (ref or "").isdecimal() and int(ref) > raw_id
-            records[int(ref) if later else 0, app or "", record].append(
-                {
-                    "startDate": start.isoformat(),
-                    "endDate": end.isoformat(),
-                    "value": (code or "").replace("_", " "),
-                    "source": device_name,
-                }
-            )
+        found.extend(rows)
+    waiting = await _still_waiting(session, {row[5] or "" for row in found}, raw_id)
+    for start, end, code, app, record_id, ref in found:
+        record, _ = record_and_part(record_id or "")
+        records[int(ref) if ref in waiting else 0, app or "", record].append(
+            {
+                "startDate": start.isoformat(),
+                "endDate": end.isoformat(),
+                "value": (code or "").replace("_", " "),
+                "source": device_name,
+            }
+        )
     touched = [
         night
         for night in _nights_of(device_id, records.values())

@@ -17,8 +17,10 @@ import pytest
 from storage.timescale import older_phone_uploads, phone_records
 
 from tests.e2e.test_android_numbers_e2e import (
+    FIT,
     NIGHT,
     NOON,
+    SAMSUNG,
     _back_to_before,
     _in_a_row,
     _not_put_back,
@@ -320,10 +322,16 @@ def _ring_night(ids: bool = True) -> list[dict]:
     return _from_healthkit(_in_a_row("", NIGHT - timedelta(minutes=7), parts), ids=ids)
 
 
-async def _a_night_and_its_correction(person: _Person) -> tuple:  # noqa: F811
-    """What an older server stored, and the two nights that Grafana shows."""
+async def _a_night_and_its_correction(person: _Person, live: bool = False) -> tuple:  # noqa: F811
+    """What an older server stored, and the two nights that Grafana shows.
+
+    ``live``: this version took the correction, before the repair had come to it.
+    """
     person.older_server = True
     for start, light in ((NIGHT, 4), (NIGHT + timedelta(minutes=2), 2)):
+        if live and start != NIGHT:
+            await _back_to_before(person)
+            person.older_server = False
         parts = [(light, "Core"), (1, "Deep"), (1, "REM")]
         await person.android("sleep_analysis", _in_a_row("n1", start, parts))
     nights = await person.nights()
@@ -371,11 +379,13 @@ async def test_an_iphone_night_that_comes_while_a_night_is_settled_stays_whole(
     await _has_every_row(person, before)
 
 
+@pytest.mark.parametrize("live", [True, False])
 async def test_an_iphone_night_between_a_night_and_its_correction_leaves_the_newest(
     person: _Person,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
+    live: bool,
 ) -> None:
-    before, nights = await _a_night_and_its_correction(person)
+    before, nights = await _a_night_and_its_correction(person, live)
     settle, seen = older_phone_uploads._settle_one, []
 
     async def one_after_the_other(session_factory, place, raw_id, settled):
@@ -414,3 +424,43 @@ async def test_a_night_that_got_a_stage_since_does_not_stop_the_way_back(
     )
     await _back_to_before(person)
     await _has_every_row(person, before)
+
+
+@pytest.mark.parametrize("older_server", [True, False])
+@pytest.mark.parametrize("app", [FIT, SAMSUNG])
+async def test_a_night_stored_again_since_does_not_stop_the_way_back(
+    person: _Person,  # noqa: F811
+    app: str,
+    older_server: bool,
+) -> None:
+    """A night begins once more where the repair had put one aside."""
+    person.older_server = True
+    record = "n1" if app == FIT else "n2"
+    await person.android("body_mass", [_reading(NOON, 70, "m1")])
+    await person.android("body_mass", [_reading(NOON, 71, "m1")])
+    first = [(4, "Core"), (1, "Deep")]
+    other = NIGHT + timedelta(minutes=15)
+    await person.android("sleep_analysis", _in_a_row(record, other, first), app=app)
+    await person.android("sleep_analysis", _in_a_row("n1", NIGHT, [*first, (1, "REM")]))
+    nights = await person.nights()
+    before = await person.everything()
+    assert [night[0] for night in nights] == [NIGHT, other]
+    await _settle_older_uploads()
+    assert [night[0] for night in await person.nights()] == [NIGHT]
+
+    person.older_server = older_server
+    grown = [(5, "Core"), (2, "Deep"), (1, "REM")]
+    await person.android("sleep_analysis", _in_a_row(record, other, grown), app=app)
+    again = (other, 8.0, 2.0, 5.0)
+    assert again in await person.nights()
+    await _back_to_before(person)
+    assert await _not_put_back(person) >= 1
+    # This version put the first night aside for the new one: a later change stays.
+    assert await person.nights() == ([nights[0], again] if older_server else [again])
+    now = await person.everything()
+    assert now["values"][:1] == before["values"][:1]
+    # What this version corrected itself is not undone.
+    assert (set(before["values"]) <= set(now["values"])) == older_server
+    assert set(before["quantity_samples"]) == set(now["quantity_samples"])
+    assert (await _settle_older_uploads()).skipped == 0
+    assert again in await person.nights()

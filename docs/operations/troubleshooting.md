@@ -110,7 +110,7 @@ docker compose start api
 ```
 
 - Do not run it on 1.9.7: at its next start the server would do the repair again.
-- Each row goes back to what it was before the repair. A row that a later upload has changed stays as it is; `rows_changed_since` counts those.
+- Each row goes back to what it was before the repair. A row that a later upload has changed stays as it is, and so does a night if another one that begins at the same moment has been stored since; `rows_changed_since` counts those.
 - The command is safe to repeat. Every changed row stays in the table `phone_record_changes`.
 
 ## App Cannot Reach Server

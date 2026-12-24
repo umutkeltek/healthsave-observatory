@@ -161,12 +161,18 @@ LOOP
         ELSE
             SELECT string_agg(quote_ident(key), ', ') INTO columns
             FROM jsonb_object_keys(change.row_before) AS key;
-            EXECUTE format('UPDATE %1$s AS existing SET (%2$s) = '
-                           '(SELECT %2$s FROM jsonb_populate_record(NULL::%3$I, $1)) WHERE %4$s',
-                           part, columns, change.table_name,
-                           (SELECT string_agg(format('existing.%I = %L', key, value), ' AND ')
-                            FROM jsonb_each_text(place)))
-            USING change.row_before;
+            BEGIN
+                EXECUTE format('UPDATE %1$s AS existing SET (%2$s) = '
+                               '(SELECT %2$s FROM jsonb_populate_record(NULL::%3$I, $1)) WHERE %4$s',
+                               part, columns, change.table_name,
+                               (SELECT string_agg(format('existing.%I = %L', key, value), ' AND ')
+                                FROM jsonb_each_text(place)))
+                USING change.row_before;
+            EXCEPTION WHEN unique_violation THEN
+                -- A night that begins at the same moment has been stored since.
+                rows_changed_since := rows_changed_since + 1;
+                CONTINUE;
+            END;
         END IF;
     END IF;
     rows_put_back := rows_put_back + 1;
