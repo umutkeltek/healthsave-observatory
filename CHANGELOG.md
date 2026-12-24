@@ -28,14 +28,18 @@ Plugins carry their own versions.
   uploads failed can still be on your server, and for a reading you edited the old
   value can stay beside the new one.
 - **Did you edit `docker-compose.yml` to raise `max_locks_per_transaction`?**
-  `healthsave update` stops at an edited file. Undo the edit first; the new
-  release brings the setting itself:
+  `healthsave update` stops at an edited file. Undo the edit first, in your
+  server's folder; the new release brings the setting itself:
 
   ```bash
   git diff docker-compose.yml        # look at what you changed
   git stash push docker-compose.yml  # puts your edit aside, nothing is lost
   healthsave update --to v1.9.4
   ```
+
+  This puts every edit of that file aside. Did you change something else there,
+  such as a port or a folder? Write that into `docker-compose.override.yml` before
+  you update, or your server starts without it.
 
   Do you need more than 1024? Write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env`
   and run `healthsave up`. The value there also wins over one in
@@ -48,12 +52,12 @@ Plugins carry their own versions.
 
 ### Fixed
 
-- **Uploads no longer fail on a server with many years of data.** Uploads that also
-  delete a reading failed from about five years on, all others later. The phone said
-  "Sync failed" and the server's log said "out of shared memory" and "You might
-  need to increase max_locks_per_transaction". The server keeps one part of each
-  big table per week, and every upload took hold of all weeks. In our tests with
-  made-up data and the smallest database setting we ship:
+- **Uploads from the HealthSave app no longer fail on a server with many years of
+  data.** Uploads that also delete a reading failed from about five years on, all
+  others later. The server's log said "out of shared memory" and "You might need to
+  increase max_locks_per_transaction". The server keeps one part of each big table
+  per week, and every upload took hold of all weeks. In our tests with made-up data
+  and the smallest database setting we ship:
 
   | | before | now |
   |---|---|---|
@@ -65,8 +69,8 @@ Plugins carry their own versions.
   Uploads have worked this way since 1.1.0.
 - Opening the readiness page, the start of the server and the phone's check of
   what has arrived read all of history in one go too, and took the room the
-  uploads needed. They now read half a year at a time. The numbers they show are
-  the same. In our test with 20 years, uploads with these pages open went from 12
+  uploads needed. They now read a part at a time. The numbers they show are the
+  same. In our test with 20 years, uploads with these pages open went from 12
   of 12 failed to 0 of 12.
 - When the server itself is out of room (locks, memory, disk or connections), it
   now tells the phone to try again later. Before, it called the upload invalid,
@@ -80,10 +84,16 @@ Plugins carry their own versions.
 
 ### Known limits
 
-- With 20 years of data on a slow hard disk, the first upload after the machine
-  starts can take longer than the minute the phone waits. The phone sends it
-  again by itself; in our tests the second or third try got the finished answer.
-  The server does the work once. Later uploads take seconds.
+- On a slow disk with very many years of data, an upload in the first minutes after
+  the machine starts can need several more tries. The phone sends it again by itself.
+  In our test with 20 years on a slow hard disk, with a backup running as well, the
+  fifth try got through, after about four and a half minutes. Nothing is stored half.
+- Did you switch on TimescaleDB compression yourself? We never do. A deletion in a
+  compressed week still needs room for all weeks: keep `max_locks_per_transaction`
+  at 1024 or more. As before, the server refuses an upload that edits a reading in a
+  compressed week, or sends one there again, as Backfill does. A deletion there can
+  be refused too, with a newer TimescaleDB or when more than 100,000 readings are
+  compressed.
 
 ## [1.9.3] - 2026-12-23
 
