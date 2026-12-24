@@ -25,6 +25,16 @@ def _session() -> tuple[AsyncMock, AsyncMock]:
     return session, savepoint
 
 
+@pytest.fixture(autouse=True)
+def one_week_holds_the_earlier_row(monkeypatch):
+    """The search for the weeks to reconcile has its own savepoints, not counted here."""
+    monkeypatch.setattr(
+        measurements,
+        "parts_holding",
+        AsyncMock(return_value=["_timescaledb_internal._hyper_1_572_chunk"]),
+    )
+
+
 SAMPLE = {
     "date": "2026-09-25T08:43:00Z",
     "qty": 72,
@@ -119,9 +129,16 @@ async def test_exhausted_revision_contention_is_not_a_permanent_payload_rejectio
 @pytest.mark.asyncio
 @pytest.mark.parametrize("wire_version", [1, 2])
 @pytest.mark.parametrize(
-    "driver_error", [asyncpg.DeadlockDetectedError, asyncpg.SerializationError]
+    "driver_error",
+    [
+        asyncpg.DeadlockDetectedError,
+        asyncpg.SerializationError,
+        asyncpg.OutOfMemoryError,
+        asyncpg.DiskFullError,
+        asyncpg.TooManyConnectionsError,
+    ],
 )
-async def test_transaction_contention_is_retryable_not_bad_payload(wire_version, driver_error):
+async def test_a_busy_or_full_database_is_retryable_not_bad_payload(wire_version, driver_error):
     import server
     from server.api.v2_apple_batch import v2_apple_batch
 

@@ -107,8 +107,13 @@ def _is_transient_write_error(exc: BaseException) -> bool:
     # asyncpg maps transaction deadlocks/serialization failures to DBAPIError,
     # not OperationalError. The entire request transaction must retry after
     # rollback; these two SQLSTATEs are contention, never bad sample payloads.
-    if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) in {"40P01", "40001"}:
-        return True
+    # Class 53 is a server that is out of locks, memory, disk or connections. With
+    # a 422 the phone gives the upload up, and a Backfill cannot bring its
+    # deletions back.
+    if isinstance(exc, DBAPIError):
+        sqlstate = getattr(exc.orig, "sqlstate", None) or ""
+        if sqlstate in {"40P01", "40001"} or sqlstate.startswith("53"):
+            return True
     return bool(getattr(exc, "connection_invalidated", False))
 
 
