@@ -79,15 +79,7 @@ def _datetime_or_none(value: object) -> datetime | None:
     return None
 
 
-# ``daily_activity.date`` is the UTC date of the phone's midnight, one day early
-# for a home east of UTC. The day total it was projected from still carries the
-# moment itself, so that names the day. A source that sends plain dates has no
-# such total and its date already is the day. Activity rings are stored
-# without a source, so for them any day total of that date counts. Until a time
-# zone is saved, today at home may still be yesterday for the server: the newest
-# of both days counts.
-def _today(name: str, column: str, metric_id: str) -> str:
-    return f"""
+_HOME = f"""
 WITH home AS (
     SELECT max(time_zone) AS time_zone
     FROM (
@@ -97,7 +89,18 @@ WITH home AS (
         ORDER BY owner_id = CAST(:owner_id AS UUID) DESC
         LIMIT 1
     ) AS saved
-), {name} AS (
+)"""
+
+
+# ``daily_activity.date`` is the UTC date of the phone's midnight, one day early
+# for a home east of UTC. The day total it was projected from still carries the
+# moment itself, so that names the day. A source that sends plain dates has no
+# such total and its date already is the day. Activity rings are stored
+# without a source, so for them any day total of that date counts. Until a time
+# zone is saved, today at home may still be yesterday for the server: the newest
+# of both days counts.
+def _today(name: str, column: str, metric_id: str) -> str:
+    return f"""{_HOME}, {name} AS (
     SELECT stored.source_id, stored.{column}, COALESCE(total.day, stored.date) AS day
     FROM daily_activity AS stored
     CROSS JOIN home
@@ -122,6 +125,49 @@ WITH home AS (
 
 _STEPS_TODAY = _today("steps_today", "steps", "activity.steps")
 _ENERGY_TODAY = _today("energy_today", "active_calories", "activity.active_energy")
+
+# Finished nights, by the rules of the Sleep page: pieces of one source less than
+# four hours apart are one sleep, and under an hour asleep is not a night. A sleep
+# belongs to the evening it began; one that began after today's noon (a nap, or
+# tonight still running) is not last night. The longest sleep of an evening counts.
+_NIGHTS = f"""{_HOME}, stored AS (
+    SELECT source_id, device_id, start_time, end_time, total_duration_ms, awake_ms,
+           max(end_time) OVER (
+               PARTITION BY source_id, device_id ORDER BY start_time, end_time DESC
+               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+           ) AS earlier_end
+    FROM sleep_sessions
+    WHERE {{OWNER}} AND status = 'active' AND total_duration_ms IS NOT NULL
+      AND start_time > now() - interval '7 days'
+), pieces AS (
+    SELECT *, count(*) FILTER (
+               WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours'
+           ) OVER (PARTITION BY source_id, device_id ORDER BY start_time, end_time DESC) AS sleep
+    FROM stored
+    WHERE earlier_end IS NULL OR end_time > earlier_end
+), sleeps AS (
+    SELECT source_id,
+           ((min(start_time) AT TIME ZONE COALESCE(max(time_zone), 'UTC'))
+            - interval '12 hours')::date AS evening,
+           max(end_time) AS woke,
+           sum(total_duration_ms) AS asleep_ms,
+           sum(COALESCE(awake_ms, 0)) AS awake_ms
+    FROM pieces CROSS JOIN home
+    GROUP BY source_id, device_id, sleep
+    HAVING sum(total_duration_ms) >= 3600000
+), nights AS (
+    SELECT source_id, evening, asleep_ms, awake_ms
+    FROM (
+        SELECT *, row_number() OVER (
+                   PARTITION BY source_id, evening ORDER BY asleep_ms DESC
+               ) AS place
+        FROM sleeps
+    ) AS placed
+    CROSS JOIN home
+    WHERE place = 1 AND woke > now() - interval '{_DAY_VALUE_FRESH_HOURS} hours'
+      AND evening < COALESCE((now() AT TIME ZONE time_zone)::date, current_date + 1)
+)
+"""
 
 
 class TimescaleHealthSnapshotRepository:
@@ -152,6 +198,7 @@ class TimescaleHealthSnapshotRepository:
         sql = (
             sql.replace("{STEPS_TODAY}", _STEPS_TODAY)
             .replace("{ENERGY_TODAY}", _ENERGY_TODAY)
+            .replace("{NIGHTS}", _NIGHTS)
             .replace("{OWNER_RECEIPT}", receipt)
             .replace("{OWNER}", "owner_id = CAST(:owner_id AS UUID)")
         )
@@ -303,15 +350,13 @@ class TimescaleHealthSnapshotRepository:
                 await session.execute(
                     self._text(
                         """
-                        SELECT total_duration_ms / 3600000.0
-                        FROM sleep_sessions
-                        WHERE {OWNER} AND status = 'active'
-                          AND end_time > now() - make_interval(hours => :hrs)
-                        ORDER BY start_time DESC
+                        {NIGHTS}
+                        SELECT asleep_ms / 3600000.0
+                        FROM nights
+                        ORDER BY evening DESC, asleep_ms DESC
                         LIMIT 1
                         """
-                    ),
-                    {"hrs": _DAY_VALUE_FRESH_HOURS},
+                    )
                 )
             ).scalar_one_or_none(),
             2,
@@ -319,19 +364,13 @@ class TimescaleHealthSnapshotRepository:
         sleep_efficiency_raw = await session.execute(
             self._text(
                 """
-                    SELECT CASE
-                      WHEN (total_duration_ms + COALESCE(awake_ms, 0)) > 0
-                      THEN total_duration_ms::float
-                        / (total_duration_ms + COALESCE(awake_ms, 0)) * 100.0
-                    END
-                    FROM sleep_sessions
-                    WHERE {OWNER} AND status = 'active'
-                      AND end_time > now() - make_interval(hours => :hrs)
-                    ORDER BY start_time DESC
+                    {NIGHTS}
+                    SELECT asleep_ms::float / (asleep_ms + awake_ms) * 100.0
+                    FROM nights
+                    ORDER BY evening DESC, asleep_ms DESC
                     LIMIT 1
                     """
-            ),
-            {"hrs": _DAY_VALUE_FRESH_HOURS},
+            )
         )
         sleep_efficiency_value = sleep_efficiency_raw.scalar_one_or_none()
         if sleep_efficiency_value is None:
@@ -605,20 +644,17 @@ class TimescaleHealthSnapshotRepository:
             )
         ).all()
 
-        # Last sleep session per source (latest by start_time).
+        # Last night per source.
         sleep_rows = (
             await session.execute(
                 self._text(
                     """
-                    SELECT DISTINCT ON (source_id) source_id, total_duration_ms
-                    FROM sleep_sessions
-                    WHERE {OWNER} AND total_duration_ms IS NOT NULL
-                      AND status = 'active'
-                      AND end_time > now() - make_interval(hours => :hrs)
-                    ORDER BY source_id, start_time DESC
+                    {NIGHTS}
+                    SELECT DISTINCT ON (source_id) source_id, asleep_ms
+                    FROM nights
+                    ORDER BY source_id, evening DESC, asleep_ms DESC
                     """
-                ),
-                {"hrs": _DAY_VALUE_FRESH_HOURS},
+                )
             )
         ).all()
 

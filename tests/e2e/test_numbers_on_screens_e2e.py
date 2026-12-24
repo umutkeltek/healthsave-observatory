@@ -22,6 +22,12 @@ HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
 
 
+def _last_bed(at: datetime) -> datetime:
+    """22:00 UTC before the last night that was over at 06:00."""
+    evening = (at - 6 * HOUR).date() - DAY
+    return datetime.combine(evening, time(22), UTC)
+
+
 async def _send_everything(screens, at: datetime) -> None:
     watch = await screens.device()
     for table, values in (
@@ -34,7 +40,7 @@ async def _send_everything(screens, at: datetime) -> None:
         await screens.add(
             "quantity_samples", time=at, device_id=watch, metric_name=name, value=value
         )
-    await screens.night(at - 8 * HOUR, 7.5, awake_ms=1_800_000)
+    await screens.night(_last_bed(at), 7.5, awake_ms=1_800_000)
     await screens.add(
         "daily_activity", date=at.date(), device_id=watch, source_id="Watch", active_calories=480
     )
@@ -83,7 +89,6 @@ async def test_yesterdays_calories_are_not_todays(screens) -> None:
 
     assert person.active_calories is None
     assert person.recovery_score == 71
-    assert person.last_sleep_hours == 7.5
 
 
 async def _ring(screens, zone: str, days_ago: int, calories: float) -> None:
@@ -125,3 +130,117 @@ async def test_todays_ring_counts_in_every_zone_and_yesterdays_in_none(screens, 
 
     await _ring(screens, zone, 0, 411)
     assert (await screens.home_assistant())[0].active_calories == 411
+
+
+SLEEP_BARS = [
+    ("dashboards/sleep.json", "Sleep Duration Trend", "hours"),
+    ("dashboards/healthsave-overview.json", "Sleep Duration (14 Days)", "sleep_hours"),
+    ("dashboards/sleep.json", "Sleep Duration by Device", "value"),
+    ("dashboards/insights.json", "Sleep Duration: Apple Watch vs Whoop", "value"),
+]
+
+
+def _evening(zone: str, days_ago: int, hour: int, minute: int = 0) -> datetime:
+    """A moment of the evening ``days_ago``; hours past 23 are after its midnight."""
+    home = ZoneInfo(zone)
+    day = datetime.now(home).date() - days_ago * DAY + (hour // 24) * DAY
+    return datetime.combine(day, time(hour % 24, minute), home).astimezone(UTC)
+
+
+def _midnight(zone: str, days_ago: int) -> datetime:
+    return _evening(zone, days_ago, 0)
+
+
+async def _bars(screens, dashboard: str, title: str, column: str, target: int = 0) -> list:
+    rows = await screens.panel(dashboard, title, target=target)
+    return [(row["time"], float(row[column])) for row in rows]
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+async def test_every_night_is_one_bar_on_its_evening(screens, zone) -> None:
+    """To bed before midnight, then after it: never two nights in one bar."""
+    await screens.save_zone(zone)
+    for back, hour, hours in ((5, 23, 7.0), (4, 24, 6.0), (3, 23, 8.0), (2, 25, 7.5)):
+        await screens.night(_evening(zone, back, hour, 30), hours, deep_ms=3_600_000)
+    expected = [(_midnight(zone, back), h) for back, h in ((5, 7.0), (4, 6.0), (3, 8.0), (2, 7.5))]
+
+    for dashboard, title, column in SLEEP_BARS:
+        assert await _bars(screens, dashboard, title, column) == expected, title
+    correlation = ("dashboards/insights.json", "Recovery vs Sleep Duration Correlation")
+    assert await _bars(screens, *correlation, "Sleep Hours", 1) == expected
+    [average] = await screens.panel("dashboards/sleep.json", "Avg Sleep Duration (7d)")
+    assert float(average["Avg Sleep (h)"]) == 7.125
+    [deep] = await screens.panel("dashboards/sleep.json", "Avg Deep Sleep (7d)")
+    assert float(deep["Avg Deep Sleep (h)"]) == 1.0
+
+
+async def test_the_import_file_has_one_bar_for_each_night_without_the_settings_table(
+    screens,
+) -> None:
+    for back, hour, hours in ((4, 23, 7.0), (3, 24, 6.0), (2, 23, 8.0)):
+        await screens.night(_evening("UTC", back, hour, 30), hours)
+    await screens._run("DROP TABLE pg_temp.observatory_settings")
+
+    public = ("public/apple-health-observatory.json", "Sleep Duration", "sleep_hours")
+    assert await _bars(screens, *public) == [
+        (_midnight("UTC", back), h) for back, h in ((4, 7.0), (3, 6.0), (2, 8.0))
+    ]
+
+
+async def test_a_nap_is_not_a_night(screens) -> None:
+    await screens.save_zone("UTC")
+    await screens.night(_evening("UTC", 2, 22), 7.0)
+    await screens.night(_evening("UTC", 1, 23), 6.0, awake_ms=1_440_000)
+    await screens.night(_evening("UTC", 2, 14), 1.25)  # the afternoon before a night
+    await screens.night(_evening("UTC", 1, 14), 40 / 60)
+
+    for dashboard, title, column in SLEEP_BARS:
+        assert await _bars(screens, dashboard, title, column) == [
+            (_midnight("UTC", 2), 7.0),
+            (_midnight("UTC", 1), 6.0),
+        ], title
+    [average] = await screens.panel("dashboards/sleep.json", "Avg Sleep Duration (7d)")
+    assert float(average["Avg Sleep (h)"]) == 6.5
+
+
+async def test_home_assistant_shows_the_night_and_not_the_nap(screens) -> None:
+    await screens.save_zone("UTC")
+    bed = _last_bed(datetime.now(UTC))
+    await screens.night(bed, 7.0, awake_ms=1_800_000)
+    nap = bed + timedelta(hours=11, minutes=45)  # the next morning, 09:45
+    await screens.night(nap, 1.25)
+    await screens.night(nap + 6 * HOUR, 40 / 60)
+
+    person, sources = await screens.home_assistant()
+
+    assert (person.last_sleep_hours, person.sleep_efficiency) == (7.0, 93.3)
+    assert sources["Watch"].last_sleep_hours == 7.0
+
+
+async def test_of_two_sleep_apps_the_longer_night_counts(screens) -> None:
+    await screens.save_zone("UTC")
+    bed = _last_bed(datetime.now(UTC))
+    await screens.night(bed, 7.0)
+    await screens.night(bed + timedelta(minutes=10), 6.5, "Other app")
+
+    person, sources = await screens.home_assistant()
+
+    assert person.last_sleep_hours == 7.0
+    assert {name: source.last_sleep_hours for name, source in sources.items()} == {
+        "Watch": 7.0,
+        "Other app": 6.5,
+    }
+    correlation = ("dashboards/insights.json", "Recovery vs Sleep Duration Correlation")
+    assert await _bars(screens, *correlation, "Sleep Hours", 1) == [(bed - 22 * HOUR, 7.0)]
+
+
+async def test_a_night_stored_in_pieces_is_one_night(screens) -> None:
+    await screens.save_zone("UTC")
+    bed = _last_bed(datetime.now(UTC))
+    await screens.night(bed, 4.0)
+    await screens.night(bed + 4 * HOUR, 3.0)
+    await screens.night(bed + 5 * HOUR, 1.0)  # a part that is inside the row before it
+
+    assert (await screens.home_assistant())[0].last_sleep_hours == 7.0
+    for dashboard, title, column in SLEEP_BARS:
+        assert await _bars(screens, dashboard, title, column) == [(bed - 22 * HOUR, 7.0)], title

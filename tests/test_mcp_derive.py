@@ -120,6 +120,15 @@ def test_a_four_hour_gap_splits_sessions_and_a_short_nap_is_not_a_night() -> Non
     assert [n.night_of for n in nights] == [date(2026, 3, 1), date(2026, 3, 2)]
 
 
+def test_a_long_nap_does_not_replace_the_night_of_that_evening() -> None:
+    night = _night(date(2026, 3, 1))
+    morning = [_stage(datetime(2026, 3, 2, 9, 30, tzinfo=UTC), 75, "Core")]
+    afternoon = [_stage(datetime(2026, 3, 1, 13, tzinfo=UTC), 90, "Core")]
+    for points in (night + morning, afternoon + night, afternoon + night + morning):
+        [kept] = derive.sleep_nights(points, derive.UTC_BASIS)
+        assert (kept.night_of, kept.asleep_min) == (date(2026, 3, 1), 360)
+
+
 def test_malformed_and_absurd_segments_are_dropped() -> None:
     t = datetime(2026, 3, 1, 22, tzinfo=UTC)
     bad = [
