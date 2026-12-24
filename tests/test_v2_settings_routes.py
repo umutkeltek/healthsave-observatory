@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 import server
 import server.api.v2_settings as route
+from contracts._base import DEFAULT_OWNER_ID
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from server.api.deps import get_session
@@ -44,6 +45,18 @@ class _Repo:
         return self.current
 
 
+@pytest.fixture(autouse=True)
+def counted_again(monkeypatch) -> list:
+    """Whose days were counted again, and whether that was before the commit."""
+    calls: list = []
+
+    async def _time_zone_changed(session, *, owner_id):
+        calls.append((owner_id, session.committed))
+
+    monkeypatch.setattr(route, "time_zone_changed", _time_zone_changed)
+    return calls
+
+
 async def test_get_returns_safe_defaults_before_first_save(monkeypatch) -> None:
     monkeypatch.setattr(route, "default_repository", _Repo())
     view = await get_analytical_time(_Session())
@@ -54,7 +67,7 @@ async def test_get_returns_safe_defaults_before_first_save(monkeypatch) -> None:
     assert view.revision == 0
 
 
-async def test_update_validates_persists_and_commits(monkeypatch) -> None:
+async def test_update_validates_persists_and_commits(monkeypatch, counted_again) -> None:
     repo = _Repo()
     monkeypatch.setattr(route, "default_repository", repo)
     session = _Session()
@@ -64,6 +77,7 @@ async def test_update_validates_persists_and_commits(monkeypatch) -> None:
     )
     assert repo.update_args == {"time_zone": "Europe/Istanbul", "day_boundary_minutes": 270}
     assert session.committed is True
+    assert counted_again == [(DEFAULT_OWNER_ID, False)]
     assert view.day_boundary == "04:30"
     assert view.revision == 4
 
