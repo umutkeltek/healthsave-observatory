@@ -245,9 +245,12 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
         owner_id=owner_id,
     )
     named = [obs for obs in read.observations if obs.provenance.phone_record_id]
-    # A value that a later upload sent again belongs to that one, and is settled there.
+    # A value that a later upload sent again belongs to that one, and is counted there.
+    # The older values of its record are replaced here all the same: the later upload can
+    # hold that value for another record.
     observations = await _name_records(session, owner_id, metric, raw_id, named)
-    if not observations:
+    counted = {id(obs) for obs in observations}
+    if not named:
         return
     await remember_phone_owner(session, owner_id)
     await settle_upload(
@@ -260,6 +263,7 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
         last_batch=int(payload.get("batch_index") or 0) + 1
         >= int(payload.get("total_batches") or 1),
         keep_copies=True,
+        since_sent_again=[obs for obs in named if id(obs) not in counted],
     )
 
 

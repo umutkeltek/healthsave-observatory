@@ -516,6 +516,17 @@ async def test_an_upload_after_the_older_ones_is_not_undone(person: _Person) -> 
     assert await person.daily("activity.steps") == [(1, 6000.0)]
 
 
+async def test_two_records_with_one_time_and_value_leave_no_older_value(person: _Person) -> None:
+    person.older_server = True
+    later = NOON + timedelta(hours=2)
+    await person.android("step_count", [_reading(later, 1200, "a"), _reading(NOON, 300, "b")])
+    await person.android("step_count", [_reading(NOON, 1200, "a")])
+    await person.android("step_count", [_reading(NOON, 1200, "b")])
+    await _settle_older_uploads()
+    assert await person.active("activity.steps") == [(NOON, 1200.0, None)]
+    assert await person.day_rows() == [(NOON.date(), 1200)]
+
+
 async def test_a_new_time_zone_counts_the_days_again(person: _Person) -> None:
     await person.save_zone("UTC")
     late = NOON.replace(hour=23, minute=30)

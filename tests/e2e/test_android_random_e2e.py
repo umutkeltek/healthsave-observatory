@@ -1,0 +1,194 @@
+"""Made-up phones with random corrections: repaired numbers equal live numbers.
+
+Each phone sends the same uploads twice, for two people. One person's server is
+the new version all the time. The other's was an older one for some rounds, and
+is then repaired. Every stored row must be the same for both.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import random
+from datetime import timedelta
+
+from tests.e2e.test_android_numbers_e2e import (
+    FIT,
+    NIGHT,
+    NOON,
+    SAMSUNG,
+    _back_to_before,
+    _in_a_row,
+    _Person,
+    _reading,
+    _settle_older_uploads,
+    _z,
+    pytestmark,  # noqa: F401
+)
+
+PHONES = int(os.getenv("E2E_RANDOM_PHONES", "4"))
+FIRST = int(os.getenv("E2E_RANDOM_FIRST", "0"))
+STAGES = ["Core", "Deep", "REM", "Awake", "Asleep"]
+READINGS = {
+    "step_count": [100, 250, 900, 4000],
+    "active_energy_burned": [40, 80, 300],
+    "distance_walking_running": [300, 1200],
+    "flights_climbed": [1, 3, 9],
+    "body_mass": [70, 71, 72.5],
+    "oxygen_saturation": [95, 96, 97],
+}
+
+
+class _Phone(_Person):
+    async def post(self, body: dict) -> dict:
+        """Several new phones in one second can be told to try again, and do."""
+        for _ in range(8):
+            try:
+                return await super().post(body)
+            except AssertionError as refused:
+                if "Internal Server Error" not in str(refused):
+                    raise
+                await asyncio.sleep(random.random())  # noqa: S311
+        raise AssertionError("refused eight times")
+
+
+def _rounds(seed: int) -> list[list[tuple[str, list[dict], int, int, str]]]:
+    dice = random.Random(seed)  # noqa: S311
+    records: dict[tuple[str, str], dict] = {}
+    rounds = []
+    for _ in range(dice.randint(3, 7)):
+        uploads = []
+        for app in (FIT, SAMSUNG):
+            short = app[-3:]
+            for metric, values in READINGS.items():
+                samples = []
+                for number in range(3):
+                    if dice.random() < 0.5:
+                        continue
+                    name = f"{metric[:4]}-{short}-{number}"
+                    known = records.get((metric, name))
+                    at = known["at"] if known else NOON + timedelta(hours=dice.randint(-14, 14))
+                    if known and dice.random() < 0.25:
+                        at += timedelta(minutes=dice.choice([-720, -10, 10, 720]))
+                    value = known["value"] if known else dice.choice(values)
+                    if known and dice.random() < 0.6:
+                        value = dice.choice(values)
+                    records[(metric, name)] = {"at": at, "value": value}
+                    samples.append(_reading(at, value, name))
+                    if dice.random() < 0.05:
+                        samples.append(_reading(at, dice.choice(values), name))
+                if samples:
+                    uploads.append((metric, samples, 0, 1, app))
+            if dice.random() < 0.6:
+                night = f"n-{short}-{dice.randint(0, 1)}"
+                start = NIGHT + timedelta(
+                    days=int(night[-1]), minutes=dice.choice([0, 0, 0, 15, -30])
+                )
+                parts = [
+                    (dice.choice([0.5, 1, 2]), dice.choice(STAGES))
+                    for _ in range(dice.randint(1, 6))
+                ]
+                samples = _in_a_row(night, start, parts)
+                cut = dice.randint(1, len(samples))
+                halves = [samples[:cut], samples[cut:]] if cut < len(samples) else [samples]
+                for place, half in enumerate(halves):
+                    uploads.append(("sleep_analysis", half, place, len(halves), app))
+            if dice.random() < 0.4:
+                start = NOON + timedelta(minutes=dice.choice([0, 20, 40]))
+                minutes = dice.choice([20, 30, 45])
+                run = {
+                    "name": dice.choice(["Running", "Walking"]),
+                    "start": _z(start),
+                    "end": _z(start + timedelta(minutes=minutes)),
+                    "duration": minutes * 60,
+                    "provider_object_id": f"w-{short}-{dice.randint(0, 1)}",
+                }
+                uploads.append(("workouts", [run], 0, 1, app))
+        if uploads and dice.random() < 0.3:
+            uploads.append(dice.choice(uploads))
+        rounds.append(uploads)
+    return rounds
+
+
+async def _send(person: _Person, rounds: list) -> None:
+    for uploads in rounds:
+        for metric, samples, batch, of, app in uploads:
+            await person.android(metric, samples, batch=batch, of=of, app=app)
+
+
+def _as_if(rows: dict, now: _Person, person: _Person) -> dict:
+    return {
+        table: [
+            tuple(
+                v.replace(str(now.owner), str(person.owner)) if isinstance(v, str) else v
+                for v in row
+            )
+            for row in found
+        ]
+        for table, found in rows.items()
+    }
+
+
+def _differences(found: dict, wanted: dict) -> list[str]:
+    return [
+        f"{table}: too many {sorted(set(map(str, found[table])) - set(map(str, rows)))[:2]} "
+        f"missing {sorted(set(map(str, rows)) - set(map(str, found[table])))[:2]} "
+        f"count {len(found[table])} for {len(rows)}"
+        for table, rows in wanted.items()
+        if sorted(map(str, found[table])) != sorted(map(str, rows))
+    ]
+
+
+async def test_repaired_numbers_equal_live_numbers() -> None:
+    few = asyncio.Semaphore(6)
+    pairs = []
+    for seed in range(FIRST, FIRST + PHONES):
+        live, repaired = _Phone(), _Phone()
+        repaired.phone = live.phone
+        await live.add()
+        await repaired.add()
+        rounds = _rounds(seed)
+        later = random.Random(-seed - 1).choice([0, 0, 1, 2])  # noqa: S311
+        pairs.append((seed, live, repaired, rounds[: len(rounds) - later], rounds))
+
+    async def limited(work):
+        async with few:
+            return await work
+
+    async def compare(step: str) -> list[str]:
+        wrong = []
+        for seed, live, repaired, _, _ in pairs:
+            wanted = _as_if(await live.everything(), live, repaired)
+            for line in _differences(await repaired.everything(), wanted):
+                wrong.append(f"phone {seed}, {step}: {line}")
+        return wrong
+
+    try:
+        for _, _, repaired, _, _ in pairs:
+            repaired.older_server = True
+        await asyncio.gather(
+            *(limited(_send(live, first)) for _, live, _, first, _ in pairs),
+            *(limited(_send(repaired, first)) for _, _, repaired, first, _ in pairs),
+        )
+        before = {seed: await repaired.everything() for seed, _, repaired, _, _ in pairs}
+        assert (await _settle_older_uploads()).skipped == 0
+        wrong = await compare("repaired")
+
+        await _back_to_before(pairs[0][2])
+        for seed, _, repaired, _, _ in pairs:
+            for line in _differences(await repaired.everything(), before[seed]):
+                wrong.append(f"phone {seed}, put back: {line}")
+        assert (await _settle_older_uploads()).skipped == 0
+        wrong += await compare("repaired again")
+
+        for _, _, repaired, _, _ in pairs:
+            repaired.older_server = False
+        await asyncio.gather(
+            *(limited(_send(p, a[len(f) :])) for _, live, rep, f, a in pairs for p in (live, rep))
+        )
+        wrong += await compare("later uploads")
+        assert not wrong, f"{len(wrong)} differences\n" + "\n".join(w[:900] for w in wrong[:12])
+    finally:
+        for _, live, repaired, _, _ in pairs:
+            await live.leave()
+            await repaired.leave()

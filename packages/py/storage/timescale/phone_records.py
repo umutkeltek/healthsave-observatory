@@ -549,22 +549,27 @@ async def settle_upload(
     observations: Sequence[Observation],
     last_batch: bool,
     keep_copies: bool = False,
+    since_sent_again: Sequence[Observation] = (),
 ) -> None:
     """Make every reader see only the newest value of the records this upload holds.
 
     Call it in the transaction that wrote ``observations``, under the person's lock.
+    ``since_sent_again`` are values of this upload that are stored under a later one.
     """
     sent = [obs for obs in observations if obs.provenance.phone_record_id]
-    if not sent or metric == HEART_RATE:
+    held = [*sent, *since_sent_again]
+    if not held or metric == HEART_RATE:
         return
     copies = _Copies(session, owner_id, raw_id if keep_copies else None)
     replaced = await _replace_older_values(
-        session, owner_id, metric, raw_id, samples, sent, copies, last_batch=last_batch
+        session, owner_id, metric, raw_id, samples, held, copies, last_batch=last_batch
     )
+    if not replaced and not sent:
+        return
     if not replaced and metric != SLEEP and metric not in DAILY_ACTIVITY_QUANTITY_FIELDS:
         return
     devices = await _devices_by_stream(session, owner_id)
-    metric_id = sent[0].metric_id
+    metric_id = held[0].metric_id
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     older: dict[str, list[_Replaced]] = defaultdict(list)
     for row in replaced:
