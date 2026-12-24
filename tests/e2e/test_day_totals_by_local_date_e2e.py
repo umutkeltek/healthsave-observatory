@@ -430,6 +430,8 @@ async def test_a_second_run_after_the_way_back_finds_every_day(phones) -> None:
 
     # Today grows after the way back, so the number put back is no longer the last one.
     phone = await phones()
+    # The run counts everybody on the server: what is left before this phone sends is not its own.
+    others = (await phone.refile())["days_left"]
     await phone.steps(ISTANBUL, week)
     await phone.as_the_old_server_left_it()
     await phone.refile()
@@ -438,7 +440,7 @@ async def test_a_second_run_after_the_way_back_finds_every_day(phones) -> None:
     await phone.steps(ISTANBUL, {5: 1605, 6: 1006})
     done = await phone.refile()
     assert await phone.stored("steps", STEPS) == {**week, 5: 1605, 6: 1006}
-    assert done["days_left"] == 0
+    assert done["days_left"] == others
     assert (await phone.refile())["days_moved"] == 0
 
 
