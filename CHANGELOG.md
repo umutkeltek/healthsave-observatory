@@ -15,8 +15,8 @@ Plugins carry their own versions.
   catalogue offers 1.9.4. The update makes the database container again, from the
   same image and on the same data. It adds no tables and changes nothing that is
   stored.
-- **Did your phone say "Sync failed" and does your server hold many years of
-  data?** Update, open HealthSave and sync, then tap **Backfill** once. What the
+- **Did your phone say "Sync failed" and does your server hold about five years of
+  data or more?** Update, open HealthSave and sync, then tap **Backfill** once. What the
   server refused before was not stored, and Backfill sends it again.
 - A reading that you deleted in Apple Health while the uploads failed can still
   be on your server. HealthSave sends a refused deletion only once more, and
@@ -42,7 +42,8 @@ Plugins carry their own versions.
 
 ### Fixed
 
-- **Uploads no longer fail on a server with many years of data.** The phone said
+- **Uploads no longer fail on a server with many years of data.** Uploads that also
+  delete a reading failed from about five years on, all others later. The phone said
   "Sync failed" and the server's log said "out of shared memory" and "You might
   need to increase max_locks_per_transaction". The server keeps one part of each
   big table per week, and every upload took hold of all weeks. In our tests with
@@ -50,9 +51,10 @@ Plugins carry their own versions.
 
   | | before | now |
   |---|---|---|
-  | 20 years, uploads while a Backfill runs | 28 of 40 failed | 0 of 40 |
-  | 10 years, uploads that also delete a reading, four at once | 40 of 40 failed | 0 of 40 |
+  | 5 years, uploads that also delete a reading, four at once | 20 of 20 failed | 0 of 20 |
+  | 10 years, the same | 40 of 40 failed | 0 of 40 |
   | 20 years, the same | 40 of 40 failed | 0 of 40 |
+  | 20 years, other uploads while a Backfill runs | 28 of 40 failed | 0 of 40 |
 
   Uploads have worked this way since 1.1.0.
 - Opening the readiness page, the start of the server and the phone's check of
