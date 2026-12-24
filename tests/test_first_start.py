@@ -24,6 +24,15 @@ def test_db_healthcheck_waits_for_tcp_not_the_init_socket() -> None:
     assert "db:\n        condition: service_healthy" in migrate
 
 
+def test_the_database_has_room_for_long_histories_without_a_file_edit() -> None:
+    """`healthsave update` stops on an edited tracked file, so the setting lives in .env."""
+    text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    db = text.split("\n  db:\n", 1)[1].split("\n  migrate:\n", 1)[0]
+    assert "max_locks_per_transaction=${DB_MAX_LOCKS_PER_TRANSACTION:-1024}" in db
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert "\nDB_MAX_LOCKS_PER_TRANSACTION=\n" in example
+
+
 def _first_start_memory(tmp_path: Path, files: dict[str, str], preset: str = "") -> str:
     """What the database image's tuning script sees after our first-start file is sourced."""
     cgroup = tmp_path / "cgroup"
