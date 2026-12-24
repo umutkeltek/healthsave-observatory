@@ -116,7 +116,7 @@ The versioned ingest route that addresses Eric Lorenzo Benjamin Jr.'s longitudin
 | `motionContext` | enum | optional (HR only) | `sedentary` / `active` / `notSet`; omitted means "not present on the sample" |
 | `source` | string | required | |
 
-**Top-level keys:** `schema_version` (**required**, must be `2`; absent or ≠ 2 → 422 — an unversioned body is refused, never assumed), `metric`, `batch_index` / `total_batches`, optional `source_bundle_id`, `device`, `deletions`.
+**Top-level keys:** `schema_version` (**required**, must be `2`; absent or ≠ 2 → 422 — an unversioned body is refused, never assumed), `metric`, `batch_index` / `total_batches`, optional `source_bundle_id`, `device`, `deletions`, `phone_deletions`.
 
 **Response.** The v1 delivery receipt plus `wire_schema_version: 2` and a `deletions` block (`received`, `canonical_superseded`, `v1_dedicated_superseded` per table). `status: "empty"` (no samples, no deletions) carries only `wire_schema_version`.
 
@@ -125,6 +125,8 @@ The versioned ingest route that addresses Eric Lorenzo Benjamin Jr.'s longitudin
 **Example payloads.** `tests/fixtures/apple_healthsave_v2/` — one golden per iOS emission family, byte-equal to the iOS goldens and replayed through the live handler by `tests/contract/test_v2_requests_accepted.py`.
 
 **Deletion semantics.** Each entry runs **two** SQL updates inside the route transaction: (1) `canonical_observations.status='superseded'` for `source_record_uid = ANY(:uuids) AND status='active'`; (2) `heart_rate` / `hrv` / `blood_oxygen` / `body_temperature` / `sleep_sessions` `.status='superseded'` for `source_uuid = ANY(:uuids) AND status='active'`. The RHR delete+reinsert path is the motivating case.
+
+**Deletions from Health Connect.** `phone_deletions` (`metrics`, `records: [{id, only_from}]`, at most 1,000) names records deleted on an Android phone. The answer is `"phone_deletions": {"received", "removed", "not_found"}`, counted in record ids; `received: 0` means "not yet, send again". Details in [`API.md`](API.md#deletions-from-health-connect-phone_deletions).
 
 **Idempotency.** Same `_claim_or_replay_receipt_idempotency` helper as v1; the `Idempotency-Key` header still drives receipt-level replay. Sample identity is governed by `uuid` via `(owner_id, source_uuid, time) WHERE source_uuid IS NOT NULL` on the v1 dedicated tables (hypertables require the partition column) and `source_record_uid` on `canonical_observations`.
 

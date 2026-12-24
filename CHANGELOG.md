@@ -7,6 +7,28 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [Unreleased]
+
+### Added, for Android
+
+- **A record that you delete in Health Connect no longer counts on the server.** This needs
+  HealthSave for Android 1.2.0 or newer. The reading, the night and the day's total are
+  counted again without it, on the web pages, in Home Assistant and in Grafana. Nothing is
+  erased: the server keeps the upload that the record came with. If you enter the reading
+  again, it counts again.
+- While the server still repairs older uploads (see 1.9.7), or still reads a phone's many
+  uploads for the first time, it answers "not yet", and the app asks again later.
+
+### Known limits
+
+- These stay on the server: a record that was sent before the app was installed again, a
+  record that a second phone sent too, a record under a name that an iPhone uses too, and a
+  record that began more than about 85 days before you deleted it. Health Connect removes
+  old records by itself, and the app cannot tell the two apart.
+- When two different records of one app begin at the same second, the older tables, which
+  Grafana reads, keep one of them. After you delete one, they can still show its number. The
+  web pages are right.
+
 ## [1.9.7] - 2026-12-25
 
 This version is for people who send from HealthSave for Android. What the server has stored

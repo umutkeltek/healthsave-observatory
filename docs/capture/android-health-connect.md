@@ -53,6 +53,8 @@ first: [Participants](../operations/participants.md).
 - When two sleep apps on one phone wrote the same night, the app with the longest single
   record of that night counts.
 - The day begins at midnight in the person's saved time zone.
+- A record that you delete in Health Connect no longer counts (limits below). The server
+  keeps the upload that it came with.
 - The phone gives an app only the last 30 days before you first allowed it, unless
   you also allow the **full history** in Health Connect.
 
@@ -63,7 +65,12 @@ first: [Participants](../operations/participants.md).
   still counts twice, and the Android phone gives no day totals. Let the app write on one
   phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
   Health app, your picture, **Apps**, the app.
-- A record that you delete in Health Connect stays on the server.
+- **A record that you delete in Health Connect** leaves the server's numbers when three things
+  are true: the app is version 1.2.0 or newer, the server is newer than 1.9.7, and the same
+  installation of the app has sent the record. If you installed the app again since, or a
+  second phone sent the same record, it stays. So does a record that is older than about
+  85 days when you delete it: Health Connect removes old records by itself, and the app
+  cannot tell the two apart.
 - The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.7.
 
 ## See also
