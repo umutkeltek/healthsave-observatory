@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from zoneinfo import available_timezones
 
-from contracts._base import V2Model
+from contracts._base import DEFAULT_OWNER_ID, V2Model
 from contracts.analytical_time import (
     DEFAULT_DAY_BOUNDARY_MINUTES,
     DEFAULT_TIME_ZONE,
@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, StringConstraints, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.timescale.observatory_settings import default_repository
+from storage.timescale.phone_records import time_zone_changed
 
 from .deps import get_session, verify_api_key
 from .swr import v2_read_cache
@@ -87,6 +88,7 @@ async def update_analytical_time(
     )
     if settings is None:
         raise HTTPException(status_code=412, detail="a time zone is already saved")
+    await time_zone_changed(session, owner_id=DEFAULT_OWNER_ID)
     await session.commit()
     v2_read_cache.clear()
     return _view(settings.time_zone, settings.day_boundary_minutes, settings.revision)

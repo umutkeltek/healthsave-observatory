@@ -35,6 +35,7 @@ from analysis.llm.client import HealthLLMClient
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from storage.timescale.history import nobody_waits
+from storage.timescale.older_phone_uploads import settle_older_uploads
 
 from .api import (
     coverage,
@@ -130,6 +131,15 @@ async def _warm_v2_read_cache() -> None:
         )
 
 
+async def _settle_older_phone_uploads() -> None:
+    """Best effort, like the warmup: what it does not reach waits for the next start."""
+    try:
+        if (await settle_older_uploads(async_session)).uploads:
+            v2_read_cache.clear()
+    except Exception:
+        log.warning("the older uploads from Android are not settled yet", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(a: FastAPI):
     log.info("HealthSave server starting")
@@ -171,13 +181,17 @@ async def lifespan(a: FastAPI):
     # Fire-and-forget: schedule, don't await, so a slow/cold canonical-store
     # scan never delays the process reporting ready. Kept as a local so
     # shutdown can cancel it cleanly instead of leaving it dangling.
-    warmup_task = asyncio.create_task(_warm_v2_read_cache())
+    background = [asyncio.create_task(_warm_v2_read_cache())]
+    if a.state.measurement_projection is not None:
+        background.append(asyncio.create_task(_settle_older_phone_uploads()))
     try:
         yield
     finally:
-        warmup_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await warmup_task
+        for task in background:
+            task.cancel()
+        for task in background:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await engine.dispose()
 
 

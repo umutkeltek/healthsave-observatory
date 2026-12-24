@@ -1816,7 +1816,7 @@ def _quantity_projection_metric(metric: str) -> str | None:
 
 
 async def lock_quantity_projection_writer(
-    session: AsyncSession, *, owner_id: UUID, metric: str
+    session: AsyncSession, *, owner_id: UUID, metric: str, from_android: bool = False
 ) -> None:
     """One upload at a time per person for the metrics in ``quantity_samples``.
 
@@ -1824,8 +1824,10 @@ async def lock_quantity_projection_writer(
     otherwise decide on what the other has not written yet. Take it before
     anything else is written. The lock shared with Health Auto Export comes
     second, always in this order, so that two uploads never wait for each other.
+
+    An upload from Android takes it for every metric: it also corrects older rows.
     """
-    if _quantity_projection_metric(metric) is None:
+    if _quantity_projection_metric(metric) is None and not from_android:
         return
     from storage.timescale.health_auto_export import lock_owner
 

@@ -47,6 +47,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from storage.defaults import readiness_repository
 from storage.timescale.observations import default_repository as observation_repository
 from storage.timescale.observatory_settings import default_repository as settings_repository
+from storage.timescale.phone_records import phone_day_steps
 from storage.timescale.year import default_repository as year_repository
 
 from .access import ReadOwner
@@ -397,6 +398,9 @@ async def build_year(
             # The engine counts dates, so each value carries the person's own day.
             day = metric_day(metric_id, point.t, config)
             by_stream[key].append((datetime.combine(day, time(0)), float(point.value)))
+        if metric_id == "activity.steps" and None not in by_stream:
+            # Android has no total across all apps: each phone's day table is the answer.
+            by_stream.update(await _phone_steps(session, owner_id, presence, window[0], after_last))
         headline_metrics.append(
             engine.HeadlineMetric(
                 id=headline_id,
@@ -417,6 +421,24 @@ async def build_year(
         headline_metrics=headline_metrics,
     )
     return _view(summary, owner_id=owner_id, config=config)
+
+
+async def _phone_steps(
+    session, owner_id: UUID, presence: list[engine.DayPresence], first: date, after_last: date
+) -> dict[str | None, list[tuple[datetime, float]]]:
+    phones = {
+        row.stream_id
+        for row in presence
+        if row.metric_id == "activity.steps" and row.scope == "interval_component"
+    }
+    if not phones:
+        return {}
+    days = await phone_day_steps(session, owner_id=owner_id, first=first, after_last=after_last)
+    return {
+        stream_id: [(datetime.combine(day, time(0)), float(steps)) for day, steps in counted]
+        for stream_id, counted in days.items()
+        if stream_id in phones
+    }
 
 
 _READINESS = readiness_repository()
