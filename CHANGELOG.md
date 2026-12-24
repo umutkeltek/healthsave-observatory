@@ -28,18 +28,18 @@ Plugins carry their own versions.
   uploads failed can still be on your server, and for a reading you edited the old
   value can stay beside the new one.
 - **Did you edit `docker-compose.yml` to raise `max_locks_per_transaction`?**
-  `healthsave update` stops at an edited file. Undo the edit first, in your
-  server's folder; the new release brings the setting itself:
+  `healthsave update` stops at an edited file. Undo the edit first; the new release
+  brings the setting itself. The commands below put **every** edit of that file
+  aside. Did you change something else there, such as a port or a folder? Write that
+  into `docker-compose.override.yml` first, or your server starts without it.
+
+  Then, in your server's folder:
 
   ```bash
   git diff docker-compose.yml        # look at what you changed
-  git stash push docker-compose.yml  # puts your edit aside, nothing is lost
+  git stash push docker-compose.yml  # puts your edits aside, nothing is lost
   healthsave update --to v1.9.4
   ```
-
-  This puts every edit of that file aside. Did you change something else there,
-  such as a port or a folder? Write that into `docker-compose.override.yml` before
-  you update, or your server starts without it.
 
   Do you need more than 1024? Write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env`
   and run `healthsave up`. The value there also wins over one in
