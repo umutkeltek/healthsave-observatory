@@ -17,7 +17,8 @@ A record without parts has a plain id. A night's stages are ``<record>#0``, ``#1
 on; a long night can be cut in two by the size of an upload.
 
 ``older_phone_uploads`` does the same once for the uploads that came before the server
-could, and keeps a copy of every row it changes.
+could, and keeps a copy of every row it changes. Until it has come to the end, a live
+upload is left to it as well.
 
 Where an iPhone uses the same device name, nothing is settled (``phone_names``).
 """
@@ -788,6 +789,11 @@ async def settle_live_upload(
     observations: Sequence[Observation],
     last_batch: bool,
 ) -> None:
+    # An older value does not carry its record's id before its own upload is settled. So
+    # this one waits its turn behind them, and leaves copies like them.
+    caught_up = await session.execute(text("SELECT caught_up FROM phone_record_progress"))
+    if not caught_up.scalar():
+        return
     await remember_phone_owner(session, owner_id)
     await settle_upload(
         session,
@@ -798,13 +804,7 @@ async def settle_live_upload(
         observations=observations,
         last_batch=last_batch,
     )
-    # While older uploads still wait, this one is settled again after them: an older
-    # value does not carry its record's id yet, and could not be found above.
     await session.execute(
-        text(
-            "INSERT INTO phone_uploads_settled (raw_id) "
-            "SELECT CAST(:raw_id AS bigint) FROM phone_record_progress WHERE caught_up "
-            "ON CONFLICT DO NOTHING"
-        ),
+        text("INSERT INTO phone_uploads_settled (raw_id) VALUES (:raw_id) ON CONFLICT DO NOTHING"),
         {"raw_id": raw_id},
     )

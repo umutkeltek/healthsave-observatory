@@ -137,3 +137,21 @@ async def test_who_changed_from_an_iphone_to_android_has_both_parts(
     assert len(now["nights"]) == 2 and len(now["values"]) == 5
     for table, rows in from_iphone.items():
         assert set(rows) <= set(now[table]), table
+
+
+async def test_an_upload_during_the_repair_can_be_put_back(person: _Person) -> None:  # noqa: F811
+    person.older_server = True
+    await person.android("step_count", [_reading(NOON, 5000, "s1")])
+    await _settle_older_uploads()
+    await _back_to_before(person)
+    person.older_server = False
+    await person.android("step_count", [_reading(NOON, 5200, "s1")])
+    before = await person.everything()
+    assert [row[1] for row in await person.active("activity.steps")] == [5000.0, 5200.0]
+    await _settle_older_uploads()
+    assert await person.active("activity.steps") == [(NOON, 5200.0, None)]
+    await _back_to_before(person)
+    back = await person.everything()
+    await _settle_older_uploads()
+    _same(back, before)
+    assert await person.day_rows() == [(NOON.date(), 5200)]
