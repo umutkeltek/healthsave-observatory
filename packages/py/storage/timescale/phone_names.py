@@ -159,6 +159,11 @@ async def android_upload_names(session: AsyncSession, owner_id: UUID, samples: S
     settled by now, and their names are noted. So whatever is stored under a new name
     came from something else. Before that point the name is left to the older uploads.
     """
+    # Asked first: with years of data the question below is slow on a cold disk. The
+    # answer stays the same until the upload is stored (``android_upload_begins``).
+    caught_up = await session.execute(text("SELECT caught_up FROM phone_record_progress"))
+    if not caught_up.scalar():
+        return
     streams = sorted(_streams_of(owner_id, samples))
     # An upload from the iPhone that is just using one of the names comes first.
     known = await session.execute(
@@ -186,7 +191,6 @@ async def android_upload_names(session: AsyncSession, owner_id: UUID, samples: S
             SELECT CAST(:owner_id AS uuid), sent.stream_id, TRUE,
                    ({stored} LIMIT 1), ({stored} DESC LIMIT 1)
               FROM unnest(CAST(:streams AS uuid[])) AS sent(stream_id)
-             WHERE (SELECT caught_up FROM phone_record_progress)
             ON CONFLICT DO NOTHING
             """
         ),
