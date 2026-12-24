@@ -33,6 +33,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from storage.timescale.history import nobody_waits
+
 log = logging.getLogger("healthsave.api.swr")
 
 # One knob: how long a cached aggregate counts as fresh. 0 disables caching
@@ -119,6 +121,7 @@ class SwrCache:
         fetcher: Callable[[], Awaitable[Any]],
         generation: tuple[int, int],
     ) -> None:
+        nobody_waits.set(True)
         try:
             value = await fetcher()
         except Exception:

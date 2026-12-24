@@ -7,6 +7,94 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.4] - 2026-12-24
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.4`. On TrueNAS, update the app when the
+  catalogue offers 1.9.4. The update makes the database container again, from the
+  same image and on the same data. It adds no tables and changes nothing that is
+  stored.
+- **Does your server hold about five years of data or more? Then readings can be
+  missing on it.** Since 1.1.0 it could refuse uploads, and HealthSave gave a
+  refused upload up. Signs on the iPhone: Server Sync shows "Run Backfill Past Data
+  to recover" beside a data type, or the widget says "Sync failed". You can have
+  missing readings without having seen either.
+- **To get them back,** update, then open HealthSave on the iPhone, tap **Sync Latest
+  Changes** and then **Backfill Past Data** (needs HealthSave Pro if you installed
+  HealthSave with 1.9.7 or later). It sends the missing readings again, and the
+  server keeps one copy of each.
+- Backfill does not send deletions. A reading that you deleted in Apple Health while
+  uploads failed can still be on your server, and for a reading you edited the old
+  value can stay beside the new one.
+- **Did you edit `docker-compose.yml` to raise `max_locks_per_transaction`?**
+  `healthsave update` stops at an edited file. Undo the edit first; the new release
+  brings the setting itself. The commands below put **every** edit of that file
+  aside. Did you change something else there, such as a port or a folder? Write that
+  into `docker-compose.override.yml` first, or your server starts without it.
+
+  Then, in your server's folder:
+
+  ```bash
+  git diff docker-compose.yml        # look at what you changed
+  git stash push docker-compose.yml  # puts your edits aside, nothing is lost
+  healthsave update --to v1.9.4
+  ```
+
+  Do you need more than 1024? Write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env`
+  and run `healthsave up`. The value there also wins over one in
+  `postgresql.conf`. An index you added to the database can stay.
+- **Coming from a version before 1.9.1, with many years of data, and the database
+  is your own or on TrueNAS?** The update can stop with "out of shared memory".
+  Nothing is half done then. Raise the setting once, as
+  [Troubleshooting](docs/operations/troubleshooting.md) says, and update again.
+  The database that our `docker-compose.yml` starts has the room already.
+
+### Fixed
+
+- **Uploads from the HealthSave app no longer fail on a server with many years of
+  data.** Uploads that also delete a reading failed from about five years on, all
+  others later. The server's log said "out of shared memory" and "You might need to
+  increase max_locks_per_transaction". The server keeps one part of each big table
+  per week, and every upload took hold of all weeks. In our tests with made-up data
+  and the smallest database setting we ship:
+
+  | | before | now |
+  |---|---|---|
+  | 5 years, uploads that also delete a reading, four at once | 20 of 20 failed | 0 of 20 |
+  | 10 years, the same | 40 of 40 failed | 0 of 40 |
+  | 20 years, the same | 40 of 40 failed | 0 of 40 |
+  | 20 years, other uploads while a Backfill runs | 28 of 40 failed | 0 of 40 |
+
+  Uploads have worked this way since 1.1.0.
+- Opening the readiness page, the start of the server and the phone's check of
+  what has arrived read all of history in one go too, and took the room the
+  uploads needed. They now read a part at a time. The numbers they show are the
+  same. In our test with 20 years, uploads with these pages open went from 12
+  of 12 failed to 0 of 12.
+- When the server itself is out of room (locks, memory, disk or connections), it
+  now tells the phone to try again later. Before, it called the upload invalid,
+  and the phone gave up. If the server stays out of room for days, the phone stops
+  trying; then run Backfill Past Data.
+- The bundled database has room for more locks. This takes about 20 MB of memory
+  on a small machine.
+- `healthsave backup` counts the rows of a long history too. Before, the backup
+  itself was complete, but the counts were missing, and `healthsave restore
+  --drill` refused it.
+
+### Known limits
+
+- On a slow disk with very many years of data, an upload in the first minutes after
+  the machine starts can need several more tries. The phone sends it again by itself.
+  In our test with 20 years on a slow hard disk, with a backup running as well, the
+  fifth try got through, after about four and a half minutes. Nothing is stored half.
+- Did you switch on TimescaleDB compression yourself? We never do. A deletion in a
+  compressed week still needs room for all weeks: keep `max_locks_per_transaction`
+  at 1024 or more. As before, the server refuses an upload that edits a reading in a
+  compressed week, or sends one there again, as Backfill does. A deletion there can
+  be refused too, with a newer TimescaleDB or when more than 100,000 readings are
+  compressed.
+
 ## [1.9.3] - 2026-12-23
 
 ### Upgrade
