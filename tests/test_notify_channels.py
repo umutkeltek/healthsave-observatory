@@ -8,7 +8,6 @@ from __future__ import annotations
 import io
 import logging
 import re
-import socket
 from pathlib import Path
 from urllib.parse import quote
 
@@ -25,6 +24,7 @@ from notify.channels import (
 from notify.message import Message
 
 from tests.message_receivers import http_receiver, self_signed, smtp_receiver
+from tests.ports import closed_port
 
 NOTE = Message(
     title="Your week", lines=("Your record is complete.", "Nothing left your usual range.")
@@ -257,20 +257,14 @@ def test_a_password_with_any_sign_in_it_reaches_the_mail_server_unchanged() -> N
     assert mail.logins == [("me@example.org", password)]
 
 
-def _closed_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
 def test_a_dead_server_is_named_in_plain_words() -> None:
-    built = destination("ntfy", {"server": f"http://127.0.0.1:{_closed_port()}", "topic": "week"})
+    built = destination("ntfy", {"server": f"http://127.0.0.1:{closed_port()}", "topic": "week"})
     sent = send("ntfy", built.address, NOTE)
     assert (sent.delivered, sent.answer) == (False, "The server refused the connection.")
 
 
 def test_a_dead_mail_server_is_named_in_plain_words() -> None:
-    form = {"server": "127.0.0.1", "port": str(_closed_port()), "to": "me@example.org"}
+    form = {"server": "127.0.0.1", "port": str(closed_port()), "to": "me@example.org"}
     sent = send("email", destination("email", form).address, NOTE)
     assert (sent.delivered, sent.answer) == (False, "The server refused the connection.")
 
@@ -342,7 +336,7 @@ def test_a_message_only_some_places_took_may_have_arrived() -> None:
 
 
 def test_a_message_nobody_took_can_be_sent_again(tmp_path) -> None:
-    closed = _closed_port()
+    closed = closed_port()
     sent = [
         send("ntfy", f"ntfy://127.0.0.1:{closed}/week", NOTE),
         send("ntfy", "ntfy://nowhere.invalid/week", NOTE),

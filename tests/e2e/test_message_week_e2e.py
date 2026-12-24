@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import socket
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -21,6 +20,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.message_receivers import http_receiver
+from tests.ports import free_port
 
 pytestmark = [
     pytest.mark.e2e,
@@ -320,9 +320,7 @@ async def test_a_dead_receiver_and_one_that_repeats_the_address_leave_no_secret(
     from notify.service import run_due
     from sqlalchemy import text
 
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    port = free_port()
     await _set_up(sessions, since=at(14, 9), address=f"ntfy://127.0.0.1:{port}/{TOPIC}")
     await run_due(sessions, now=at(20, 18).astimezone(UTC), send=send)
     first = (await _status(sessions, at(20, 18))).problem
