@@ -1,22 +1,22 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/github/hero-dark.png">
-    <img src="docs/assets/github/hero-light.png" alt="HealthSave Observatory: your raw health data never leaves your host" width="760">
+    <img src="docs/assets/github/hero-light.png" alt="HealthSave Observatory: Apple Health data on your own server" width="760">
   </picture>
 </p>
 
 <h3 align="center">Your Apple Health data, on a server you own.</h3>
 
 <p align="center">
-  A self-hosted dashboard for the <a href="https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&amp;ct=github-observatory&amp;mt=8">HealthSave</a> iPhone app.<br>
-  Sleep, activity, blood tests and a whole year of records, each read against your own baseline.<br>
+  HealthSave Observatory receives Apple Health data from the <a href="https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&amp;ct=github-observatory&amp;mt=8">HealthSave</a> iPhone app and stores it in PostgreSQL on your own server.<br>
+  You get a web dashboard, a REST API, Grafana dashboards and MQTT sensors for Home Assistant.<br>
   No HealthSave account. Nothing leaves your server unless you choose.
 </p>
 
 <p align="center">
   <b>Guides:</b>
   <a href="docs/guides/apple-health-home-assistant.md">Apple Health in Home Assistant</a> &nbsp;·&nbsp;
-  <a href="docs/guides/apple-health-grafana.md">Apple Health in Grafana</a> &nbsp;·&nbsp;
+  <a href="docs/guides/apple-health-grafana.md">Apple Health in Grafana or InfluxDB</a> &nbsp;·&nbsp;
   <a href="docs/guides/apple-health-api-webhook.md">Apple Health API and webhook</a> &nbsp;·&nbsp;
   <a href="docs/guides/apple-health-without-a-cloud.md">Apple Health without a cloud</a>
 </p>
