@@ -6,8 +6,11 @@ Home Assistant values. Nothing stays in the database (see ``Screens``).
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -244,3 +247,89 @@ async def test_a_night_stored_in_pieces_is_one_night(screens) -> None:
     assert (await screens.home_assistant())[0].last_sleep_hours == 7.0
     for dashboard, title, column in SLEEP_BARS:
         assert await _bars(screens, dashboard, title, column) == [(bed - 22 * HOUR, 7.0)], title
+
+
+GRAFANA = Path(__file__).resolve().parents[2] / "deploy" / "grafana"
+DELETABLE = re.compile(
+    r"FROM (?:heart_rate|hrv|blood_oxygen|body_temperature|sleep_sessions)\b",
+)
+
+
+async def _readings(screens, at: datetime, status: str, *, factor: float, source: str) -> None:
+    watch = await screens.device()
+    for table, column, value in (
+        ("heart_rate", "bpm", 60),
+        ("hrv", "value_ms", 40),
+        ("blood_oxygen", "spo2_pct", 80),
+        ("body_temperature", "temp_celsius", 30),
+    ):
+        await screens.add(
+            table,
+            time=at,
+            device_id=watch,
+            source_id=source,
+            status=status,
+            **{column: round(value * factor)},
+        )
+    await screens.night(
+        _last_bed(at) - timedelta(minutes=5),
+        6.0 * factor,
+        awake_ms=round(1_200_000 * factor * factor),
+        deep_ms=3_600_000 * factor,
+        rem_ms=3_600_000 * factor,
+        light_ms=14_400_000 * factor,
+        respiratory_rate=12.0 * factor,
+        status=status,
+    )
+
+
+@pytest.mark.parametrize(
+    "dashboard",
+    [
+        "dashboards/healthsave-overview.json",
+        "dashboards/heart.json",
+        "dashboards/insights.json",
+        "dashboards/sleep.json",
+        "public/apple-health-observatory.json",
+    ],
+)
+async def test_a_deleted_reading_counts_nowhere_in_grafana(screens, dashboard) -> None:
+    """A deleted or replaced reading stays stored with the status ``superseded``."""
+    await screens.save_zone("UTC")
+    shown = [
+        (panel["title"], number)
+        for panel in json.loads((GRAFANA / dashboard).read_text())["panels"]
+        for number, target in enumerate(panel.get("targets", []))
+        if DELETABLE.search(target.get("rawSql", ""))
+    ]
+    assert shown
+
+    async def numbers() -> dict:
+        return {
+            (title, number): await screens.panel(dashboard, title, target=number)
+            for title, number in shown
+        }
+
+    now = datetime.now(UTC)
+    at = now.replace(hour=3, minute=0, second=0, microsecond=0)
+    at = at if at < now else at - DAY
+    await _readings(screens, at, "active", factor=1.0, source="Watch")
+    before = await numbers()
+    assert all(before.values())
+    await _readings(
+        screens, at + timedelta(seconds=1), "superseded", factor=1.2, source="Old watch"
+    )
+    after = await numbers()
+
+    assert [key for key in shown if before[key] != after[key]] == []
+
+
+async def test_a_source_with_deleted_readings_only_is_not_offered(screens) -> None:
+    at = datetime.now(UTC) - HOUR
+    await _readings(screens, at, "active", factor=1.0, source="Watch")
+    await _readings(screens, at, "superseded", factor=1.2, source="Old watch")
+
+    variables = json.loads((GRAFANA / "dashboards/heart.json").read_text())["templating"]["list"]
+    [query] = [variable["query"] for variable in variables if variable["name"] == "source"]
+    rows = await (await screens.session.connection()).exec_driver_sql(query)
+    assert [row[0] for row in rows] == ["Watch"]

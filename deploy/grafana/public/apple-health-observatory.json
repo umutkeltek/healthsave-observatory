@@ -110,7 +110,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(bpm) AS value\nFROM heart_rate\nWHERE $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(bpm) AS value\nFROM heart_rate\nWHERE status = 'active' AND $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nGROUP BY 1, 2\nORDER BY 1, 2",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -168,7 +168,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(value_ms) AS value\nFROM hrv\nWHERE $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\n  AND algorithm = 'sdnn'\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(value_ms) AS value\nFROM hrv\nWHERE status = 'active' AND $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\n  AND algorithm = 'sdnn'\nGROUP BY 1, 2\nORDER BY 1, 2",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -226,7 +226,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(spo2_pct) AS value\nFROM blood_oxygen\nWHERE $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(NULLIF(source_id, ''), 'Device ' || device_id, 'Unknown source') AS metric, avg(spo2_pct) AS value\nFROM blood_oxygen\nWHERE status = 'active' AND $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nGROUP BY 1, 2\nORDER BY 1, 2",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -330,7 +330,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH stored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE $__timeFilter(start_time)\n    AND owner_id = '00000000-0000-0000-0000-000000000001' AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE 'UTC') - interval '12 hours') AT TIME ZONE 'UTC' AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces GROUP BY device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000),\nranked AS (SELECT time, hours, row_number() OVER (PARTITION BY time ORDER BY CASE WHEN hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, hours DESC) AS rn FROM sleeps)\nSELECT time, round(LEAST(hours, 16)::numeric, 2) AS sleep_hours\nFROM ranked WHERE rn = 1 ORDER BY time",
+          "rawSql": "WITH stored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time)\n    AND owner_id = '00000000-0000-0000-0000-000000000001' AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE 'UTC') - interval '12 hours') AT TIME ZONE 'UTC' AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces GROUP BY device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000),\nranked AS (SELECT time, hours, row_number() OVER (PARTITION BY time ORDER BY CASE WHEN hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, hours DESC) AS rn FROM sleeps)\nSELECT time, round(LEAST(hours, 16)::numeric, 2) AS sleep_hours\nFROM ranked WHERE rn = 1 ORDER BY time",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -383,7 +383,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, bpm AS value\nFROM heart_rate\nWHERE $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nORDER BY time DESC, device_id\nLIMIT 1",
+          "rawSql": "SELECT time, bpm AS value\nFROM heart_rate\nWHERE status = 'active' AND $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\nORDER BY time DESC, device_id\nLIMIT 1",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -436,7 +436,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, value_ms AS value\nFROM hrv\nWHERE $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\n  AND algorithm = 'sdnn'\nORDER BY time DESC, device_id\nLIMIT 1",
+          "rawSql": "SELECT time, value_ms AS value\nFROM hrv\nWHERE status = 'active' AND $__timeFilter(time)\n  AND owner_id = '00000000-0000-0000-0000-000000000001'\n  AND algorithm = 'sdnn'\nORDER BY time DESC, device_id\nLIMIT 1",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
@@ -541,7 +541,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT (\n  (SELECT count(*) FROM heart_rate WHERE $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM hrv WHERE $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM blood_oxygen WHERE $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM daily_activity WHERE date BETWEEN ($__timeFrom()::timestamptz AT TIME ZONE 'UTC')::date\n  AND ($__timeTo()::timestamptz AT TIME ZONE 'UTC')::date AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM sleep_sessions WHERE $__timeFilter(start_time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM workouts WHERE $__timeFilter(start_time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM quantity_samples WHERE $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n) AS value",
+          "rawSql": "SELECT (\n  (SELECT count(*) FROM heart_rate WHERE status = 'active' AND $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM hrv WHERE status = 'active' AND $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM blood_oxygen WHERE status = 'active' AND $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM daily_activity WHERE date BETWEEN ($__timeFrom()::timestamptz AT TIME ZONE 'UTC')::date\n  AND ($__timeTo()::timestamptz AT TIME ZONE 'UTC')::date AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM workouts WHERE $__timeFilter(start_time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n  + (SELECT count(*) FROM quantity_samples WHERE $__timeFilter(time) AND owner_id = '00000000-0000-0000-0000-000000000001')\n) AS value",
           "refId": "A",
           "datasource": {
             "type": "grafana-postgresql-datasource",
