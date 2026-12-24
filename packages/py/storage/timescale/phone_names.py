@@ -168,7 +168,7 @@ async def android_upload_names(session: AsyncSession, owner_id: UUID, samples: S
         ),
         {"owner_id": str(owner_id), "streams": streams},
     )
-    new = sorted(set(streams) - set(known.scalars()))
+    new = sorted(set(streams) - set(known.scalars().all()))
     if not new:
         return
     await _names_wait(session, owner_id, alone=True)
