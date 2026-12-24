@@ -89,6 +89,30 @@ Both commands are safe to repeat.
 
 **Is one day empty, where the days before it come from an old version of the app?** HealthSave names the day since 1.8.0. East of UTC, the days before the first named one stay one day early, so one date between them has no total. Nothing is lost: its number stands one day earlier. Backfill Past Data in the app fills it, and can leave one extra day at the very start.
 
+## Numbers From an Android Phone Were Too High
+
+Before 1.9.7, the server kept every version of a record that Health Connect had corrected, and added them up. Since 1.9.7 only the newest version counts. After the update the server goes through the stored uploads from Android once, in the background, and repairs the older numbers. This shows when it is done:
+
+```bash
+docker compose logs api | grep "older uploads from Android"
+```
+
+"Settled" counts the uploads it went through. "Left as they are" counts uploads that it could not read; the log says why.
+
+**To go back to 1.9.6,** run `git checkout v1.9.6` and `./healthsave up` in your server's folder. The repaired numbers stay repaired. New corrections count twice again there, until you update. After the next update the server repairs those too.
+
+**To bring the old rows back as well,** first go back to 1.9.6. Then stop the API and run:
+
+```bash
+docker compose stop api
+docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_phone_record_changes();"
+docker compose start api
+```
+
+- Do not run it on 1.9.7: at its next start the server would do the repair again.
+- Each row goes back to what it was before the repair. A row that a later upload has changed stays as it is; `rows_changed_since` counts those.
+- The command is safe to repeat. Every changed row stays in the table `phone_record_changes`.
+
 ## App Cannot Reach Server
 
 The HealthSave iOS app syncs to the host's LAN IP on port `8000`, not `localhost`.
