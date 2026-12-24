@@ -34,6 +34,7 @@ from analysis.engine import AnalysisEngine
 from analysis.llm.client import HealthLLMClient
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from storage.timescale.history import nobody_waits
 
 from .api import (
     coverage,
@@ -113,8 +114,10 @@ async def _warm_v2_read_cache() -> None:
     TTL, before the SWR background-refresh fix). Paying it once here means the
     live "cold path" is now genuinely rare. Best-effort: a warmup failure just
     means the first real request pays the cold scan instead, same as before
-    this existed — never worth failing startup over.
+    this existed — never worth failing startup over. An upload that arrives
+    meanwhile goes first: see ``storage.timescale.history``.
     """
+    nobody_waits.set(True)
     try:
         await asyncio.gather(
             v2_read_cache.get("canonical_coverage", v2_readiness._load_canonical_coverage),
@@ -178,7 +181,7 @@ async def lifespan(a: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="HealthSave Observatory", version="1.9.3", lifespan=lifespan)
+app = FastAPI(title="HealthSave Observatory", version="1.9.4", lifespan=lifespan)
 
 
 @app.exception_handler(json.JSONDecodeError)

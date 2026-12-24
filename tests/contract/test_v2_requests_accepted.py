@@ -275,13 +275,18 @@ def test_resting_heart_rate_fixture_has_a_real_interval() -> None:
 def _v2_fake_session():
     """``FakeSession`` plus ``rowcount`` on the supersede UPDATEs the v2 route
     issues (``mark_canonical_observations_superseded`` /
-    ``mark_v1_dedicated_superseded`` read ``result.rowcount``)."""
+    ``mark_v1_dedicated_superseded`` read ``result.rowcount``), and one week of
+    history that holds every deleted sample."""
+    from datetime import UTC, datetime
+
     from tests.test_api_contract import FakeResult, FakeSession
 
     class _RowcountResult(FakeResult):
         def __init__(self, rowcount: int):
             super().__init__()
             self.rowcount = rowcount
+
+    week = (datetime(2026, 9, 3, tzinfo=UTC), datetime(2026, 9, 10, tzinfo=UTC))
 
     class _Session(FakeSession):
         async def begin_nested(self):
@@ -295,6 +300,10 @@ def _v2_fake_session():
                 self.calls.append((sql, params or {}))
                 sent = {uid.upper() for uid in (params or {}).get("uuids") or []}
                 return _RowcountResult(rowcount=len(sent))
+            if "timescaledb_information.chunks" in sql:
+                return FakeResult(rows=[week])
+            if sql.startswith("SELECT existing.tableoid"):
+                return FakeResult(rows=[("_timescaledb_internal._hyper_1_1_chunk", week[0])])
             return await super().execute(statement, params)
 
     return _Session()

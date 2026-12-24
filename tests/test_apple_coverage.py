@@ -47,6 +47,9 @@ class CoverageFakeSession:
                 break
         return _Row(row=(latest,))
 
+    async def rollback(self):
+        self.calls.append(("ROLLBACK", {}))
+
 
 class _FakeRequest:
     def __init__(self, headers=None):

@@ -64,6 +64,11 @@ class _FakeResult:
         return iter(())
 
 
+class _Nested:
+    async def rollback(self) -> None:
+        pass
+
+
 class _FakeSession:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
@@ -71,6 +76,9 @@ class _FakeSession:
     async def execute(self, statement, params=None):
         self.calls.append((str(statement), params or {}))
         return _FakeResult()
+
+    async def begin_nested(self):
+        return _Nested()
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -155,12 +163,17 @@ async def test_daily_series_selects_one_scope():
 
 
 @pytest.mark.asyncio
-async def test_coverage_picks_the_right_scope_per_metric():
+async def test_coverage_picks_the_right_scope_per_metric(monkeypatch):
     """Coverage groups by metric_id, so one bind value cannot serve it — the
     per-metric CASE keeps every metric counted in the scope its analysis reads."""
     session = _FakeSession()
+
+    async def one_half_year(_session, _table):
+        return [(START, END)]
+
+    monkeypatch.setattr("storage.timescale.analysis.whole_history", one_half_year)
     await fetch_canonical_coverage(session, owner_id=OWNER, workspace_id=WORKSPACE)
-    sql, params = session.calls[0]
+    sql, params = session.calls[-1]
     assert "aggregation_scope = CASE" in sql
     assert "metric_id = ANY(:daily_total_metric_ids)" in sql
     assert params["day_total_scope"] == "owner_all_source_day_total"

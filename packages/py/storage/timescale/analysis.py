@@ -41,6 +41,7 @@ from normalization.fusion import (
 )
 from sqlalchemy import text
 
+from .history import rows_by_span, whole_history
 from .observatory_settings import saved_analytical_time
 
 if TYPE_CHECKING:
@@ -934,13 +935,14 @@ async def fetch_canonical_coverage(
     span (first / last observation, last ingest). The analysis layer turns these
     into "analyzable now / needs N more days" via the sufficiency gates. Owner /
     workspace default to the v1 single-tenant sentinel.
+
+    Read half a year at a time: see ``storage.timescale.history``.
     """
-    result = await session.execute(
-        text(
-            """
+    read = text(
+        """
             SELECT metric_id,
                    count(*) AS observation_count,
-                   count(DISTINCT
+                   array_agg(DISTINCT
                          CASE WHEN aggregation_scope = 'interval_component'
                               THEN ((interval_start AT TIME ZONE :time_zone)
                                     - make_interval(mins =>
@@ -948,7 +950,7 @@ async def fetch_canonical_coverage(
                                              THEN 0 ELSE :day_boundary_minutes END))::date
                               ELSE ((interval_start + interval '12 hours')
                                     AT TIME ZONE :time_zone)::date
-                         END) AS days_with_data,
+                         END) AS days,
                    min(interval_start) AS first_at,
                    max(interval_start) AS last_at,
                    max(created_at) AS last_ingested_at
@@ -956,40 +958,52 @@ async def fetch_canonical_coverage(
             WHERE owner_id = :owner_id
               AND workspace_id = :workspace_id
               AND status = 'active'
+              AND interval_start BETWEEN :span_start AND :span_end
               AND aggregation_scope = CASE
                     WHEN metric_id = ANY(:daily_total_metric_ids)
                         THEN :day_total_scope
                         ELSE :component_scope
                   END
             GROUP BY metric_id
-            ORDER BY metric_id ASC
-            """
-        ),
-        {
-            "owner_id": str(owner_id),
-            "workspace_id": str(workspace_id),
-            # Coverage must count what the ANALYSIS will actually read, one scope
-            # per metric — otherwise a metric carrying both scales reports an
-            # inflated observation_count and every sufficiency gate reads
-            # "analyzable now" on days that hold a single real value.
-            "daily_total_metric_ids": sorted(daily_total_metric_ids()),
-            "day_total_scope": str(AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL),
-            "component_scope": str(AggregationScope.INTERVAL_COMPONENT),
-            "calendar_day_metric_ids": sorted(CALENDAR_DAY_METRICS),
-            "time_zone": time_zone,
-            "day_boundary_minutes": day_boundary_minutes,
-        },
+        """
     )
+    params = {
+        "owner_id": str(owner_id),
+        "workspace_id": str(workspace_id),
+        # Coverage must count what the ANALYSIS will actually read, one scope
+        # per metric — otherwise a metric carrying both scales reports an
+        # inflated observation_count and every sufficiency gate reads
+        # "analyzable now" on days that hold a single real value.
+        "daily_total_metric_ids": sorted(daily_total_metric_ids()),
+        "day_total_scope": str(AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL),
+        "component_scope": str(AggregationScope.INTERVAL_COMPONENT),
+        "calendar_day_metric_ids": sorted(CALENDAR_DAY_METRICS),
+        "time_zone": time_zone,
+        "day_boundary_minutes": day_boundary_minutes,
+    }
+    totals: dict[str, dict[str, Any]] = {}
+    spans = await whole_history(session, "canonical_observations")
+    async for rows in rows_by_span(session, read, params, spans):
+        for row in rows:
+            total = totals.setdefault(
+                row.metric_id,
+                {"count": 0, "days": set(), "first": [], "last": [], "ingested": []},
+            )
+            total["count"] += row.observation_count
+            total["days"].update(row.days)
+            total["first"].append(row.first_at)
+            total["last"].append(row.last_at)
+            total["ingested"].append(row.last_ingested_at)
     return [
         {
-            "metric_id": row.metric_id,
-            "observation_count": row.observation_count or 0,
-            "days_with_data": row.days_with_data or 0,
-            "first_observation_at": row.first_at,
-            "last_observation_at": row.last_at,
-            "last_ingested_at": row.last_ingested_at,
+            "metric_id": metric_id,
+            "observation_count": total["count"],
+            "days_with_data": len(total["days"]),
+            "first_observation_at": min(total["first"]),
+            "last_observation_at": max(total["last"]),
+            "last_ingested_at": max(total["ingested"]),
         }
-        for row in _fetchall(result)
+        for metric_id, total in sorted(totals.items())
     ]
 
 
@@ -1033,11 +1047,10 @@ async def fetch_canonical_sources(
     Groups active observations by their provenance ``source_plugin_id`` (the
     human-meaningful name like ``apple_healthkit``, not the opaque source UUID)
     so the readiness card can show *where* the data came from and when each
-    source last delivered.
+    source last delivered. Read half a year at a time, as the coverage above.
     """
-    result = await session.execute(
-        text(
-            """
+    read = text(
+        """
             SELECT provenance->>'source_plugin_id' AS source_plugin_id,
                    count(*) AS observation_count,
                    max(created_at) AS last_ingested_at
@@ -1045,19 +1058,26 @@ async def fetch_canonical_sources(
             WHERE owner_id = :owner_id
               AND workspace_id = :workspace_id
               AND status = 'active'
-            GROUP BY source_plugin_id
-            ORDER BY observation_count DESC
-            """
-        ),
-        {"owner_id": str(owner_id), "workspace_id": str(workspace_id)},
+              AND interval_start BETWEEN :span_start AND :span_end
+            GROUP BY 1
+        """
     )
+    params = {"owner_id": str(owner_id), "workspace_id": str(workspace_id)}
+    counts: dict[str | None, int] = {}
+    latest: dict[str | None, datetime] = {}
+    spans = await whole_history(session, "canonical_observations")
+    async for rows in rows_by_span(session, read, params, spans):
+        for row in rows:
+            name = row.source_plugin_id
+            counts[name] = counts.get(name, 0) + row.observation_count
+            latest[name] = max(row.last_ingested_at, latest.get(name, row.last_ingested_at))
     return [
         {
-            "source_plugin_id": row.source_plugin_id,
-            "observation_count": row.observation_count or 0,
-            "last_ingested_at": row.last_ingested_at,
+            "source_plugin_id": name,
+            "observation_count": counts[name],
+            "last_ingested_at": latest[name],
         }
-        for row in _fetchall(result)
+        for name in sorted(counts, key=lambda name: (-counts[name], name is None, name or ""))
     ]
 
 
