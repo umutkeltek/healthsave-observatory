@@ -54,6 +54,7 @@ do not change.
 - Two sleep apps on one phone: the hours of both are added up in the table `sleep_sessions`.
 - Two workouts, or two readings of one kind, that begin at the same second: the older tables,
   which Grafana reads, keep one of them. The web pages show both.
+- Two records of one app that begin at the same second with the same number count once.
 - When a number changes and then changes back, and the phone sends exactly the same upload
   as the first time, the server takes it for a repeat and keeps the number in between.
 - Everybody's day begins in their saved time zone, also on a journey.
