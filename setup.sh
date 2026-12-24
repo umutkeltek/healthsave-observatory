@@ -165,6 +165,13 @@ print_pairing_block() {
         echo "  Type the two values into the app. To scan a code instead, start the dashboard"
         echo "  with '${CLI} up' or install qrencode, then run this again."
     fi
+    case "$server_url" in
+        http://*)
+            echo
+            echo "  Android phone? HealthSave for Android needs an https:// address:"
+            echo "  docs/capture/android-health-connect.md"
+            ;;
+    esac
 }
 
 draw_pairing_code() {

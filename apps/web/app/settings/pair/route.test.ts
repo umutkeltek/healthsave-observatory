@@ -84,3 +84,15 @@ test("only a password session gets the CLI pairing payload", async () => {
     }
   }
 });
+
+test("opened over our Tailscale container, the code holds the API's https address", async () => {
+  const code = async (host: string) => (await pairPage(host)).body.match(/healthsave:\/\/pair\?url=([^&"]*)/)?.[1] ?? "";
+  for (const host of ["healthsave-observatory.tail1234.ts.net", "healthsave-observatory-1.tail1234.ts.net"]) {
+    expect(decodeURIComponent(await code(host))).toBe(`https://${host}:8443`);
+    expect((await pairPage(host)).body).not.toContain("Android phone?");
+  }
+  for (const host of ["nas.tail1234.ts.net:4173", "healthsave-observatory.example.com"]) {
+    expect(decodeURIComponent(await code(host))).toBe(`http://${host.split(":")[0]}:8000`);
+    expect((await pairPage(host)).body).toContain("Android phone?");
+  }
+});

@@ -1,0 +1,68 @@
+# Android Health Connect
+
+HealthSave for Android reads [Health Connect](https://developer.android.com/health-and-fitness/health-connect),
+where Android phones keep health data from their apps and watches, and sends it
+to your own server. It is in a closed test on Google Play that anyone can join:
+[join the test group](https://groups.google.com/g/healthsave-test) with your
+Google Play account, then
+[tap "Become a tester"](https://play.google.com/apps/testing/com.healthsave.android).
+
+Your server should be version 1.9.7 or newer. Older versions counted a corrected
+record twice.
+
+## An https:// address comes first
+
+**HealthSave for Android sends only over HTTPS.** The address of a server at home,
+such as `http://192.168.1.20:8000`, works for an iPhone and not for Android. The
+app then says "Android only sends health data over HTTPS".
+
+| Way | What you need | The address for the app |
+|---|---|---|
+| [Tailscale](../operations/remote-access.md): private, opens no port on your router | a free Tailscale account, and its app on the phone | `https://healthsave-observatory.<tailnet>.ts.net:8443` |
+| [Your own reverse proxy](../operations/reverse-proxy.md) | a domain, and a certificate that Android trusts | `https://health.yourdomain.com` |
+
+If you have neither, take Tailscale. Android does not accept a certificate that
+you signed yourself.
+
+## Connect the phone
+
+1. On the server, print the pairing code with your https:// address:
+
+   ```bash
+   healthsave pair --url https://healthsave-observatory.<tailnet>.ts.net:8443
+   ```
+
+2. Scan it with the phone's camera and open the link. HealthSave shows the server
+   and asks before it saves. You can also type the address and the key under
+   **Settings**.
+3. Tap **Test connection**.
+4. Choose what is sent under **Settings → Data Scope**.
+5. Tap **Sync now**.
+
+The setup and the connection test are free. Sending to a server needs HealthSave
+Pro, a one-time purchase. Pro is a separate purchase on each store.
+
+If more than one person sends to this server, give each person a key of their own
+first: [Participants](../operations/participants.md).
+
+## How the numbers are counted
+
+- Health Connect corrects a record under the same id. **Only the newest value counts.**
+- Steps, distance, floors and active energy have a total for each day. When two apps
+  on one phone count the same steps, the larger sum is the day's total.
+- The day begins at midnight in the person's saved time zone.
+- The phone gives an app only the last 30 days before you first allowed it, unless
+  you also allow the **full history** in Health Connect.
+
+## Known limits
+
+- A record that you delete in Health Connect stays on the server.
+- When two sleep apps write the same night on one phone, Grafana adds up the hours
+  of both.
+- The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.7.
+
+## See also
+
+- [Troubleshooting](../operations/troubleshooting.md#numbers-from-an-android-phone-were-too-high):
+  numbers that were too high before 1.9.7.
+- [Capture index](./index.md): every way data gets in.

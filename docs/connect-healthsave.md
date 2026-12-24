@@ -4,6 +4,8 @@ The easiest way to push Apple Health data into HealthSave Observatory is the [**
 
 HealthSave expects a **base server URL** and appends API paths itself.
 
+On Android the server needs an https:// address first: [Android Health Connect](capture/android-health-connect.md).
+
 ## Pair The App
 
 With the QR code:

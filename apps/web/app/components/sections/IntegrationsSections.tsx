@@ -108,7 +108,7 @@ export async function IntegrationsSection() {
       name: tr("Android Health Connect"),
       kind: "source · Android app",
       state: "available",
-      detail: tr("In development. Same HealthSave wire contract as iOS."),
+      detail: tr("Sent by HealthSave for Android, which needs an https:// address for this server."),
     },
     {
       key: "webhook",

@@ -204,7 +204,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 | **Polar**, **Google Health** | Direct plugins ([`plugins/sources`](plugins/sources)) | Experimental |
 | **Blood tests** | `healthsave labs import FILE.csv` ([guide](docs/capture/labs-csv.md)); CSV and PDF upload with review in the web app | Ready |
 | **Genetic evidence**: 23andMe or Ancestry TXT/TSV, VCF | Matched against public ClinVar data on your own server ([guide](docs/capture/genetic-evidence.md)) | Ready |
-| **Android Health Connect** | HealthSave for Android, same data format | Closed test, open to join (steps at the top) |
+| **Android Health Connect** | HealthSave for Android; your server needs an https:// address ([guide](docs/capture/android-health-connect.md)) | Closed test, open to join (steps at the top) |
 | **Any device, signed webhook** | Generic ingest API ([roadmap](docs/capture/roadmap-android-webhooks.md)) | Planned |
 
 ### Data out, only where you send it

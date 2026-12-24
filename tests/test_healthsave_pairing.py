@@ -92,6 +92,15 @@ def test_pair_shows_url_and_key(tmp_path: Path) -> None:
     assert "No API key is set" not in proc.stdout + proc.stderr
 
 
+def test_pair_points_android_phones_to_https(tmp_path: Path) -> None:
+    checkout, bin_dir = _checkout(tmp_path, f"API_KEY={KEY}\n")
+    home = _run(checkout, bin_dir, "pair", "--url", "http://10.0.0.2:8000")
+    assert "docs/capture/android-health-connect.md" in home.stdout
+    assert (ROOT / "docs/capture/android-health-connect.md").exists()
+    private = _run(checkout, bin_dir, "pair", "--url", "https://obs.example.com")
+    assert "Android" not in private.stdout
+
+
 def test_pair_warns_when_api_is_open(tmp_path: Path) -> None:
     checkout, bin_dir = _checkout(tmp_path, "API_KEY=\n")
     proc = _run(checkout, bin_dir, "pair", "--url", "http://10.0.0.2:8000")

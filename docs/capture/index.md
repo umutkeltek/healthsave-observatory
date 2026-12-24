@@ -24,8 +24,8 @@ devices.
 | **Samsung / Huawei Health** | CLI importer (via the Health Sync app) — see [Importers: Garmin & Samsung](./importers-garmin-samsung.md) | **Shipped** (via importer) |
 | **Blood test results** | Reviewed web CSV/PDF upload or CLI CSV import — see [Blood test results](./labs-csv.md) | Available; local OCR, reviewed values and source-backed reports |
 | **Genetic evidence** | Private TXT/TSV/VCF upload with local ClinVar matching — see [Genetic evidence](./genetic-evidence.md) | Available; supported single-nucleotide variants only |
-| **Android Health Connect** | Native capture into the generic ingest API — see [Roadmap: Android & webhooks](./roadmap-android-webhooks.md) | **Planned** |
-| **Generic webhook / native API** | Any registered source posting canonical observations (HMAC-signed) — see [Roadmap: Android & webhooks](./roadmap-android-webhooks.md) | **Planned** |
+| **Android Health Connect** | Push, via HealthSave for Android; the server needs an https:// address — see [Android Health Connect](./android-health-connect.md) | Closed test, open to join |
+| **Generic webhook / native API** | Any registered source posting canonical observations (HMAC-signed) — see [Roadmap: webhooks](./roadmap-android-webhooks.md) | **Planned** |
 | **Oura via Apple Health** | Any Oura data written into HealthKit is forwarded by HealthSave | Shipped indirectly |
 | **Oura direct connector** | Direct poll plugin, modeled on Whoop | Planned |
 
@@ -78,6 +78,7 @@ without inflating your data.
 - [Direct plugins: Whoop & Amazfit](./plugins-whoop-amazfit.md) — poll a wearable cloud directly.
 - [Importers: Garmin & Samsung](./importers-garmin-samsung.md) — sideload file exports.
 - [Blood test results (CSV)](./labs-csv.md) — lab results with the lab's own reference ranges.
-- [Roadmap: Android & webhooks](./roadmap-android-webhooks.md) — planned universal ingest.
+- [Android Health Connect](./android-health-connect.md) — connect HealthSave for Android.
+- [Roadmap: webhooks](./roadmap-android-webhooks.md) — planned universal ingest.
 - [Quick start](../quick-start.md) — bring the stack up.
 - Root [`README.md`](../../README.md) and [`API.md`](../../API.md) — overview and the wire contract.

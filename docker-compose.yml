@@ -384,6 +384,8 @@ services:
       # port: the sign-in limiter then counts wrong passwords per client
       # address. Off, every address shares one bucket (10 a minute).
       WEB_TRUST_PROXY: ${WEB_TRUST_PROXY:-false}
+      # The pairing page gives the API's https:// address when it is opened there.
+      TAILSCALE_HOSTNAME: ${TAILSCALE_HOSTNAME:-healthsave-observatory}
     # Settings -> Web sign-in writes its (hashed) setting here.
     volumes:
       - web_data:/app/data
