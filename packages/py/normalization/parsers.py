@@ -6,7 +6,10 @@ reach them via the ``server.ingestion.parsers`` re-export shim.
 """
 
 import math
+import re
 from datetime import UTC, date, datetime
+
+_PLAIN_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 
 
 def to_float(value) -> float | None:
@@ -62,6 +65,35 @@ def parse_date(value: str | None) -> date | None:
         return date.fromisoformat(value)
     except (ValueError, TypeError):
         return None
+
+
+def named_day(sample: dict, moment: date) -> date | None:
+    """The day the phone itself gives a day's total, or None when it gives none.
+
+    ``moment`` is the UTC date of the total's own midnight. A midnight somewhere on
+    earth has the UTC date of its day, or the date before it: east of UTC the new day
+    begins while it is still yesterday in UTC. Any other ``localDate`` is a mistake.
+    """
+    named = sample.get("localDate")
+    if not isinstance(named, str) or not _PLAIN_DATE.fullmatch(named):
+        return None
+    try:
+        day = date.fromisoformat(named)
+    except ValueError:
+        return None
+    return day if 0 <= (day - moment).days <= 1 else None
+
+
+def day_total_date(sample: dict) -> date | None:
+    """The date a day's total is stored under.
+
+    The phone's own ``localDate``. Without one (HealthSave up to 1.7.2) it stays the
+    UTC date of ``date``, which is one day early for a home east of UTC.
+    """
+    moment = parse_date(sample.get("date"))
+    if moment is None:
+        return None
+    return named_day(sample, moment) or moment
 
 
 def first_present(sample: dict, *keys: str):

@@ -462,7 +462,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time, COALESCE((SELECT steps FROM daily_activity WHERE date >= (current_date - interval '1 day')::date AND steps IS NOT NULL ORDER BY date DESC LIMIT 1), 0) AS value",
+          "rawSql": "WITH home AS (SELECT (SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, zone FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE COALESCE(zone, 'UTC'))::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '4 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 2 AND stored.steps IS NOT NULL) SELECT now() AS time, COALESCE((SELECT steps FROM days WHERE day >= COALESCE((now() AT TIME ZONE zone)::date, current_date - 1) ORDER BY day DESC, steps DESC LIMIT 1), 0) AS value",
           "refId": "A"
         }
       ],

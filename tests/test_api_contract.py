@@ -108,6 +108,9 @@ class FakeSession:
             return FakeResult(row=(0, None, None))
         return FakeResult()
 
+    async def begin_nested(self):
+        return FakeSession()
+
     async def commit(self):
         self.committed = True
 

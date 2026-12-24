@@ -163,14 +163,15 @@ def test_heart_resting_panels_use_healthsave_resting_metric():
         assert "context='resting'" not in sql
 
 
-def test_today_stat_cards_tolerate_local_day_utc_boundary():
+def test_today_stat_cards_show_today_at_home_and_not_yesterday():
     overview_sql = _panel_sql("healthsave-overview.json", "Steps Today")
     activity_sql = _panel_sql("activity.json", "Stand Hours Today")
 
-    assert "current_date - interval '1 day'" in overview_sql
-    assert "current_date - interval '1 day'" in activity_sql
+    for sql in (overview_sql, activity_sql):
+        assert "FROM observatory_settings" in sql
+        assert "::date, current_date - 1)" in sql
     assert "steps IS NOT NULL" in overview_sql
-    assert "ORDER BY date DESC LIMIT 1" in overview_sql
+    assert "ORDER BY day DESC, steps DESC LIMIT 1" in overview_sql
     assert "ORDER BY date DESC LIMIT 1" in activity_sql
 
 

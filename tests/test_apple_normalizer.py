@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 from contracts._base import DEFAULT_OWNER_ID, Provenance
 from normalization import identity, normalize_apple_batch
 
@@ -356,6 +357,27 @@ def test_capture_context_stamps_per_sample_provenance() -> None:
     # The batch-level provenance is shared state; stamping must not leak.
     assert _PROV.tz_offset_minutes is None
     assert _PROV.motion_context is None
+
+
+@pytest.mark.parametrize(
+    ("local_date", "kept"), [("2026-05-04", date(2026, 5, 4)), ("2026-05-02", None), (None, None)]
+)
+def test_a_day_total_keeps_the_day_the_phone_named(local_date, kept) -> None:
+    sample = {
+        "aggregation": "day_total",
+        "date": "2026-05-03T21:00:00Z",
+        "startDate": "2026-05-03T21:00:00Z",
+        "endDate": "2026-05-04T21:00:00Z",
+        "localDate": local_date,
+        "qty": 8000,
+        "unit": "count",
+        "source": "HealthKit Statistics",
+    }
+    [total] = normalize_apple_batch(
+        {"metric": "step_count", "samples": [sample]}, source_id=_SOURCE, provenance=_PROV
+    ).observations
+    assert total.provenance.local_date == kept
+    assert _PROV.local_date is None
 
 
 def _percent_batch(metric: str, sample: dict) -> dict:

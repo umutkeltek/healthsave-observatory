@@ -349,6 +349,7 @@ export type Metric4 = string;
 export type NormalizationVersion = string;
 export type OwnerId25 = string;
 export type CapturedAt = string;
+export type LocalDate = string | null;
 export type MotionContext = string | null;
 export type RawPayloadRef = string | null;
 export type SdkVersion = string;
@@ -1054,9 +1055,13 @@ export interface Measurement {
  * the ingest route builds carries neither; the normalizer copies it per
  * observation and fills what the wire sent. They persist inside the
  * ``canonical_observations.provenance`` JSONB — additive keys, no DDL.
+ *
+ * ``local_date`` is the day the phone gives an all-source day total. The total's
+ * midnight alone does not name it: after a flight the same day has two midnights.
  */
 export interface Provenance {
   captured_at: CapturedAt;
+  local_date?: LocalDate;
   motion_context?: MotionContext;
   raw_payload_ref?: RawPayloadRef;
   sdk_version: SdkVersion;

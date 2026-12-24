@@ -194,7 +194,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(((interval_start + interval '12 hours') AT TIME ZONE zone)::date) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND (interval_start AT TIME ZONE 'UTC')::date = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 32 AND stored.steps IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(steps)::int AS value FROM days WHERE day >= today - 30 AND day < today",
+        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 32 AND stored.steps IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(steps)::int AS value FROM days WHERE day >= today - 30 AND day < today",
         "format": "table",
         "refId": "A"
       }],
@@ -226,7 +226,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT sum(active_calories)::int AS value FROM daily_activity WHERE date > current_date - 7 AND device_id IN ($device)",
+        "rawSql": "SELECT sum(active_calories)::int AS value FROM daily_activity WHERE date > (now() AT TIME ZONE COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC'))::date - 7 AND device_id IN ($device)",
         "format": "table",
         "refId": "A"
       }],
@@ -258,7 +258,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), days AS (SELECT stored.active_minutes, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(((interval_start + interval '12 hours') AT TIME ZONE zone)::date) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.exercise_minutes' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND (interval_start AT TIME ZONE 'UTC')::date = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 32 AND stored.active_minutes IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(active_minutes)::int AS value FROM days WHERE day >= today - 30 AND day < today",
+        "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), days AS (SELECT stored.active_minutes, COALESCE(total.day, stored.date) AS day, (now() AT TIME ZONE zone)::date AS today FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE zone)::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.exercise_minutes' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '33 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 32 AND stored.active_minutes IS NOT NULL AND stored.device_id IN ($device)) SELECT avg(active_minutes)::int AS value FROM days WHERE day >= today - 30 AND day < today",
         "format": "table",
         "refId": "A"
       }],
@@ -291,7 +291,7 @@
       "datasource": {"type": "postgres", "uid": "healthsave-pg"},
       "targets": [{
         "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-        "rawSql": "SELECT stand_hours AS value FROM daily_activity WHERE date >= (current_date - interval '1 day')::date AND device_id IN ($device) AND stand_hours IS NOT NULL ORDER BY date DESC LIMIT 1",
+        "rawSql": "SELECT stand_hours AS value FROM daily_activity WHERE date >= COALESCE((now() AT TIME ZONE (SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'))::date, current_date - 1) AND device_id IN ($device) AND stand_hours IS NOT NULL ORDER BY date DESC LIMIT 1",
         "format": "table",
         "refId": "A"
       }],

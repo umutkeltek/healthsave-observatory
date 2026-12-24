@@ -94,8 +94,13 @@ async def test_yesterdays_calories_are_not_todays(screens) -> None:
     assert person.recovery_score == 71
 
 
-async def _ring(screens, zone: str, days_ago: int, calories: float) -> None:
-    """An activity ring as the phone sends it: stored under the UTC date of its midnight."""
+async def _day_total(
+    screens, zone: str, days_ago: int, column: str, value: float, *, named: bool
+) -> None:
+    """A day's total as the phone sends it: stored under the day it names.
+
+    One that names no day is stored under the UTC date of its midnight.
+    """
     home = ZoneInfo(zone)
     day = datetime.now(home).date() - days_ago * DAY
     start, end = (
@@ -103,21 +108,27 @@ async def _ring(screens, zone: str, days_ago: int, calories: float) -> None:
     )
     await screens.add(
         "daily_activity",
-        date=start.date(),
+        date=day if named else start.date(),
         device_id=await screens.device(),
-        active_calories=calories,
+        **{column: value},
     )
+    metric = {"active_calories": "activity.active_energy", "steps": "activity.steps"}.get(column)
+    if metric is None:
+        return
+    provenance = {"source_plugin_id": "apple-health-healthsave"}
+    if named:
+        provenance["local_date"] = day.isoformat()
     await screens.add(
         "canonical_observations",
         id=uuid4(),
-        metric_id="activity.active_energy",
+        metric_id=metric,
         ontology_version="1",
         value_type="quantity",
-        numeric_value=calories,
+        numeric_value=value,
         interval_start=start,
         interval_end=end,
         source_id=uuid4(),
-        provenance='{"source_plugin_id": "apple-health-healthsave"}',
+        provenance=json.dumps(provenance),
         normalizer_id="apple_health",
         normalizer_version="1",
         dedup_key=str(start),
@@ -125,14 +136,52 @@ async def _ring(screens, zone: str, days_ago: int, calories: float) -> None:
     )
 
 
-@pytest.mark.parametrize("zone", ["Pacific/Auckland", "UTC", "America/Los_Angeles"])
-async def test_todays_ring_counts_in_every_zone_and_yesterdays_in_none(screens, zone) -> None:
+ZONES = pytest.mark.parametrize("zone", ["Pacific/Auckland", "UTC", "America/Los_Angeles"])
+NAMED = pytest.mark.parametrize("named", [True, False], ids=["named", "unnamed"])
+
+
+@NAMED
+@ZONES
+async def test_todays_ring_counts_in_every_zone_and_yesterdays_in_none(
+    screens, zone, named
+) -> None:
     await screens.save_zone(zone)
-    await _ring(screens, zone, 1, 408)
+    await _day_total(screens, zone, 1, "active_calories", 408, named=named)
     assert (await screens.home_assistant())[0].active_calories is None
 
-    await _ring(screens, zone, 0, 411)
+    await _day_total(screens, zone, 0, "active_calories", 411, named=named)
     assert (await screens.home_assistant())[0].active_calories == 411
+
+
+@NAMED
+@ZONES
+async def test_steps_today_are_not_yesterdays(screens, zone, named) -> None:
+    tile = ("dashboards/healthsave-overview.json", "Steps Today")
+    await screens.save_zone(zone)
+    await _day_total(screens, zone, 1, "steps", 9000, named=named)
+    assert [row["value"] for row in await screens.panel(*tile)] == [0]
+
+    await _day_total(screens, zone, 0, "steps", 120, named=named)
+    assert [row["value"] for row in await screens.panel(*tile)] == [120]
+
+
+@ZONES
+async def test_stand_hours_today_are_not_yesterdays(screens, zone) -> None:
+    tile = ("dashboards/activity.json", "Stand Hours Today")
+    await screens.save_zone(zone)
+    await _day_total(screens, zone, 1, "stand_hours", 14, named=True)
+    assert await screens.panel(*tile) == []
+
+    await _day_total(screens, zone, 0, "stand_hours", 2, named=True)
+    assert [row["value"] for row in await screens.panel(*tile)] == [2]
+
+
+async def test_without_a_saved_zone_the_newest_day_is_shown(screens) -> None:
+    """It can be yesterday for the server when it is already today at home, or the reverse."""
+    await _day_total(screens, "America/Los_Angeles", 0, "steps", 120, named=True)
+
+    [tile] = await screens.panel("dashboards/healthsave-overview.json", "Steps Today")
+    assert tile["value"] == 120
 
 
 SLEEP_BARS = [

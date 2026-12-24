@@ -92,28 +92,31 @@ WITH home AS (
 )"""
 
 
-# ``daily_activity.date`` is the UTC date of the phone's midnight, one day early
-# for a home east of UTC. The day total it was projected from still carries the
-# moment itself, so that names the day. A source that sends plain dates has no
-# such total and its date already is the day. Activity rings are stored
-# without a source, so for them any day total of that date counts. Until a time
-# zone is saved, today at home may still be yesterday for the server: the newest
-# of both days counts.
+# ``daily_activity.date`` is the day the phone named. A phone that names no day is
+# filed under the UTC date of its midnight, one day early for a home east of UTC.
+# The day total it was projected from still carries the moment itself, so that names
+# the day. A source that sends plain dates has no such total and its date already is
+# the day. Activity rings are stored without a source, so for them any day total of
+# that date counts. Until a time zone is saved, today at home may still be yesterday
+# for the server: the newest of both days counts.
 def _today(name: str, column: str, metric_id: str) -> str:
     return f"""{_HOME}, {name} AS (
     SELECT stored.source_id, stored.{column}, COALESCE(total.day, stored.date) AS day
     FROM daily_activity AS stored
     CROSS JOIN home
     LEFT JOIN LATERAL (
-        SELECT max(((interval_start + interval '12 hours')
-                    AT TIME ZONE COALESCE(home.time_zone, 'UTC'))::date) AS day
+        SELECT max(COALESCE(
+                   day_total_date(interval_start, provenance),
+                   ((interval_start + interval '12 hours')
+                    AT TIME ZONE COALESCE(home.time_zone, 'UTC'))::date)) AS day
         FROM canonical_observations
         WHERE {{OWNER}} AND metric_id = '{metric_id}' AND status = 'active'
           AND aggregation_scope = '{AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL}'
           AND interval_start >= now() - interval '4 days'
           AND (stored.source_id IS NULL
                OR provenance ->> 'source_plugin_id' = stored.source_id)
-          AND (interval_start AT TIME ZONE 'UTC')::date = stored.date
+          AND COALESCE(day_total_date(interval_start, provenance),
+                       (interval_start AT TIME ZONE 'UTC')::date) = stored.date
     ) AS total ON TRUE
     WHERE stored.{{OWNER}} AND stored.{column} IS NOT NULL
       AND stored.date >= current_date - 2
