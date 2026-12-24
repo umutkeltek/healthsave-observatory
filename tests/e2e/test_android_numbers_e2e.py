@@ -510,6 +510,16 @@ async def _back_to_before(person: _Person) -> tuple:
     return (await person.rows("SELECT * FROM undo_phone_record_changes()"))[0]
 
 
+async def _not_put_back(person: _Person) -> int:
+    """The undo is for everybody in the database; this counts one person's rows only."""
+    return (
+        await person.rows(
+            "SELECT count(*) FROM phone_record_changes WHERE owner_id = $1 AND undone_at IS NULL",
+            person.owner,
+        )
+    )[0][0]
+
+
 async def test_uploads_an_older_server_took_give_the_same_numbers(person: _Person) -> None:
     now = _Person()
     await now.add()
@@ -537,8 +547,8 @@ async def test_uploads_an_older_server_took_give_the_same_numbers(person: _Perso
         assert (await _settle_older_uploads()).uploads == 0
         _same(await person.everything(), wanted)
 
-        put_back, changed_since, values = await _back_to_before(person)
-        assert put_back > 0 and changed_since == 0 and values > 0
+        put_back, _, values = await _back_to_before(person)
+        assert put_back > 0 and values > 0 and await _not_put_back(person) == 0
         _same(await person.everything(), before)
 
         # The new version again, after some time on the older one.
@@ -557,8 +567,8 @@ async def test_an_upload_after_the_older_ones_is_not_undone(person: _Person) -> 
     person.older_server = False
     await person.android("step_count", [_reading(NOON, 6000, "s1")])
     assert await person.daily("activity.steps") == [(1, 6000.0)]
-    _, changed_since, _ = await _back_to_before(person)
-    assert changed_since >= 1
+    await _back_to_before(person)
+    assert await _not_put_back(person) >= 1
     assert await person.day_rows() == [(NOON.date(), 6000)]
     await _settle_older_uploads()
     assert await person.daily("activity.steps") == [(1, 6000.0)]
