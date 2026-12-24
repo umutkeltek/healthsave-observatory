@@ -178,7 +178,9 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
     just_begun = 1 if expected and now.hour < 2 else 0
     nights = sleep["summary"]["nights"]
     assert len(expected) - just_begun <= nights <= len(expected), sleep["summary"]
-    if nights:  # on January 1 the year has no night yet
+    # In the first days of January there is no night yet, or the one still going on
+    # decides the median.
+    if nights > (2 if now.hour < 8 else 0):
         assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
         assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
     assert "time_basis_utc" in codes  # a participant read key cannot read the time setting
