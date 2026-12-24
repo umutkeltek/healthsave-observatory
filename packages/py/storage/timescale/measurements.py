@@ -49,6 +49,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage.results import IngestWriteResult, RetryableMeasurementConflict
+from storage.timescale.history import parts_holding, spans_of, whole_history
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -340,6 +341,21 @@ _INCOMING_IDENTITY_ROWS = """
 """
 
 
+# The rows an incoming one meets: its own sample, or the active one in its place.
+_MET_BY_INCOMING = f"""
+    EXISTS (
+        SELECT 1
+        FROM {_INCOMING_IDENTITY_ROWS}
+        WHERE existing.owner_id = incoming.owner_id
+          AND existing.time = incoming.time
+          AND (
+            existing.source_uuid = incoming.source_uuid
+            OR (existing.device_id = incoming.device_id AND existing.status = 'active')
+          )
+    )
+"""
+
+
 def _column_arrays(rows: list[dict], *keys: str) -> dict[str, list]:
     return {key: [row[key] for row in rows] for key in keys}
 
@@ -471,16 +487,7 @@ async def _lock_identity_revision_rows(session: AsyncSession, table: str, rows: 
             f"""
             SELECT existing.owner_id, existing.time, existing.source_uuid, existing.device_id
             FROM {table} AS existing
-            WHERE EXISTS (
-                SELECT 1
-                FROM {_INCOMING_IDENTITY_ROWS}
-                WHERE existing.owner_id = incoming.owner_id
-                  AND existing.time = incoming.time
-                  AND (
-                    existing.source_uuid = incoming.source_uuid
-                    OR (existing.device_id = incoming.device_id AND existing.status = 'active')
-                  )
-            )
+            WHERE {_MET_BY_INCOMING}
             ORDER BY existing.owner_id, existing.time, existing.source_uuid, existing.device_id
             FOR UPDATE OF existing
             """
@@ -531,18 +538,25 @@ async def _upsert_dedicated_identity_rows(
     Roll back the entire reconcile/insert attempt to a savepoint and retry
     with a fresh READ COMMITTED snapshot. Canonical rows, audit records and
     other projected devices remain in the caller's encompassing transaction.
+
+    Each part of the table that holds an earlier row is reconciled by its own
+    name, oldest first, so that only those weeks are locked (see ``history``).
     """
     columns = list(rows[0].keys())
     update_set = ", ".join(
         f"{c} = EXCLUDED.{c}" for c in rows[0] if c not in ("owner_id", "source_uuid", "time")
     )
+    identities = _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid")
+    spans = spans_of(identities["time"])
     last_conflict = None
     for _ in range(3):
         savepoint = await session.begin_nested()
         try:
-            await _lock_identity_revision_rows(session, table, rows)
-            await _promote_legacy_source_uuids(session, table, rows)
-            retired_for = await _supersede_revised_source_uuids(session, table, rows)
+            retired_for: dict[str, list[dict]] = {}
+            for part in await parts_holding(session, table, _MET_BY_INCOMING, identities, spans):
+                await _lock_identity_revision_rows(session, part, rows)
+                await _promote_legacy_source_uuids(session, part, rows)
+                retired_for[part] = await _supersede_revised_source_uuids(session, part, rows)
             flags = await _execute_batch_insert_with_flags(
                 session,
                 table,
@@ -552,7 +566,11 @@ async def _upsert_dedicated_identity_rows(
                 conflict_clause="(owner_id, source_uuid, time) WHERE source_uuid IS NOT NULL",
                 update_set=update_set,
             )
-            invalid_replacement = await _retired_identity_is_superseded(session, table, retired_for)
+            invalid_replacement = False
+            for part, identities_there in retired_for.items():
+                if await _retired_identity_is_superseded(session, part, identities_there):
+                    invalid_replacement = True
+                    break
         except IntegrityError as exc:
             await savepoint.rollback()
             if not _is_active_slot_conflict(exc, table):
@@ -1645,22 +1663,49 @@ async def mark_canonical_observations_superseded(
     """
     if not uuids:
         return 0
-    result = await session.execute(
-        text(
-            """
-            UPDATE canonical_observations
-               SET status = 'superseded'
-             WHERE owner_id = :owner_id
-               AND status = 'active'
-               AND source_record_uid = ANY(:uuids)
-            """
-        ),
-        {
-            "owner_id": str(owner_id),
-            "uuids": sorted({form for uid in uuids for form in (uid, uid.lower(), uid.upper())}),
-        },
+    return await _supersede_deleted_samples(
+        session,
+        "canonical_observations",
+        "source_record_uid",
+        "interval_start",
+        owner_id=owner_id,
+        uuids=sorted({form for uid in uuids for form in (uid, uid.lower(), uid.upper())}),
     )
-    return result.rowcount or 0
+
+
+async def _supersede_deleted_samples(
+    session: AsyncSession,
+    table: str,
+    uuid_column: str,
+    time_column: str,
+    *,
+    owner_id: UUID,
+    uuids: list[str],
+) -> int:
+    """Retire the active rows of these samples, whose times nobody told us."""
+    deleted = f"""
+        existing.owner_id = :owner_id
+        AND existing.status = 'active'
+        AND existing.{uuid_column} = ANY(:uuids)
+    """
+    params = {"owner_id": str(owner_id), "uuids": uuids}
+    parts = [table]
+    if table != "sleep_sessions":  # one plain table, without weekly parts
+        parts = await parts_holding(
+            session,
+            table,
+            deleted,
+            params,
+            await whole_history(session, table),
+            time_column=time_column,
+        )
+    changed = 0
+    for part in parts:
+        result = await session.execute(
+            text(f"UPDATE {part} AS existing SET status = 'superseded' WHERE {deleted}"), params
+        )
+        changed += result.rowcount or 0
+    return changed
 
 
 async def mark_v1_dedicated_superseded(
@@ -1682,19 +1727,9 @@ async def mark_v1_dedicated_superseded(
     if not uuids:
         return counts
     for table in tables:
-        result = await session.execute(
-            text(
-                f"""
-                UPDATE {table}
-                   SET status = 'superseded'
-                 WHERE owner_id = :owner_id
-                   AND status = 'active'
-                   AND source_uuid = ANY(:uuids)
-                """
-            ),
-            {"owner_id": str(owner_id), "uuids": uuids},
+        counts[table] = await _supersede_deleted_samples(
+            session, table, "source_uuid", "time", owner_id=owner_id, uuids=uuids
         )
-        counts[table] = result.rowcount or 0
     return counts
 
 

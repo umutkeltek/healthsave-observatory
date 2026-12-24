@@ -1,0 +1,174 @@
+"""An upload locks the weeks it changes, not all of history (migration 042)."""
+
+import asyncio
+import os
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from storage.timescale import measurements
+
+DATABASE_URL = os.getenv("E2E_DATABASE_URL")
+WEEKS = 40
+AUDIO = "environmental_audio_exposure"
+DEDICATED = {
+    "heart_rate": 61,
+    "heart_rate_variability": 40,
+    "blood_oxygen": 97,
+    "body_temperature": 36.6,
+}
+TABLES = {metric: metric for metric in DEDICATED} | {"heart_rate_variability": "hrv"}
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(not DATABASE_URL, reason="requires the disposable e2e stack"),
+]
+
+
+def _sample(at, value):
+    stamp = at.isoformat()
+    return {
+        "uuid": str(uuid4()),
+        "date": stamp,
+        "startDate": stamp,
+        "endDate": stamp,
+        "qty": value,
+        "unit": "dBASPL",
+        "source": "Synthetic Test Watch",
+    }
+
+
+async def _weeks_locked(session) -> dict[str, int]:
+    rows = await session.execute(
+        text(
+            """
+            SELECT hypertable_name, count(DISTINCT lock.relation)
+              FROM pg_locks AS lock
+              JOIN timescaledb_information.chunks AS chunk
+                ON lock.relation = format('%I.%I', chunk_schema, chunk_name)::regclass
+             WHERE lock.pid = pg_backend_pid()
+             GROUP BY 1
+            """
+        )
+    )
+    return dict(rows.all())
+
+
+async def _canonical(session, owner, metric, samples):
+    await session.execute(
+        text(
+            """
+            INSERT INTO canonical_observations (
+                id, owner_id, metric_id, ontology_version, value_type, numeric_value,
+                canonical_unit, interval_start, interval_end, source_id, source_record_uid,
+                provenance, normalizer_id, normalizer_version, dedup_key
+            )
+            SELECT gen_random_uuid(), :owner, :metric, 'test', 'quantity', 63, 'dBASPL', at, at,
+                   gen_random_uuid(), uid, '{}', 'apple_health', 'test', uid
+              FROM unnest(CAST(:uids AS text[]), CAST(:times AS timestamptz[])) AS one(uid, at)
+            """
+        ),
+        {
+            "owner": owner,
+            "metric": metric,
+            "uids": [sample["uuid"] for sample in samples],
+            "times": [datetime.fromisoformat(sample["date"]) for sample in samples],
+        },
+    )
+
+
+async def _in_a_long_history(check):
+    """Runs ``check`` in one open transaction over 40 weeks of data, then removes all of it."""
+    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1))
+    owner = uuid4()
+    newest = datetime.now(UTC).replace(microsecond=0) - timedelta(days=30)
+    times = [newest - timedelta(weeks=week) for week in range(WEEKS)]
+    history = {
+        metric: [_sample(at, value) for at in times]
+        for metric, value in {**DEDICATED, AUDIO: 63}.items()
+    }
+    try:
+        async with AsyncSession(engine) as session:
+            device = await measurements._get_or_create_device(session, "Synthetic Test Watch")
+            for metric, samples in history.items():
+                await measurements._ingest_metric(session, device, metric, samples, owner_id=owner)
+                await _canonical(session, owner, metric, samples)
+            await session.commit()
+            try:
+                await check(session, owner, device, history)
+            finally:
+                await session.rollback()
+                for table in ("canonical_observations", "quantity_samples", *TABLES.values()):
+                    await session.execute(
+                        text(f"DELETE FROM {table} WHERE owner_id = :owner"), {"owner": owner}
+                    )
+                await session.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _active(session, owner, table) -> int:
+    counted = await session.execute(
+        text(f"SELECT count(*) FROM {table} WHERE owner_id = :owner AND status = 'active'"),
+        {"owner": owner},
+    )
+    return counted.scalar()
+
+
+@pytest.mark.parametrize("metric", TABLES)
+def test_a_deletion_locks_only_the_week_of_the_deleted_sample(metric):
+    async def check(session, owner, device, history):
+        gone = history[metric][20]["uuid"]
+        assert (
+            await measurements.mark_canonical_observations_superseded(
+                session, owner_id=owner, uuids=[gone]
+            )
+            == 1
+        )
+        changed = await measurements.mark_v1_dedicated_superseded(
+            session, owner_id=owner, uuids=[gone]
+        )
+        assert {table: n for table, n in changed.items() if n} == {TABLES[metric]: 1}
+        assert await _weeks_locked(session) == {"canonical_observations": 1, TABLES[metric]: 1}
+        assert await _active(session, owner, TABLES[metric]) == WEEKS - 1
+        assert await _active(session, owner, "canonical_observations") == 5 * WEEKS - 1
+
+    asyncio.run(_in_a_long_history(check))
+
+
+@pytest.mark.parametrize("metric", TABLES)
+def test_a_revised_sample_locks_only_its_own_week(metric):
+    async def check(session, owner, device, history):
+        revised = {**history[metric][20], "uuid": str(uuid4()), "qty": DEDICATED[metric] + 1}
+        await measurements._ingest_metric(session, device, metric, [revised], owner_id=owner)
+        assert await _weeks_locked(session) == {TABLES[metric]: 1}
+        rows = await session.execute(
+            text(
+                f"SELECT source_uuid::text, status FROM {TABLES[metric]} "
+                "WHERE owner_id = :owner AND time = :at"
+            ),
+            {"owner": owner, "at": datetime.fromisoformat(revised["date"])},
+        )
+        assert dict(rows.all()) == {
+            history[metric][20]["uuid"]: "superseded",
+            revised["uuid"]: "active",
+        }
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_a_deleted_amount_locks_only_its_own_week():
+    async def check(session, owner, device, history):
+        gone = history[AUDIO][20]["uuid"]
+        await measurements.delete_quantity_projections(
+            session, owner_id=owner, metric=AUDIO, uuids=[gone]
+        )
+        assert await _weeks_locked(session) == {"quantity_samples": 1}
+        left = await session.execute(
+            text("SELECT source_uuid FROM quantity_samples WHERE owner_id = :owner"),
+            {"owner": owner},
+        )
+        assert set(left.scalars()) == {sample["uuid"] for sample in history[AUDIO]} - {gone}
+
+    asyncio.run(_in_a_long_history(check))
