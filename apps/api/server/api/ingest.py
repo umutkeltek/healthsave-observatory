@@ -36,7 +36,12 @@ from storage.results import RetryableMeasurementConflict
 from storage.timescale import registry
 from storage.timescale.measurements import lock_quantity_projection_writer
 from storage.timescale.phone_names import android_upload_names, other_upload_begins
-from storage.timescale.phone_records import android_upload_begins, settle_live_upload
+from storage.timescale.phone_records import (
+    HEART_RATE,
+    android_upload_begins,
+    settle_live_upload,
+)
+from storage.timescale.phone_shared import note_taken_over
 from storage.timescale.sync_receipts import (
     ReceiptIdempotencyConflict,
     _parse_time_value,
@@ -630,6 +635,8 @@ async def _write_canonical_observations(
         owner_id=owner_id,
     )
     if result.observations:
+        if client_platform == ANDROID_PLATFORM and metric != HEART_RATE:
+            await note_taken_over(session, owner_id, result.observations)
         await _canonical_repo.insert_many(session, result.observations)
     if result.accepted:
         CANONICAL_DUAL_WRITE.labels(metric=metric, result="ok").inc(result.accepted)

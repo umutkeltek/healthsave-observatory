@@ -170,6 +170,19 @@ def _sent_by_both(rounds: list) -> set[tuple[str, datetime, float]]:
     return sent[True] & sent[False]
 
 
+def _lost_from_the_iphone(rounds: list, rows: dict) -> list[str]:
+    """Readings of the iPhone, without an id, that no page shows any more."""
+    shown = {(start, value) for _, start, _, value, _ in rows["values"]}
+    sent = {
+        (datetime.fromisoformat(s["date"]), float(s["qty"]))
+        for uploads in rounds
+        for metric, samples, _, _, app in uploads
+        if app is None and metric in READINGS
+        for s in samples
+    }
+    return [f"lost from the iPhone {reading}" for reading in sorted(sent - shown)]
+
+
 def _without_day_totals(rows: dict, both: set) -> dict:
     """A total made before the other device came has the reading in it, a later one has not."""
     cells = {(DAY_COLUMNS[m], at.date().isoformat()) for m, at, _ in both if m in DAY_COLUMNS}
@@ -269,8 +282,13 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
 
     async def compare(step: str) -> list[str]:
         wrong = []
-        for seed, live, repaired, _, _ in pairs:
+        for seed, live, repaired, first, rounds in pairs:
             both = sent_by_both[seed]
+            if seed % 4 == OTHER_NAME:
+                sent = rounds if step == "later uploads" else first
+                for one in (live, repaired):
+                    lost = _lost_from_the_iphone(sent, await one.everything())
+                    wrong += [f"phone {seed}, {step}: {line}" for line in lost]
             wanted = _without_day_totals(_as_if(await live.everything(), live, repaired), both)
             found = _without_day_totals(await repaired.everything(), both)
             found = _without_left_over(found, wanted, both)

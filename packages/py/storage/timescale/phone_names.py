@@ -31,6 +31,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage.timescale.history import Span, step_aside
+from storage.timescale.phone_shared import learn_shared, uploads_without_ids
 
 # Held shared by every upload that is not from Android, and alone by whoever adds a name:
 # an upload is then either stored already and can be found, or sees the new name.
@@ -284,6 +285,24 @@ async def _sent(
         after = end
 
 
+async def _learn_shared(session_factory: Callable[[], Any], owner_id: UUID, after: int) -> None:
+    while True:
+        await step_aside()
+        async with session_factory() as session:
+            window = {"after": after, "many": _OTHERS_AT_ONCE}
+            end = (await session.execute(_NEXT_UPLOADS, window)).scalar()
+            raw_ids = await uploads_without_ids(session, owner_id, after, end) if end else []
+            await session.rollback()
+        if end is None:
+            return
+        for raw_id in raw_ids:
+            await step_aside()
+            async with session_factory() as session:
+                await learn_shared(session, owner_id, raw_id)
+                await session.commit()
+        after = end
+
+
 async def learn_names(session_factory: Callable[[], Any], after: int, upto: int) -> bool:
     """Find out about every name in the uploads between the two, before one is settled.
 
@@ -318,6 +337,7 @@ async def learn_names(session_factory: Callable[[], Any], after: int, upto: int)
         async for found in uploads:
             for stream_id, span in found.get(owner_id, {}).items():
                 _widen(others, stream_id, span)
+        await _learn_shared(session_factory, owner_id, start)
         async with session_factory() as session:
             await _others_were_here(session, owner_id, others)
             await session.execute(

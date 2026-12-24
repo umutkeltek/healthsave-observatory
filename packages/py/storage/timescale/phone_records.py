@@ -20,7 +20,8 @@ on; a long night can be cut in two by the size of an upload.
 could, and keeps a copy of every row it changes. Until it has come to the end, a live
 upload is left to it as well.
 
-Where an iPhone uses the same device name, nothing is settled (``phone_names``).
+Where an iPhone uses the same device name, nothing is settled (``phone_names``). A value
+that another app has sent as well goes back to that one (``phone_shared``).
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from storage.timescale.day_totals import supersede
 from storage.timescale.history import Span, parts_holding, rows_by_span, spans_of, whole_history
 from storage.timescale.observatory_settings import default_repository, saved_analytical_time
 from storage.timescale.phone_names import OwnNames, own_names
+from storage.timescale.phone_shared import give_back
 
 HEART_RATE = "heart_rate"
 SLEEP = "sleep_analysis"
@@ -214,7 +216,7 @@ class _Replaced:
 _OLDER_VALUES = text(
     f"""
     SELECT existing.id::text, existing.interval_start, existing.interval_end,
-           existing.stream_id::text, existing.provenance->>'phone_record_id'
+           existing.stream_id::text, existing.provenance->>'phone_record_id', existing.dedup_key
       FROM canonical_observations AS existing
      WHERE {_ACTIVE} AND existing.metric_id = :metric_id
        AND existing.interval_start BETWEEN :span_start AND :span_end
@@ -261,24 +263,29 @@ async def _replace_older_values(
         for first, last in spans_of(obs.interval_start for obs in observations)
     ]
     older: dict[str, _Replaced] = {}
+    places: dict[tuple[str, datetime], str] = {}
     async for rows in rows_by_span(session, _OLDER_VALUES, params, spans):
-        for id_, start, end, stream_id, record_id in rows:
+        for id_, start, end, stream_id, record_id, key in rows:
             record, part = record_and_part(record_id)
             if sent[record].replaces(part) and own.holds(stream_id, start, end):
                 older[id_] = _Replaced(id_, start, end, stream_id)
+                places[key, start] = id_
     replaced = sorted(older.values(), key=lambda row: (row.start, row.id))
     if replaced:
-        await supersede(session, [(row.id, row.start) for row in replaced])
-        await copies.write(
-            [
-                (
-                    "canonical_observations",
-                    {"id": row.id, "interval_start": row.start.isoformat(), "status": "active"},
-                    {"id": row.id, "interval_start": row.start.isoformat(), "status": "superseded"},
-                )
-                for row in replaced
-            ]
-        )
+        given_back = await give_back(session, owner_id, places)
+        gone = [(row.id, row.start) for row in replaced if row.id not in given_back]
+        if gone:
+            await supersede(session, gone)
+        changes: list[tuple[str, dict | None, dict | None]] = []
+        for row in replaced:
+            named = {"id": row.id, "interval_start": row.start.isoformat(), "status": "active"}
+            if row.id in given_back:
+                before, after = given_back[row.id]
+                change = ({**named, **before}, {**named, **after})
+            else:
+                change = (named, {**named, "status": "superseded"})
+            changes.append(("canonical_observations", *change))
+        await copies.write(changes)
     return replaced
 
 

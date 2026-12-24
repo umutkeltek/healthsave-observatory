@@ -19,6 +19,7 @@ from tests.e2e.test_android_numbers_e2e import (
     NOON,
     _back_to_before,
     _in_a_row,
+    _not_put_back,
     _Person,
     _reading,
     _same,
@@ -221,3 +222,92 @@ async def test_a_day_with_two_phones_is_not_added_up_on_a_board(
     assert shown["Total Calories This Week"] == [2400]
     assert shown["Steps Heatmap by Day of Week"] == [8000] * 6
     assert len(shown["Daily Steps by Device"]) == 12
+
+
+async def _whose(
+    person: _Person,  # noqa: F811
+    metric: str,
+) -> list[tuple]:
+    """Every value that counts: when, how much, and whether it is the Android phone's."""
+    return await person.rows(
+        "SELECT interval_start, COALESCE(numeric_value::text, code), "
+        "provenance ? 'phone_record_id' FROM canonical_observations "
+        "WHERE owner_id = $1 AND metric_id = $2 AND status = 'active' ORDER BY 1, 2, 3",
+        person.owner,
+        metric,
+    )
+
+
+@pytest.mark.parametrize("live", [True, False])
+@pytest.mark.parametrize("v2", [True, False])
+@pytest.mark.parametrize(
+    ("metric", "canonical"), [("body_mass", "body.weight"), ("step_count", "activity.steps")]
+)
+async def test_a_correction_leaves_the_same_reading_of_another_app(
+    person: _Person,  # noqa: F811
+    live: bool,
+    v2: bool,
+    metric: str,
+    canonical: str,
+) -> None:
+    person.older_server = not live
+    for at in (NOON, NOON + WEEKS):
+        await person.iphone(metric, [{"date": _z(at), "qty": 70}], source="Withings", v2=v2)
+    streams = "SELECT DISTINCT stream_id FROM canonical_observations WHERE owner_id = $1"
+    from_iphone = await person.rows(streams, person.owner)
+    # Sent twice before the correction: the second time the value was the phone's already.
+    await person.android(metric, [_reading(NOON, 70, "r1")])
+    await person.android(metric, [_reading(NOON, 70, "r1"), _reading(NIGHT, 60, "r2")])
+    await person.android(metric, [_reading(NOON, 71, "r1")])
+    before = await person.everything()
+    if not live:
+        assert (await _settle_older_uploads()).skipped == 0
+    kept = [
+        (NIGHT, "60", True),
+        (NOON, "70", False),
+        (NOON, "71", True),
+        (NOON + WEEKS, "70", False),
+    ]
+    assert await _whose(person, canonical) == kept
+    assert (
+        await person.rows(
+            f"{streams} AND NOT provenance ? 'phone_record_id' AND status = 'active'", person.owner
+        )
+        == from_iphone
+    )
+    if metric == "step_count":
+        assert (NOON.date(), 71) in await person.day_rows()
+    settled = await person.everything()
+    if not live:
+        await _back_to_before(person)
+        assert await _not_put_back(person) == 0
+        _same(await person.everything(), before)
+        assert [row[2] for row in await _whose(person, canonical)] == [True, True, True, False]
+        assert (await _settle_older_uploads()).skipped == 0
+        _same(await person.everything(), settled)
+        person.older_server = False
+    # The phone takes its correction back, and corrects once more.
+    await person.android(metric, [_reading(NOON, 70, "r1"), _reading(NOON, 1, "r3")])
+    assert (NOON, "70", True) in await _whose(person, canonical)
+    await person.android(metric, [_reading(NOON, 72, "r1")])
+    assert await _whose(person, canonical) == sorted(
+        [*kept[:2], (NOON, "72", True), (NOON, "1", True), kept[3]]
+    )
+
+
+@pytest.mark.parametrize("live", [True, False])
+async def test_a_corrected_night_leaves_the_same_night_of_another_app(
+    person: _Person,  # noqa: F811
+    live: bool,
+) -> None:
+    person.older_server = not live
+    parts = [(3, "Core"), (2, "Deep"), (3, "Core")]
+    theirs = _from_healthkit(_in_a_row("", NIGHT, parts), ids=False)
+    await person.iphone("sleep_analysis", [{**s, "source": "Oura"} for s in theirs])
+    await person.android("sleep_analysis", _in_a_row("n1", NIGHT, parts))
+    moved = NIGHT + timedelta(minutes=3)
+    await person.android("sleep_analysis", _in_a_row("n1", moved, parts))
+    if not live:
+        assert (await _settle_older_uploads()).skipped == 0
+    assert [row[2] for row in await _whose(person, "sleep.stage")] == [False, True] * 3
+    assert sorted(await person.nights()) == [(NIGHT, 8.0, 2.0, 6.0), (moved, 8.0, 2.0, 6.0)]

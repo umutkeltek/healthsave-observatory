@@ -43,6 +43,9 @@ from an iPhone stays as it is, also for a person with both phones.
   doubled. A night that came in two uploads was two nights.
 - **Two sleep apps on one phone are not added up.** When both wrote the same night, the one
   with more sleep in it counts.
+- **A correction from the Android phone changes only its own data.** An iPhone app that sends
+  no ids can have sent the same reading at the same second under another name. The server
+  keeps such a reading once. When the Android phone corrects it, the iPhone's reading stays.
 - New guide: [connect an Android phone](docs/capture/android-health-connect.md).
 
 ### Fixed, for everybody

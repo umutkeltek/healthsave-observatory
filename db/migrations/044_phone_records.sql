@@ -47,6 +47,17 @@ CREATE TABLE IF NOT EXISTS phone_uploads_settled (
     raw_id BIGINT PRIMARY KEY
 );
 
+-- Values that another app has sent as well, without an id, before an upload from Android
+-- took them over. `sender` holds the four columns that say whose value it was. When the
+-- Android phone corrects its record, the value goes back to that app (`phone_shared.py`).
+CREATE TABLE IF NOT EXISTS phone_shared_values (
+    owner_id       UUID NOT NULL,
+    dedup_key      TEXT NOT NULL,
+    interval_start TIMESTAMPTZ NOT NULL,
+    sender         JSONB NOT NULL,
+    PRIMARY KEY (owner_id, dedup_key, interval_start)
+);
+
 CREATE TABLE IF NOT EXISTS phone_record_changes (
     id         BIGSERIAL PRIMARY KEY,
     changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -54,8 +65,8 @@ CREATE TABLE IF NOT EXISTS phone_record_changes (
     owner_id   UUID NOT NULL,
     raw_id     BIGINT NOT NULL,
     table_name TEXT NOT NULL,
-    -- The whole row; of canonical_observations only id, time and status, for nothing
-    -- else changes there. NULL: there was, or is, no row.
+    -- The whole row; of canonical_observations only id, time and status, and whose value
+    -- it is when that changed. NULL: there was, or is, no row.
     row_before JSONB,
     row_after  JSONB
 );
@@ -154,6 +165,21 @@ LOOP
     END IF;
     rows_put_back := rows_put_back + 1;
     done := done || change.id;
+END LOOP;
+
+-- A value that went back to another app is the Android phone's again, as it was.
+FOR change IN
+    SELECT * FROM phone_record_changes
+    WHERE undone_at IS NULL AND table_name = 'canonical_observations' AND row_before ? 'provenance'
+    ORDER BY id DESC
+LOOP
+    EXECUTE format('UPDATE canonical_observations SET stream_id = %L, device_id = %L, '
+                   'source_id = %L, provenance = %L '
+                   'WHERE id = %L AND interval_start = %L AND provenance = %L',
+                   change.row_before->>'stream_id', change.row_before->>'device_id',
+                   change.row_before->>'source_id', change.row_before->'provenance',
+                   change.row_before->>'id', change.row_before->>'interval_start',
+                   change.row_after->'provenance');
 END LOOP;
 
 SELECT set_observation_status(
