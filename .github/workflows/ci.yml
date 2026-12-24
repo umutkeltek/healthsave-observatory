@@ -137,7 +137,7 @@ jobs:
           load: true
           tags: health-data-hub-ci
           cache-from: type=gha,scope=ci-api
-          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=ci-api' || '' }}
+          cache-to: ${{ matrix.shard == 1 && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ci-api' || '' }}
 
       - name: Boot ephemeral stack
         run: |
