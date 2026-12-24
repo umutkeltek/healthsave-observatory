@@ -9,8 +9,8 @@ Plugins carry their own versions.
 
 ## [1.9.7] - 2026-12-27
 
-This version is for people who send from HealthSave for Android. Numbers from an iPhone
-do not change.
+This version is for people who send from HealthSave for Android. What the server has stored
+from an iPhone stays as it is, also for a person with both phones.
 
 ### Upgrade
 
@@ -44,12 +44,32 @@ do not change.
 
 ### Fixed, for everybody
 
+- **The activity board takes one value for each day, the largest.** The table
+  `daily_activity` has a row for each source, so a day can have two: from an iPhone and an
+  Android phone, or from two apps. The board added them up in "Total Calories This Week"
+  and mixed them in the averages. "Daily Steps by Device" still shows each source.
+- The example package for Home Assistant takes the largest value too, and leaves out
+  nights and readings that were replaced or deleted.
 - The move of day totals from 1.9.5 works with five temporary tables. If you had made a
   table of your own in the same database with the name `sent_totals`, `last_named`,
   `stored_cells`, `day_cells` or `day_changes`, it was dropped. Now it is left alone.
 
 ### Known limits, for Android
 
+- **The same ring, watch or sleep app on an iPhone and an Android phone:** its name is the
+  same on both, and the older tables tell sources apart by that name only. Where the iPhone
+  has sent data under the name, and four days before and after, nothing is repaired: a
+  corrected record counts twice there, as in 1.9.6, and there are no day totals from the
+  Android phone. The rest of the time is repaired. To end this, let the app write on one
+  phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
+  Health app, your picture, **Apps**, the app.
+- When an older upload arrives after a newer one, the older value wins.
+- A night that is corrected to a shorter one, and is sent in two uploads that are cut exactly
+  at the new end, keeps its old end.
+- A record that is moved to another time counts twice when it moves further than 2 days
+  (steps, distance, floors, active energy) or 31 days (every other kind).
+- A record that is deleted in Health Connect stays on the server. The app does not send
+  deletions.
 - When a heart rate record is sent again with fewer readings, the readings that it lost stay.
 - Two sleep apps on one phone: the hours of both are added up in the table `sleep_sessions`.
 - Two workouts, or two readings of one kind, that begin at the same second: the older tables,
