@@ -46,6 +46,12 @@ def _fresh_hours(name: str, default: int) -> int:
 _HR_FRESH_HOURS = _fresh_hours("HA_MQTT_HR_FRESH_HOURS", 6)
 _SOURCE_HR_FRESH_HOURS = _fresh_hours("HA_MQTT_SOURCE_HR_FRESH_HOURS", 72)
 
+# A number older than this is not shown at all: Home Assistant would present it
+# as today's. A reading taken now and then counts for a week. A value that
+# describes one night or one day counts until the evening after it.
+_READING_FRESH_HOURS = 7 * 24
+_DAY_VALUE_FRESH_HOURS = 36
+
 
 def _int_or_none(value: object) -> int | None:
     try:
@@ -76,9 +82,12 @@ def _datetime_or_none(value: object) -> datetime | None:
 # ``daily_activity.date`` is the UTC date of the phone's midnight, one day early
 # for a home east of UTC. The day total it was projected from still carries the
 # moment itself, so that names the day. A source that sends plain dates has no
-# such total and its date already is the day. Until a time zone is saved, today
-# at home may still be yesterday for the server: the newest of both days counts.
-_STEPS_TODAY = f"""
+# such total and its date already is the day. Activity rings are stored
+# without a source, so for them any day total of that date counts. Until a time
+# zone is saved, today at home may still be yesterday for the server: the newest
+# of both days counts.
+def _today(name: str, column: str, metric_id: str) -> str:
+    return f"""
 WITH home AS (
     SELECT max(time_zone) AS time_zone
     FROM (
@@ -88,26 +97,31 @@ WITH home AS (
         ORDER BY owner_id = CAST(:owner_id AS UUID) DESC
         LIMIT 1
     ) AS saved
-), steps_today AS (
-    SELECT stored.source_id, stored.steps, COALESCE(total.day, stored.date) AS day
+), {name} AS (
+    SELECT stored.source_id, stored.{column}, COALESCE(total.day, stored.date) AS day
     FROM daily_activity AS stored
     CROSS JOIN home
     LEFT JOIN LATERAL (
         SELECT max(((interval_start + interval '12 hours')
                     AT TIME ZONE COALESCE(home.time_zone, 'UTC'))::date) AS day
         FROM canonical_observations
-        WHERE {{OWNER}} AND metric_id = 'activity.steps' AND status = 'active'
+        WHERE {{OWNER}} AND metric_id = '{metric_id}' AND status = 'active'
           AND aggregation_scope = '{AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL}'
           AND interval_start >= now() - interval '4 days'
-          AND provenance ->> 'source_plugin_id' = stored.source_id
+          AND (stored.source_id IS NULL
+               OR provenance ->> 'source_plugin_id' = stored.source_id)
           AND (interval_start AT TIME ZONE 'UTC')::date = stored.date
     ) AS total ON TRUE
-    WHERE stored.{{OWNER}} AND stored.steps IS NOT NULL
+    WHERE stored.{{OWNER}} AND stored.{column} IS NOT NULL
       AND stored.date >= current_date - 2
       AND COALESCE(total.day, stored.date)
           >= COALESCE((now() AT TIME ZONE home.time_zone)::date, current_date - 1)
 )
 """
+
+
+_STEPS_TODAY = _today("steps_today", "steps", "activity.steps")
+_ENERGY_TODAY = _today("energy_today", "active_calories", "activity.active_energy")
 
 
 class TimescaleHealthSnapshotRepository:
@@ -137,6 +151,7 @@ class TimescaleHealthSnapshotRepository:
             receipt = "owner_id = CAST(:owner_id AS UUID)"
         sql = (
             sql.replace("{STEPS_TODAY}", _STEPS_TODAY)
+            .replace("{ENERGY_TODAY}", _ENERGY_TODAY)
             .replace("{OWNER_RECEIPT}", receipt)
             .replace("{OWNER}", "owner_id = CAST(:owner_id AS UUID)")
         )
@@ -145,7 +160,9 @@ class TimescaleHealthSnapshotRepository:
             statement = statement.bindparams(owner_id=str(self._owner_id))
         return statement
 
-    async def _latest_quantity_value(self, session: AsyncSession, metric_name: str) -> object:
+    async def _latest_quantity_value(
+        self, session: AsyncSession, metric_name: str, fresh_hours: int
+    ) -> object:
         return (
             await session.execute(
                 self._text(
@@ -153,11 +170,12 @@ class TimescaleHealthSnapshotRepository:
                     SELECT value
                     FROM quantity_samples
                     WHERE {OWNER} AND metric_name = :metric_name
+                      AND time > now() - make_interval(hours => :hrs)
                     ORDER BY time DESC
                     LIMIT 1
                     """
                 ),
-                {"metric_name": metric_name},
+                {"metric_name": metric_name, "hrs": fresh_hours},
             )
         ).scalar_one_or_none()
 
@@ -188,15 +206,17 @@ class TimescaleHealthSnapshotRepository:
                     FROM heart_rate
                     WHERE {OWNER} AND context = 'resting'
                       AND status = 'active'
+                      AND time > now() - make_interval(hours => :hrs)
                     ORDER BY time DESC
                     LIMIT 1
                     """
-            )
+            ),
+            {"hrs": _READING_FRESH_HOURS},
         )
         resting_heart_rate_value = resting_heart_rate_raw.scalar_one_or_none()
         if resting_heart_rate_value is None:
             resting_heart_rate_value = await self._latest_quantity_value(
-                session, "resting_heart_rate"
+                session, "resting_heart_rate", _READING_FRESH_HOURS
             )
         resting_heart_rate = int_or_none(resting_heart_rate_value)
         hrv_7d_avg = round_float(
@@ -222,10 +242,12 @@ class TimescaleHealthSnapshotRepository:
                         SELECT value_ms
                         FROM hrv
                         WHERE {OWNER} AND status = 'active'
+                          AND time > now() - make_interval(hours => :hrs)
                         ORDER BY time DESC
                         LIMIT 1
                         """
-                    )
+                    ),
+                    {"hrs": _READING_FRESH_HOURS},
                 )
             ).scalar_one_or_none(),
             1,
@@ -267,11 +289,10 @@ class TimescaleHealthSnapshotRepository:
                 await session.execute(
                     self._text(
                         """
-                        SELECT active_calories
-                        FROM daily_activity
-                        WHERE {OWNER} AND active_calories IS NOT NULL
-                        ORDER BY date DESC
-                        LIMIT 1
+                        {ENERGY_TODAY}
+                        SELECT max(active_calories)
+                        FROM energy_today
+                        WHERE day = (SELECT max(day) FROM energy_today)
                         """
                     )
                 )
@@ -285,10 +306,12 @@ class TimescaleHealthSnapshotRepository:
                         SELECT total_duration_ms / 3600000.0
                         FROM sleep_sessions
                         WHERE {OWNER} AND status = 'active'
+                          AND end_time > now() - make_interval(hours => :hrs)
                         ORDER BY start_time DESC
                         LIMIT 1
                         """
-                    )
+                    ),
+                    {"hrs": _DAY_VALUE_FRESH_HOURS},
                 )
             ).scalar_one_or_none(),
             2,
@@ -303,15 +326,17 @@ class TimescaleHealthSnapshotRepository:
                     END
                     FROM sleep_sessions
                     WHERE {OWNER} AND status = 'active'
+                      AND end_time > now() - make_interval(hours => :hrs)
                     ORDER BY start_time DESC
                     LIMIT 1
                     """
-            )
+            ),
+            {"hrs": _DAY_VALUE_FRESH_HOURS},
         )
         sleep_efficiency_value = sleep_efficiency_raw.scalar_one_or_none()
         if sleep_efficiency_value is None:
             sleep_efficiency_value = await self._latest_quantity_value(
-                session, "sleep_efficiency_percentage"
+                session, "sleep_efficiency_percentage", _DAY_VALUE_FRESH_HOURS
             )
         sleep_efficiency = round_float(sleep_efficiency_value, 1)
         blood_oxygen = round_float(
@@ -322,10 +347,12 @@ class TimescaleHealthSnapshotRepository:
                         SELECT spo2_pct
                         FROM blood_oxygen
                         WHERE {OWNER} AND status = 'active'
+                          AND time > now() - make_interval(hours => :hrs)
                         ORDER BY time DESC
                         LIMIT 1
                         """
-                    )
+                    ),
+                    {"hrs": _READING_FRESH_HOURS},
                 )
             ).scalar_one_or_none(),
             1,
@@ -335,17 +362,22 @@ class TimescaleHealthSnapshotRepository:
                 """
                     SELECT score
                     FROM recovery
-                    WHERE {OWNER}
+                    WHERE {OWNER} AND time > now() - make_interval(hours => :hrs)
                     ORDER BY time DESC
                     LIMIT 1
                     """
-            )
+            ),
+            {"hrs": _DAY_VALUE_FRESH_HOURS},
         )
         recovery_score_value = recovery_score_raw.scalar_one_or_none()
         if recovery_score_value is None:
-            recovery_score_value = await self._latest_quantity_value(session, "recovery_score")
+            recovery_score_value = await self._latest_quantity_value(
+                session, "recovery_score", _DAY_VALUE_FRESH_HOURS
+            )
         recovery_score = int_or_none(recovery_score_value)
-        strain = round_float(await self._latest_quantity_value(session, "strain"), 1)
+        strain = round_float(
+            await self._latest_quantity_value(session, "strain", _DAY_VALUE_FRESH_HOURS), 1
+        )
         source_model = (
             await session.execute(
                 self._text(
@@ -582,9 +614,11 @@ class TimescaleHealthSnapshotRepository:
                     FROM sleep_sessions
                     WHERE {OWNER} AND total_duration_ms IS NOT NULL
                       AND status = 'active'
+                      AND end_time > now() - make_interval(hours => :hrs)
                     ORDER BY source_id, start_time DESC
                     """
-                )
+                ),
+                {"hrs": _DAY_VALUE_FRESH_HOURS},
             )
         ).all()
 

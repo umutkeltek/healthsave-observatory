@@ -571,9 +571,12 @@ def build_source_discovery_messages(
 
 
 def _value_template(key: str) -> str:
-    """Read one value; a missing one renders empty instead of a log warning per message."""
+    """Read one value; a missing one says ``None``, which Home Assistant shows as unknown.
 
-    return f"{{{{ value_json.{key} | default('') }}}}"
+    An empty text would be ignored there: yesterday's number would stay.
+    """
+
+    return f"{{{{ value_json.{key} | default('None') }}}}"
 
 
 def _metric_name(config: HomeAssistantMQTTConfig, spec: SensorSpec) -> str:

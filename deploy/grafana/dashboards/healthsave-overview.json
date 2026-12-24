@@ -416,7 +416,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time, round(COALESCE((SELECT avg(value_ms) FROM hrv WHERE time >= now() - interval '7 days'), 0)::numeric, 1) AS value",
+          "rawSql": "SELECT now() AS time, round((SELECT avg(value_ms) FROM hrv WHERE time >= now() - interval '7 days')::numeric, 1) AS value",
           "refId": "A"
         }
       ],
