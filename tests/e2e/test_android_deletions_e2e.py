@@ -9,6 +9,7 @@ Skipped unless ``E2E_BASE_URL`` + ``E2E_DATABASE_URL`` are set (``make e2e``).
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -346,6 +347,28 @@ async def test_a_deletion_waits_for_the_older_uploads(person: _Person) -> None: 
     assert await _delete(person, "body_mass", "r1") == _answer(1)
     await person.rows("UPDATE phone_record_progress SET caught_up = FALSE, settled_until = 0")
     await _settle_older_uploads()
+    assert await person.active("body.weight") == []
+
+
+async def test_a_busy_home_does_not_hold_a_deletion_back(person: _Person) -> None:  # noqa: F811
+    """Others send more than a waiting phone can wait for. The server reads it by itself."""
+    await person.android("body_mass", [_reading(NOON, 70, "r1")])
+    await person.rows(
+        "INSERT INTO raw_ingestion_log (source_type, raw_payload, processed) "
+        'SELECT \'healthsave\', \'{"metric": "height", "samples": []}\'::jsonb, TRUE '
+        "FROM generate_series(1, 2000)"
+    )
+    for _ in range(120):
+        behind = await person.rows(
+            "SELECT count(*) FROM raw_ingestion_log WHERE id > COALESCE("
+            "(SELECT noted_until FROM phone_uploads_noted WHERE owner_id = $1), 0)",
+            person.owner,
+        )
+        if behind[0][0] <= 100:
+            break
+        await asyncio.sleep(0.5)
+    # The first question is answered: nobody asked before it.
+    assert await _delete(person, "body_mass", "r1") == _answer(1)
     assert await person.active("body.weight") == []
 
 

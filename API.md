@@ -1154,8 +1154,10 @@ The answer has a block of its own, counted in record ids:
 ```
 
 `received: 0` means that nothing was changed so far, and the app sends the message again
-later. That is the answer while the server still repairs older uploads. A record without a
-readable `only_from` is not counted in `received`.
+later. That is the answer while the server still repairs older uploads, and when it still has
+to read more than about 500 stored uploads, of everybody in the home, before it can be sure.
+It reads them in the background. A record without a readable `only_from` is not counted in
+`received`.
 
 A record is removed as a whole or not at all, and only when the same person and the same
 `bridge_install_id` sent it and no other installation did. Its rows become `superseded`,

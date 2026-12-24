@@ -5,13 +5,15 @@ same id. So before ``phone_deletions`` takes a value away it looks at the upload
 Those are kept as they came, without an index. ``phone_uploads`` is that index: a row for
 each upload from Android, and for heart rate that somebody else sent without ids.
 
-It is filled person by person, up to a number in ``raw_ingestion_log``. A deletion fills in
-what came since the last one. When that is too much for a phone that waits, it is done in
-the background, and the phone asks again.
+It is filled person by person, up to a number in ``raw_ingestion_log``, and is kept close
+behind the newest upload in the background. A deletion fills in the few that are missing.
+When that is too much for a phone that waits, the background goes on, and the phone asks
+again. The app does so a day later: in a busy home the list must be short by then.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -37,6 +39,12 @@ log = logging.getLogger(__name__)
 
 _WHILE_THE_PHONE_WAITS = 500
 _AT_ONCE = 200
+# Close enough: a phone that asks finds far fewer uploads than it can wait for.
+_FAR_BEHIND = 100
+_LOOK_AGAIN_SECONDS = 10.0
+_AFTER_A_FAILURE_SECONDS = 300.0
+# Shorter than for the first reading: while others send, the list falls behind.
+_STEP_ASIDE_SECONDS = 30.0
 
 _UPLOADS = text(
     f"""
@@ -147,9 +155,17 @@ async def note_uploads_before(session: AsyncSession, owner_id: UUID, raw_id: int
     return True
 
 
-async def note_uploads(session_factory: Callable[[], Any], owner_id: UUID) -> None:
-    """The same for everything there is, in the background. It goes on where it stopped."""
+async def note_uploads(
+    session_factory: Callable[[], Any],
+    owner_id: UUID,
+    patience: float = LONGEST_STEP_ASIDE_SECONDS,
+) -> None:
+    """The same for everything there is, in the background. It goes on where it stopped.
+
+    Phones that send all day hold this back for ``patience`` seconds in all, not longer.
+    """
     in_background.set(True)
+    patience = await step_aside(patience)
     async with session_factory() as session:
         await lock_quantity_projection_writer(
             session, owner_id=owner_id, metric="step_count", from_android=True
@@ -158,8 +174,6 @@ async def note_uploads(session_factory: Callable[[], Any], owner_id: UUID) -> No
         last = (await session.execute(text("SELECT max(id) FROM raw_ingestion_log"))).scalar() or 0
         place = await _place(session, owner_id)
         await session.commit()
-    # Phones that send all day must not hold this back for longer than that in all.
-    patience = LONGEST_STEP_ASIDE_SECONDS
     while place < last:
         patience = await step_aside(patience)
         async with session_factory() as session:
@@ -171,10 +185,41 @@ async def note_uploads(session_factory: Callable[[], Any], owner_id: UUID) -> No
         place = end
 
 
-async def note_everybodys_uploads(session_factory: Callable[[], Any]) -> None:
+_FALLEN_BEHIND = text(
+    """
+    SELECT person.owner_id
+      FROM phone_record_owners AS person
+      LEFT JOIN phone_uploads_noted AS noted ON noted.owner_id = person.owner_id
+     WHERE EXISTS (SELECT 1 FROM raw_ingestion_log AS raw
+                    WHERE raw.id > COALESCE(noted.noted_until, 0)
+                    ORDER BY raw.id OFFSET :many)
+     ORDER BY 1
+    """
+)
+
+
+async def note_who_fell_behind(session_factory: Callable[[], Any]) -> bool:
+    """One look at everybody with an Android phone. False: somebody's list did not work."""
     async with session_factory() as session:
-        people = await session.execute(text("SELECT owner_id FROM phone_record_owners ORDER BY 1"))
+        people = await session.execute(_FALLEN_BEHIND, {"many": _FAR_BEHIND})
         owners = list(people.scalars())
         await session.rollback()
+    all_well = True
     for owner_id in owners:
-        await note_uploads(session_factory, owner_id)
+        try:
+            await note_uploads(session_factory, owner_id, _STEP_ASIDE_SECONDS)
+        except Exception:
+            log.warning("deletions from an Android phone have to wait", exc_info=True)
+            all_well = False
+    return all_well
+
+
+async def keep_noting_uploads(session_factory: Callable[[], Any]) -> None:
+    """Keep everybody's list close behind the newest upload, as long as the server runs."""
+    while True:
+        try:
+            all_well = await note_who_fell_behind(session_factory)
+        except Exception:
+            log.warning("deletions from Android have to wait", exc_info=True)
+            all_well = False
+        await asyncio.sleep(_LOOK_AGAIN_SECONDS if all_well else _AFTER_A_FAILURE_SECONDS)

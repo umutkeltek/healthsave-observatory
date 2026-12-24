@@ -23,7 +23,7 @@ Plugins carry their own versions.
 
 - When the first uploads of a new device arrived together, the server could refuse all but
   one of them with an error 500. The app sent them again, so nothing was lost. Now they are
-  all stored at once.
+  almost always stored at once.
 
 ### Known limits
 
