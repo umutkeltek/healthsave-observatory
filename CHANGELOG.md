@@ -7,7 +7,7 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.7] - 2026-12-27
+## [1.9.7] - 2026-12-24
 
 This version is for people who send from HealthSave for Android. What the server has stored
 from an iPhone stays as it is, also for a person with both phones, and also when the iPhone
@@ -89,6 +89,9 @@ sends while the server repairs older uploads.
   Android phone has moved its reading since, the old one can stay.
 - When a number changes and then changes back, and the phone sends exactly the same upload
   as the first time, the server takes it for a repeat and keeps the number in between.
+- Known: when two Android phones of one person hold the same readings and one holds only a
+  part of them, a day or a night of the fuller phone can show too little in Grafana and Home
+  Assistant. The readings themselves are all kept.
 - Everybody's day begins in their saved time zone, also on a journey.
 
 ## [1.9.6] - 2026-12-24
