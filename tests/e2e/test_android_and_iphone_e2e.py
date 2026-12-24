@@ -23,7 +23,6 @@ from tests.e2e.test_android_numbers_e2e import (
     SAMSUNG,
     _back_to_before,
     _in_a_row,
-    _not_put_back,
     _Person,
     _reading,
     _same,
@@ -284,7 +283,6 @@ async def test_a_correction_leaves_the_same_reading_of_another_app(
     settled = await person.everything()
     if not live:
         await _back_to_before(person)
-        assert await _not_put_back(person) == 0
         _same(await person.everything(), before)
         assert [row[2] for row in await _whose(person, canonical)] == [True, True, True, False]
         assert (await _settle_older_uploads()).skipped == 0
@@ -453,8 +451,8 @@ async def test_a_night_stored_again_since_does_not_stop_the_way_back(
     await person.android("sleep_analysis", _in_a_row(record, other, grown), app=app)
     again = (other, 8.0, 2.0, 5.0)
     assert again in await person.nights()
-    await _back_to_before(person)
-    assert await _not_put_back(person) >= 1
+    _, changed_since, _ = await _back_to_before(person)
+    assert changed_since >= 1
     # This version put the first night aside for the new one: a later change stays.
     assert await person.nights() == ([nights[0], again] if older_server else [again])
     now = await person.everything()
@@ -462,5 +460,7 @@ async def test_a_night_stored_again_since_does_not_stop_the_way_back(
     # What this version corrected itself is not undone.
     assert (set(before["values"]) <= set(now["values"])) == older_server
     assert set(before["quantity_samples"]) == set(now["quantity_samples"])
+    assert await _back_to_before(person) == (0, 0, 0)
+    _same(await person.everything(), now)
     assert (await _settle_older_uploads()).skipped == 0
     assert again in await person.nights()

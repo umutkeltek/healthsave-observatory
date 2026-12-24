@@ -510,16 +510,6 @@ async def _back_to_before(person: _Person) -> tuple:
     return (await person.rows("SELECT * FROM undo_phone_record_changes()"))[0]
 
 
-async def _not_put_back(person: _Person) -> int:
-    """The undo is for everybody in the database; this counts one person's rows only."""
-    return (
-        await person.rows(
-            "SELECT count(*) FROM phone_record_changes WHERE owner_id = $1 AND undone_at IS NULL",
-            person.owner,
-        )
-    )[0][0]
-
-
 async def test_uploads_an_older_server_took_give_the_same_numbers(person: _Person) -> None:
     now = _Person()
     await now.add()
@@ -548,7 +538,7 @@ async def test_uploads_an_older_server_took_give_the_same_numbers(person: _Perso
         _same(await person.everything(), wanted)
 
         put_back, _, values = await _back_to_before(person)
-        assert put_back > 0 and values > 0 and await _not_put_back(person) == 0
+        assert put_back > 0 and values > 0
         _same(await person.everything(), before)
 
         # The new version again, after some time on the older one.
@@ -567,11 +557,39 @@ async def test_an_upload_after_the_older_ones_is_not_undone(person: _Person) -> 
     person.older_server = False
     await person.android("step_count", [_reading(NOON, 6000, "s1")])
     assert await person.daily("activity.steps") == [(1, 6000.0)]
-    await _back_to_before(person)
-    assert await _not_put_back(person) >= 1
+    _, changed_since, _ = await _back_to_before(person)
+    assert changed_since >= 1
     assert await person.day_rows() == [(NOON.date(), 6000)]
     await _settle_older_uploads()
     assert await person.daily("activity.steps") == [(1, 6000.0)]
+
+
+async def test_the_way_back_a_second_time_changes_nothing(person: _Person) -> None:
+    """The repair put a row aside and back, and an upload since then took it away. The first
+    run passes over the second change and puts the row back; it has to stay after that."""
+    person.older_server = True
+    await person.android("body_mass", [_reading(NOON, 70, "m1")])
+    before = await person.everything()
+    kept = (
+        await person.rows(
+            "DELETE FROM quantity_samples AS t WHERE owner_id = $1 RETURNING to_jsonb(t)::text",
+            person.owner,
+        )
+    )[0][0]
+    for row_before, row_after in ((kept, None), (None, kept)):
+        await person.rows(
+            "INSERT INTO phone_record_changes (owner_id, raw_id, table_name, row_before, row_after)"
+            " VALUES ($1, 0, 'quantity_samples', $2::jsonb, $3::jsonb)",
+            person.owner,
+            row_before,
+            row_after,
+        )
+    put_back, changed_since, _ = await _back_to_before(person)
+    assert put_back >= 1 and changed_since >= 1
+    _same(await person.everything(), before)
+    assert await _back_to_before(person) == (0, 0, 0)
+    _same(await person.everything(), before)
+    assert (await _settle_older_uploads()).skipped == 0
 
 
 async def test_two_records_with_one_time_and_value_leave_no_older_value(person: _Person) -> None:

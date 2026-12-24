@@ -92,7 +92,6 @@ DECLARE
     part TEXT;
     here JSONB;
     columns TEXT;
-    done BIGINT[] := '{}';
 BEGIN
 rows_put_back := 0;
 rows_changed_since := 0;
@@ -176,7 +175,6 @@ LOOP
         END IF;
     END IF;
     rows_put_back := rows_put_back + 1;
-    done := done || change.id;
 END LOOP;
 
 -- A value that went back to another app is the Android phone's again, as it was.
@@ -201,8 +199,7 @@ INTO values_put_back
 FROM phone_record_changes
 WHERE undone_at IS NULL AND table_name = 'canonical_observations';
 
-UPDATE phone_record_changes SET undone_at = now()
-WHERE undone_at IS NULL AND (table_name = 'canonical_observations' OR id = ANY(done));
+UPDATE phone_record_changes SET undone_at = now() WHERE undone_at IS NULL;
 DELETE FROM phone_uploads_settled;
 UPDATE phone_record_progress SET settled_until = 0, caught_up = FALSE;
 END;
