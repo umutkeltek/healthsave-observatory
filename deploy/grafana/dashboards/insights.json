@@ -94,7 +94,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time_bucket('1 day', h.time) AS time, d.device_type AS metric, avg(h.value_ms) AS value\nFROM hrv h JOIN devices d ON d.id = h.device_id\nWHERE $__timeFilter(h.time) AND h.device_id IN ($device)\nGROUP BY 1, d.device_type ORDER BY 1",
+          "rawSql": "SELECT time_bucket('1 day', h.time) AS time, d.device_type AS metric, avg(h.value_ms) AS value\nFROM hrv h JOIN devices d ON d.id = h.device_id\nWHERE h.status = 'active' AND $__timeFilter(h.time) AND h.device_id IN ($device)\nGROUP BY 1, d.device_type ORDER BY 1",
           "format": "table",
           "refId": "A"
         }
@@ -207,7 +207,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT avg(spo2_pct) AS \"SpO2 %\" FROM blood_oxygen WHERE $__timeFilter(time) AND device_id IN ($device)",
+          "rawSql": "SELECT avg(spo2_pct) AS \"SpO2 %\" FROM blood_oxygen WHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device)",
           "format": "table",
           "refId": "A"
         }
@@ -256,7 +256,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time, metric, sum(value) AS value\nFROM (\n  SELECT date_trunc('day', ss.start_time) AS time, d.device_type AS metric,\n    sum(ss.total_duration_ms) / 3600000.0 AS value\n  FROM sleep_sessions ss JOIN devices d ON d.id = ss.device_id\n  WHERE $__timeFilter(ss.start_time) AND ss.device_id IN ($device)\n  GROUP BY 1, d.device_type\n  UNION ALL\n  SELECT date_trunc('day', qs.time) AS time, COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric,\n    avg(qs.value) AS value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n  GROUP BY 1, 2\n) x\nGROUP BY time, metric ORDER BY time",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone, (SELECT (now() AT TIME ZONE time_zone)::date FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS today),\nstored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND device_id IN ($device) AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces CROSS JOIN home GROUP BY zone, today, device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000 AND (today IS NULL OR (min(start_time) AT TIME ZONE zone) - interval '12 hours' < today))\nSELECT time, metric, max(value) AS value\nFROM (\n  SELECT s.time, d.device_type AS metric, s.hours AS value\n  FROM sleeps s JOIN devices d ON d.id = s.device_id\n  UNION ALL\n  SELECT date_trunc('day', (qs.time AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric, avg(qs.value) AS value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id CROSS JOIN home\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n  GROUP BY 1, 2\n) x\nGROUP BY time, metric ORDER BY time",
           "format": "table",
           "refId": "A"
         }
@@ -291,7 +291,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT metric, avg(value) AS value\nFROM (\n  SELECT d.device_type AS metric,\n    CASE WHEN (ss.total_duration_ms + COALESCE(ss.awake_ms, 0)) > 0\n      THEN ss.total_duration_ms::float / (ss.total_duration_ms + COALESCE(ss.awake_ms, 0)) * 100.0\n    END AS value\n  FROM sleep_sessions ss JOIN devices d ON d.id = ss.device_id\n  WHERE $__timeFilter(ss.start_time) AND ss.device_id IN ($device)\n  UNION ALL\n  SELECT COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric, qs.value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id\n  WHERE qs.metric_name = 'sleep_efficiency_percentage' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n) x\nWHERE value IS NOT NULL\nGROUP BY metric",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone, (SELECT (now() AT TIME ZONE time_zone)::date FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS today),\nstored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND device_id IN ($device) AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours, sum(awake_ms) / 3600000.0 AS awake_hours FROM pieces CROSS JOIN home GROUP BY zone, today, device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000 AND (today IS NULL OR (min(start_time) AT TIME ZONE zone) - interval '12 hours' < today)),\nnights AS (SELECT d.device_type AS metric, s.hours / (s.hours + COALESCE(s.awake_hours, 0)) * 100.0 AS value, row_number() OVER (PARTITION BY s.time, d.device_type ORDER BY CASE WHEN s.hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, s.hours DESC) AS rn FROM sleeps s JOIN devices d ON d.id = s.device_id)\nSELECT metric, avg(value) AS value\nFROM (\n  SELECT metric, value FROM nights WHERE rn = 1\n  UNION ALL\n  SELECT COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric, qs.value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id\n  WHERE qs.metric_name = 'sleep_efficiency_percentage' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n) x\nWHERE value IS NOT NULL\nGROUP BY metric",
           "format": "table",
           "refId": "A"
         }
@@ -332,7 +332,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT metric, avg(value) AS value\nFROM (\n  SELECT d.device_type AS metric,\n    LEAST((ss.total_duration_ms / 3600000.0) / 8.0 * 100.0, 100.0) AS value\n  FROM sleep_sessions ss JOIN devices d ON d.id = ss.device_id\n  WHERE $__timeFilter(ss.start_time) AND ss.device_id IN ($device) AND ss.total_duration_ms IS NOT NULL\n  UNION ALL\n  SELECT COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric,\n    LEAST(qs.value / 8.0 * 100.0, 100.0) AS value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n) x\nWHERE value IS NOT NULL\nGROUP BY metric",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone, (SELECT (now() AT TIME ZONE time_zone)::date FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS today),\nstored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND device_id IN ($device) AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces CROSS JOIN home GROUP BY zone, today, device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000 AND (today IS NULL OR (min(start_time) AT TIME ZONE zone) - interval '12 hours' < today)),\nnights AS (SELECT d.device_type AS metric, LEAST(s.hours / 8.0 * 100.0, 100.0) AS value, row_number() OVER (PARTITION BY s.time, d.device_type ORDER BY CASE WHEN s.hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, s.hours DESC) AS rn FROM sleeps s JOIN devices d ON d.id = s.device_id)\nSELECT metric, avg(value) AS value\nFROM (\n  SELECT metric, value FROM nights WHERE rn = 1\n  UNION ALL\n  SELECT COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric,\n    LEAST(qs.value / 8.0 * 100.0, 100.0) AS value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n) x\nWHERE value IS NOT NULL\nGROUP BY metric",
           "format": "table",
           "refId": "A"
         }
@@ -373,7 +373,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT avg(value) AS \"Resp Rate\"\nFROM (\n  SELECT respiratory_rate AS value FROM sleep_sessions\n  WHERE $__timeFilter(start_time) AND device_id IN ($device) AND respiratory_rate IS NOT NULL\n  UNION ALL\n  SELECT value FROM quantity_samples\n  WHERE metric_name IN ('sleep_respiratory_rate', 'respiratory_rate') AND $__timeFilter(time) AND device_id IN ($device)\n) x",
+          "rawSql": "SELECT avg(value) AS \"Resp Rate\"\nFROM (\n  SELECT respiratory_rate AS value FROM sleep_sessions\n  WHERE status = 'active' AND $__timeFilter(start_time) AND device_id IN ($device) AND respiratory_rate IS NOT NULL\n  UNION ALL\n  SELECT value FROM quantity_samples\n  WHERE metric_name IN ('sleep_respiratory_rate', 'respiratory_rate') AND $__timeFilter(time) AND device_id IN ($device)\n) x",
           "format": "table",
           "refId": "A"
         }
@@ -426,7 +426,7 @@
         },
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time_bucket('1 day', time) AS time, avg(bpm) AS \"HealthSave HR\"\nFROM heart_rate WHERE $__timeFilter(time) AND device_id IN ($device)\nGROUP BY 1 ORDER BY 1",
+          "rawSql": "SELECT time_bucket('1 day', time) AS time, avg(bpm) AS \"HealthSave HR\"\nFROM heart_rate WHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device)\nGROUP BY 1 ORDER BY 1",
           "format": "table",
           "refId": "B"
         }
@@ -458,7 +458,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT source_id AS metric, count(*) AS value FROM heart_rate\nWHERE $__timeFilter(time) AND device_id IN ($device) AND source_id IS NOT NULL\nGROUP BY source_id ORDER BY value DESC",
+          "rawSql": "SELECT source_id AS metric, count(*) AS value FROM heart_rate\nWHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) AND source_id IS NOT NULL\nGROUP BY source_id ORDER BY value DESC",
           "format": "table",
           "refId": "A"
         }
@@ -487,7 +487,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time_bucket('1 day', time) AS time, source_id AS metric, count(*) AS value\nFROM heart_rate\nWHERE $__timeFilter(time) AND device_id IN ($device) AND source_id IS NOT NULL\nGROUP BY 1, source_id ORDER BY 1",
+          "rawSql": "SELECT time_bucket('1 day', time) AS time, source_id AS metric, count(*) AS value\nFROM heart_rate\nWHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) AND source_id IS NOT NULL\nGROUP BY 1, source_id ORDER BY 1",
           "format": "table",
           "refId": "A"
         }
@@ -592,7 +592,7 @@
         },
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time, sum(value) AS \"Sleep Hours\"\nFROM (\n  SELECT date_trunc('day', ss.start_time) AS time,\n    sum(ss.total_duration_ms) / 3600000.0 AS value\n  FROM sleep_sessions ss\n  WHERE $__timeFilter(ss.start_time) AND ss.device_id IN ($device)\n  GROUP BY 1\n  UNION ALL\n  SELECT date_trunc('day', qs.time) AS time, avg(qs.value) AS value\n  FROM quantity_samples qs\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n  GROUP BY 1\n) x\nGROUP BY time ORDER BY time",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone, (SELECT (now() AT TIME ZONE time_zone)::date FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS today),\nstored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND device_id IN ($device) AND total_duration_ms IS NOT NULL),\npieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end),\nsleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces CROSS JOIN home GROUP BY zone, today, device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000 AND (today IS NULL OR (min(start_time) AT TIME ZONE zone) - interval '12 hours' < today))\nSELECT time, COALESCE(max(value) FILTER (WHERE value <= 16), 16) AS \"Sleep Hours\"\nFROM (\n  SELECT s.time, d.device_type AS metric, s.hours AS value\n  FROM sleeps s JOIN devices d ON d.id = s.device_id\n  UNION ALL\n  SELECT date_trunc('day', (qs.time AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, COALESCE(qs.source_id, d.device_type, 'Unknown') AS metric, avg(qs.value) AS value\n  FROM quantity_samples qs JOIN devices d ON d.id = qs.device_id CROSS JOIN home\n  WHERE qs.metric_name = 'sleep_duration_hours' AND $__timeFilter(qs.time) AND qs.device_id IN ($device)\n  GROUP BY 1, 2\n) x\nGROUP BY time ORDER BY time",
           "format": "table",
           "refId": "B"
         }
@@ -646,7 +646,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time, temp_celsius AS \"Skin Temp \u00b0C\" FROM body_temperature\nWHERE $__timeFilter(time) AND device_id IN ($device) ORDER BY 1",
+          "rawSql": "SELECT time, temp_celsius AS \"Skin Temp \u00b0C\" FROM body_temperature\nWHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) ORDER BY 1",
           "format": "table",
           "refId": "A"
         }
@@ -679,7 +679,7 @@
       "targets": [
         {
           "datasource": {"type": "postgres", "uid": "healthsave-pg"},
-          "rawSql": "SELECT time, spo2_pct AS \"SpO2 %\" FROM blood_oxygen\nWHERE $__timeFilter(time) AND device_id IN ($device) ORDER BY 1",
+          "rawSql": "SELECT time, spo2_pct AS \"SpO2 %\" FROM blood_oxygen\nWHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) ORDER BY 1",
           "format": "table",
           "refId": "A"
         }

@@ -133,7 +133,7 @@ def test_sleep_stat_cards_do_not_sum_overlapping_stage_sources():
     for title in panels:
         sql = _panel_sql("sleep.json", title)
         assert "FROM sleep_sessions" in sql
-        assert "row_number() OVER (PARTITION BY day" in sql
+        assert "row_number() OVER (PARTITION BY time" in sql
         assert "FROM sleep_stages" not in sql
 
 
