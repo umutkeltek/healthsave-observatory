@@ -49,7 +49,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage.results import IngestWriteResult, RetryableMeasurementConflict
-from storage.timescale.history import parts_holding, spans_of, whole_history
+from storage.timescale.history import parts_holding, searches, spans_of, whole_history
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -1790,16 +1790,15 @@ async def delete_quantity_projections(
     if not uuids or metric_name is None:
         return
     canonical = apple_wire_metric(metric)
-    await session.execute(
-        _REMOVE_DELETED_QUANTITIES,
-        {
-            "owner_id": str(owner_id),
-            "wire_metric": metric,
-            "metric_name": metric_name,
-            "metric_id": canonical.id if canonical else None,
-            "uuids": sorted({value.lower() for value in uuids}),
-        },
-    )
+    deleted = {
+        "owner_id": str(owner_id),
+        "wire_metric": metric,
+        "metric_name": metric_name,
+        "metric_id": canonical.id if canonical else None,
+        "uuids": sorted({value.lower() for value in uuids}),
+    }
+    with searches:
+        await session.execute(_REMOVE_DELETED_QUANTITIES, deleted)
 
 
 # Historical private alias preserved for the dispatch table in this

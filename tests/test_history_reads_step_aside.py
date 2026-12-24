@@ -3,12 +3,13 @@
 import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
 from server import main
 from server.api.swr import SwrCache
 from sqlalchemy import text
-from storage.timescale import history
+from storage.timescale import history, measurements
 
 SPANS = [
     (datetime(year, 1, 1, tzinfo=UTC), datetime(year, 6, 30, tzinfo=UTC)) for year in (2024, 2025)
@@ -35,7 +36,9 @@ class _Session:
 
 @pytest.fixture(autouse=True)
 def short_times(monkeypatch):
-    monkeypatch.setattr(history, "_searches", history._Searches())
+    fresh = history.Searches()
+    monkeypatch.setattr(history, "searches", fresh)
+    monkeypatch.setattr(measurements, "searches", fresh)
     monkeypatch.setattr(history, "_QUIET_SECONDS", 0.05)
 
 
@@ -62,6 +65,23 @@ async def test_a_background_read_waits_for_the_search_and_then_goes_on():
     assert session.reads == 0
     let_go.set()
     await asyncio.gather(search, read)
+    assert session.reads == len(SPANS)
+
+
+async def test_a_background_read_waits_for_the_deletion_of_an_amount():
+    let_go = asyncio.Event()
+    deletion = asyncio.create_task(
+        measurements.delete_quantity_projections(
+            _Session(let_go), owner_id=uuid4(), metric="step_count", uuids=[str(uuid4())]
+        )
+    )
+    await asyncio.sleep(0)
+    session = _Session()
+    read = asyncio.create_task(_read(session, background=True))
+    await asyncio.sleep(0.6)
+    assert session.reads == 0
+    let_go.set()
+    await asyncio.gather(deletion, read)
     assert session.reads == len(SPANS)
 
 

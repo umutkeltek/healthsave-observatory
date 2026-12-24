@@ -36,7 +36,7 @@ _LONGEST_STEP_ASIDE_SECONDS = 120.0
 _QUIET_SECONDS = 1.0
 
 
-class _Searches:
+class Searches:
     """The searches for parts that run now in this process."""
 
     def __init__(self) -> None:
@@ -55,11 +55,12 @@ class _Searches:
         return not self._running and time.monotonic() - self._last_end >= _QUIET_SECONDS
 
 
-_searches = _Searches()
+searches = Searches()
 
+# A week at the very edge of the calendar can begin or end outside the years Python knows.
 _PART_RANGES = text(
     """
-    SELECT range_start, range_end
+    SELECT greatest(range_start, '0001-01-02 00:00+00'), least(range_end, '9999-12-31 00:00+00')
       FROM timescaledb_information.chunks
      WHERE hypertable_schema = 'public' AND hypertable_name = :table_name
      ORDER BY range_start
@@ -111,7 +112,7 @@ async def rows_by_span(
     """
     patience = _LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
     for start, end in spans:
-        while patience > 0 and not _searches.quiet():
+        while patience > 0 and not searches.quiet():
             await asyncio.sleep(0.25)
             patience -= 0.25
         # Rolling back is what gives the locks of the read back.
@@ -155,7 +156,7 @@ async def parts_holding(
         """
     )
     found: dict[str, datetime] = {}
-    with _searches:
+    with searches:
         async for rows in rows_by_span(session, search, params, spans):
             for name, first in rows:
                 found[name] = min(first, found.get(name, first))

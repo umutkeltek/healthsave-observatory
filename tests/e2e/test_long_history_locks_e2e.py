@@ -260,3 +260,41 @@ def test_a_deleted_amount_leaves_a_week_the_owner_compressed():
         assert set(left.scalars()) == {sample["uuid"] for sample in history[AUDIO]} - {gone["uuid"]}
 
     asyncio.run(_in_a_long_history(check))
+
+
+@pytest.mark.parametrize("day", ["0001-01-01", "9999-12-31"])
+def test_a_reading_at_the_edge_of_the_calendar_does_not_stop_deletions(day):
+    async def check(session, owner, device, history):
+        for table, time in (("heart_rate", "time"), ("canonical_observations", "interval_start")):
+            columns = await session.execute(
+                text(
+                    """
+                    SELECT string_agg(quote_ident(column_name), ', ')
+                      FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = :table
+                       AND column_name NOT IN ('id', 'interval_start', 'interval_end', 'time')
+                       AND is_generated = 'NEVER' AND is_identity = 'NO'
+                    """
+                ),
+                {"table": table},
+            )
+            rest = columns.scalar()
+            own = "time" if table == "heart_rate" else "id, interval_start, interval_end"
+            new = ":day" if table == "heart_rate" else "gen_random_uuid(), :day, :day"
+            await session.execute(
+                text(
+                    f"INSERT INTO {table} ({own}, {rest}) SELECT {new}, {rest} FROM {table} "
+                    f"WHERE owner_id = :owner ORDER BY {time} LIMIT 1".replace(
+                        ":day", f"'{day} 12:00+00'"
+                    )
+                ),
+                {"owner": owner},
+            )
+        gone = history["heart_rate"][20]["uuid"]
+        changed = await measurements.mark_v1_dedicated_superseded(
+            session, owner_id=owner, uuids=[gone]
+        )
+        assert changed["heart_rate"] == 1
+        assert await fetch_canonical_sources(session, owner_id=owner)
+
+    asyncio.run(_in_a_long_history(check))
