@@ -14,10 +14,13 @@ from uuid import uuid4
 import httpx
 import pytest
 
-pytestmark = pytest.mark.e2e
-
-BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:8000")
+BASE_URL = os.environ.get("E2E_BASE_URL", "")
 API_KEY = os.environ.get("E2E_API_KEY", "")
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(not BASE_URL, reason="set E2E_BASE_URL to run e2e (see `make e2e`)"),
+]
 
 
 def _z(moment: datetime) -> str:
