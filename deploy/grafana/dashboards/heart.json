@@ -657,20 +657,21 @@
     {
       "id": 11,
       "title": "Heart Rate Zones Distribution",
-      "description": "Time spent in each heart rate zone",
+      "description": "Time spent in each heart rate zone. A reading lasts until the next one, 10 minutes at most.",
       "type": "piechart",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
       "datasource": { "type": "postgres", "uid": "healthsave-pg" },
       "targets": [
         {
           "datasource": { "type": "postgres", "uid": "healthsave-pg" },
-          "rawSql": "SELECT \n  CASE \n    WHEN bpm < 60 THEN 'Rest (<60)'\n    WHEN bpm < 100 THEN 'Normal (60-100)'\n    WHEN bpm < 140 THEN 'Moderate (100-140)'\n    WHEN bpm < 170 THEN 'Hard (140-170)'\n    ELSE 'Max (170+)'\n  END AS zone,\n  count(*) AS samples\nFROM heart_rate WHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) AND source_id IN ($source)\nGROUP BY 1 ORDER BY min(bpm)",
+          "rawSql": "WITH readings AS (\n  SELECT time, avg(bpm) AS bpm FROM heart_rate\n  WHERE status = 'active' AND $__timeFilter(time) AND device_id IN ($device) AND source_id IN ($source)\n  GROUP BY time\n), gaps AS (\n  SELECT bpm, lead(time) OVER (ORDER BY time) - time AS after, time - lag(time) OVER (ORDER BY time) AS before\n  FROM readings\n), spans AS (\n  SELECT bpm, extract(epoch FROM CASE\n    WHEN after <= interval '10 minutes' THEN after\n    ELSE LEAST(before, interval '10 minutes')\n  END) AS seconds\n  FROM gaps\n)\nSELECT \n  CASE \n    WHEN bpm < 60 THEN 'Rest (<60)'\n    WHEN bpm < 100 THEN 'Normal (60-100)'\n    WHEN bpm < 140 THEN 'Moderate (100-140)'\n    WHEN bpm < 170 THEN 'Hard (140-170)'\n    ELSE 'Max (170+)'\n  END AS zone,\n  sum(seconds)::float AS duration\nFROM spans\nGROUP BY 1 ORDER BY min(bpm)",
           "format": "table",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "unit": "s",
           "color": {
             "mode": "palette-classic"
           },
@@ -713,7 +714,7 @@
         "reduceOptions": {
           "values": true,
           "calcs": [],
-          "fields": "/^samples$/"
+          "fields": "/^duration$/"
         },
         "pieType": "donut",
         "tooltip": {

@@ -377,3 +377,187 @@ async def test_this_months_workouts_start_with_the_persons_month(screens, zone) 
     ]
 
     assert shown == [[2], [60], [300]]
+
+
+async def _run(screens, start, minutes, source, calories, **values) -> None:
+    values.setdefault("avg_hr", 140.0)
+    await screens.add(
+        "workouts",
+        id=round(calories),
+        start_time=start,
+        end_time=start + timedelta(minutes=minutes),
+        device_id=await screens.device(source),
+        sport_type="running",
+        duration_ms=minutes * 60_000,
+        calories=calories,
+        distance_m=8_000.0,
+        source_id=source,
+        **values,
+    )
+
+
+RUN_PANELS = {
+    "Workout Calendar": "duration_min",
+    "Workout Duration Trend": "duration_min",
+    "Calories per Workout": "calories",
+    "Workout HR Zones": "avg_hr",
+    "Workout Log": "calories",
+    "Distance per Workout": "distance_km",
+}
+
+
+async def test_one_run_written_by_two_apps_counts_once(screens) -> None:
+    await screens.save_zone("UTC")
+    # Shortly after midnight the runs of this test would be in two months.
+    start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    await _run(screens, start, 40, "Apple Watch", 303)
+    await _run(screens, start + timedelta(minutes=1), 41, "Strava", 310)
+    end = start + DAY
+
+    for title, column in RUN_PANELS.items():
+        rows = await screens.panel("dashboards/workouts.json", title, start=start, end=end)
+        assert len(rows) == 1, title
+        assert float(rows[0][column]) in (40, 303, 140, 8), title
+    [kinds] = await screens.panel(
+        "dashboards/workouts.json", "Workout Type Distribution", start=start, end=end
+    )
+    assert kinds["value"] == 1
+    month = [
+        list((await screens.panel("dashboards/workouts.json", title))[0].values())[0]
+        for title in (
+            "Total Workouts This Month",
+            "Total Workout Minutes This Month",
+            "Total Calories Burned (Workouts)",
+        )
+    ]
+    assert month == [1, 40, 303]
+    # What each device recorded stays its own count.
+    assert len(await screens.panel("dashboards/workouts.json", "Workouts by Device")) == 2
+
+
+async def test_two_workouts_stay_two(screens) -> None:
+    """One after the other with a short overlap, or two records of one source."""
+    start = datetime.now(UTC) - 3 * DAY
+    await _run(screens, start, 40, "Apple Watch", 303)
+    await _run(screens, start + timedelta(minutes=35), 30, "Strava", 200)
+    await _run(screens, start + DAY, 40, "Apple Watch", 301)
+    await _run(screens, start + DAY + timedelta(minutes=5), 30, "Apple Watch", 100)
+
+    rows = await screens.panel("dashboards/workouts.json", "Calories per Workout")
+
+    assert [row["calories"] for row in rows] == [303, 200, 301, 100]
+
+
+async def test_the_record_with_a_pulse_stands_for_the_run(screens) -> None:
+    start = datetime.now(UTC) - 3 * DAY
+    await _run(screens, start, 60, "Phone app", 310, avg_hr=None)
+    await _run(screens, start, 58, "Chest strap", 303)
+
+    rows = await screens.panel("dashboards/workouts.json", "Calories per Workout")
+
+    assert [row["calories"] for row in rows] == [303]
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+async def test_the_30_day_averages_leave_today_out(screens, zone) -> None:
+    await screens.save_zone(zone)
+    watch = await screens.device()
+    for days_ago in range(32):
+        # Day 0 has just begun; day 31 is older than the 30 full days.
+        value = {0: 5, 31: 90_000}.get(days_ago, 9_000)
+        start = _midnight(zone, days_ago)
+        await screens.add(
+            "daily_activity",
+            date=start.date(),
+            device_id=watch,
+            source_id="apple-health-healthsave",
+            steps=value,
+            active_minutes=value // 100,
+        )
+        for metric in ("activity.steps", "activity.exercise_minutes"):
+            await screens.add(
+                "canonical_observations",
+                id=uuid4(),
+                metric_id=metric,
+                ontology_version="1",
+                value_type="quantity",
+                numeric_value=value,
+                interval_start=start,
+                interval_end=start + DAY,
+                source_id=uuid4(),
+                provenance='{"source_plugin_id": "apple-health-healthsave"}',
+                normalizer_id="apple_health",
+                normalizer_version="1",
+                dedup_key=f"{metric}{start}",
+                aggregation_scope="owner_all_source_day_total",
+            )
+
+    [steps] = await screens.panel("dashboards/activity.json", "Avg Daily Steps (30d)")
+    [minutes] = await screens.panel("dashboards/activity.json", "Avg Active Minutes (30d)")
+
+    assert (steps["value"], minutes["value"]) == (9_000, 90)
+
+
+async def test_the_averages_work_for_a_source_that_sends_plain_dates(screens) -> None:
+    await screens.save_zone("UTC")
+    today = datetime.now(UTC).date()
+    for days_ago, steps in ((0, 5), (1, 8_000), (2, 6_000)):
+        await screens.add(
+            "daily_activity",
+            date=today - days_ago * DAY,
+            device_id=await screens.device(),
+            source_id="other",
+            steps=steps,
+        )
+
+    [shown] = await screens.panel("dashboards/activity.json", "Avg Daily Steps (30d)")
+
+    assert shown["value"] == 7_000
+
+
+async def test_heart_rate_zones_show_time_and_not_readings(screens) -> None:
+    watch = await screens.device()
+    strap = await screens.device("Strap")
+    start = datetime.now(UTC) - 2 * DAY
+    readings = [(start + timedelta(minutes=5 * n), 70, watch, "Watch") for n in range(180)]
+    sport = start + 15 * HOUR
+    readings += [(sport + timedelta(seconds=5 * n), 150, watch, "Watch") for n in range(720)]
+    # A strap on the same hour adds readings, not time.
+    readings += [
+        (sport + timedelta(seconds=5 * n + 2), 150, strap, "Strap") for n in range(0, 719, 2)
+    ]
+    # A single reading far from all others lasts ten minutes, not until the next.
+    readings.append((sport + 9 * HOUR, 50, watch, "Watch"))
+    for at, bpm, device, source in readings:
+        await screens.add("heart_rate", time=at, device_id=device, source_id=source, bpm=bpm)
+
+    rows = await screens.panel("dashboards/heart.json", "Heart Rate Zones Distribution")
+
+    assert [(row["zone"], round(row["duration"] / 60)) for row in rows] == [
+        ("Rest (<60)", 10),
+        ("Normal (60-100)", 900),
+        ("Hard (140-170)", 60),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("dashboard", "title", "expected"),
+    [
+        ("insights", "Sleep Performance by Device", 100),
+        ("insights", "Sleep Efficiency by Device", 80),
+        ("sleep", "Sleep Efficiency: Apple Watch vs Whoop", 80),
+    ],
+)
+async def test_sleep_by_device_counts_nights_and_not_pieces(
+    screens, dashboard, title, expected
+) -> None:
+    await screens.save_zone("UTC")
+    evening = _evening("UTC", 3, 22)
+    # Eight hours asleep in two pieces, two hours awake in the second; then a nap.
+    await screens.night(evening, 4)
+    await screens.night(evening + 4 * HOUR, 4, awake_ms=7_200_000)
+    await screens.night(evening + 16 * HOUR, 0.6)
+
+    rows = await screens.panel(f"dashboards/{dashboard}.json", title)
+
+    assert [(row["metric"], round(row["value"])) for row in rows] == [("Watch", expected)]
