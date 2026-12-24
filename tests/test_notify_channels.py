@@ -24,7 +24,7 @@ from notify.channels import (
 from notify.message import Message
 
 from tests.message_receivers import http_receiver, self_signed, smtp_receiver
-from tests.ports import closed_port
+from tests.ports import CLOSED_PORT
 
 NOTE = Message(
     title="Your week", lines=("Your record is complete.", "Nothing left your usual range.")
@@ -258,13 +258,13 @@ def test_a_password_with_any_sign_in_it_reaches_the_mail_server_unchanged() -> N
 
 
 def test_a_dead_server_is_named_in_plain_words() -> None:
-    built = destination("ntfy", {"server": f"http://127.0.0.1:{closed_port()}", "topic": "week"})
+    built = destination("ntfy", {"server": f"http://127.0.0.1:{CLOSED_PORT}", "topic": "week"})
     sent = send("ntfy", built.address, NOTE)
     assert (sent.delivered, sent.answer) == (False, "The server refused the connection.")
 
 
 def test_a_dead_mail_server_is_named_in_plain_words() -> None:
-    form = {"server": "127.0.0.1", "port": str(closed_port()), "to": "me@example.org"}
+    form = {"server": "127.0.0.1", "port": str(CLOSED_PORT), "to": "me@example.org"}
     sent = send("email", destination("email", form).address, NOTE)
     assert (sent.delivered, sent.answer) == (False, "The server refused the connection.")
 
@@ -336,7 +336,7 @@ def test_a_message_only_some_places_took_may_have_arrived() -> None:
 
 
 def test_a_message_nobody_took_can_be_sent_again(tmp_path) -> None:
-    closed = closed_port()
+    closed = CLOSED_PORT
     sent = [
         send("ntfy", f"ntfy://127.0.0.1:{closed}/week", NOTE),
         send("ntfy", "ntfy://nowhere.invalid/week", NOTE),

@@ -4,15 +4,9 @@ from __future__ import annotations
 
 import socket
 
-_held: list[socket.socket] = []
-
-
-def closed_port() -> int:
-    """A port that refuses connections: bound but not listening, until the tests end."""
-    if not _held:
-        _held.append(socket.socket())
-        _held[0].bind(("127.0.0.1", 0))
-    return _held[0].getsockname()[1]
+# A port that refuses connections. The system never hands it out, so no other
+# program can answer there.
+CLOSED_PORT = 1
 
 
 def free_port() -> int:
