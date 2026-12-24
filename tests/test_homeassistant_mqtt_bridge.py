@@ -69,7 +69,7 @@ def test_discovery_messages_use_home_assistant_mqtt_discovery_shape() -> None:
                 "state_topic": "healthsave/sensor/state",
                 "unique_id": "healthsave_heart_rate",
                 "unit_of_measurement": "bpm",
-                "value_template": "{{ value_json.heart_rate | default('') }}",
+                "value_template": "{{ value_json.heart_rate | default('None') }}",
             },
             True,
         )

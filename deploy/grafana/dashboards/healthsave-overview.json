@@ -106,7 +106,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(bpm) AS avg_bpm\nFROM heart_rate\nWHERE $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(bpm) AS avg_bpm\nFROM heart_rate\nWHERE status = 'active' AND $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
           "refId": "A"
         }
       ],
@@ -159,7 +159,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(value_ms) AS avg_hrv_ms\nFROM hrv\nWHERE $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(value_ms) AS avg_hrv_ms\nFROM hrv\nWHERE status = 'active' AND $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
           "refId": "A"
         }
       ],
@@ -212,7 +212,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(spo2_pct) AS avg_spo2\nFROM blood_oxygen\nWHERE $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(spo2_pct) AS avg_spo2\nFROM blood_oxygen\nWHERE status = 'active' AND $__timeFilter(time)\nGROUP BY 1\nORDER BY 1",
           "refId": "A"
         }
       ],
@@ -305,7 +305,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH daily_source AS (SELECT date_trunc('day', start_time) AS time, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM sleep_sessions WHERE $__timeFilter(start_time) AND total_duration_ms IS NOT NULL GROUP BY 1, 2), ranked AS (SELECT time, hours, row_number() OVER (PARTITION BY time ORDER BY CASE WHEN hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, hours DESC) AS rn FROM daily_source) SELECT time, round(LEAST(hours, 16)::numeric, 2) AS sleep_hours FROM ranked WHERE rn = 1 ORDER BY time",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone, (SELECT (now() AT TIME ZONE time_zone)::date FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS today), stored AS (SELECT *, max(end_time) OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier_end FROM sleep_sessions WHERE status = 'active' AND $__timeFilter(start_time) AND total_duration_ms IS NOT NULL), pieces AS (SELECT *, count(*) FILTER (WHERE earlier_end IS NULL OR start_time >= earlier_end + interval '4 hours') OVER (PARTITION BY device_id, source_id ORDER BY start_time, end_time DESC) AS sleep FROM stored WHERE earlier_end IS NULL OR end_time > earlier_end), sleeps AS (SELECT date_trunc('day', (min(start_time) AT TIME ZONE zone) - interval '12 hours') AT TIME ZONE zone AS time, device_id, COALESCE(NULLIF(source_id, ''), 'Unknown') AS source, sum(total_duration_ms) / 3600000.0 AS hours FROM pieces CROSS JOIN home GROUP BY zone, today, device_id, source_id, sleep HAVING sum(total_duration_ms) >= 3600000 AND (today IS NULL OR (min(start_time) AT TIME ZONE zone) - interval '12 hours' < today)), ranked AS (SELECT time, hours, row_number() OVER (PARTITION BY time ORDER BY CASE WHEN hours BETWEEN 0 AND 16 THEN 0 ELSE 1 END, hours DESC) AS rn FROM sleeps) SELECT time, round(LEAST(hours, 16)::numeric, 2) AS sleep_hours FROM ranked WHERE rn = 1 ORDER BY time",
           "refId": "A"
         }
       ],
@@ -369,7 +369,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time, (SELECT bpm FROM heart_rate WHERE time >= now() - interval '24 hours' ORDER BY time DESC LIMIT 1) AS value",
+          "rawSql": "SELECT now() AS time, (SELECT bpm FROM heart_rate WHERE status = 'active' AND time >= now() - interval '24 hours' ORDER BY time DESC LIMIT 1) AS value",
           "refId": "A"
         }
       ],
@@ -416,7 +416,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time, round(COALESCE((SELECT avg(value_ms) FROM hrv WHERE time >= now() - interval '7 days'), 0)::numeric, 1) AS value",
+          "rawSql": "SELECT now() AS time, round((SELECT avg(value_ms) FROM hrv WHERE status = 'active' AND time >= now() - interval '7 days')::numeric, 1) AS value",
           "refId": "A"
         }
       ],
@@ -462,7 +462,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time, COALESCE((SELECT steps FROM daily_activity WHERE date >= (current_date - interval '1 day')::date AND steps IS NOT NULL ORDER BY date DESC LIMIT 1), 0) AS value",
+          "rawSql": "WITH home AS (SELECT (SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001') AS zone), days AS (SELECT stored.steps, COALESCE(total.day, stored.date) AS day, zone FROM daily_activity stored CROSS JOIN home LEFT JOIN LATERAL (SELECT max(COALESCE(day_total_date(interval_start, provenance), ((interval_start + interval '12 hours') AT TIME ZONE COALESCE(zone, 'UTC'))::date)) AS day FROM canonical_observations WHERE owner_id = stored.owner_id AND metric_id = 'activity.steps' AND status = 'active' AND aggregation_scope = 'owner_all_source_day_total' AND interval_start >= now() - interval '4 days' AND (stored.source_id IS NULL OR provenance ->> 'source_plugin_id' = stored.source_id) AND COALESCE(day_total_date(interval_start, provenance), (interval_start AT TIME ZONE 'UTC')::date) = stored.date) AS total ON TRUE WHERE stored.date >= current_date - 2 AND stored.steps IS NOT NULL) SELECT now() AS time, COALESCE((SELECT steps FROM days WHERE day >= COALESCE((now() AT TIME ZONE zone)::date, current_date - 1) ORDER BY day DESC, steps DESC LIMIT 1), 0) AS value",
           "refId": "A"
         }
       ],
@@ -509,7 +509,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT now() AS time,\n  ((SELECT count(*) FROM heart_rate)\n  + (SELECT count(*) FROM hrv)\n  + (SELECT count(*) FROM blood_oxygen)\n  + (SELECT count(*) FROM daily_activity)\n  + (SELECT count(*) FROM sleep_sessions)\n  + (SELECT count(*) FROM workouts)\n  + (SELECT count(*) FROM quantity_samples)) AS value",
+          "rawSql": "SELECT now() AS time,\n  ((SELECT count(*) FROM heart_rate WHERE status = 'active')\n  + (SELECT count(*) FROM hrv WHERE status = 'active')\n  + (SELECT count(*) FROM blood_oxygen WHERE status = 'active')\n  + (SELECT count(*) FROM daily_activity)\n  + (SELECT count(*) FROM sleep_sessions WHERE status = 'active')\n  + (SELECT count(*) FROM workouts)\n  + (SELECT count(*) FROM quantity_samples)) AS value",
           "refId": "A"
         }
       ],

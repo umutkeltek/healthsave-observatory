@@ -44,6 +44,7 @@ SQLAlchemy ``text()`` wrapper does not consistently.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable
@@ -67,6 +68,13 @@ ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT;
 _FRESH_SQL = "SELECT to_regclass('public.devices') IS NULL AS fresh"
 _LOCK_SQL = "SELECT pg_advisory_lock(753266010001)"
 _UNLOCK_SQL = "SELECT pg_advisory_unlock(753266010001)"
+
+
+def _log_notice(_connection: Any, message: Any) -> None:
+    """What a migration reports about the data it changed (``RAISE NOTICE``)."""
+    # 00000 is a RAISE; "already exists, skipping" and the like have their own codes.
+    if getattr(message, "sqlstate", None) == "00000":
+        log.info("%s", message.message)
 
 
 @dataclass(frozen=True)
@@ -162,6 +170,20 @@ async def _default_connect(url: str) -> _Connection:  # pragma: no cover
     return await asyncpg.connect(normalized)
 
 
+async def _execute_with_notices(conn: _Connection, sql: str) -> None:
+    listen = getattr(conn, "add_log_listener", None)
+    if listen is None:
+        await conn.execute(sql)
+        return
+    listen(_log_notice)
+    try:
+        await conn.execute(sql)
+        # asyncpg hands a notice over in the next turn of the event loop.
+        await asyncio.sleep(0)
+    finally:
+        conn.remove_log_listener(_log_notice)  # type: ignore[attr-defined]
+
+
 async def apply_migrations(
     database_url: str,
     migrations_dir: Path,
@@ -228,7 +250,7 @@ async def apply_migrations(
             log.info("applying %s", path.name)
             sql = _migration_sql(path)
             async with conn.transaction():
-                await conn.execute(sql)
+                await _execute_with_notices(conn, sql)
                 await conn.execute(
                     "INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2) "
                     "ON CONFLICT (filename) DO NOTHING",

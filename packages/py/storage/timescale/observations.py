@@ -23,6 +23,7 @@ from normalization.fusion import preferred_read_scope
 from sqlalchemy import bindparam, text
 
 from storage.ports import SERIES_ROW_LIMIT
+from storage.timescale.day_totals import keep_one_total_per_day
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -218,10 +219,10 @@ _INSERT_SQL = text(
     WHERE canonical_observations.aggregation_scope = EXCLUDED.aggregation_scope
       AND canonical_observations.normalizer_id = 'apple_health'
       AND EXCLUDED.normalizer_id = 'apple_health'
-      -- 'superseded' on an Apple row means deleted (only the deletions
-      -- channel sets it). HKSample.uuid survives delete-and-reinsert, so the
-      -- same sample re-added in a LATER request than its deletion (the
-      -- recency ladder below) is active again. A deletion in the same request
+      -- 'superseded' on an Apple row means deleted, or a day's total that
+      -- gave way to a later one of the same day. HKSample.uuid survives
+      -- delete-and-reinsert, so the same sample re-added in a LATER request
+      -- (the recency ladder below) is active again. A deletion in the same request
       -- still wins: the v2 route writes a batch's samples before its deletions.
       AND canonical_observations.status IN ('active', 'superseded')
       AND CASE
@@ -496,6 +497,7 @@ class CanonicalObservationRepository:
 
         await healthsave_writes(session, observations)
         await session.execute(_INSERT_SQL, rows)
+        await keep_one_total_per_day(session, observations)
         await healthsave_wrote(session, observations)
         return len(observations)
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -387,8 +388,9 @@ async def test_daily_total_headlines_read_whole_local_days(fakes) -> None:
     # Istanbul is UTC+3: Jan 1 00:00 local is Dec 31 21:00 UTC; matched at + 12 h.
     assert calls["activity.steps"]["start"] == datetime(2024, 12, 31, 9, tzinfo=UTC)
     assert calls["activity.steps"]["end"] == datetime(2025, 12, 31, 9, tzinfo=UTC)
-    # Readings that are not daily totals keep the analytical-day window (04:00).
-    assert calls["vital.resting_heart_rate"]["start"] == datetime(2025, 1, 1, 1, tzinfo=UTC)
+    # Resting heart rate is dated by its calendar day: from midnight, not from 04:00.
+    assert calls["vital.resting_heart_rate"]["start"] == datetime(2024, 12, 31, 21, tzinfo=UTC)
+    assert calls["vital.resting_heart_rate"]["end"] == datetime(2025, 12, 31, 21, tzinfo=UTC)
 
     fakes.observations.calls.clear()
     await v2_year.build_year(
@@ -397,3 +399,28 @@ async def test_daily_total_headlines_read_whole_local_days(fakes) -> None:
     steps = next(c for c in fakes.observations.calls if c["metric_id"] == "activity.steps")
     # June 10 is still running in Istanbul: its total stops at June 10 00:00 local.
     assert steps["end"] == datetime(2025, 6, 9, 9, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Europe/London", "Pacific/Auckland"])
+async def test_headlines_count_every_day_of_the_persons_year_once(fakes, zone) -> None:
+    """One value a day at local midnight, also over the clock changes and at New Year."""
+    fakes.settings.by_owner[DEFAULT_OWNER_ID] = ObservatorySettings(zone, 240, 1)
+
+    async def one_a_day(session, *, metric_id, start, end, **kwargs):
+        stream, scope = (
+            (PHONE, "owner_all_source_day_total")
+            if metric_id == "activity.steps"
+            else (WATCH, "interval_component")
+        )
+        midnights = [
+            datetime(day.year, day.month, day.day, tzinfo=ZoneInfo(zone)).astimezone(UTC)
+            for day in _days(date(2024, 12, 30), date(2026, 1, 2))
+        ]
+        return [_point(at, 60.0, stream, scope) for at in midnights if start <= at < end]
+
+    fakes.observations.query_series = one_a_day
+    view = await v2_year.build_year(
+        object(), owner_id=DEFAULT_OWNER_ID, year=2025, now=datetime(2026, 3, 1, 9, tzinfo=UTC)
+    )
+    days = {headline.id: headline.days for headline in view.headlines}
+    assert (days["resting_heart_rate"], days["steps"]) == (365, 365)

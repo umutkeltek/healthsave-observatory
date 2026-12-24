@@ -33,8 +33,8 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from analysis.statistical import year as engine
+from analysis.statistical.metric_days import metric_day, metric_window, reads_day_totals
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, V2Model
-from contracts.aggregation import AggregationScope
 from contracts.analytical_time import (
     DEFAULT_DAY_BOUNDARY_MINUTES,
     DEFAULT_TIME_ZONE,
@@ -44,7 +44,6 @@ from contracts.analytical_time import (
 )
 from contracts.ontology import get_metric
 from fastapi import APIRouter, Depends, HTTPException, Path
-from normalization.fusion import preferred_read_scope
 from storage.defaults import readiness_repository
 from storage.timescale.observations import default_repository as observation_repository
 from storage.timescale.observatory_settings import default_repository as settings_repository
@@ -62,7 +61,6 @@ YEAR_CACHE_TTL_SECONDS = max(DEFAULT_TTL_SECONDS, 600.0) if DEFAULT_TTL_SECONDS 
 # One year of daily values per source stays far under this.
 HEADLINE_SERIES_LIMIT = 20_000
 ALL_SOURCES_DAY_TOTAL = "owner_all_source_day_total"
-_HALF_DAY = timedelta(hours=12)
 
 # (headline id, metric id, label, unit, label for an all-source day total)
 HEADLINE_METRICS: tuple[tuple[str, str, str, str, str], ...] = (
@@ -312,24 +310,6 @@ async def _analytical_time(session, owner_id: UUID) -> AnalyticalTime:
     return AnalyticalTime(DEFAULT_TIME_ZONE, DEFAULT_DAY_BOUNDARY_MINUTES)
 
 
-def _day_total_window(
-    window: tuple[date, date], config: AnalyticalTime, now: datetime
-) -> tuple[datetime, datetime]:
-    """Instants that select whole daily totals for the window's calendar days.
-
-    A daily total is stored at its local midnight, so it is matched at
-    midnight + 12 h (as the presence read does, whatever the phone's UTC
-    offset). Today's total is still growing and is left out.
-    """
-    zone = config.zone
-
-    def midnight(day: date) -> datetime:
-        return datetime.combine(day, time(0), tzinfo=zone)
-
-    last = min(window[1] + timedelta(days=1), now.astimezone(zone).date())
-    return midnight(window[0]) - _HALF_DAY, midnight(last) - _HALF_DAY
-
-
 async def build_year(
     session,
     *,
@@ -388,10 +368,11 @@ async def build_year(
 
     headline_metrics = []
     for headline_id, metric_id, label, unit, all_label in HEADLINE_METRICS:
-        daily_total = preferred_read_scope(metric_id) != AggregationScope.INTERVAL_COMPONENT
-        series_start, series_end = (
-            _day_total_window(window, config, now) if daily_total else (start, end)
-        )
+        after_last = window[1] + timedelta(days=1)
+        if reads_day_totals(metric_id):
+            # Today's total is still growing and is left out.
+            after_last = min(after_last, now.astimezone(config.zone).date())
+        series_start, series_end = metric_window(metric_id, window[0], after_last, config)
         points = await observation_repository.query_series(
             session,
             owner_id=owner_id,
@@ -413,7 +394,9 @@ async def build_year(
                 continue
             else:
                 key = str(point.stream_id)
-            by_stream[key].append((point.t, float(point.value)))
+            # The engine counts dates, so each value carries the person's own day.
+            day = metric_day(metric_id, point.t, config)
+            by_stream[key].append((datetime.combine(day, time(0)), float(point.value)))
         headline_metrics.append(
             engine.HeadlineMetric(
                 id=headline_id,

@@ -113,7 +113,9 @@ These metrics are stored in first-class tables:
 
 HealthSave can send these day-level totals as ordinary quantity batches.
 The server maps them into `daily_activity` so Grafana dashboards populate
-without requiring a separate `activity_summaries` payload.
+without requiring a separate `activity_summaries` payload. A total is stored
+under its `localDate`. A total that names no `localDate` is stored under the UTC
+date of its `date`, as before 1.9.5.
 
 | Metric | `daily_activity` column |
 |--------|--------------------------|

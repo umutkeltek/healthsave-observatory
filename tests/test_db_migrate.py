@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -465,3 +467,38 @@ def test_cli_points_the_baseline_at_the_shipped_schema() -> None:
 
     assert cli._baseline_path() == Path(__file__).resolve().parents[1] / "db" / "schema.sql"
     assert cli._baseline_path().is_file()
+
+
+class TalkingConnection(RecordingConnection):
+    """Hands server messages to its listeners a moment later, as asyncpg does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.listeners: list[Any] = []
+
+    def add_log_listener(self, listener: Any) -> None:
+        self.listeners.append(listener)
+
+    def remove_log_listener(self, listener: Any) -> None:
+        self.listeners.remove(listener)
+
+    async def execute(self, query: str, *args: Any) -> str:
+        for sqlstate, words in (("42P07", "table exists, skipping"), ("00000", "3 days moved")):
+            if "RAISE NOTICE" in query:
+                message = SimpleNamespace(sqlstate=sqlstate, message=words)
+                for listener in self.listeners:
+                    asyncio.get_running_loop().call_soon(listener, self, message)
+        return await super().execute(query, *args)
+
+
+@pytest.mark.asyncio
+async def test_what_a_migration_reports_is_logged(tmp_path: Path, caplog) -> None:
+    write_migration(tmp_path, "001_move.sql", "DO $$ BEGIN RAISE NOTICE 'moved'; END $$;")
+    conn = TalkingConnection()
+
+    with caplog.at_level("INFO"):
+        await apply_migrations("postgresql://test/db", tmp_path, connect=connector_for(conn))
+
+    assert "3 days moved" in caplog.messages
+    assert "table exists, skipping" not in caplog.messages
+    assert conn.listeners == []

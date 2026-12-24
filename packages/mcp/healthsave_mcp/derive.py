@@ -345,8 +345,8 @@ def sleep_nights(points: Iterable[dict[str, Any]], basis: TimeBasis) -> list[Nig
 
     Sessions split on a gap of four hours or more; a session is shown on the
     evening it began (before local noon counts as the previous evening), and
-    one with under an hour asleep is not a night. Same rules as the web, except
-    the noon split uses the person's time zone when known (the web uses UTC).
+    one with under an hour asleep is not a night. An evening has one night: the
+    longest sleep, so a nap the next morning or that afternoon does not replace it.
     """
 
     segments = sorted(
@@ -363,7 +363,7 @@ def sleep_nights(points: Iterable[dict[str, Any]], basis: TimeBasis) -> list[Nig
             sessions[-1].append(seg)
             session_end = max(session_end, seg.end)
 
-    nights: list[Night] = []
+    nights: dict[date, Night] = {}
     for session in sessions:
         asleep, tracked, in_bed, stage_min = _reconcile(session)
         if asleep < MIN_NIGHT_MINUTES:
@@ -374,19 +374,20 @@ def sleep_nights(points: Iterable[dict[str, Any]], basis: TimeBasis) -> list[Nig
         night_of = local_start.date()
         if local_start.hour < 12:
             night_of -= timedelta(days=1)
-        nights.append(
-            Night(
-                night_of=night_of,
-                bedtime=bedtime,
-                wake=wake,
-                asleep_min=asleep,
-                tracked_min=tracked,
-                in_bed_min=in_bed,
-                stage_min=stage_min,
-                sources=len({seg.stream for seg in session}),
-            )
+        known = nights.get(night_of)
+        if known is not None and known.asleep_min >= asleep:
+            continue
+        nights[night_of] = Night(
+            night_of=night_of,
+            bedtime=bedtime,
+            wake=wake,
+            asleep_min=asleep,
+            tracked_min=tracked,
+            in_bed_min=in_bed,
+            stage_min=stage_min,
+            sources=len({seg.stream for seg in session}),
         )
-    return nights
+    return [nights[evening] for evening in sorted(nights)]
 
 
 def sleep_summary(nights: Sequence[Night], basis: TimeBasis) -> dict[str, Any]:

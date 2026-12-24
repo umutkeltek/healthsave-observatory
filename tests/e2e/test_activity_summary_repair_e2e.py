@@ -180,3 +180,28 @@ def test_repair_stops_at_the_reviewed_raw_log_snapshot(schema):
         "active_calories": 100,
         "active_minutes": 9,
     }
+
+
+def test_repair_files_a_summary_under_the_day_the_phone_named(schema):
+    for raw_id, moment, named, energy in (
+        (7, "2026-09-06T21:00:00Z", "2026-09-07", 777),
+        (8, "2026-09-07T21:00:00Z", "2026-09-08", 888),
+    ):
+        payload = json.dumps(
+            {
+                "metric": "activity_summaries",
+                "samples": [{"date": moment, "localDate": named, "activeEnergyBurned": energy}],
+            }
+        )
+        _psql(
+            f"""
+            SET search_path TO {schema};
+            INSERT INTO raw_ingestion_log VALUES
+            ({raw_id}, 1, 'healthsave', '2026-10-01T00:00:00Z', '{payload}', TRUE);
+            INSERT INTO healthsave_sync_receipts VALUES ('{OWNER}', {raw_id}, 'processed');
+        """
+        )
+
+    _run_repair(schema, apply=True, through_raw_id=8)
+
+    assert _daily_rows(schema)[0]["active_calories"] == 777

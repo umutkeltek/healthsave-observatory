@@ -2,12 +2,25 @@
   "$defs": {
     "Provenance": {
       "additionalProperties": false,
-      "description": "Always-attached \"where did this come from\" capsule.\n\n``raw_payload_ref`` is opaque \u2014 typically a row id in\n``raw_ingestion_log`` so a future replay can reach the exact\nbytes. Storage detail intentionally lives on the other side of\nthe storage port.\n\n``tz_offset_minutes`` / ``motion_context`` are per-sample capture\ncontext (Plan 2026-09-03, Eric's asks #4 + #5): the local UTC offset\nat the sample's startDate (``HKMetadataKeyTimeZone`` or the device\noffset) and the heart-rate motion context. The batch-level provenance\nthe ingest route builds carries neither; the normalizer copies it per\nobservation and fills what the wire sent. They persist inside the\n``canonical_observations.provenance`` JSONB \u2014 additive keys, no DDL.",
+      "description": "Always-attached \"where did this come from\" capsule.\n\n``raw_payload_ref`` is opaque \u2014 typically a row id in\n``raw_ingestion_log`` so a future replay can reach the exact\nbytes. Storage detail intentionally lives on the other side of\nthe storage port.\n\n``tz_offset_minutes`` / ``motion_context`` are per-sample capture\ncontext (Plan 2026-09-03, Eric's asks #4 + #5): the local UTC offset\nat the sample's startDate (``HKMetadataKeyTimeZone`` or the device\noffset) and the heart-rate motion context. The batch-level provenance\nthe ingest route builds carries neither; the normalizer copies it per\nobservation and fills what the wire sent. They persist inside the\n``canonical_observations.provenance`` JSONB \u2014 additive keys, no DDL.\n\n``local_date`` is the day the phone gives an all-source day total. The total's\nmidnight alone does not name it: after a flight the same day has two midnights.",
       "properties": {
         "captured_at": {
           "format": "date-time",
           "title": "Captured At",
           "type": "string"
+        },
+        "local_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Local Date"
         },
         "motion_context": {
           "anyOf": [

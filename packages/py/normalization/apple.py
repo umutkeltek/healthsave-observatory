@@ -27,7 +27,7 @@ from .fusion import (
 )
 from .fusion import exact_ingest_key as build_exact_ingest_key
 from .heartbeat import heartbeat_series_problem
-from .parsers import sample_device_name
+from .parsers import named_day, sample_device_name
 
 NORMALIZER_ID = "apple_health"
 NORMALIZER_VERSION = "0.4.0"
@@ -348,6 +348,9 @@ def _normalize_sample(
     )
     if resolved_scope is AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL:
         aggregation_scope = AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL.value
+        local_date = named_day(sample, start.astimezone(UTC).date())
+        if local_date is not None:
+            provenance = provenance.model_copy(update={"local_date": local_date})
         exact_ingest_key = build_exact_ingest_key(
             owner_id,
             source_id,

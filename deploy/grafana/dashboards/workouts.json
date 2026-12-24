@@ -21,7 +21,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time AS time, duration_ms/60000.0 AS duration_min, sport_type FROM workouts WHERE $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time AS time, duration_ms/60000.0 AS duration_min, sport_type FROM runs ORDER BY start_time",
           "format": "time_series",
           "refId": "A"
         }
@@ -54,7 +54,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT sport_type AS metric, count(*) AS value FROM workouts WHERE $__timeFilter(start_time) AND device_id IN ($device) GROUP BY sport_type ORDER BY value DESC",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT sport_type AS metric, count(*) AS value FROM runs GROUP BY sport_type ORDER BY value DESC",
           "format": "table",
           "refId": "A"
         }
@@ -86,7 +86,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time AS time, duration_ms/60000.0 AS duration_min, sport_type FROM workouts WHERE $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time AS time, duration_ms/60000.0 AS duration_min, sport_type FROM runs ORDER BY start_time",
           "format": "time_series",
           "refId": "A"
         }
@@ -112,7 +112,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time AS time, calories, sport_type FROM workouts WHERE calories IS NOT NULL AND $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time AS time, calories, sport_type FROM runs WHERE calories IS NOT NULL ORDER BY start_time",
           "format": "time_series",
           "refId": "A"
         }
@@ -139,7 +139,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time AS time, avg_hr, max_hr, sport_type FROM workouts WHERE avg_hr IS NOT NULL AND $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time AS time, avg_hr, max_hr, sport_type FROM runs WHERE avg_hr IS NOT NULL ORDER BY start_time",
           "format": "time_series",
           "refId": "A"
         }
@@ -184,7 +184,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT count(*) FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), runs AS (SELECT w.* FROM workouts w CROSS JOIN home WHERE w.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE o.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT count(*) FROM runs",
           "format": "table",
           "refId": "A"
         }
@@ -220,7 +220,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT sum(duration_ms)/60000 FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), runs AS (SELECT w.* FROM workouts w CROSS JOIN home WHERE w.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE o.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT sum(duration_ms)/60000 FROM runs",
           "format": "table",
           "refId": "A"
         }
@@ -256,7 +256,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT avg(avg_hr)::int FROM workouts WHERE avg_hr IS NOT NULL AND start_time > now() - interval '30 days' AND device_id IN ($device)",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE w.start_time > now() - interval '30 days' AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE o.start_time > now() - interval '30 days' AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT avg(avg_hr)::int FROM runs WHERE avg_hr IS NOT NULL",
           "format": "table",
           "refId": "A"
         }
@@ -293,7 +293,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT sum(calories)::int FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone), runs AS (SELECT w.* FROM workouts w CROSS JOIN home WHERE w.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE o.start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT sum(calories)::int FROM runs",
           "format": "table",
           "refId": "A"
         }
@@ -330,7 +330,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time, sport_type, duration_ms/60000 AS duration_min, avg_hr, max_hr, calories, distance_m/1000.0 AS distance_km, elevation_gain_m FROM workouts WHERE $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time DESC",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time, sport_type, duration_ms/60000 AS duration_min, avg_hr, max_hr, calories, distance_m/1000.0 AS distance_km, elevation_gain_m FROM runs ORDER BY start_time DESC",
           "format": "table",
           "refId": "A"
         }
@@ -416,7 +416,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT start_time AS time, distance_m/1000.0 AS distance_km, sport_type FROM workouts WHERE distance_m IS NOT NULL AND $__timeFilter(start_time) AND device_id IN ($device) ORDER BY start_time",
+          "rawSql": "WITH runs AS (SELECT w.* FROM workouts w WHERE $__timeFilter(w.start_time) AND w.device_id IN ($device) AND NOT EXISTS (SELECT 1 FROM workouts o WHERE $__timeFilter(o.start_time) AND o.device_id IN ($device) AND o.source_id IS DISTINCT FROM w.source_id AND o.start_time < w.end_time AND w.start_time < o.end_time AND LEAST(o.end_time, w.end_time) - GREATEST(o.start_time, w.start_time) >= LEAST(o.end_time - o.start_time, w.end_time - w.start_time) / 2 AND (o.avg_hr IS NOT NULL, COALESCE(o.source_id ILIKE '%watch%', false), o.end_time - o.start_time, o.id) > (w.avg_hr IS NOT NULL, COALESCE(w.source_id ILIKE '%watch%', false), w.end_time - w.start_time, w.id))) SELECT start_time AS time, distance_m/1000.0 AS distance_km, sport_type FROM runs WHERE distance_m IS NOT NULL ORDER BY start_time",
           "format": "time_series",
           "refId": "A"
         }

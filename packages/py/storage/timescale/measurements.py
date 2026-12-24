@@ -36,9 +36,9 @@ from normalization.mappers import (
     DEDICATED_TABLES,
 )
 from normalization.parsers import (
+    day_total_date,
     duration_ms_between,
     first_present,
-    parse_date,
     parse_ts,
     to_float,
     to_int,
@@ -370,11 +370,36 @@ async def _promote_legacy_source_uuids(
     Rows written before source_uuid support may already occupy the legacy
     (time, device_id, owner_id) unique slot. Promote those rows before the
     UUID-aware upsert so retries can adopt the existing measurement instead
-    of colliding with the legacy unique index.
+    of colliding with the legacy unique index. When the incoming sample already
+    has a row of its own, that one is used and the legacy row steps aside: two
+    rows cannot carry one uuid.
     """
     if not rows:
         return
 
+    identities = _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid")
+    await session.execute(
+        text(
+            f"""
+            UPDATE {table} AS existing
+               SET status = 'superseded'
+              FROM {_INCOMING_IDENTITY_ROWS}
+             WHERE existing.time = incoming.time
+               AND existing.device_id = incoming.device_id
+               AND existing.owner_id = incoming.owner_id
+               AND existing.status = 'active'
+               AND existing.source_uuid IS NULL
+               AND EXISTS (
+                 SELECT 1
+                 FROM {table} AS known
+                 WHERE known.owner_id = incoming.owner_id
+                   AND known.source_uuid = incoming.source_uuid
+                   AND known.time = incoming.time
+               )
+            """
+        ),
+        identities,
+    )
     await session.execute(
         text(
             f"""
@@ -388,7 +413,7 @@ async def _promote_legacy_source_uuids(
                AND existing.source_uuid IS NULL
             """
         ),
-        _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
+        identities,
     )
 
 
@@ -440,6 +465,42 @@ async def _supersede_revised_source_uuids(
         _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
     )
     return [dict(row) for row in result.mappings().all()]
+
+
+async def _reactivate_returned_source_uuids(
+    session: AsyncSession,
+    table: str,
+    rows: list[dict],
+) -> None:
+    """Show a reading again that comes back after it was deleted.
+
+    A HealthKit sample keeps its uuid when it is deleted and restored, by an iCloud
+    re-sync for example. The upsert never writes ``status``, so without this the
+    returned reading stayed hidden for ever. While another active reading holds its
+    place, the superseded one is an old revision sent again, and stays as it is.
+    """
+    await session.execute(
+        text(
+            f"""
+            UPDATE {table} AS existing
+               SET status = 'active', device_id = incoming.device_id
+              FROM {_INCOMING_IDENTITY_ROWS}
+             WHERE existing.owner_id = incoming.owner_id
+               AND existing.source_uuid = incoming.source_uuid
+               AND existing.time = incoming.time
+               AND existing.status = 'superseded'
+               AND NOT EXISTS (
+                 SELECT 1
+                 FROM {table} AS held
+                 WHERE held.time = incoming.time
+                   AND held.device_id = incoming.device_id
+                   AND held.owner_id = incoming.owner_id
+                   AND held.status = 'active'
+               )
+            """
+        ),
+        _column_arrays(rows, "time", "device_id", "owner_id", "source_uuid"),
+    )
 
 
 async def _retired_identity_is_superseded(
@@ -557,6 +618,7 @@ async def _upsert_dedicated_identity_rows(
                 await _lock_identity_revision_rows(session, part, rows)
                 await _promote_legacy_source_uuids(session, part, rows)
                 retired_for[part] = await _supersede_revised_source_uuids(session, part, rows)
+                await _reactivate_returned_source_uuids(session, part, rows)
             flags = await _execute_batch_insert_with_flags(
                 session,
                 table,
@@ -993,7 +1055,7 @@ async def _ingest_activity(
     rows: list[dict] = []
     all_metric_cols: set[str] = set()
     for s in samples:
-        d = parse_date(s.get("date"))
+        d = day_total_date(s)
         if not d:
             rejected_count += 1
             _bump_rejected("activity_summaries", "missing_or_unparseable_date")
@@ -1113,7 +1175,7 @@ async def _ingest_daily_quantity(
     rejected_count = 0
     rows: list[dict] = []
     for sample in samples:
-        d = parse_date(sample.get("date"))
+        d = day_total_date(sample)
         value = converter(sample.get("qty"))
         if not d or value is None:
             rejected_count += 1
@@ -1856,6 +1918,9 @@ def _quantity_sample_from_observation(obs: Observation) -> dict | None:
     wire_aggregation = WIRE_AGGREGATION_BY_SCOPE.get(getattr(obs, "aggregation_scope", None))
     if wire_aggregation:
         row["aggregation"] = wire_aggregation
+    local_date = getattr(provenance, "local_date", None)
+    if local_date is not None:
+        row["localDate"] = local_date.isoformat()
     return row
 
 

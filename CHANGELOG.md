@@ -7,6 +7,100 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.5] - 2026-12-25
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.5`. On TrueNAS, update the app when the
+  catalogue offers 1.9.5.
+- **This update moves stored day totals.** Steps, distance, flights, energy, exercise
+  minutes and stand hours of a day were stored under the UTC date of your midnight.
+  East of UTC that is the day before. The update looks up each stored total in the
+  uploads that the server keeps, and moves it to the date the phone gave it. It
+  moves a total only when its upload is still there, holds the same number and names
+  the day. **A day that no stored upload proves stays as it is.** So not every old
+  day is right afterwards. HealthSave names the day since 1.8.0 of the iPhone app.
+  East of UTC, one date can look empty where the named days begin. The number of that
+  day stands one day earlier, and Backfill Past Data fills the gap.
+- The update writes what it did into its log, for example "Day totals: 3744 days
+  moved to the date the phone gave them, 3560 days were right already, 0 days left as
+  they are". To see it: `docker compose logs migrate`. "Left as they are" also counts
+  days that an upload proves, when a day without proof stands on their date.
+- **Nothing is deleted without a copy.** Every row it changes is kept as it was in the
+  new table `day_total_moves`. If you go back to 1.9.4, stop the API and put them back
+  with one command before you install it:
+
+  ```bash
+  docker compose stop api
+  docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_day_total_moves();"
+  ```
+
+  Use it only to go back to 1.9.4, not to stay on 1.9.5. A day that a later upload has
+  changed is left as it is then. If that was a past day, the total of the day next to it
+  can be missing until the move runs again. The backup that `healthsave update` makes
+  first is the other way back.
+- The server does not answer while the update runs, and the phone sends again later.
+  In our test with ten years of made-up data and 306,792 uploads, the move took
+  28 to 68 seconds with 2 processor cores and 3 GB of memory. A slower disk or processor
+  needs longer.
+- If you go back to 1.9.4 and update again later, run the move once by hand:
+  [Troubleshooting](docs/operations/troubleshooting.md) has the command.
+- **Do you use the Home Assistant sensors in an automation?** A sensor now reads
+  `unknown` when the server has no recent value. Before, it kept the last number.
+
+### Fixed
+
+- **A day's steps and rings are stored under the day your phone gave them.** Before,
+  the server took the UTC date. East of UTC every day stood one day early in the
+  table, and Grafana showed yesterday's steps as today's.
+- **A flight no longer damages other days.** After landing, the phone sends its last
+  days again, cut at the new midnight. Their UTC dates could meet the dates of other
+  days, and right values were replaced. The server also kept two totals for one day
+  and added them up. Now the total that came last is the one that counts.
+- Two phones that send with two keys, in two time zones, do not touch each other's
+  days. An upload that names no day is stored as before.
+- **A reading that you deleted and that came back counts again.** This happens when an
+  app writes the same reading once more. It stayed hidden on the server for heart rate,
+  HRV and blood oxygen. A reading that is hidden now shows again when the phone sends it
+  the next time.
+- An upload with a heart rate reading that the server had once with and once without an
+  id is no longer refused.
+- **Grafana leaves out deleted and replaced readings** in every panel.
+- **One bar for each night, on its evening.** A night that reached the server in pieces
+  is one night now, also in Home Assistant and in the MCP sleep tools. Bedtime after
+  midnight no longer puts two nights into one bar, and a nap does not take the place of
+  the night.
+- Home Assistant shows no number instead of an old one.
+- "Steps Today" and "Stand Hours Today" in Grafana show today, in your time zone.
+- Overnight HRV, the workouts of this month and the year page use your time zone. They
+  used UTC hours, months and years.
+- A run that two apps recorded counts once. The panels by device still show both.
+- The 30-day averages of steps and active minutes leave today out, because it is not
+  over yet.
+- "Heart Rate Zones Distribution" shows time. Before, it counted readings, and a watch
+  reads much more often in a workout.
+- The Home Assistant values and three Grafana tiles no longer read all of history at
+  each refresh.
+- `anyio` is 4.14.2 (#65).
+
+### Known limits
+
+- A total is moved only when its upload proves the day. What stays on the wrong day are
+  mostly totals from HealthSave 1.7.2 or older, and days whose upload you removed.
+- A total that a flight had replaced comes back only if the server still has its upload.
+- If you run the move by hand a second time, it can take away a right day. This needs an
+  old upload that named no day, a flight east, and the same number on the next day. A
+  copy stays in `day_total_moves`.
+- The Grafana panels use the time zone of the first person on the server for everybody.
+  For people in another zone, "today" can be the wrong day there.
+- The server knows a phone by its key and its model. Two phones of the same model with
+  the same key count as one phone. Give each phone its own key.
+- If the time zone saved in Observatory is more than 12 hours away from the one where
+  the phone was, some pages can still show a total on the next day.
+- In the table `sleep_sessions`, a night that came in two parts is still two rows.
+- The limits of 1.9.4 about Backfill Past Data and about TimescaleDB compression still
+  hold.
+
 ## [1.9.4] - 2026-12-24
 
 ### Upgrade

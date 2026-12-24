@@ -3,8 +3,9 @@
 -- end_date and through_raw_id variables. Preview is read-only by default;
 -- apply=true requires separate operator authorization before live execution.
 --
--- Keeps the legacy writer's date mapping (the YYYY-MM-DD portion of date).
--- Does not reinterpret localDate, create daily rows, or change existing values.
+-- Files a summary the way the writer does: under localDate when it is the UTC date
+-- in date or the day after it, else under that UTC date. Does not create daily rows
+-- or change existing values.
 -- Chooses the newest processed value per field and day through the reviewed
 -- raw-log snapshot; never replays failed/unprocessed receipts or canonical data.
 \set ON_ERROR_STOP on
@@ -37,10 +38,19 @@ WITH raw_summary_samples AS (
         CASE WHEN jsonb_typeof(raw.raw_payload->'samples') = 'array'
              THEN raw.raw_payload->'samples' ELSE '[]'::jsonb END
     ) WITH ORDINALITY sample(value, ordinality)
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN left(sample.value->>'date', 10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+                    THEN (left(sample.value->>'date', 10)::date + 1)::text END AS named
+    ) day_after
     JOIN daily_activity daily
         ON daily.owner_id = receipt.owner_id
        AND daily.device_id = raw.device_id
-       AND daily.date::text = left(sample.value->>'date', 10)
+       AND daily.date::text = CASE
+               WHEN sample.value->>'localDate' IN (
+                   left(sample.value->>'date', 10), day_after.named
+               ) THEN sample.value->>'localDate'
+               ELSE left(sample.value->>'date', 10)
+           END
     WHERE raw.source_type = 'healthsave'
       AND raw.processed IS TRUE
       AND raw.raw_payload->>'metric' = 'activity_summaries'
