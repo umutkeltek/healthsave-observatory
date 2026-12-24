@@ -361,7 +361,8 @@ async def _delete(
 _STAGES = text(
     f"""
     SELECT existing.interval_start, existing.interval_end, existing.code,
-           existing.provenance->>'phone_app_id', existing.provenance->>'phone_record_id'
+           existing.provenance->>'phone_app_id', existing.provenance->>'phone_record_id',
+           existing.provenance->>'raw_payload_ref'
       FROM canonical_observations AS existing
      WHERE {_ACTIVE} AND existing.metric_id = 'sleep.stage'
        AND existing.stream_id = CAST(:stream_id AS uuid)
@@ -382,22 +383,23 @@ def _nights_of(device_id: int, parts: Iterable[list[dict[str, Any]]]) -> list[di
 
 
 def _one_app_at_a_time(
-    device_id: int, records: Mapping[tuple[str, str], list[dict[str, Any]]]
+    device_id: int, records: Mapping[tuple[int, str, str], list[dict[str, Any]]]
 ) -> Iterable[list[dict[str, Any]]]:
     """The records that count when several apps on one phone wrote down the same sleep.
 
-    Of two that overlap, the one with more sleep in it counts, as with steps. A nap that
-    only one app has counts too.
+    Of two that overlap, the one with more sleep in it counts. A nap that
+    only one app has counts too. An upload that still waits to be settled comes first, the
+    newest one before the others: its stages can be a newer version of the same night.
     """
-    if len({app for app, _ in records}) < 2:
+    if len({(waiting, app) for waiting, app, _ in records}) < 2:
         return records.values()
     found = [
-        (night, app, stages)
-        for (app, _), stages in sorted(records.items())
+        (night, (waiting, app), stages)
+        for (waiting, app, _), stages in sorted(records.items())
         for night in _nights_of(device_id, [stages])
     ]
-    found.sort(key=lambda one: one[0]["total"], reverse=True)
-    counted: list[tuple[dict[str, Any], str, list[dict[str, Any]]]] = []
+    found.sort(key=lambda one: (one[1][0], one[0]["total"]), reverse=True)
+    counted: list[tuple[dict[str, Any], tuple[int, str], list[dict[str, Any]]]] = []
     for night, app, stages in found:
         if all(
             app == other or night["end"] <= taken["start"] or night["start"] >= taken["end"]
@@ -421,17 +423,19 @@ async def _build_nights(
     device_id: int,
     device_name: str,
     changed: Span,
+    raw_id: int,
     copies: _Copies,
 ) -> None:
     low, high = changed
     around = _pieces(low - _LONGEST_NIGHT, high + _LONGEST_NIGHT)
-    records: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    records: dict[tuple[int, str, str], list[dict[str, Any]]] = defaultdict(list)
     async for rows in rows_by_span(
         session, _STAGES, {**_who(owner_id), "stream_id": stream_id}, around
     ):
-        for start, end, code, app, record_id in rows:
+        for start, end, code, app, record_id, ref in rows:
             record, _ = record_and_part(record_id or "")
-            records[app or "", record].append(
+            later = not record_id and (ref or "").isdecimal() and int(ref) > raw_id
+            records[int(ref) if later else 0, app or "", record].append(
                 {
                     "startDate": start.isoformat(),
                     "endDate": end.isoformat(),
@@ -617,7 +621,7 @@ async def settle_upload(
     Call it in the transaction that wrote ``observations``, under the person's lock.
     ``since_sent_again`` are values of this upload that are stored under a later one.
     """
-    own = await own_names(session, owner_id)
+    own = await own_names(session, owner_id, to_settle=True)
     sent = [
         obs
         for obs in observations
@@ -653,7 +657,14 @@ async def settle_upload(
             # A first import holds months of nights: each run of nights on its own.
             for first, last in _joined(spans):
                 await _build_nights(
-                    session, owner_id, stream_id, device_id, device_name, (first, last), copies
+                    session,
+                    owner_id,
+                    stream_id,
+                    device_id,
+                    device_name,
+                    (first, last),
+                    raw_id,
+                    copies,
                 )
             continue
         # Without ids, a value that another device sent for the same moment took this one's
@@ -788,7 +799,7 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
         for stream_id, metric_id, day in rows:
             days[stream_id, metric_id].add(day)
     devices = await _devices_by_stream(session, owner_id)
-    own = await own_names(session, owner_id)
+    own = await own_names(session, owner_id, to_settle=True)
     for (stream_id, metric_id), counted in sorted(days.items()):
         if stream_id not in devices:
             continue

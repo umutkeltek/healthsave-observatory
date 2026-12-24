@@ -149,9 +149,15 @@ LOOP
             INTO part;
         END IF;
         IF change.row_before IS NULL THEN
-            EXECUTE format('DELETE FROM %s AS existing WHERE %s', part,
-                           (SELECT string_agg(format('existing.%I = %L', key, value), ' AND ')
-                            FROM jsonb_each_text(place)));
+            BEGIN
+                EXECUTE format('DELETE FROM %s AS existing WHERE %s', part,
+                               (SELECT string_agg(format('existing.%I = %L', key, value), ' AND ')
+                                FROM jsonb_each_text(place)));
+            EXCEPTION WHEN foreign_key_violation THEN
+                -- A later upload has put a sleep stage in this night.
+                rows_changed_since := rows_changed_since + 1;
+                CONTINUE;
+            END;
         ELSE
             SELECT string_agg(quote_ident(key), ', ') INTO columns
             FROM jsonb_object_keys(change.row_before) AS key;

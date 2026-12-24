@@ -50,8 +50,8 @@ first: [Participants](../operations/participants.md).
 - Health Connect corrects a record under the same id. **Only the newest value counts.**
 - Steps, distance, floors and active energy have a total for each day. When two apps
   on one phone count the same steps, the larger sum is the day's total.
-- When two sleep apps on one phone wrote the same night, the one with more sleep in it
-  counts.
+- When two sleep apps on one phone wrote the same night, the app with the longest single
+  record of that night counts.
 - The day begins at midnight in the person's saved time zone.
 - The phone gives an app only the last 30 days before you first allowed it, unless
   you also allow the **full history** in Health Connect.

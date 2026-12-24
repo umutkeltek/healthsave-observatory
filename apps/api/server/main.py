@@ -35,7 +35,7 @@ from analysis.llm.client import HealthLLMClient
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from storage.timescale.history import nobody_waits
-from storage.timescale.older_phone_uploads import settle_older_uploads
+from storage.timescale.older_phone_uploads import open_list, settle_older_uploads
 
 from .api import (
     coverage,
@@ -131,6 +131,13 @@ async def _warm_v2_read_cache() -> None:
         )
 
 
+async def _open_older_phone_uploads() -> None:
+    try:
+        await asyncio.wait_for(open_list(async_session), timeout=10)
+    except Exception:
+        log.warning("the older uploads from Android are not looked at yet", exc_info=True)
+
+
 async def _settle_older_phone_uploads() -> None:
     """Best effort, like the warmup: what it does not reach waits for the next start."""
     try:
@@ -183,6 +190,7 @@ async def lifespan(a: FastAPI):
     # shutdown can cancel it cleanly instead of leaving it dangling.
     background = [asyncio.create_task(_warm_v2_read_cache())]
     if a.state.measurement_projection is not None:
+        await _open_older_phone_uploads()
         background.append(asyncio.create_task(_settle_older_phone_uploads()))
     try:
         yield

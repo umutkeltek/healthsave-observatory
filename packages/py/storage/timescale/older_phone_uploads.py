@@ -116,9 +116,7 @@ async def settle_older_uploads(session_factory: Callable[[], Any]) -> Settled:
     in_background.set(True)
     settled = Settled()
     try:
-        async with session_factory() as session:
-            await _open_list(session)
-            await session.commit()
+        await open_list(session_factory)
         while True:
             async with session_factory() as session:
                 place, upto = await _list_end(session)
@@ -137,9 +135,16 @@ async def settle_older_uploads(session_factory: Callable[[], Any]) -> Settled:
     return settled
 
 
-async def _open_list(session: AsyncSession) -> None:
-    await session.execute(text(f"SELECT pg_advisory_xact_lock({UPLOADS_LOCK})"))
-    await session.execute(text("UPDATE phone_record_progress SET caught_up = FALSE"))
+async def open_list(session_factory: Callable[[], Any]) -> None:
+    """From here on no live upload settles anything, until the list is worked off.
+
+    Call it before the server takes uploads: an older version may have run since the last
+    start, and it did not note the names that an iPhone uses.
+    """
+    async with session_factory() as session:
+        await session.execute(text(f"SELECT pg_advisory_xact_lock({UPLOADS_LOCK})"))
+        await session.execute(text("UPDATE phone_record_progress SET caught_up = FALSE"))
+        await session.commit()
 
 
 async def _list_end(session: AsyncSession) -> tuple[int, int | None]:
@@ -250,7 +255,7 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
         ),
         owner_id=owner_id,
     )
-    own = await own_names(session, owner_id)
+    own = await own_names(session, owner_id, to_settle=True)
     named = [
         obs
         for obs in read.observations

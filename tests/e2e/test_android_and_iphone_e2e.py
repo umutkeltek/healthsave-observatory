@@ -6,6 +6,7 @@ that name only. There the server leaves every row as versions before 1.9.7 wrote
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -13,6 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from storage.timescale import older_phone_uploads, phone_records
 
 from tests.e2e.test_android_numbers_e2e import (
     NIGHT,
@@ -311,3 +313,104 @@ async def test_a_corrected_night_leaves_the_same_night_of_another_app(
         assert (await _settle_older_uploads()).skipped == 0
     assert [row[2] for row in await _whose(person, "sleep.stage")] == [False, True] * 3
     assert sorted(await person.nights()) == [(NIGHT, 8.0, 2.0, 6.0), (moved, 8.0, 2.0, 6.0)]
+
+
+def _ring_night(ids: bool = True) -> list[dict]:
+    parts = [(2, "Core"), (1, "Deep"), (1, "REM"), (2, "Core")]
+    return _from_healthkit(_in_a_row("", NIGHT - timedelta(minutes=7), parts), ids=ids)
+
+
+async def _a_night_and_its_correction(person: _Person) -> tuple:  # noqa: F811
+    """What an older server stored, and the two nights that Grafana shows."""
+    person.older_server = True
+    for start, light in ((NIGHT, 4), (NIGHT + timedelta(minutes=2), 2)):
+        parts = [(light, "Core"), (1, "Deep"), (1, "REM")]
+        await person.android("sleep_analysis", _in_a_row("n1", start, parts))
+    nights = await person.nights()
+    assert [night[1] for night in nights] == [6.0, 4.0]
+    return await person.everything(), nights
+
+
+async def _has_every_row(person: _Person, before: dict[str, list[tuple]]) -> None:  # noqa: F811
+    now = await person.everything()
+    for table, rows in before.items():
+        assert set(rows) <= set(now[table]), table
+    # The server that the other tests use has to be up to date again.
+    assert (await _settle_older_uploads()).skipped == 0
+
+
+@pytest.mark.parametrize("v2", [True, False])
+@pytest.mark.parametrize("at", ["_build_nights", "_replace_older_values"])
+async def test_an_iphone_night_that_comes_while_a_night_is_settled_stays_whole(
+    person: _Person,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    at: str,
+    v2: bool,
+) -> None:
+    """The first night under the ring's name from an iPhone, in the middle of the repair."""
+    before, _ = await _a_night_and_its_correction(person)
+    uploads: list[asyncio.Task] = []
+    step = getattr(phone_records, at)
+
+    async def meanwhile(*args, **kwargs):
+        if not uploads:
+            night = person.iphone("sleep_analysis", _ring_night(), v2=v2)
+            uploads.append(asyncio.create_task(night))
+            await asyncio.wait(uploads, timeout=2)
+        return await step(*args, **kwargs)
+
+    monkeypatch.setattr(phone_records, at, meanwhile)
+    assert (await _settle_older_uploads()).skipped == 0
+    await uploads[0]
+    begin = NIGHT - timedelta(minutes=7)
+    theirs = [begin, *(begin + timedelta(hours=hours) for hours in (2, 3, 4))]
+    assert (begin, 6.0, 1.0, 4.0) in await person.nights()
+    assert [time for time, _ in await person.stages() if time in theirs] == theirs
+    await _back_to_before(person)
+    assert [time for time, _ in await person.stages() if time in theirs] == theirs
+    await _has_every_row(person, before)
+
+
+async def test_an_iphone_night_between_a_night_and_its_correction_leaves_the_newest(
+    person: _Person,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before, nights = await _a_night_and_its_correction(person)
+    settle, seen = older_phone_uploads._settle_one, []
+
+    async def one_after_the_other(session_factory, place, raw_id, settled):
+        mine = await person.rows(
+            "SELECT 1 FROM raw_ingestion_log WHERE id = $1 "
+            "AND raw_payload->>'bridge_install_id' = $2",
+            raw_id,
+            str(person.owner),
+        )
+        seen.extend(mine)
+        if mine and len(seen) == 2:
+            await person.iphone("sleep_analysis", _ring_night())
+        await settle(session_factory, place, raw_id, settled)
+
+    monkeypatch.setattr(older_phone_uploads, "_settle_one", one_after_the_other)
+    assert (await _settle_older_uploads()).skipped == 0
+    assert len(seen) == 2
+    ours = (NIGHT - timedelta(minutes=7), 6.0, 1.0, 4.0)
+    assert await person.nights() == [ours, nights[1]]
+    await _back_to_before(person)
+    assert await person.nights() == [ours, *nights]
+    await _has_every_row(person, before)
+
+
+async def test_a_night_that_got_a_stage_since_does_not_stop_the_way_back(
+    person: _Person,  # noqa: F811
+) -> None:
+    before, _ = await _a_night_and_its_correction(person)
+    await _settle_older_uploads()
+    # The row of the night stays as it is, and one more stage names it.
+    await person.rows(
+        "INSERT INTO sleep_stages (time, device_id, owner_id, stage, duration_ms, session_id) "
+        "SELECT start_time + interval '5 minutes', device_id, owner_id, 'awake', 0, id "
+        "FROM sleep_sessions WHERE owner_id = $1 AND status = 'active'",
+        person.owner,
+    )
+    await _back_to_before(person)
+    await _has_every_row(person, before)

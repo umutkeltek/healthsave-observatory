@@ -33,8 +33,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from storage.timescale.history import Span, step_aside
 from storage.timescale.phone_shared import learn_shared, uploads_without_ids
 
-# Held shared by every upload that is not from Android, and alone by whoever adds a name:
-# an upload is then either stored already and can be found, or sees the new name.
+# Held shared by every upload that is not from Android, and alone by whoever adds a name or
+# settles a record. Such an upload is then either stored already and can be found, or it
+# comes after the new name and after the rows that were settled. Always taken after the
+# person's lock (``lock_quantity_projection_writer``) and before a row of ``phone_names``.
 _NAMES_LOCK = 753269
 _NAME_FIELDS = ("source", "source_id", "sourceName", "device", "deviceName", "device_id")
 _TIME_FIELDS = (
@@ -63,7 +65,10 @@ class OwnNames:
         )
 
 
-async def own_names(session: AsyncSession, owner_id: UUID) -> OwnNames:
+async def own_names(session: AsyncSession, owner_id: UUID, *, to_settle: bool = False) -> OwnNames:
+    """The names as they are now, and ``to_settle``: as they stay until the commit."""
+    if to_settle:
+        await _names_wait(session, owner_id, alone=True)
     rows = await session.execute(
         text(
             "SELECT stream_id::text, others_from, others_until FROM phone_names "
@@ -119,14 +124,23 @@ async def _names_wait(session: AsyncSession, owner_id: UUID, *, alone: bool) -> 
 
 _OTHERS_WERE_HERE = text(
     """
+    WITH wider AS MATERIALIZED (
+        SELECT name.stream_id, sent.first, sent.last
+          FROM phone_names AS name
+          JOIN unnest(CAST(:streams AS uuid[]), CAST(:firsts AS timestamptz[]),
+                      CAST(:lasts AS timestamptz[])) AS sent(stream_id, first, last)
+            ON sent.stream_id = name.stream_id
+         WHERE name.owner_id = CAST(:owner_id AS uuid)
+           AND (name.others_from IS NULL OR sent.first < name.others_from
+                OR sent.last > name.others_until)
+         ORDER BY name.stream_id
+           FOR NO KEY UPDATE OF name
+    )
     UPDATE phone_names AS name
-       SET others_from = least(name.others_from, sent.first),
-           others_until = greatest(name.others_until, sent.last)
-      FROM unnest(CAST(:streams AS uuid[]), CAST(:firsts AS timestamptz[]),
-                  CAST(:lasts AS timestamptz[])) AS sent(stream_id, first, last)
-     WHERE name.owner_id = CAST(:owner_id AS uuid) AND name.stream_id = sent.stream_id
-       AND (name.others_from IS NULL OR sent.first < name.others_from
-            OR sent.last > name.others_until)
+       SET others_from = least(name.others_from, wider.first),
+           others_until = greatest(name.others_until, wider.last)
+      FROM wider
+     WHERE name.owner_id = CAST(:owner_id AS uuid) AND name.stream_id = wider.stream_id
     """
 )
 
@@ -166,18 +180,19 @@ async def android_upload_names(session: AsyncSession, owner_id: UUID, samples: S
     if not caught_up.scalar():
         return
     streams = sorted(_streams_of(owner_id, samples))
-    # An upload from the iPhone that is just using one of the names comes first.
+    # An upload from the iPhone that is just using one of the names comes first, and the
+    # next one waits: this upload is going to settle its records.
+    await _names_wait(session, owner_id, alone=True)
     known = await session.execute(
         text(
             "SELECT stream_id::text FROM phone_names WHERE owner_id = CAST(:owner_id AS uuid) "
-            "AND stream_id = ANY(CAST(:streams AS uuid[])) FOR SHARE"
+            "AND stream_id = ANY(CAST(:streams AS uuid[]))"
         ),
         {"owner_id": str(owner_id), "streams": streams},
     )
     new = sorted(set(streams) - set(known.scalars().all()))
     if not new:
         return
-    await _names_wait(session, owner_id, alone=True)
     stored = """
         SELECT existing.interval_start FROM canonical_observations AS existing
          WHERE existing.owner_id = CAST(:owner_id AS uuid)

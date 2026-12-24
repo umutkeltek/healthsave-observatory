@@ -10,7 +10,8 @@ Plugins carry their own versions.
 ## [1.9.7] - 2026-12-27
 
 This version is for people who send from HealthSave for Android. What the server has stored
-from an iPhone stays as it is, also for a person with both phones.
+from an iPhone stays as it is, also for a person with both phones, and also when the iPhone
+sends while the server repairs older uploads.
 
 ### Upgrade
 
@@ -41,8 +42,8 @@ from an iPhone stays as it is, also for a person with both phones.
 - **A night that is sent again is one night.** When the phone added the sleep stages later,
   or corrected the start, the older night stayed next to the new one, and the hours
   doubled. A night that came in two uploads was two nights.
-- **Two sleep apps on one phone are not added up.** When both wrote the same night, the one
-  with more sleep in it counts.
+- **Two sleep apps on one phone are not added up.** When both wrote the same night, the app
+  with the longest single record of that night counts.
 - **A correction from the Android phone changes only its own data.** An iPhone app that sends
   no ids can have sent the same reading at the same second under another name. The server
   keeps such a reading once. When the Android phone corrects it, the iPhone's reading stays.
@@ -67,7 +68,7 @@ from an iPhone stays as it is, also for a person with both phones.
 - **The same ring, watch or sleep app on an iPhone and an Android phone:** its name is the
   same on both, and the older tables tell sources apart by that name only. Where the iPhone
   has sent data under the name, and four days before and after, nothing is repaired: a
-  corrected record counts twice there, as in 1.9.6, and there are no day totals from the
+  corrected record can count twice there, as in 1.9.6, and there are no day totals from the
   Android phone. When the Android phone sent first and the iPhone comes later, the Android
   day total stays at its last value. The rest of the time is repaired. To end this, let the
   app write on one phone only. On Android: Health Connect, **App permissions**, the app. On
