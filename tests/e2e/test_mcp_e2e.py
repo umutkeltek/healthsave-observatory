@@ -173,8 +173,9 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
         kept_from = cut["detail"].split(" before ")[1][:10]
         expected = [n for n in expected if n >= kept_from]
     assert sleep["summary"]["nights"] == len(expected), sleep["summary"]
-    assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
-    assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
+    if expected:  # on January 1 the year has no night yet
+        assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
+        assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
     assert "time_basis_utc" in codes  # a participant read key cannot read the time setting
     off_from, off_to = seeded["nothing_recorded"]
     if today.isoformat() > off_to and cut is None:
