@@ -94,7 +94,7 @@ async def list_correlations(
     # Annotated keeps a real int default for direct (test) calls; Query(default=…)
     # would leak the sentinel object through to the repository.
     limit: Annotated[int, Query(ge=1, le=_CORRELATIONS_LIMIT)] = _CORRELATIONS_LIMIT,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Persisted cross-metric correlation findings, newest first."""
     findings = await _BRIEFING_REPO.fetch_correlations(
@@ -116,7 +116,9 @@ async def list_correlations(
 
 
 @router.get("/latest")
-async def latest_narratives(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+async def latest_narratives(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+) -> dict:
     """Most recent daily-briefing + weekly-summary narratives (the weekly-brief card).
 
     ``runs`` carries the latest ``analysis_runs`` attempt per narrator job —
@@ -149,7 +151,7 @@ async def list_narratives(
         default=None, alias="type", description="daily_briefing or weekly_summary"
     ),
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Narrative history, newest first — the brief card's "previous briefs"."""
     if insight_type is not None and insight_type not in _NARRATIVE_TYPES:
@@ -167,7 +169,7 @@ async def list_findings(
         description="Optional finding kind (anomaly / trend / correlation / summary).",
     ),
     limit: Annotated[int, Query(ge=1, le=_FINDINGS_LIMIT)] = _FINDINGS_LIMIT,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Recent structured findings (the evidence feed), newest first.
 

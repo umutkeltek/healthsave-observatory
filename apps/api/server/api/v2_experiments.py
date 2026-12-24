@@ -242,7 +242,7 @@ def _abs_coefficient(structured_data: dict[str, Any]) -> float:
 
 
 @router.get("/candidates")
-async def list_candidates(session: AsyncSession = Depends(get_session)) -> dict:
+async def list_candidates(session: AsyncSession = Depends(get_session, scope="function")) -> dict:
     """Ranked correlation candidates annotated with experiment readiness.
 
     Strongest correlations first — the top of the list is the best candidate to
@@ -300,7 +300,7 @@ async def list_candidates(session: AsyncSession = Depends(get_session)) -> dict:
 @router.post("", response_model=ExperimentView, status_code=201)
 async def create_experiment(
     body: CreateExperimentRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> ExperimentView:
     """Create an experiment from a testable candidate.
 
@@ -354,7 +354,7 @@ async def create_experiment(
 
 @router.get("", response_model=ExperimentListResponse)
 async def list_experiments(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     status: str | None = Query(default=None),
 ) -> ExperimentListResponse:
     """List experiments, newest first; optional ``?status=`` filter."""
@@ -373,7 +373,7 @@ async def list_experiments(
 @router.get("/{experiment_id}", response_model=ExperimentView)
 async def get_experiment(
     experiment_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> ExperimentView:
     """One experiment: definition + phase calendar + progress + latest results."""
     row = await _EXPERIMENT_REPO.get_experiment(session, experiment_id=experiment_id)
@@ -386,7 +386,7 @@ async def get_experiment(
 @router.post("/{experiment_id}/analyze", response_model=ExperimentView)
 async def analyze_experiment(
     experiment_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> ExperimentView:
     """(Re)compute the controlled ABAB result now and return the refreshed view.
 
@@ -419,7 +419,7 @@ async def analyze_experiment(
 @router.post("/{experiment_id}/abandon", response_model=ExperimentView)
 async def abandon_experiment(
     experiment_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> ExperimentView:
     """Stop an experiment (status → abandoned)."""
     # The docstring above is the OpenAPI description (pinned by the lock).

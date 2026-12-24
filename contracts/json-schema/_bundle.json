@@ -115,6 +115,7 @@
           "type": "string"
         },
         "result": {
+          "additionalProperties": true,
           "default": {},
           "title": "Result",
           "type": "object"
@@ -176,6 +177,7 @@
           "type": "string"
         },
         "payload": {
+          "additionalProperties": true,
           "title": "Payload",
           "type": "object"
         },
@@ -243,6 +245,7 @@
           "type": "string"
         },
         "payload": {
+          "additionalProperties": true,
           "title": "Payload",
           "type": "object"
         },
@@ -305,6 +308,7 @@
           "type": "string"
         },
         "payload": {
+          "additionalProperties": true,
           "title": "Payload",
           "type": "object"
         },
@@ -395,6 +399,7 @@
           "type": "string"
         },
         "trigger_metadata": {
+          "additionalProperties": true,
           "default": {},
           "title": "Trigger Metadata",
           "type": "object"
@@ -3074,6 +3079,7 @@
           "type": "string"
         },
         "findings": {
+          "additionalProperties": true,
           "title": "Findings",
           "type": "object"
         },
@@ -3374,6 +3380,7 @@
           "type": "string"
         },
         "payload": {
+          "additionalProperties": true,
           "title": "Payload",
           "type": "object"
         },

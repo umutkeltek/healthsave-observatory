@@ -109,7 +109,7 @@ _Offset = Annotated[int, Query(ge=0)]
 async def list_sources(
     limit: _Limit = None,
     offset: _Offset = 0,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> SourcesResponse:
     rows = await registry.list_sources(session, owner_id, limit=limit, offset=offset)
@@ -122,7 +122,7 @@ async def list_sources(
 async def list_devices(
     limit: _Limit = None,
     offset: _Offset = 0,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> DevicesResponse:
     rows = await registry.list_devices(session, owner_id, limit=limit, offset=offset)
@@ -135,7 +135,7 @@ async def list_devices(
 async def list_streams(
     limit: _Limit = None,
     offset: _Offset = 0,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> StreamsResponse:
     rows = await registry.list_streams(session, owner_id, limit=limit, offset=offset)
@@ -147,7 +147,7 @@ async def list_streams(
 @router.get("/streams/{stream_id}", response_model=StreamView)
 async def get_stream(
     stream_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> StreamView:
     row = await registry.get_stream(session, owner_id, stream_id)
@@ -163,7 +163,7 @@ async def get_stream(
 )
 async def create_device_identity_link(
     payload: DeviceIdentityLinkCreate,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> DeviceIdentityLinkResponse:
     confidence = DeviceLinkConfidence(payload.confidence)
     try:
@@ -194,7 +194,7 @@ async def create_device_identity_link(
 )
 async def reconcile_device_identity_link_sessions(
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> SessionFusionReconciliationResponse:
     await fusion_repository.revoke_unqualified_assignments(
         session, owner_id=DEFAULT_OWNER_ID, decided_by="operator-api"

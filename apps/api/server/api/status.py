@@ -57,7 +57,9 @@ def is_statement_timeout(exc: BaseException) -> bool:
 
 
 @router.get("/api/apple/status", dependencies=[Depends(verify_api_key)])
-async def apple_status(request: Request, session: AsyncSession = Depends(get_session)):
+async def apple_status(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+):
     """Return record counts so the iOS app knows what's synced."""
     # SECURITY-002: counts are owner-scoped to the resolving owner (the default
     # owner unless ALLOW_MULTI_USER is on) so the endpoint can no longer report

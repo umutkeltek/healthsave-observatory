@@ -264,7 +264,7 @@ def _sources(rows: list[LabResultRow]) -> list[LabSourceView]:
 
 
 @router.get("", response_model=LabsOverview)
-async def list_labs(session: Any = Depends(get_session)) -> LabsOverview:
+async def list_labs(session: Any = Depends(get_session, scope="function")) -> LabsOverview:
     """Every marker with its results, newest marker first, plus the labs."""
     rows = await lab_repository.list_results(session)
     by_loinc: dict[str, list[LabResultRow]] = defaultdict(list)
@@ -281,7 +281,9 @@ async def list_labs(session: Any = Depends(get_session)) -> LabsOverview:
 
 
 @router.get("/{loinc}", response_model=LabMarkerDetail)
-async def get_lab_marker(loinc: str, session: Any = Depends(get_session)) -> LabMarkerDetail:
+async def get_lab_marker(
+    loinc: str, session: Any = Depends(get_session, scope="function")
+) -> LabMarkerDetail:
     """One marker's results, oldest first, each with its lab and the lab's range."""
     if not is_valid_loinc(loinc):
         raise HTTPException(

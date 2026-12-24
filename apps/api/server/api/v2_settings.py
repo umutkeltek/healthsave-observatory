@@ -60,7 +60,7 @@ def _view(time_zone: str, day_boundary_minutes: int, revision: int) -> Analytica
 
 @router.get("/analytical-time", response_model=AnalyticalTimeView)
 async def get_analytical_time(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> AnalyticalTimeView:
     settings = await default_repository.get(session)
     if settings is None:
@@ -76,7 +76,7 @@ def _only_first(request: Request) -> bool:
 @router.put("/analytical-time", response_model=AnalyticalTimeView)
 async def update_analytical_time(
     body: UpdateAnalyticalTimeRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     only_first: Annotated[bool, Depends(_only_first)] = False,
 ) -> AnalyticalTimeView:
     save = default_repository.create if only_first else default_repository.update

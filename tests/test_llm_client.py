@@ -111,7 +111,9 @@ async def test_reasoning_model_falls_back_to_reasoning_content(monkeypatch):
     acompletion = AsyncMock(return_value=response)
     _install_fake_litellm(monkeypatch, acompletion)
 
-    client = llm_client.HealthLLMClient(LLMConfig(provider="ollama", model="qwen3:6b"))
+    client = llm_client.HealthLLMClient(
+        LLMConfig(provider="openai", model="openai/qwen3", allow_cloud_egress=True)
+    )
     result = await client.generate_insight("p", insight_type="daily_briefing")
 
     assert "HRV is trending above baseline" in result.narrative
@@ -129,7 +131,9 @@ async def test_a_doubled_negative_never_reaches_the_brief(monkeypatch, field):
     acompletion = AsyncMock(return_value=response)
     _install_fake_litellm(monkeypatch, acompletion)
 
-    client = llm_client.HealthLLMClient(LLMConfig(provider="ollama", model="qwen3:6b"))
+    client = llm_client.HealthLLMClient(
+        LLMConfig(provider="openai", model="openai/qwen3", allow_cloud_egress=True)
+    )
     result = await client.generate_insight("p", insight_type="weekly_summary")
 
     assert result.narrative == llm_client.inject_disclaimer(
@@ -604,19 +608,29 @@ def test_litellm_import_pins_local_price_list_and_disables_telemetry(monkeypatch
     # that request would bypass the egress gate.
     fake = SimpleNamespace(telemetry=True)
     monkeypatch.setitem(sys.modules, "litellm", fake)
-    monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP", raising=False)
+    names = (
+        "LITELLM_LOCAL_MODEL_COST_MAP",
+        "LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS",
+        "LITELLM_OFFLINE_MODE",
+    )
+    for name in names:
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
 
     assert llm_client._import_litellm() is fake
-    assert os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
+    assert [os.environ[name].lower() for name in names] == ["true"] * 3
     assert fake.telemetry is False
 
 
 def test_litellm_import_keeps_operator_price_list_choice(monkeypatch):
     monkeypatch.setitem(sys.modules, "litellm", SimpleNamespace(telemetry=True))
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "False")
+    monkeypatch.setenv("LITELLM_OFFLINE_MODE", "")
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE")
 
     llm_client._import_litellm()
     assert os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "False"
+    assert "LITELLM_OFFLINE_MODE" not in os.environ
 
 
 PT_REPLY = "A média de passos foi de 8.357, uma queda de 9.4% em relação à sua referência."

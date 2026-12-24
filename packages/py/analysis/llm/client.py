@@ -44,12 +44,17 @@ _OLLAMA_DEFAULT_BASE_URL = "http://ollama:11434"
 def _import_litellm():
     """Import LiteLLM without its own outbound calls.
 
-    On import LiteLLM downloads its model price list from GitHub unless
-    LITELLM_LOCAL_MODEL_COST_MAP is set. That request bypasses the egress gate,
-    so the bundled copy is forced here before the first import (setdefault keeps
-    an operator's explicit choice). Telemetry is switched off for the same reason.
+    By itself LiteLLM downloads its model price list and a list of Anthropic
+    header names from GitHub. Those requests bypass the egress gate, so its
+    bundled copies are forced here before the first import (setdefault keeps an
+    operator's explicit choice). LITELLM_OFFLINE_MODE covers every other fetch it
+    makes on its own, now and in later versions; a call to the configured model is
+    not one of them. Telemetry is switched off for the same reason.
     """
     os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    os.environ.setdefault("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "True")
+    if os.environ["LITELLM_LOCAL_MODEL_COST_MAP"].lower() == "true":
+        os.environ.setdefault("LITELLM_OFFLINE_MODE", "true")
     import litellm
 
     litellm.telemetry = False
@@ -99,7 +104,7 @@ def _content_to_text(value) -> str:
     return ""
 
 
-def _extract_narrative(message) -> str:
+def _extract_narrative(message, *, provider: str | None = None) -> str:
     """The user-facing prose from a LiteLLM message, reasoning-model aware.
 
     Reasoning models (OpenAI o-series, qwen3, DeepSeek R1) behind
@@ -108,11 +113,14 @@ def _extract_narrative(message) -> str:
     and/or prefix the prose with an inline ``<think>...</think>`` block.
     Reading only ``content`` makes the briefing degenerate to the bare
     disclaimer (GH issue #13). Prefer ``content``; fall back to
-    ``reasoning_content``; strip think blocks from either. Empty result means
+    ``reasoning_content``; strip think blocks from either. Ollama keeps the two
+    apart itself: its thinking is never the answer, so it is not read (a model
+    that spent its budget thinking must be asked again, not quoted). Empty result means
     the model produced no narrative at all — the caller treats that as a
     failed attempt so the candidate chain can move on.
     """
-    for field in ("content", "reasoning_content"):
+    fields = ("content",) if provider == "ollama" else ("content", "reasoning_content")
+    for field in fields:
         text = _content_to_text(getattr(message, field, None))
         text = _THINK_BLOCK_RE.sub("", text).strip()
         if text:
@@ -436,7 +444,7 @@ class HealthLLMClient:
             if not choices:
                 raise LLMUnavailableError(f"model {model!r} returned a response with no choices")
             choice = choices[0]
-            raw = _extract_narrative(getattr(choice, "message", None))
+            raw = _extract_narrative(getattr(choice, "message", None), provider=candidate.provider)
             finish_reason = getattr(choice, "finish_reason", None)
 
             # Token accounting accumulates across attempts — a burned thinking

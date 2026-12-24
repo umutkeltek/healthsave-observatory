@@ -42,7 +42,7 @@ def _token(payload: dict[str, Any]) -> str:
 async def changes(
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> Response | dict:
     """Latest-activity fingerprint with ETag/304 semantics."""
     # A fingerprint polled every ~30s must stay cheap AND exact: the scalar

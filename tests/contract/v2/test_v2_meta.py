@@ -9,6 +9,7 @@ person installed (``observatory``).
 from __future__ import annotations
 
 import pytest
+from fastapi.routing import iter_route_contexts
 from server.api.v2_meta import v2_meta
 from server.main import app
 from starlette.requests import Request
@@ -20,7 +21,7 @@ async def _meta() -> dict:
 
 def test_meta_route_is_mounted() -> None:
 
-    paths = {getattr(route, "path", None) for route in app.routes}
+    paths = {getattr(route, "path", None) for route in iter_route_contexts(app.routes)}
     assert "/api/v2/meta" in paths
 
 

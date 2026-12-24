@@ -1,9 +1,10 @@
-fastapi==0.115.0
-pydantic==2.9.2
-uvicorn[standard]==0.30.0
+fastapi==0.168.3
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn[standard]==0.54.0
 sqlalchemy[asyncio]==2.0.35
 asyncpg==0.30.0
-litellm>=1.40.0
+litellm==1.113.5
 apscheduler>=3.10.0
 prometheus-client>=0.21.0
 paho-mqtt>=2.1.0

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -90,7 +91,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _RecordingRepo,
 def test_route_is_registered_as_put() -> None:
     methods = {
         m
-        for route in app.routes
+        for route in iter_route_contexts(app.routes)
         if getattr(route, "path", None) == "/api/v2/sync/runs/{sync_run_id}/summary"
         for m in (getattr(route, "methods", None) or set())
     }
@@ -200,6 +201,6 @@ def test_summary_route_does_not_shadow_the_receipt_lookup(client) -> None:
     """``GET /api/v2/sync/runs/{id}`` must still resolve; the PUT lives one
     segment deeper and on a different method."""
     tc, _, _ = client
-    paths = [getattr(route, "path", "") for route in app.routes]
+    paths = [getattr(route, "path", "") for route in iter_route_contexts(app.routes)]
     assert paths.index("/api/v2/sync/runs/latest") < paths.index("/api/v2/sync/runs/{sync_run_id}")
     assert "/api/v2/sync/runs/{sync_run_id}/summary" in paths

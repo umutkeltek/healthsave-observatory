@@ -165,7 +165,7 @@ router = APIRouter(prefix="/api/insights", dependencies=[Depends(verify_api_key)
 
 @router.get("/latest", response_model=InsightsLatestResponse)
 async def insights_latest(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> InsightsLatestResponse:
     """Return the most recent daily briefing + weekly summary narratives."""
     rows = await briefings.latest_narratives_by_type(
@@ -210,7 +210,7 @@ async def insights_anomalies(
         default=None,
         description="Comma-separated list: info, watch, alert",
     ),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> AnomaliesListResponse:
     """Return recent anomaly findings from the analysis engine.
 
@@ -265,7 +265,7 @@ async def insights_trends(
         default=None,
         description="Optional day period filter such as 30d or 90d",
     ),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> TrendsListResponse:
     """Return recent trend findings from the analysis engine.
 
@@ -346,7 +346,7 @@ async def insights_runs(
         description="Filter to a specific scheduler job (e.g. 'daily_briefing').",
     ),
     limit: int = Query(default=100, ge=1, le=_RUNS_LIMIT),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> RunsListResponse:
     """Recent rows from the pipeline_runs ledger.
 

@@ -353,7 +353,7 @@ def _normalize_validation_detail(fixture: dict[str, Any]) -> dict[str, Any]:
     """Reduce pydantic validation errors to their version-stable parts.
 
     The ``msg`` wording and extra keys (``input``, ``ctx``) shift across
-    pydantic minor versions (CI pins 2.9.2; dev machines may run newer).
+    pydantic minor versions (CI pins 2.14.4; dev machines may run newer).
     iOS never parses the 422 detail — it classifies on the status code —
     so the contract pinned here is: status 422, a ``detail`` list, and
     the stable ``loc``/``type`` of each error.

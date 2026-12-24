@@ -472,7 +472,9 @@ export interface ActionExecution {
   status: Status;
   workspace_id?: WorkspaceId1;
 }
-export interface Result {}
+export interface Result {
+  [k: string]: unknown;
+}
 /**
  * An action the agent wants to take. Every state mutation begins here.
  *
@@ -491,7 +493,9 @@ export interface ActionProposal {
   run_id: RunId;
   workspace_id?: WorkspaceId2;
 }
-export interface Payload {}
+export interface Payload {
+  [k: string]: unknown;
+}
 /**
  * A persisted output of an agent run — narrative, chart, plan.
  */
@@ -504,7 +508,9 @@ export interface AgentArtifact {
   run_id: RunId1;
   workspace_id?: WorkspaceId3;
 }
-export interface Payload1 {}
+export interface Payload1 {
+  [k: string]: unknown;
+}
 /**
  * One event in the agent timeline.
  *
@@ -521,7 +527,9 @@ export interface AgentEvent {
   run_id?: RunId2;
   workspace_id?: WorkspaceId4;
 }
-export interface Payload2 {}
+export interface Payload2 {
+  [k: string]: unknown;
+}
 /**
  * One execution of an agent. The aggregate root for the lifecycle.
  */
@@ -536,7 +544,9 @@ export interface AgentRun {
   trigger_metadata?: TriggerMetadata;
   workspace_id?: WorkspaceId5;
 }
-export interface TriggerMetadata {}
+export interface TriggerMetadata {
+  [k: string]: unknown;
+}
 /**
  * An agent's declared identity. Loaded from the plugin manifest.
  *
@@ -1151,7 +1161,9 @@ export interface Observation1 {
   run_id: RunId4;
   workspace_id?: WorkspaceId29;
 }
-export interface Findings {}
+export interface Findings {
+  [k: string]: unknown;
+}
 /**
  * A capability a plugin declares it needs.
  *
@@ -1237,7 +1249,9 @@ export interface RawSourcePayload {
   source_id: SourceId3;
   workspace_id?: WorkspaceId30;
 }
-export interface Payload3 {}
+export interface Payload3 {
+  [k: string]: unknown;
+}
 /**
  * A source of health data — Apple HealthKit, Oura, manual log, etc.
  */

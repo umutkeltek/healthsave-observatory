@@ -41,6 +41,7 @@
       "type": "string"
     },
     "result": {
+      "additionalProperties": true,
       "default": {},
       "title": "Result",
       "type": "object"

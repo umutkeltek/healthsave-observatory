@@ -8,6 +8,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from fastapi.routing import iter_route_contexts
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 _API_MD = Path(__file__).resolve().parents[1] / "API.md"
@@ -16,7 +18,8 @@ _API_MD = Path(__file__).resolve().parents[1] / "API.md"
 def _mounted_v2_paths() -> set[str]:
     from server.main import app
 
-    return {p for r in app.routes if (p := getattr(r, "path", "") or "").startswith("/api/v2")}
+    paths = {route.path or "" for route in iter_route_contexts(app.routes)}
+    return {path for path in paths if path.startswith("/api/v2")}
 
 
 def test_every_mounted_v2_route_is_documented_in_api_md():

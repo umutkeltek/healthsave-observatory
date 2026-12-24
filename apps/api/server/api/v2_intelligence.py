@@ -272,7 +272,7 @@ async def _build_view(session: AsyncSession, *, env_provider: str | None) -> dic
 
 
 @router.get("")
-async def get_intelligence(session: AsyncSession = Depends(get_session)) -> dict:
+async def get_intelligence(session: AsyncSession = Depends(get_session, scope="function")) -> dict:
     """Current narrator posture (no secrets)."""
     return await _build_view(session, env_provider=os.getenv("LLM_PROVIDER") or None)
 
@@ -281,7 +281,7 @@ async def get_intelligence(session: AsyncSession = Depends(get_session)) -> dict
 async def put_intelligence(
     request: Request,
     body: ApplyIntelligenceRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Apply mode + primary + fallback. Does NOT grant cloud egress (see consent)."""
     trusted = _trusted_local_hosts(request)
@@ -333,7 +333,7 @@ async def put_intelligence(
 @router.post("/consent")
 async def post_consent(
     body: ConsentRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Grant / revoke the cloud-egress opt-in (the separate consent step, D5)."""
     settings = await _repo.get_settings(session)
@@ -363,7 +363,7 @@ SAVED_KEY_UNREADABLE_MESSAGE = (
 async def test_connection(
     request: Request,
     body: TestConnectionRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Probe a provider (SSRF-guarded, one token, no health data); audit it."""
     if body.connection_id is not None:

@@ -187,13 +187,15 @@ def _last_delivered(person: MessageSettings, now: service.Status) -> DeliveredVi
 
 
 @router.get("", response_model=MessagesView)
-async def get_messages(session: AsyncSession = Depends(get_session)) -> MessagesView:
+async def get_messages(
+    session: AsyncSession = Depends(get_session, scope="function"),
+) -> MessagesView:
     return await _view(session)
 
 
 @router.put("", response_model=MessagesView)
 async def save_messages(
-    body: SaveMessagesRequest, session: AsyncSession = Depends(get_session)
+    body: SaveMessagesRequest, session: AsyncSession = Depends(get_session, scope="function")
 ) -> MessagesView:
     now = service.utc_now()
     if body.destination is not None:
@@ -221,7 +223,9 @@ async def save_messages(
 
 
 @router.delete("/destination", response_model=MessagesView)
-async def forget_destination(session: AsyncSession = Depends(get_session)) -> MessagesView:
+async def forget_destination(
+    session: AsyncSession = Depends(get_session, scope="function"),
+) -> MessagesView:
     await default_repository.delete_destination(
         session, now=service.utc_now(), owner_id=DEFAULT_OWNER_ID
     )
@@ -230,7 +234,7 @@ async def forget_destination(session: AsyncSession = Depends(get_session)) -> Me
 
 
 @router.post("/test", response_model=TestResult)
-async def send_a_test(session: AsyncSession = Depends(get_session)) -> TestResult:
+async def send_a_test(session: AsyncSession = Depends(get_session, scope="function")) -> TestResult:
     """Send one test to the saved destination and pass its answer on."""
     try:
         sent = await service.send_test(session, owner_id=DEFAULT_OWNER_ID)
@@ -248,7 +252,8 @@ async def send_a_test(session: AsyncSession = Depends(get_session)) -> TestResul
 
 @router.get("/preview", response_model=MessagePreview)
 async def preview_note(
-    include_numbers: bool | None = None, session: AsyncSession = Depends(get_session)
+    include_numbers: bool | None = None,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> MessagePreview:
     """The weekly note as it would go out today; nothing needs to be set up."""
     person = await _person(session)

@@ -38,7 +38,7 @@ _INTELLIGENCE = intelligence_repo
 @router.get("/receipts")
 async def list_receipts(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Egress-relevant audit events (newest first) + ingest freshness."""
     # Ingest freshness first: if the audit table is absent (pre-017 DB), its

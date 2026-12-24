@@ -40,7 +40,7 @@ SCHEMAS_DIR = Path(
     os.environ.get("SCHEMAS_OUTPUT_DIR", str(REPO_ROOT / "contracts" / "json-schema"))
 )
 
-_PINNED_PYDANTIC = "2.9.2"
+_PINNED_PYDANTIC = "2.14.4"
 
 
 def _runtime_versions_match_pinned() -> tuple[bool, str]:

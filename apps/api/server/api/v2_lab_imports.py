@@ -81,7 +81,9 @@ def _storage_failure(exc: Exception) -> HTTPException:
 
 
 @router.get("", response_model=LabImportIndex)
-async def index(session: Any = Depends(get_session), cursor: str | None = None) -> LabImportIndex:
+async def index(
+    session: Any = Depends(get_session, scope="function"), cursor: str | None = None
+) -> LabImportIndex:
     try:
         before = decode_cursor(cursor)
     except ValueError as exc:
@@ -101,7 +103,9 @@ async def catalog() -> LabImportCatalog:
 
 
 @router.post("", response_model=LabImportDraft, status_code=201)
-async def upload(request: Request, session: Any = Depends(get_session)) -> LabImportDraft:
+async def upload(
+    request: Request, session: Any = Depends(get_session, scope="function")
+) -> LabImportDraft:
     # Bound the stream even when Content-Length is absent or dishonest.
     name = unquote(request.headers.get("x-file-name", ""))
     if not name or len(name) > 180 or re.search(r"[\x00-\x1f\x7f/\\]", name):
@@ -159,12 +163,16 @@ async def upload(request: Request, session: Any = Depends(get_session)) -> LabIm
 
 
 @router.get("/{document_id}", response_model=LabImportDraft)
-async def draft(document_id: UUID, session: Any = Depends(get_session)) -> LabImportDraft:
+async def draft(
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
+) -> LabImportDraft:
     return _draft(await _get(session, document_id))
 
 
 @router.get("/{document_id}/original")
-async def original(document_id: UUID, session: Any = Depends(get_session)) -> Response:
+async def original(
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
+) -> Response:
     row = await _get(session, document_id)
     return Response(
         bytes(row["content"]),
@@ -180,7 +188,9 @@ async def original(document_id: UUID, session: Any = Depends(get_session)) -> Re
 
 
 @router.get("/{document_id}/report", response_model=LabImportReport)
-async def report(document_id: UUID, session: Any = Depends(get_session)) -> LabImportReport:
+async def report(
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
+) -> LabImportReport:
     row = await _get(session, document_id)
     if row["report"] is None:
         raise HTTPException(409, "Confirm this document before opening its report.")
@@ -189,7 +199,7 @@ async def report(document_id: UUID, session: Any = Depends(get_session)) -> LabI
 
 @router.get("/{document_id}/deletion", response_model=LabImportDeletionPreview)
 async def deletion_preview(
-    document_id: UUID, session: Any = Depends(get_session)
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
 ) -> LabImportDeletionPreview:
     row = await _get(session, document_id)
     return LabImportDeletionPreview(
@@ -201,7 +211,9 @@ async def deletion_preview(
 
 @router.delete("/{document_id}", response_model=LabImportDeletionReceipt)
 async def delete_document(
-    document_id: UUID, deletion: LabImportDeletion, session: Any = Depends(get_session)
+    document_id: UUID,
+    deletion: LabImportDeletion,
+    session: Any = Depends(get_session, scope="function"),
 ) -> LabImportDeletionReceipt:
     if deletion.owner_id != DEFAULT_OWNER_ID or deletion.workspace_id != DEFAULT_WORKSPACE_ID:
         raise HTTPException(403, "Lab imports belong to this Observatory's primary person only.")
@@ -222,7 +234,9 @@ async def delete_document(
 
 @router.post("/{document_id}/commit", response_model=LabImportReceipt)
 async def commit(
-    document_id: UUID, review: LabImportReview, session: Any = Depends(get_session)
+    document_id: UUID,
+    review: LabImportReview,
+    session: Any = Depends(get_session, scope="function"),
 ) -> LabImportReceipt:
     if review.owner_id != DEFAULT_OWNER_ID or review.workspace_id != DEFAULT_WORKSPACE_ID:
         raise HTTPException(403, "Lab imports belong to this Observatory's primary person only.")

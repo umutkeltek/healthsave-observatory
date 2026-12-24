@@ -56,6 +56,7 @@
       "type": "string"
     },
     "trigger_metadata": {
+      "additionalProperties": true,
       "default": {},
       "title": "Trigger Metadata",
       "type": "object"

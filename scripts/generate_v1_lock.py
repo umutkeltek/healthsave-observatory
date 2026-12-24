@@ -51,8 +51,8 @@ def dump_openapi() -> dict:
     return app.openapi()
 
 
-_PINNED_FASTAPI = "0.115.0"
-_PINNED_PYDANTIC = "2.9.2"
+_PINNED_FASTAPI = "0.168.3"
+_PINNED_PYDANTIC = "2.14.4"
 
 
 def _runtime_versions_match_pinned() -> tuple[bool, str]:

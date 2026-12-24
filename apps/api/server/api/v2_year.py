@@ -443,7 +443,7 @@ async def _ingest_stamp(session, owner_id: UUID) -> str:
 @router.get("/year/{year}", response_model=YearInHealth)
 async def year_in_health(
     year: Annotated[int, Path(ge=1970, le=2200, description="Calendar year, like 2026")],
-    session=Depends(get_session),
+    session=Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> YearInHealth:
     """One year of the record: months, sources, device changes, every gap."""

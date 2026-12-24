@@ -32,6 +32,7 @@ from __future__ import annotations
 import inspect
 import re
 
+from fastapi.routing import iter_route_contexts
 from server.main import app
 from storage.timescale import sync_receipts
 
@@ -106,7 +107,7 @@ _BREAK_MESSAGE = (
 
 def _live_routes() -> frozenset[str]:
     out = set()
-    for route in app.routes:
+    for route in iter_route_contexts(app.routes):
         methods = getattr(route, "methods", None) or set()
         path = getattr(route, "path", None)
         if not path:
@@ -143,7 +144,7 @@ def test_latest_route_registered_before_parameterized_route() -> None:
     route ever moves above the literal one, GET /api/v2/sync/runs/latest
     silently becomes a receipt lookup for the run id "latest".
     """
-    paths = [getattr(route, "path", "") for route in app.routes]
+    paths = [getattr(route, "path", "") for route in iter_route_contexts(app.routes)]
     latest_idx = paths.index("/api/v2/sync/runs/latest")
     param_idx = paths.index("/api/v2/sync/runs/{sync_run_id}")
     assert latest_idx < param_idx, (

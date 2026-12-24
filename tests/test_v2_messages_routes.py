@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 import server
 import server.api.v2_messages as route
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from server.api.access import route_class
@@ -82,8 +83,8 @@ def test_an_empty_dashboard_address_is_none() -> None:
 def test_only_the_owner_key_reaches_the_messages() -> None:
     routes = [
         (method, each.path)
-        for each in server.app.routes
-        if getattr(each, "path", "").startswith(PATH)
+        for each in iter_route_contexts(server.app.routes)
+        if (each.path or "").startswith(PATH)
         for method in each.methods
     ]
     assert len(routes) == 5
