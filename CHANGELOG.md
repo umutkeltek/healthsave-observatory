@@ -41,6 +41,8 @@ from an iPhone stays as it is, also for a person with both phones.
 - **A night that is sent again is one night.** When the phone added the sleep stages later,
   or corrected the start, the older night stayed next to the new one, and the hours
   doubled. A night that came in two uploads was two nights.
+- **Two sleep apps on one phone are not added up.** When both wrote the same night, the one
+  with more sleep in it counts.
 - New guide: [connect an Android phone](docs/capture/android-health-connect.md).
 
 ### Fixed, for everybody
@@ -74,7 +76,6 @@ from an iPhone stays as it is, also for a person with both phones.
 - A record that is deleted in Health Connect stays on the server. The app does not send
   deletions.
 - When a heart rate record is sent again with fewer readings, the readings that it lost stay.
-- Two sleep apps on one phone: the hours of both are added up in the table `sleep_sessions`.
 - Two workouts, or two readings of one kind, that begin at the same second: the older tables,
   which Grafana reads, keep one of them. The web pages show both.
 - Two records of one app that begin at the same second with the same number count once.

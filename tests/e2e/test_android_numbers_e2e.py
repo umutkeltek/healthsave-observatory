@@ -414,6 +414,22 @@ async def test_two_step_apps_on_one_phone_are_not_added_up(person: _Person) -> N
     assert await person.day_rows() == [(NOON.date(), 8000)]
 
 
+async def test_two_sleep_apps_on_one_phone_are_not_added_up(person: _Person) -> None:
+    short = [(1, "Core"), (1, "Deep"), (3, "Core")]
+    night = [(2, "Core"), (2, "Deep"), (3, "Core")]
+    later = NIGHT + timedelta(minutes=2)
+    nap = NIGHT + timedelta(hours=9)
+    await person.android("sleep_analysis", _in_a_row("a", NIGHT, short), app=FIT)
+    assert await person.nights() == [(NIGHT, 5.0, 1.0, 4.0)]
+    await person.android("sleep_analysis", _in_a_row("b", later, night), app=SAMSUNG)
+    assert await person.nights() == [(later, 7.0, 2.0, 5.0)]
+    assert len(await person.stages()) == 3
+    await person.android("sleep_analysis", _in_a_row("nap", nap, [(1, "Core")]), app=FIT)
+    assert await person.nights() == [(later, 8.0, 2.0, 6.0)]
+    await person.android("sleep_analysis", _in_a_row("b", later, [(1, "Core")]), app=SAMSUNG)
+    assert await person.nights() == [(NIGHT, 6.0, 1.0, 5.0)]
+
+
 async def test_the_other_day_totals_are_filled_too(person: _Person) -> None:
     for metric, column, qty in (
         ("distance_walking_running", "distance_m", 1200.0),

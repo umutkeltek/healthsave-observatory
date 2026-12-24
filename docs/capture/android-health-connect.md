@@ -50,6 +50,8 @@ first: [Participants](../operations/participants.md).
 - Health Connect corrects a record under the same id. **Only the newest value counts.**
 - Steps, distance, floors and active energy have a total for each day. When two apps
   on one phone count the same steps, the larger sum is the day's total.
+- When two sleep apps on one phone wrote the same night, the one with more sleep in it
+  counts.
 - The day begins at midnight in the person's saved time zone.
 - The phone gives an app only the last 30 days before you first allowed it, unless
   you also allow the **full history** in Health Connect.
@@ -62,8 +64,6 @@ first: [Participants](../operations/participants.md).
   phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
   Health app, your picture, **Apps**, the app.
 - A record that you delete in Health Connect stays on the server.
-- When two sleep apps write the same night on one phone, Grafana adds up the hours
-  of both.
 - The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.7.
 
 ## See also

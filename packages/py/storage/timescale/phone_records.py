@@ -26,11 +26,13 @@ Where an iPhone uses the same device name, nothing is settled (``phone_names``).
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
+from itertools import chain
 from json import dumps, loads
+from operator import itemgetter
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -351,7 +353,8 @@ async def _delete(
 
 _STAGES = text(
     f"""
-    SELECT existing.interval_start, existing.interval_end, existing.code
+    SELECT existing.interval_start, existing.interval_end, existing.code,
+           existing.provenance->>'phone_app_id', existing.provenance->>'phone_record_id'
       FROM canonical_observations AS existing
      WHERE {_ACTIVE} AND existing.metric_id = 'sleep.stage'
        AND existing.stream_id = CAST(:stream_id AS uuid)
@@ -366,6 +369,44 @@ _NIGHTS_THERE = (
 _STAGES_THERE = "existing.device_id = :device_id AND existing.owner_id = CAST(:owner_id AS uuid)"
 
 
+def _nights_of(device_id: int, parts: Iterable[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    samples = sorted(chain.from_iterable(parts), key=itemgetter("startDate", "endDate"))
+    return measurements.sleep_session_rows(device_id, samples)
+
+
+def _one_app_at_a_time(
+    device_id: int, records: Mapping[tuple[str, str], list[dict[str, Any]]]
+) -> Iterable[list[dict[str, Any]]]:
+    """The records that count when several apps on one phone wrote down the same sleep.
+
+    Of two that overlap, the one with more sleep in it counts, as with steps. A nap that
+    only one app has counts too.
+    """
+    if len({app for app, _ in records}) < 2:
+        return records.values()
+    found = [
+        (night, app, stages)
+        for (app, _), stages in sorted(records.items())
+        for night in _nights_of(device_id, [stages])
+    ]
+    found.sort(key=lambda one: one[0]["total"], reverse=True)
+    counted: list[tuple[dict[str, Any], str, list[dict[str, Any]]]] = []
+    for night, app, stages in found:
+        if all(
+            app == other or night["end"] <= taken["start"] or night["start"] >= taken["end"]
+            for taken, other, _ in counted
+        ):
+            counted.append((night, app, stages))
+    return [
+        [
+            stage
+            for stage in stages
+            if night["start"] <= datetime.fromisoformat(stage["startDate"]) <= night["end"]
+        ]
+        for night, _, stages in counted
+    ]
+
+
 async def _build_nights(
     session: AsyncSession,
     owner_id: UUID,
@@ -377,25 +418,32 @@ async def _build_nights(
 ) -> None:
     low, high = changed
     around = _pieces(low - _LONGEST_NIGHT, high + _LONGEST_NIGHT)
-    samples = [
-        {
-            "startDate": start.isoformat(),
-            "endDate": end.isoformat(),
-            "value": (code or "").replace("_", " "),
-            "source": device_name,
-        }
-        async for rows in rows_by_span(
-            session, _STAGES, {**_who(owner_id), "stream_id": stream_id}, around
-        )
-        for start, end, code in rows
-    ]
-    nights = [
+    records: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    async for rows in rows_by_span(
+        session, _STAGES, {**_who(owner_id), "stream_id": stream_id}, around
+    ):
+        for start, end, code, app, record_id in rows:
+            record, _ = record_and_part(record_id or "")
+            records[app or "", record].append(
+                {
+                    "startDate": start.isoformat(),
+                    "endDate": end.isoformat(),
+                    "value": (code or "").replace("_", " "),
+                    "source": device_name,
+                }
+            )
+    touched = [
         night
-        for night in measurements.sleep_session_rows(device_id, samples)
+        for night in _nights_of(device_id, records.values())
         if night["end"] >= low - _BETWEEN_NIGHTS and night["start"] <= high + _BETWEEN_NIGHTS
     ]
-    low = min([low, *(night["start"] for night in nights)])
-    high = max([high, *(night["end"] for night in nights)])
+    low = min([low, *(night["start"] for night in touched)])
+    high = max([high, *(night["end"] for night in touched)])
+    nights = [
+        night
+        for night in _nights_of(device_id, _one_app_at_a_time(device_id, records))
+        if night["start"] >= low and night["end"] <= high
+    ]
     who = {"owner_id": str(owner_id), "device_id": device_id}
     stages = _pieces(low, high)
     # The stages are written down last, so a way back begins with them: they name a night.
