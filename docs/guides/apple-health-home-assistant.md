@@ -69,7 +69,7 @@ The three automations:
 - softer, warmer light in the evening after a short night;
 - a warning when no new data has arrived for some hours.
 
-In v1.9.4, the sleep sensor can show too few hours when a night reached the server in two parts. Look at the value before you let an automation depend on it.
+Before v1.9.5, the sleep sensor could show too few hours when a night reached the server in two parts. Run `healthsave update` first if you let an automation depend on it. From v1.9.5 on, a sensor reads `unknown` when the server has no recent value, so give your automation a condition for that.
 
 ### If it does not work
 

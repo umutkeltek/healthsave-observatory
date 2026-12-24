@@ -57,6 +57,30 @@ For your own PostgreSQL server or the one on TrueNAS, run the SQL line below as 
 ALTER SYSTEM SET max_locks_per_transaction = 1024;
 ```
 
+## A Day's Steps or Rings Stand on the Wrong Day
+
+Before 1.9.5, a day's total from HealthSave was stored under the UTC date of your midnight. East of UTC that is the day before, and after a flight one day could replace another. The update to 1.9.5 moves the stored totals whose upload is still on the server and names the day. All others stay as they are. It writes what it did into its log:
+
+```bash
+docker compose logs migrate | grep "Day totals"
+```
+
+**To take the move back,** run this in your server's folder. It puts the old rows back, except on days that a later upload has changed:
+
+```bash
+docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_day_total_moves();"
+```
+
+**Did you go back to 1.9.4 for some time, and then update again?** 1.9.4 stores totals its old way, and the update does not run its move a second time. Run it yourself, with the API stopped so that no upload comes in between:
+
+```bash
+docker compose stop api
+docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM refile_day_totals();"
+docker compose start api
+```
+
+Both commands are safe to repeat.
+
 ## App Cannot Reach Server
 
 The HealthSave iOS app syncs to the host's LAN IP on port `8000`, not `localhost`.

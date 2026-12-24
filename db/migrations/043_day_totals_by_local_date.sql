@@ -62,9 +62,9 @@ SET plan_cache_mode TO force_custom_plan
 AS $$
 DECLARE
     span RECORD;
-    found_parts TEXT[];
-    parts TEXT[] := '{}';
-    changed_part TEXT;
+    week RECORD;
+    found_parts JSONB;
+    parts JSONB := '[]';
     changed BIGINT;
     total BIGINT := 0;
 BEGIN
@@ -78,39 +78,44 @@ BEGIN
     LOOP
         found_parts := NULL;
         BEGIN
-            SELECT array_agg(DISTINCT c.tableoid::regclass::text) INTO found_parts
-            FROM canonical_observations AS c
-            WHERE c.interval_start >= span.starts AND c.interval_start < span.ends
-              AND c.interval_start = ANY(set_observation_status.starts) AND c.id = ANY(ids);
+            SELECT jsonb_agg(here) INTO found_parts
+            FROM (
+                SELECT c.tableoid::regclass::text AS name,
+                       min(c.interval_start) AS low, max(c.interval_start) AS high
+                FROM canonical_observations AS c
+                WHERE c.interval_start >= span.starts AND c.interval_start < span.ends
+                  AND c.interval_start = ANY(set_observation_status.starts) AND c.id = ANY(ids)
+                GROUP BY 1
+            ) AS here;
             RAISE EXCEPTION USING ERRCODE = 'HS042';
         EXCEPTION WHEN SQLSTATE 'HS042' THEN NULL;
         END;
-        parts := parts || found_parts;
+        parts := parts || COALESCE(found_parts, '[]');
     END LOOP;
 
     -- Waits for a compression that is under way, and keeps a new one from starting.
-    FOR changed_part IN SELECT DISTINCT unnest(parts) ORDER BY 1 LOOP
-        EXECUTE format('LOCK TABLE %s IN ROW EXCLUSIVE MODE', changed_part);
+    FOR week IN SELECT * FROM jsonb_to_recordset(parts) AS p(name TEXT, low TIMESTAMPTZ) ORDER BY low LOOP
+        EXECUTE format('LOCK TABLE %s IN ROW EXCLUSIVE MODE', week.name);
     END LOOP;
-    -- A compressed week can only be changed through the whole table.
-    IF EXISTS (
-        SELECT 1 FROM timescaledb_information.chunks AS chunk
-        WHERE chunk.hypertable_schema = 'public'
-          AND chunk.hypertable_name = 'canonical_observations' AND chunk.is_compressed
-          AND to_regclass(format('%I.%I', chunk.chunk_schema, chunk.chunk_name))
-              = ANY(parts::regclass[])
-    ) THEN
-        parts := ARRAY['canonical_observations'];
-    END IF;
-
-    FOR changed_part IN SELECT DISTINCT unnest(parts) ORDER BY 1 LOOP
+    -- A week the owner has compressed can only be changed through the whole table. Its
+    -- first and last time, written into the statement, keep the other weeks out of it.
+    -- One week can hold more rows than TimescaleDB unpacks for one statement by default.
+    PERFORM set_config(name, '0', true) FROM pg_settings
+    WHERE name = 'timescaledb.max_tuples_decompressed_per_dml_transaction';
+    FOR week IN
+        SELECT CASE WHEN chunk.is_compressed THEN 'canonical_observations' ELSE p.name END AS name,
+               p.low, p.high
+        FROM jsonb_to_recordset(parts) AS p(name TEXT, low TIMESTAMPTZ, high TIMESTAMPTZ)
+        LEFT JOIN timescaledb_information.chunks AS chunk
+          ON chunk.hypertable_schema = 'public' AND chunk.hypertable_name = 'canonical_observations'
+         AND to_regclass(format('%I.%I', chunk.chunk_schema, chunk.chunk_name)) = p.name::regclass
+        ORDER BY p.low
+    LOOP
         EXECUTE format($sql$
             UPDATE %s AS c SET status = $1
             WHERE c.id = ANY($2) AND c.interval_start = ANY($3) AND c.status <> $1
               AND c.interval_start BETWEEN %L AND %L
-        $sql$, changed_part,
-            (SELECT min(wanted.at) FROM unnest(starts) AS wanted(at)),
-            (SELECT max(wanted.at) FROM unnest(starts) AS wanted(at)))
+        $sql$, week.name, week.low, week.high)
         USING new_status, ids, starts;
         GET DIAGNOSTICS changed = ROW_COUNT;
         total := total + changed;
@@ -129,6 +134,8 @@ LANGUAGE plpgsql
 SET search_path TO public, pg_temp
 SET timezone TO 'UTC'
 SET max_parallel_workers_per_gather TO 0
+SET enable_mergejoin TO off
+SET client_min_messages TO warning
 SET plan_cache_mode TO force_custom_plan
 AS $$
 DECLARE
@@ -143,7 +150,7 @@ DECLARE
     owners UUID[] := '{}';
 BEGIN
 LOCK TABLE daily_activity IN SHARE ROW EXCLUSIVE MODE;
-DROP TABLE IF EXISTS pg_temp.sent_totals, pg_temp.day_cells, pg_temp.day_changes;
+DROP TABLE IF EXISTS sent_totals, last_named, day_cells, day_changes;
 
 -- Every value the stored uploads wrote to daily_activity: the date it was filed
 -- under, and the day the phone gave it. A later upload has a larger raw_id.
@@ -218,33 +225,50 @@ WHERE s.filed IS NOT NULL
   AND (s.sample->>field.sent)::double precision >= 0
   AND (s.sample->>field.sent)::double precision < 'infinity';
 
+-- The last total the phone sent for each day.
+CREATE TEMP TABLE last_named AS
+SELECT DISTINCT ON (owner_id, device_id, col, day) *
+FROM sent_totals
+WHERE day IS NOT NULL
+ORDER BY owner_id, device_id, col, day, raw_id DESC, place DESC;
+
 -- Every stored value of the same phones. `day` is the day it belongs to, or NULL
--- when the last upload for this date names no day or holds another number.
+-- when the last upload for this date names no day or holds another number. A value
+-- that is already the last one the phone sent for that very day is right.
 CREATE TEMP TABLE day_cells AS
 WITH last_filed AS (
     SELECT DISTINCT ON (owner_id, device_id, col, filed) *
     FROM sent_totals
     ORDER BY owner_id, device_id, col, filed, raw_id DESC, place DESC
 ), cells AS (
-    SELECT a.owner_id, a.device_id, cell.col, a.date, cell.value, sent.raw_id, sent.place,
-           CASE WHEN abs(cell.value - sent.value)
-                     <= CASE WHEN cell.whole THEN 1 ELSE 1e-6 * greatest(1, abs(cell.value)) END
-                THEN sent.day END AS day
+    SELECT a.owner_id, a.device_id, cell.col, a.date, cell.value, proof.raw_id, proof.place, proof.day
     FROM daily_activity AS a
     CROSS JOIN LATERAL (VALUES
-        ('steps', a.steps::double precision, TRUE),
-        ('distance_m', a.distance_m, FALSE),
-        ('floors_climbed', a.floors_climbed::double precision, TRUE),
-        ('active_calories', a.active_calories, FALSE),
-        ('total_calories', a.total_calories, FALSE),
-        ('active_minutes', a.active_minutes::double precision, TRUE),
-        ('stand_hours', a.stand_hours::double precision, TRUE),
-        ('avg_hr', a.avg_hr, FALSE),
-        ('max_hr', a.max_hr, FALSE)
-    ) AS cell(col, value, whole)
+        ('steps', a.steps::double precision),
+        ('distance_m', a.distance_m),
+        ('floors_climbed', a.floors_climbed::double precision),
+        ('active_calories', a.active_calories),
+        ('total_calories', a.total_calories),
+        ('active_minutes', a.active_minutes::double precision),
+        ('stand_hours', a.stand_hours::double precision),
+        ('avg_hr', a.avg_hr),
+        ('max_hr', a.max_hr)
+    ) AS cell(col, value)
     LEFT JOIN last_filed AS sent
       ON sent.owner_id = a.owner_id AND sent.device_id = a.device_id
      AND sent.col = cell.col AND sent.filed = a.date
+    LEFT JOIN last_named AS named
+      ON named.owner_id = a.owner_id AND named.device_id = a.device_id
+     AND named.col = cell.col AND named.day = a.date
+    LEFT JOIN LATERAL (
+        SELECT upload.day, upload.raw_id, upload.place
+        FROM (VALUES (1, sent.day, sent.value, sent.raw_id, sent.place),
+                     (2, named.day, named.value, named.raw_id, named.place)
+             ) AS upload(turn, day, value, raw_id, place)
+        WHERE upload.day IS NOT NULL
+          AND abs(cell.value - upload.value) <= 1e-9 * greatest(1, abs(cell.value))
+        ORDER BY upload.turn LIMIT 1
+    ) AS proof ON TRUE
     WHERE cell.value IS NOT NULL
       AND (a.owner_id, a.device_id) IN (SELECT owner_id, device_id FROM sent_totals)
 ), runs AS (
@@ -268,14 +292,9 @@ LEFT JOIN cells AS next_cell
   ON next_cell.owner_id = e.owner_id AND next_cell.device_id = e.device_id
  AND next_cell.col = e.col AND next_cell.date = e.last_date + 1;
 
--- The last total the phone sent for each day goes to the date of that day.
+-- That last total goes to the date of its day.
 CREATE TEMP TABLE day_changes AS
-WITH last_named AS (
-    SELECT DISTINCT ON (owner_id, device_id, col, day) *
-    FROM sent_totals
-    WHERE day IS NOT NULL
-    ORDER BY owner_id, device_id, col, day, raw_id DESC, place DESC
-), places AS (
+WITH places AS (
     SELECT owner_id, device_id, col, date, value AS old_value
     FROM day_cells
     WHERE day IS NOT NULL AND NOT blocked
@@ -340,11 +359,15 @@ SELECT count(*) FILTER (WHERE moved), count(*) FILTER (WHERE NOT moved AND NOT u
        count(*) FILTER (WHERE unsure)
 INTO days_moved, days_right, days_left
 FROM (
-    SELECT bool_or(day = date + 1 AND NOT blocked) IS TRUE AS moved,
-           bool_or(day IS NULL OR blocked) AS unsure
-    FROM day_cells GROUP BY owner_id, device_id, date
+    SELECT bool_or(cell.day = cell.date + 1 AND NOT cell.blocked) IS TRUE
+               AND EXISTS (SELECT 1 FROM day_changes AS change
+                           WHERE change.owner_id = cell.owner_id
+                             AND change.device_id = cell.device_id
+                             AND change.date IN (cell.date, cell.date + 1)) AS moved,
+           bool_or(cell.day IS NULL OR cell.blocked) AS unsure
+    FROM day_cells AS cell GROUP BY cell.owner_id, cell.device_id, cell.date
 ) AS days;
-DROP TABLE sent_totals, day_cells, day_changes;
+DROP TABLE sent_totals, last_named, day_cells, day_changes;
 
 -- Two totals one phone sent for the same day, from two time zones: the last one
 -- counts. Totals of two phone models are two phones, and both stay.
@@ -408,34 +431,47 @@ LANGUAGE plpgsql
 SET search_path TO public, pg_temp
 AS $$
 DECLARE
+    run TIMESTAMPTZ;
     same BIGINT[];
+    put_back BIGINT[] := '{}';
 BEGIN
 LOCK TABLE daily_activity IN SHARE ROW EXCLUSIVE MODE;
-SELECT array_agg(move.id) INTO same
-FROM day_total_moves AS move
-LEFT JOIN daily_activity AS here
-  ON here.owner_id = move.owner_id AND here.device_id = move.device_id AND here.date = move.date
-WHERE move.undone_at IS NULL AND move.observation_id IS NULL
-  AND CASE WHEN here.date IS NOT NULL THEN jsonb_strip_nulls(to_jsonb(here)) END
-      IS NOT DISTINCT FROM move.row_after;
-SELECT count(*) FILTER (WHERE id = ANY(same)), count(*) FILTER (WHERE id <> ALL(COALESCE(same, '{}')))
-INTO days_put_back, days_changed_since
-FROM day_total_moves WHERE undone_at IS NULL AND observation_id IS NULL;
+-- The last run first: a day that moved in two runs goes back step by step.
+FOR run IN
+    SELECT DISTINCT moved_at FROM day_total_moves
+    WHERE undone_at IS NULL AND observation_id IS NULL ORDER BY moved_at DESC
+LOOP
+    SELECT COALESCE(array_agg(move.id), '{}') INTO same
+    FROM day_total_moves AS move
+    LEFT JOIN daily_activity AS here
+      ON here.owner_id = move.owner_id AND here.device_id = move.device_id AND here.date = move.date
+    WHERE move.undone_at IS NULL AND move.observation_id IS NULL AND move.moved_at = run
+      AND CASE WHEN here.date IS NOT NULL THEN jsonb_strip_nulls(to_jsonb(here)) END
+          IS NOT DISTINCT FROM move.row_after;
 
-DELETE FROM daily_activity AS a USING day_total_moves AS move
-WHERE move.id = ANY(same)
-  AND a.owner_id = move.owner_id AND a.device_id = move.device_id AND a.date = move.date;
-INSERT INTO daily_activity
-SELECT (jsonb_populate_record(NULL::daily_activity, move.row_before)).*
-FROM day_total_moves AS move
-WHERE move.id = ANY(same) AND move.row_before IS NOT NULL;
+    DELETE FROM daily_activity AS a USING day_total_moves AS move
+    WHERE move.id = ANY(same)
+      AND a.owner_id = move.owner_id AND a.device_id = move.device_id AND a.date = move.date;
+    INSERT INTO daily_activity
+    SELECT (jsonb_populate_record(NULL::daily_activity, move.row_before)).*
+    FROM day_total_moves AS move
+    WHERE move.id = ANY(same) AND move.row_before IS NOT NULL;
+    put_back := put_back || same;
+END LOOP;
+SELECT count(*) FILTER (WHERE is_back), count(*) FILTER (WHERE NOT is_back)
+INTO days_put_back, days_changed_since
+FROM (
+    SELECT bool_or(id = ANY(put_back)) AS is_back FROM day_total_moves
+    WHERE undone_at IS NULL AND observation_id IS NULL
+    GROUP BY owner_id, device_id, date
+) AS days;
 
 SELECT set_observation_status(array_agg(observation_id), array_agg(interval_start), 'active')
 INTO totals_put_back
 FROM day_total_moves WHERE undone_at IS NULL AND observation_id IS NOT NULL;
 
 UPDATE day_total_moves SET undone_at = now()
-WHERE undone_at IS NULL AND (observation_id IS NOT NULL OR id = ANY(same));
+WHERE undone_at IS NULL AND (observation_id IS NOT NULL OR id = ANY(put_back));
 END;
 $$;
 

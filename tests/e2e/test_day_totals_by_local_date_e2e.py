@@ -315,7 +315,8 @@ async def test_the_update_moves_days_that_an_upload_proves(phones) -> None:
     assert done["days_moved"] >= 8
     assert done["totals_replaced"] >= 1
 
-    assert (await phone.refile())["days_moved"] == 0
+    again = await phone.refile()
+    assert (again["days_moved"], again["totals_replaced"]) == (0, 0)
     assert await phone.everything() == right
 
     back = await phone.undo()
@@ -358,6 +359,33 @@ async def test_the_way_back_keeps_what_came_after_the_update(phones) -> None:
 
     assert back["days_changed_since"] == 1
     assert await phone.stored("steps", STEPS) == {-1: 4000, 4: 5000, 5: 5500}
+
+
+async def test_days_that_differ_by_one_step_stay_apart(phones) -> None:
+    phone = await phones()
+    totals = {n: 5000 + n for n in range(8)}
+    await phone.steps(ISTANBUL, totals)
+    await phone.as_the_old_server_left_it()
+    for _ in range(3):
+        await phone.refile()
+        assert await phone.stored("steps", STEPS) == totals
+
+
+async def test_two_updates_with_the_old_version_between_can_be_taken_back(phones) -> None:
+    phone = await phones()
+    await phone.steps(ISTANBUL, {0: 4000, 1: 5000})
+    await phone.as_the_old_server_left_it()
+    before = await phone.everything()
+    await phone.refile()
+    # The old version runs again and files the next uploads its own way.
+    await phone.as_the_old_server_left_it()
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == {0: 4000, 1: 5000}
+
+    back = await phone.undo()
+
+    assert (back["days_put_back"] >= 3, back["days_changed_since"]) == (True, 0)
+    assert await phone.everything() == before
 
 
 async def test_the_update_and_its_way_back_work_on_a_compressed_week(phones) -> None:
