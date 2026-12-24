@@ -191,7 +191,8 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
         assert any(
             off_from <= g["start"] <= g["end"] <= off_to and g["days"] >= 7 for g in year["gaps"]
         ), year["gaps"]
-    assert any(c["device"] == "Oura Ring" for c in year["device_changes"])
+    if today > dt.date(seeded["year"], 4, 10):  # the ring's first day
+        assert any(c["device"] == "Oura Ring" for c in year["device_changes"])
 
     # Phone batch -> workouts table -> export -> one record per workout, with the
     # participant's own read key (the export is one of the routes it may read).
