@@ -20,21 +20,29 @@ Plugins carry their own versions.
   moves a total only when its upload is still there, holds the same number and names
   the day. **A day that no stored upload proves stays as it is.** So not every old
   day is right afterwards. HealthSave names the day since 1.8.0 of the iPhone app.
+  East of UTC, one date can look empty where the named days begin. The number of that
+  day stands one day earlier, and Backfill Past Data fills the gap.
 - The update writes what it did into its log, for example "Day totals: 3744 days
   moved to the date the phone gave them, 3560 days were right already, 0 days left as
-  they are". To see it: `docker compose logs migrate`.
+  they are". To see it: `docker compose logs migrate`. "Left as they are" also counts
+  days that an upload proves, when a day without proof stands on their date.
 - **Nothing is deleted without a copy.** Every row it changes is kept as it was in the
-  new table `day_total_moves`. One command puts them back:
+  new table `day_total_moves`. If you go back to 1.9.4, stop the API and put them back
+  with one command before you install it:
 
   ```bash
+  docker compose stop api
   docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_day_total_moves();"
   ```
 
-  A day that a later upload has changed is left as it is then. The backup that
-  `healthsave update` makes first is the other way back.
+  Use it only to go back to 1.9.4, not to stay on 1.9.5. A day that a later upload has
+  changed is left as it is then. If that was a past day, the total of the day next to it
+  can be missing until the move runs again. The backup that `healthsave update` makes
+  first is the other way back.
 - The server does not answer while the update runs, and the phone sends again later.
   In our test with ten years of made-up data and 306,792 uploads, the move took
-  less than a minute on a fast machine. A small machine needs longer.
+  28 to 68 seconds with 2 processor cores and 3 GB of memory. A slower disk or processor
+  needs longer.
 - If you go back to 1.9.4 and update again later, run the move once by hand:
   [Troubleshooting](docs/operations/troubleshooting.md) has the command.
 - **Do you use the Home Assistant sensors in an automation?** A sensor now reads
@@ -80,6 +88,11 @@ Plugins carry their own versions.
 - A total is moved only when its upload proves the day. What stays on the wrong day are
   mostly totals from HealthSave 1.7.2 or older, and days whose upload you removed.
 - A total that a flight had replaced comes back only if the server still has its upload.
+- If you run the move by hand a second time, it can take away a right day. This needs an
+  old upload that named no day, a flight east, and the same number on the next day. A
+  copy stays in `day_total_moves`.
+- The Grafana panels use the time zone of the first person on the server for everybody.
+  For people in another zone, "today" can be the wrong day there.
 - The server knows a phone by its key and its model. Two phones of the same model with
   the same key count as one phone. Give each phone its own key.
 - If the time zone saved in Observatory is more than 12 hours away from the one where

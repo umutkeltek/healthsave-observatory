@@ -65,13 +65,19 @@ Before 1.9.5, a day's total from HealthSave was stored under the UTC date of you
 docker compose logs migrate | grep "Day totals"
 ```
 
-**To take the move back,** run this in your server's folder. It puts the old rows back, except on days that a later upload has changed:
+"Days left as they are" counts two kinds of days. For some, no stored upload proves the date. Others have an upload that proves it, but a day of the first kind stands on the date they belong to. They cannot move without replacing it.
+
+**To take the move back, only when you go back to 1.9.4,** stop the API first, so that no upload comes in between. Run this in your server's folder, then install 1.9.4:
 
 ```bash
+docker compose stop api
 docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_day_total_moves();"
 ```
 
-**Did you go back to 1.9.4 for some time, and then update again?** 1.9.4 stores totals its old way, and the update does not run its move a second time. Run it yourself, with the API stopped so that no upload comes in between:
+- Do not stay on 1.9.5 after it. New uploads would go to the right date while the old days stand one day early, and one total could stand on two days.
+- It puts the old rows back, except on days that a later upload has changed. If a past day has changed, the total of the day next to it can be missing until the move runs again. Its upload is still on the server.
+
+**Did you go back to 1.9.4 for some time, and then update again?** 1.9.4 stores totals its old way, and the update does not run its move a second time. Run it yourself, also with the API stopped. It finds the days on their old dates, and the missing ones, from the uploads:
 
 ```bash
 docker compose stop api
@@ -80,6 +86,8 @@ docker compose start api
 ```
 
 Both commands are safe to repeat.
+
+**Is one day empty, where the days before it come from an old version of the app?** HealthSave names the day since 1.8.0. East of UTC, the days before the first named one stay one day early, so one date between them has no total. Nothing is lost: its number stands one day earlier. Backfill Past Data in the app fills it, and can leave one extra day at the very start.
 
 ## App Cannot Reach Server
 

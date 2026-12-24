@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import secrets
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
@@ -171,6 +172,31 @@ class _Phone:
                     sample.get("stand_hours"),
                     RINGS if rings else STEPS,
                 )
+
+    async def steps_to_the_old_version(self, zone: str, totals: dict[int, float]) -> None:
+        """One upload as versions before 043 took it: kept, and filed under the UTC date."""
+        device = await self.db.fetchval("SELECT id FROM devices WHERE device_type = $1", STEPS)
+        before = await self.stored("steps", STEPS)
+        await self.steps(zone, totals)
+        write = (
+            "INSERT INTO daily_activity (date, device_id, owner_id, source_id, steps) "
+            "VALUES ($1, $2, $3, 'apple-health-healthsave', $4) "
+            "ON CONFLICT (date, device_id, owner_id) DO UPDATE SET steps = EXCLUDED.steps"
+        )
+        for n in totals:
+            if n in before:
+                await self.db.execute(write, _day(n), device, self.owner, before[n])
+            else:
+                await self.db.execute(
+                    "DELETE FROM daily_activity WHERE owner_id = $1 AND date = $2",
+                    self.owner,
+                    _day(n),
+                )
+        for n, qty in totals.items():
+            midnight = datetime.fromisoformat(_total(zone, _day(n), named=True)["date"])
+            await self.db.execute(
+                write, midnight.astimezone(UTC).date(), device, self.owner, int(qty)
+            )
 
     async def refile(self) -> asyncpg.Record:
         return await self.db.fetchrow("SELECT * FROM refile_day_totals()")
@@ -386,6 +412,113 @@ async def test_two_updates_with_the_old_version_between_can_be_taken_back(phones
 
     assert (back["days_put_back"] >= 3, back["days_changed_since"]) == (True, 0)
     assert await phone.everything() == before
+
+
+async def test_a_second_run_after_the_way_back_finds_every_day(phones) -> None:
+    week = {n: 1000 + n for n in range(1, 6)}
+
+    # A past day changed before the way back: its neighbour's number is gone until the next run.
+    phone = await phones()
+    await phone.steps(ISTANBUL, week)
+    await phone.as_the_old_server_left_it()
+    await phone.refile()
+    await phone.steps(ISTANBUL, {3: 1303})
+    await phone.undo()
+    assert await phone.stored("steps", STEPS) == {0: 1001, 1: 1002, 2: 1003, 3: 1303, 4: 1005}
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == {**week, 3: 1303}
+
+    # Today grows after the way back, so the number put back is no longer the last one.
+    phone = await phones()
+    await phone.steps(ISTANBUL, week)
+    await phone.as_the_old_server_left_it()
+    await phone.refile()
+    await phone.undo()
+    await phone.steps(ISTANBUL, {5: 1505})
+    await phone.steps(ISTANBUL, {5: 1605, 6: 1006})
+    done = await phone.refile()
+    assert await phone.stored("steps", STEPS) == {**week, 5: 1605, 6: 1006}
+    assert done["days_left"] == 0
+    assert (await phone.refile())["days_moved"] == 0
+
+
+async def test_a_second_run_after_time_on_the_old_version_finds_every_day(phones) -> None:
+    week = {n: 1000 + n for n in range(1, 6)}
+
+    # Back and forward again on one day: today's total has replaced yesterday's.
+    phone = await phones()
+    await phone.steps(ISTANBUL, week)
+    await phone.as_the_old_server_left_it()
+    await phone.refile()
+    await phone.steps(ISTANBUL, {5: 1105})
+    await phone.steps_to_the_old_version(ISTANBUL, {5: 1205})
+    assert await phone.stored("steps", STEPS) == {1: 1001, 2: 1002, 3: 1003, 4: 1205, 5: 1105}
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == {**week, 5: 1205}
+
+    # Two days on the new version, the way back, two days on the old one.
+    phone = await phones()
+    await phone.steps(ISTANBUL, week)
+    await phone.as_the_old_server_left_it()
+    await phone.refile()
+    await phone.steps(ISTANBUL, {5: 1105})
+    await phone.steps(ISTANBUL, {5: 1205, 6: 1006})
+    await phone.undo()
+    await phone.steps_to_the_old_version(ISTANBUL, {6: 1106, 7: 1007})
+    await phone.steps_to_the_old_version(ISTANBUL, {7: 1107, 8: 1008})
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == {
+        **week, 5: 1205, 6: 1106, 7: 1107, 8: 1008,
+    }  # fmt: skip
+
+
+async def test_a_number_that_an_upload_without_a_day_also_holds_stays(phones) -> None:
+    phone = await phones()
+    await phone.steps(NEW_YORK, {1: 700, 2: 800}, named=False)
+    await phone.steps(ISTANBUL, {3: 800, 4: 900})
+    await phone.steps(ISTANBUL, {3: 850})
+    stored = {1: 700, 2: 800, 3: 850, 4: 900}
+    assert await phone.stored("steps", STEPS) == stored
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == stored
+
+
+@pytest.mark.parametrize("seed", range(20))
+async def test_no_total_is_lost_or_counted_twice_whatever_comes_between(phones, seed) -> None:
+    chance = random.Random(seed)
+    zones = [ISTANBUL, NEW_YORK, TOKYO, "UTC", "Pacific/Kiritimati", "Europe/London"]
+    phone = await phones()
+    zone, today, steps = chance.choice(zones), 3, 1000
+    last_sent: dict[int, float] = {}
+
+    async def some_uploads(send, trips: bool) -> None:
+        nonlocal zone, today, steps
+        for _ in range(chance.randint(1, 4)):
+            if trips and chance.random() < 0.4:
+                zone = chance.choice(zones)
+            totals = {}
+            for n in range(max(0, today - chance.randint(0, 5)), today + 1):
+                steps += 1
+                totals[n] = steps
+            await send(zone, totals)
+            last_sent.update(totals)
+            today += chance.randint(0, 1)
+
+    await some_uploads(phone.steps, trips=True)
+    await phone.as_the_old_server_left_it()
+    for _ in range(3):
+        await phone.refile()
+        assert await phone.stored("steps", STEPS) == last_sent
+        await some_uploads(phone.steps, trips=True)
+        assert await phone.stored("steps", STEPS) == last_sent
+        await phone.undo()
+        send = chance.choice([phone.steps, phone.steps_to_the_old_version])
+        await some_uploads(send, trips=chance.random() < 0.5)
+    await phone.refile()
+    assert await phone.stored("steps", STEPS) == last_sent
+    everything = await phone.everything()
+    await phone.refile()
+    assert await phone.everything() == everything
 
 
 async def test_the_update_and_its_way_back_work_on_a_compressed_week(phones) -> None:

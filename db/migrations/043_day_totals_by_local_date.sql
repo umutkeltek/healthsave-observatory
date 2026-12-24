@@ -8,16 +8,17 @@
 -- upload since 1.8.0 of the app, and the uploads are kept in `raw_ingestion_log`.
 -- So the server can look up which day each stored value belongs to.
 --
--- `refile_day_totals()` moves a stored value only when the last upload that wrote
--- it is still there, holds the same number and names the day. Everything else
--- stays as it is. In `canonical_observations`, of two totals one phone sent for
+-- `refile_day_totals()` moves a stored value only when an upload for that date is
+-- still there, holds the same number and names the day. Everything else stays as it
+-- is. In `canonical_observations`, of two totals one phone sent for
 -- the same day only the last one stays active.
 --
 -- Nothing is lost: `day_total_moves` keeps every changed row as it was, and
 -- `undo_day_total_moves()` puts those rows back. A row that a later upload has
 -- changed since is left alone.
 --
--- Safe to run again: a second run moves nothing.
+-- Safe to run again: a second run moves nothing. After the way back, or after some
+-- time on an older version, it finds the days that stand on their old dates again.
 BEGIN;
 
 -- The day a stored day total belongs to: the date the phone gave it, or the date of
@@ -150,7 +151,7 @@ DECLARE
     owners UUID[] := '{}';
 BEGIN
 LOCK TABLE daily_activity IN SHARE ROW EXCLUSIVE MODE;
-DROP TABLE IF EXISTS sent_totals, last_named, day_cells, day_changes;
+DROP TABLE IF EXISTS sent_totals, last_named, stored_cells, day_cells, day_changes;
 
 -- Every value the stored uploads wrote to daily_activity: the date it was filed
 -- under, and the day the phone gave it. A later upload has a larger raw_id.
@@ -232,53 +233,90 @@ FROM sent_totals
 WHERE day IS NOT NULL
 ORDER BY owner_id, device_id, col, day, raw_id DESC, place DESC;
 
--- Every stored value of the same phones. `day` is the day it belongs to, or NULL
--- when the last upload for this date names no day or holds another number. A value
--- that is already the last one the phone sent for that very day is right.
-CREATE TEMP TABLE day_cells AS
+-- Every stored value of the same phones. `day` is the day it belongs to: the one that
+-- the last upload for this date names, when it holds the same number. A value that is
+-- already the last one the phone sent for that very day is right.
+CREATE TEMP TABLE stored_cells AS
 WITH last_filed AS (
     SELECT DISTINCT ON (owner_id, device_id, col, filed) *
     FROM sent_totals
     ORDER BY owner_id, device_id, col, filed, raw_id DESC, place DESC
-), cells AS (
-    SELECT a.owner_id, a.device_id, cell.col, a.date, cell.value, proof.raw_id, proof.place, proof.day
-    FROM daily_activity AS a
-    CROSS JOIN LATERAL (VALUES
-        ('steps', a.steps::double precision),
-        ('distance_m', a.distance_m),
-        ('floors_climbed', a.floors_climbed::double precision),
-        ('active_calories', a.active_calories),
-        ('total_calories', a.total_calories),
-        ('active_minutes', a.active_minutes::double precision),
-        ('stand_hours', a.stand_hours::double precision),
-        ('avg_hr', a.avg_hr),
-        ('max_hr', a.max_hr)
-    ) AS cell(col, value)
-    LEFT JOIN last_filed AS sent
-      ON sent.owner_id = a.owner_id AND sent.device_id = a.device_id
-     AND sent.col = cell.col AND sent.filed = a.date
-    LEFT JOIN last_named AS named
-      ON named.owner_id = a.owner_id AND named.device_id = a.device_id
-     AND named.col = cell.col AND named.day = a.date
-    LEFT JOIN LATERAL (
-        SELECT upload.day, upload.raw_id, upload.place
-        FROM (VALUES (1, sent.day, sent.value, sent.raw_id, sent.place),
-                     (2, named.day, named.value, named.raw_id, named.place)
-             ) AS upload(turn, day, value, raw_id, place)
-        WHERE upload.day IS NOT NULL
-          AND abs(cell.value - upload.value) <= 1e-9 * greatest(1, abs(cell.value))
-        ORDER BY upload.turn LIMIT 1
-    ) AS proof ON TRUE
-    WHERE cell.value IS NOT NULL
-      AND (a.owner_id, a.device_id) IN (SELECT owner_id, device_id FROM sent_totals)
-), runs AS (
+)
+SELECT a.owner_id, a.device_id, cell.col, a.date, cell.value, proof.raw_id, proof.place, proof.day,
+       sent.raw_id IS NOT NULL AND sent.day IS NULL AS last_names_no_day
+FROM daily_activity AS a
+CROSS JOIN LATERAL (VALUES
+    ('steps', a.steps::double precision),
+    ('distance_m', a.distance_m),
+    ('floors_climbed', a.floors_climbed::double precision),
+    ('active_calories', a.active_calories),
+    ('total_calories', a.total_calories),
+    ('active_minutes', a.active_minutes::double precision),
+    ('stand_hours', a.stand_hours::double precision),
+    ('avg_hr', a.avg_hr),
+    ('max_hr', a.max_hr)
+) AS cell(col, value)
+LEFT JOIN last_filed AS sent
+  ON sent.owner_id = a.owner_id AND sent.device_id = a.device_id
+ AND sent.col = cell.col AND sent.filed = a.date
+LEFT JOIN last_named AS named
+  ON named.owner_id = a.owner_id AND named.device_id = a.device_id
+ AND named.col = cell.col AND named.day = a.date
+LEFT JOIN LATERAL (
+    SELECT upload.day, upload.raw_id, upload.place
+    FROM (VALUES (1, sent.day, sent.value, sent.raw_id, sent.place),
+                 (2, named.day, named.value, named.raw_id, named.place)
+         ) AS upload(turn, day, value, raw_id, place)
+    WHERE upload.day IS NOT NULL
+      AND abs(cell.value - upload.value) <= 1e-9 * greatest(1, abs(cell.value))
+    ORDER BY upload.turn LIMIT 1
+) AS proof ON TRUE
+WHERE cell.value IS NOT NULL
+  AND (a.owner_id, a.device_id) IN (SELECT owner_id, device_id FROM sent_totals);
+
+-- A stored number that is not the last one: the way back, or an older version, has put
+-- it there again. An older upload proves its day, unless an upload for this date that
+-- names no day holds the same number. The statistics keep this to one pass over the uploads.
+ANALYZE stored_cells;
+UPDATE stored_cells AS cell
+SET day = older.day, raw_id = older.raw_id, place = older.place
+FROM (
+    SELECT DISTINCT ON (owner_id, device_id, col, date) *
+    FROM (
+        SELECT here.owner_id, here.device_id, here.col, here.date,
+               1 AS turn, sent.day, sent.raw_id, sent.place
+        FROM stored_cells AS here
+        JOIN sent_totals AS sent
+          ON sent.owner_id = here.owner_id AND sent.device_id = here.device_id
+         AND sent.col = here.col AND sent.filed = here.date
+        WHERE here.day IS NULL AND NOT here.last_names_no_day
+          AND abs(here.value - sent.value) <= 1e-9 * greatest(1, abs(here.value))
+        UNION ALL
+        SELECT here.owner_id, here.device_id, here.col, here.date,
+               2, sent.day, sent.raw_id, sent.place
+        FROM stored_cells AS here
+        JOIN sent_totals AS sent
+          ON sent.owner_id = here.owner_id AND sent.device_id = here.device_id
+         AND sent.col = here.col AND sent.day = here.date
+        WHERE here.day IS NULL AND NOT here.last_names_no_day
+          AND abs(here.value - sent.value) <= 1e-9 * greatest(1, abs(here.value))
+    ) AS same_number
+    ORDER BY owner_id, device_id, col, date, day IS NOT NULL, turn, raw_id DESC, place DESC
+) AS older
+WHERE older.day IS NOT NULL
+  AND cell.owner_id = older.owner_id AND cell.device_id = older.device_id
+  AND cell.col = older.col AND cell.date = older.date;
+
+-- `day` is still NULL where no upload proves the value: it stays.
+CREATE TEMP TABLE day_cells AS
+WITH runs AS (
     -- Values that belong one day later, on dates next to each other, move together.
     SELECT *, CASE WHEN day = date + 1 THEN
                   date - (row_number() OVER (
                       PARTITION BY owner_id, device_id, col, day IS NOT DISTINCT FROM date + 1
                       ORDER BY date))::integer
               END AS run
-    FROM cells
+    FROM stored_cells
 ), ends AS (
     SELECT *, CASE WHEN run IS NOT NULL THEN
                   max(date) OVER (PARTITION BY owner_id, device_id, col, run) END AS last_date
@@ -288,7 +326,7 @@ SELECT e.owner_id, e.device_id, e.col, e.date, e.value, e.raw_id, e.place, e.day
        -- The place after the run holds a value nobody can name a day for: the run stays.
        next_cell.date IS NOT NULL AND next_cell.day IS NULL AS blocked
 FROM ends AS e
-LEFT JOIN cells AS next_cell
+LEFT JOIN stored_cells AS next_cell
   ON next_cell.owner_id = e.owner_id AND next_cell.device_id = e.device_id
  AND next_cell.col = e.col AND next_cell.date = e.last_date + 1;
 
@@ -367,7 +405,7 @@ FROM (
            bool_or(cell.day IS NULL OR cell.blocked) AS unsure
     FROM day_cells AS cell GROUP BY cell.owner_id, cell.device_id, cell.date
 ) AS days;
-DROP TABLE sent_totals, last_named, day_cells, day_changes;
+DROP TABLE sent_totals, last_named, stored_cells, day_cells, day_changes;
 
 -- Two totals one phone sent for the same day, from two time zones: the last one
 -- counts. Totals of two phone models are two phones, and both stay.
@@ -481,7 +519,7 @@ DECLARE
 BEGIN
     SELECT * INTO done FROM refile_day_totals();
     IF done.days_moved + done.days_right + done.days_left + done.totals_replaced > 0 THEN
-        RAISE NOTICE 'Day totals: % days moved to the date the phone gave them, % days were right already, % days left as they are because no stored upload proves their date. % second totals of a day no longer count.',
+        RAISE NOTICE 'Day totals: % days moved to the date the phone gave them, % days were right already, % days left as they are, because no stored upload proves their date, or because such a day stands in their way. % second totals of a day no longer count.',
             done.days_moved, done.days_right, done.days_left, done.totals_replaced;
     END IF;
 END $$;
