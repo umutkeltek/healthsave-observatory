@@ -28,7 +28,7 @@ case "$*" in
   info*) exit 0 ;;
   *"ps --status running --services"*) printf 'db\napi\nweb\n' ;;
   "compose exec -T db pg_dump"*) printf 'PGDMP-fake-dump' ;;
-  "compose exec"*"query_to_xml"*)
+  "compose exec"*"rows_of"*)
     n=$(cat "$dir/count-calls" 2>/dev/null || echo 0)
     n=$((n + 1))
     echo "$n" > "$dir/count-calls"
@@ -46,7 +46,7 @@ case "$*" in
     cat > "$dir/drill-restored.dump"
     [ -f "$dir/pg-restore-error" ] && { cat "$dir/pg-restore-error" >&2; exit 1; }
     ;;
-  "exec "*"query_to_xml"*) cat "$dir/drill-counts" ;;
+  "exec "*"rows_of"*) cat "$dir/drill-counts" ;;
   "exec "*"schema_migrations"*) cat "$dir/drill-migrations" 2>/dev/null || printf '27\n' ;;
 esac
 exit 0
@@ -128,7 +128,7 @@ def test_backup_records_each_tables_row_count(drill):
     assert "rows.public.heart_rate=120\n" in manifest
     assert "rows.public.sleep=7\n" in manifest
     calls = drill.calls()
-    counts = [i for i, c in enumerate(calls) if "query_to_xml" in c]
+    counts = [i for i, c in enumerate(calls) if "FUNCTION pg_temp.rows_of" in c]
     dump = next(i for i, c in enumerate(calls) if "pg_dump" in c)
     assert counts[0] < dump < counts[1], "counted before and after the dump"
 
