@@ -35,14 +35,28 @@ pytestmark = [
 
 
 def _example(today: date) -> dict:
-    """The example's 2 to 4 November, moved so that the 4th is today."""
+    """The example's 2 to 4 November, moved so that the 4th is today.
+
+    Its night ends on the 3rd. Once today's morning has come, the night moves to
+    last night: Home Assistant shows a night for 36 hours only, so an older one
+    would be gone in the afternoon.
+    """
     body = EXAMPLE.read_text()
     for back in range(3):
         old = date(2026, 11, 4) - timedelta(days=back)
         body = body.replace(old.isoformat(), f"<{back}>")
     for back in range(3):
         body = body.replace(f"<{back}>", (today - timedelta(days=back)).isoformat())
-    return json.loads(body)
+    example = json.loads(body)
+    [night] = next(m["data"] for m in example["data"]["metrics"] if m["name"] == "sleep_analysis")
+    later = {
+        name: datetime.strptime(value, "%Y-%m-%d %H:%M:%S %z") + timedelta(days=1)
+        for name, value in night.items()
+        if name in ("date", "inBedStart", "inBedEnd", "sleepStart", "sleepEnd")
+    }
+    if later["sleepEnd"] <= datetime.now(UTC):
+        night.update({name: f"{at:%Y-%m-%d %H:%M:%S %z}" for name, at in later.items()})
+    return example
 
 
 async def _snapshot(owner: uuid.UUID):
