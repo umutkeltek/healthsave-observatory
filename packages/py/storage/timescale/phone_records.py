@@ -649,10 +649,15 @@ async def settle_upload(
                     session, owner_id, stream_id, device_id, device_name, (first, last), copies
                 )
             continue
-        if older[stream_id]:
-            await _clear_older_table(
-                session, owner_id, metric, metric_id, device_id, older[stream_id], copies
-            )
+        # Without ids, a value that another device sent for the same moment took this one's
+        # place among the values. The older table has a row for each device, and this one's
+        # is still what the phone says.
+        sent_here = {
+            obs.interval_start for obs in since_sent_again if str(obs.stream_id) == stream_id
+        }
+        gone = [row for row in older[stream_id] if row.start not in sent_here]
+        if gone:
+            await _clear_older_table(session, owner_id, metric, metric_id, device_id, gone, copies)
         if metric in DAILY_ACTIVITY_QUANTITY_FIELDS:
             days = {start.astimezone(zone).date() for start, _ in spans}
             await _count_days(

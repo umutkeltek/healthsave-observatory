@@ -139,6 +139,39 @@ async def test_who_changed_from_an_iphone_to_android_has_both_parts(
         assert set(rows) <= set(now[table]), table
 
 
+async def test_a_watch_with_the_same_value_does_not_take_the_phones_away(
+    person: _Person,  # noqa: F811
+) -> None:
+    """A value without an id is known by its time and size: the watch's takes its place."""
+    person.older_server = True
+    for value in (70, 71):
+        await person.android("body_mass", [_reading(NOON, value, "m1")])
+    watch = _from_healthkit([_reading(NOON, 71, "")], ids=False)
+    await person.iphone("body_mass", watch, source=f"Watch {person.phone}")
+
+    async def readings() -> list[tuple]:
+        return await person.rows(
+            "SELECT device.device_type, reading.value FROM quantity_samples AS reading "
+            "JOIN devices AS device ON device.id = reading.device_id "
+            "WHERE reading.owner_id = $1 ORDER BY 1",
+            person.owner,
+        )
+
+    both = [(person.phone, 71.0), (f"Watch {person.phone}", 71.0)]
+    assert await readings() == both
+    assert (await _settle_older_uploads()).skipped == 0
+    assert await readings() == both
+    assert await person.active("body.weight") == [(NOON, 71.0, None)]
+
+    # The phone moves its reading: the watch keeps its own.
+    person.older_server = False
+    later = NOON + timedelta(minutes=5)
+    await person.android("body_mass", [_reading(later, 72, "m1")])
+    await person.android("body_mass", [_reading(later, 73, "m1")])
+    assert (f"Watch {person.phone}", 71.0) in await readings()
+    assert await person.active("body.weight") == [(NOON, 71.0, None), (later, 73.0, None)]
+
+
 async def test_an_upload_during_the_repair_can_be_put_back(person: _Person) -> None:  # noqa: F811
     person.older_server = True
     await person.android("step_count", [_reading(NOON, 5000, "s1")])

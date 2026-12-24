@@ -140,6 +140,10 @@ def _add_an_iphone(rounds: list, seed: int) -> None:
         rounds[place][:0] = uploads
 
 
+def _has_an_iphone(rounds: list) -> bool:
+    return any(app is None for uploads in rounds for *_, app in uploads)
+
+
 async def _send(person: _Person, rounds: list) -> None:
     for uploads in rounds:
         for metric, samples, batch, of, app in uploads:
@@ -175,6 +179,7 @@ def _differences(found: dict, wanted: dict) -> list[str]:
 async def test_repaired_numbers_equal_live_numbers() -> None:
     few = asyncio.Semaphore(6)
     pairs = []
+    shared_before = set()
     for seed in range(FIRST, FIRST + PHONES):
         live, repaired = _Phone(), _Phone()
         repaired.phone = live.phone
@@ -183,11 +188,16 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         rounds = _rounds(seed)
         if seed % 4 != NO_IPHONE:
             _add_an_iphone(rounds, seed)
-        # A name that was settled first and used by an iPhone afterwards keeps what was
-        # settled. So the wanted rows are here those of an older server.
-        live.older_server = seed % 4 == SAME_NAME_LATER
         later = random.Random(-seed - 1).choice([0, 0, 1, 2])  # noqa: S311
-        pairs.append((seed, live, repaired, rounds[: len(rounds) - later], rounds))
+        first = rounds[: len(rounds) - later]
+        # A name that was settled first and used by an iPhone afterwards keeps what was
+        # settled. So the wanted rows are those of an older server, if the iPhone was there
+        # before the repair. If it only comes after it, the Android phone had the name for
+        # itself until then: its records are settled, on both sides.
+        if seed % 4 in (SAME_NAME, SAME_NAME_LATER) and _has_an_iphone(first):
+            shared_before.add(seed)
+        live.older_server = seed % 4 == SAME_NAME_LATER and seed in shared_before
+        pairs.append((seed, live, repaired, first, rounds))
 
     async def limited(work):
         async with few:
@@ -213,7 +223,7 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         wrong = await compare("repaired")
         for seed, _, repaired, _, _ in pairs:
             changed = _differences(await repaired.everything(), before[seed])
-            if seed % 4 in (SAME_NAME, SAME_NAME_LATER):
+            if seed in shared_before:
                 wrong += [f"phone {seed}, not as before: {line}" for line in changed]
 
         await _back_to_before(pairs[0][2])
