@@ -13,7 +13,7 @@ import json
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import httpx
@@ -129,7 +129,10 @@ def test_the_same_numbers_come_out_everywhere():
 
     home = asyncio.run(_snapshot(owner))
     assert home.steps_today == 3480
-    assert home.last_sleep_hours == 7.0
+    # The night ended at 03:30 UTC yesterday, and a night is shown for 36 hours.
+    woke = datetime.combine(yesterday, time(3, 30), UTC)
+    is_shown = home.collected_at - woke < timedelta(hours=36)
+    assert home.last_sleep_hours == (7.0 if is_shown else None)
     assert home.resting_heart_rate == 55
     assert home.active_calories == 500
     age = datetime.now(UTC) - home.steps_today_synced_at
