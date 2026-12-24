@@ -69,7 +69,7 @@ The three automations:
 - softer, warmer light in the evening after a short night;
 - a warning when no new data has arrived for some hours.
 
-In v1.9.3, the sleep sensor can show too few hours when a night reached the server in two parts. Look at the value before you let an automation depend on it.
+In v1.9.4, the sleep sensor can show too few hours when a night reached the server in two parts. Look at the value before you let an automation depend on it.
 
 ### If it does not work
 
