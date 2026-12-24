@@ -353,22 +353,29 @@ async def test_a_deletion_waits_for_the_older_uploads(person: _Person) -> None: 
 async def test_a_busy_home_does_not_hold_a_deletion_back(person: _Person) -> None:  # noqa: F811
     """Others send more than a waiting phone can wait for. The server reads it by itself."""
     await person.android("body_mass", [_reading(NOON, 70, "r1")])
-    await person.rows(
+    sent_by_others = await person.rows(
         "INSERT INTO raw_ingestion_log (source_type, raw_payload, processed) "
         'SELECT \'healthsave\', \'{"metric": "height", "samples": []}\'::jsonb, TRUE '
-        "FROM generate_series(1, 2000)"
+        "FROM generate_series(1, 2000) RETURNING id"
     )
-    for _ in range(120):
-        behind = await person.rows(
-            "SELECT count(*) FROM raw_ingestion_log WHERE id > COALESCE("
-            "(SELECT noted_until FROM phone_uploads_noted WHERE owner_id = $1), 0)",
-            person.owner,
+    try:
+        for _ in range(120):
+            behind = await person.rows(
+                "SELECT count(*) FROM raw_ingestion_log WHERE id > COALESCE("
+                "(SELECT noted_until FROM phone_uploads_noted WHERE owner_id = $1), 0)",
+                person.owner,
+            )
+            if behind[0][0] <= 100:
+                break
+            await asyncio.sleep(0.5)
+        # The first question is answered: nobody asked before it.
+        assert await _delete(person, "body_mass", "r1") == _answer(1)
+    finally:
+        # The person of the next test is new, and would have to wait for them as well.
+        await person.rows(
+            "DELETE FROM raw_ingestion_log WHERE id = ANY($1::bigint[])",
+            [row[0] for row in sent_by_others],
         )
-        if behind[0][0] <= 100:
-            break
-        await asyncio.sleep(0.5)
-    # The first question is answered: nobody asked before it.
-    assert await _delete(person, "body_mass", "r1") == _answer(1)
     assert await person.active("body.weight") == []
 
 
