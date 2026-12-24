@@ -184,7 +184,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT count(*) FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone) SELECT count(*) FROM workouts CROSS JOIN home WHERE start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND device_id IN ($device)",
           "format": "table",
           "refId": "A"
         }
@@ -220,7 +220,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT sum(duration_ms)/60000 FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone) SELECT sum(duration_ms)/60000 FROM workouts CROSS JOIN home WHERE start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND device_id IN ($device)",
           "format": "table",
           "refId": "A"
         }
@@ -293,7 +293,7 @@
       "targets": [
         {
           "datasource": {"type": "grafana-postgresql-datasource", "uid": "healthsave-pg"},
-          "rawSql": "SELECT sum(calories)::int FROM workouts WHERE start_time > date_trunc('month', now()) AND device_id IN ($device)",
+          "rawSql": "WITH home AS (SELECT COALESCE((SELECT time_zone FROM observatory_settings WHERE owner_id = '00000000-0000-0000-0000-000000000001'), 'UTC') AS zone) SELECT sum(calories)::int FROM workouts CROSS JOIN home WHERE start_time >= date_trunc('month', now() AT TIME ZONE zone) AT TIME ZONE zone AND device_id IN ($device)",
           "format": "table",
           "refId": "A"
         }

@@ -333,3 +333,47 @@ async def test_a_source_with_deleted_readings_only_is_not_offered(screens) -> No
     [query] = [variable["query"] for variable in variables if variable["name"] == "source"]
     rows = await (await screens.session.connection()).exec_driver_sql(query)
     assert [row[0] for row in rows] == ["Watch"]
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+async def test_overnight_hrv_shows_the_night_of_the_person(screens, zone) -> None:
+    await screens.save_zone(zone)
+    watch = await screens.device()
+    for hour, value in ((23, 41), (27, 42), (32, 43), (15, 91), (21, 92), (33, 93)):
+        await screens.add(
+            "hrv", time=_evening(zone, 3, hour), device_id=watch, value_ms=value, source_id="Watch"
+        )
+
+    rows = await screens.panel("dashboards/sleep.json", "Overnight HRV")
+
+    assert [row["value_ms"] for row in rows] == [41, 42, 43]
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+async def test_this_months_workouts_start_with_the_persons_month(screens, zone) -> None:
+    await screens.save_zone(zone)
+    home = ZoneInfo(zone)
+    first = datetime.combine(datetime.now(home).date().replace(day=1), time(0), home)
+    for at, kcal in ((first, 100), (first + 13 * HOUR, 200), (first - HOUR / 2, 4000)):
+        at = at.astimezone(UTC)
+        await screens.add(
+            "workouts",
+            start_time=at,
+            end_time=at + HOUR / 2,
+            device_id=await screens.device(),
+            sport_type="running",
+            duration_ms=1_800_000,
+            calories=kcal,
+            source_id="Watch",
+        )
+
+    shown = [
+        list((await screens.panel("dashboards/workouts.json", title))[0].values())
+        for title in (
+            "Total Workouts This Month",
+            "Total Workout Minutes This Month",
+            "Total Calories Burned (Workouts)",
+        )
+    ]
+
+    assert shown == [[2], [60], [300]]
