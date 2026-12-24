@@ -212,7 +212,7 @@ def test_the_readiness_page_reads_all_of_history_and_keeps_no_week_locked():
     asyncio.run(_in_a_long_history(check))
 
 
-async def _compress_week(session, owner, table, at):
+async def _let_weeks_be_compressed(session, table):
     await session.execute(
         text(
             f"""
@@ -221,43 +221,121 @@ async def _compress_week(session, owner, table, at):
             """
         )
     )
+
+
+async def _week_of(session, owner, table, at) -> str:
     name = await session.execute(
         text(
             f"SELECT tableoid::regclass::text FROM {table} WHERE owner_id = :owner AND time = :at"
         ),
         {"owner": owner, "at": datetime.fromisoformat(at)},
     )
-    await session.execute(
-        text("SELECT compress_chunk(CAST(:name AS regclass))"), {"name": name.scalar()}
-    )
+    return name.scalar()
 
 
-@pytest.mark.parametrize("metric", TABLES)
-def test_a_deletion_reaches_a_week_the_owner_compressed(metric):
-    async def check(session, owner, device, history):
-        gone = history[metric][20]
-        await _compress_week(session, owner, TABLES[metric], gone["date"])
-        changed = await measurements.mark_v1_dedicated_superseded(
-            session, owner_id=owner, uuids=[gone["uuid"]]
+async def _compress(session, week):
+    await session.execute(text("SELECT compress_chunk(CAST(:week AS regclass))"), {"week": week})
+
+
+async def _delete_one(session, owner, metric, uuid):
+    """Deletes a reading the way an upload does."""
+    if metric == AUDIO:
+        await measurements.delete_quantity_projections(
+            session, owner_id=owner, metric=metric, uuids=[uuid]
         )
-        assert {table: n for table, n in changed.items() if n} == {TABLES[metric]: 1}
-        assert await _active(session, owner, TABLES[metric]) == WEEKS - 1
+    else:
+        await measurements.mark_v1_dedicated_superseded(session, owner_id=owner, uuids=[uuid])
+
+
+async def _uuids_left(session, owner, metric) -> set[str]:
+    table = TABLES.get(metric, "quantity_samples")
+    status = "" if metric == AUDIO else " AND status = 'active'"
+    left = await session.execute(
+        text(f"SELECT CAST(source_uuid AS text) FROM {table} WHERE owner_id = :owner{status}"),
+        {"owner": owner},
+    )
+    return set(left.scalars())
+
+
+@pytest.mark.parametrize("moved", [False, True], ids=["in place", "moved to public"])
+@pytest.mark.parametrize("metric", [*TABLES, AUDIO])
+def test_a_deletion_reaches_a_week_the_owner_compressed(metric, moved):
+    async def check(session, owner, device, history):
+        table = TABLES.get(metric, "quantity_samples")
+        gone = history[metric][20]
+        await _let_weeks_be_compressed(session, table)
+        week = await _week_of(session, owner, table, gone["date"])
+        await _compress(session, week)
+        if moved:
+            await session.execute(text(f"ALTER TABLE {week} SET SCHEMA public"))
+        await _delete_one(session, owner, metric, gone["uuid"])
+        assert await _uuids_left(session, owner, metric) == {
+            sample["uuid"] for sample in history[metric]
+        } - {gone["uuid"]}
 
     asyncio.run(_in_a_long_history(check))
 
 
-def test_a_deleted_amount_leaves_a_week_the_owner_compressed():
+@pytest.mark.parametrize("metric", ["heart_rate", AUDIO])
+def test_a_deletion_waits_for_a_week_that_is_being_compressed(metric):
+    async def check(session, owner, device, history):
+        table = TABLES.get(metric, "quantity_samples")
+        gone = history[metric][20]
+        await _let_weeks_be_compressed(session, table)
+        week = await _week_of(session, owner, table, gone["date"])
+        await session.commit()
+        upload = (await session.execute(text("SELECT pg_backend_pid()"))).scalar()
+        async with AsyncSession(session.bind) as job, AsyncSession(session.bind) as watch:
+            await job.execute(text(f"LOCK TABLE {week} IN EXCLUSIVE MODE"))
+            deletion = asyncio.create_task(_delete_one(session, owner, metric, gone["uuid"]))
+            waits = text("SELECT cardinality(pg_blocking_pids(:upload)) > 0")
+            async with asyncio.timeout(30):
+                while not (await watch.execute(waits, {"upload": upload})).scalar():
+                    assert not deletion.done()
+                    await asyncio.sleep(0.05)
+            await _compress(job, week)
+            await job.commit()
+            await asyncio.wait_for(deletion, 30)
+            left = await _uuids_left(session, owner, metric)
+            await session.rollback()
+            await job.execute(
+                text("SELECT decompress_chunk(CAST(:week AS regclass))"), {"week": week}
+            )
+            await job.execute(text(f"ALTER TABLE {table} SET (timescaledb.compress = false)"))
+            await job.commit()
+        assert left == {sample["uuid"] for sample in history[metric]} - {gone["uuid"]}
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_a_deleted_amount_unpacks_only_its_own_time_of_a_compressed_week():
     async def check(session, owner, device, history):
         gone = history[AUDIO][20]
-        await _compress_week(session, owner, "quantity_samples", gone["date"])
-        await measurements.delete_quantity_projections(
-            session, owner_id=owner, metric=AUDIO, uuids=[gone["uuid"]]
+        week = await _week_of(session, owner, "quantity_samples", gone["date"])
+        await session.execute(
+            text(
+                """
+                INSERT INTO quantity_samples (time, device_id, metric_name, value, unit, source_id,
+                                              source_uuid, owner_id)
+                SELECT edge.range_start + n * interval '1 minute', device_id, metric_name, value,
+                       unit, source_id, 'filler ' || n, owner_id
+                  FROM quantity_samples
+                  JOIN timescaledb_information.chunks AS edge
+                    ON format('%I.%I', chunk_schema, chunk_name)::regclass = CAST(:week AS regclass)
+                 CROSS JOIN generate_series(1, 9000) AS n
+                 WHERE owner_id = :owner AND source_uuid = :gone
+                ON CONFLICT DO NOTHING
+                """
+            ),
+            {"owner": owner, "gone": gone["uuid"], "week": week},
         )
-        left = await session.execute(
-            text("SELECT source_uuid FROM quantity_samples WHERE owner_id = :owner"),
-            {"owner": owner},
+        await _let_weeks_be_compressed(session, "quantity_samples")
+        await _compress(session, week)
+        await session.execute(
+            text("SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 3000")
         )
-        assert set(left.scalars()) == {sample["uuid"] for sample in history[AUDIO]} - {gone["uuid"]}
+        await _delete_one(session, owner, AUDIO, gone["uuid"])
+        assert gone["uuid"] not in await _uuids_left(session, owner, AUDIO)
 
     asyncio.run(_in_a_long_history(check))
 

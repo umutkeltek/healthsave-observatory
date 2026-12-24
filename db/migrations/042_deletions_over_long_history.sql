@@ -77,6 +77,8 @@ DECLARE
     part RECORD;
     changed_part TEXT;
     compressed_here BOOLEAN;
+    first_time TIMESTAMPTZ;
+    last_time TIMESTAMPTZ;
     times_here TIMESTAMPTZ[];
     readings_here quantity_reading[];
     slots_here quantity_slot[];
@@ -230,13 +232,21 @@ SELECT ARRAY(SELECT ROW(time, device_id, numeric_value, canonical_unit, NULL, uu
              FROM removable)
 INTO put_back_slots, removed_slots;
 
+-- Waits for a compression that is under way, and keeps a new one from starting.
+FOR changed_part IN SELECT DISTINCT slot.part FROM unnest(all_slots) AS slot ORDER BY 1 LOOP
+    EXECUTE format('LOCK TABLE %s IN ROW EXCLUSIVE MODE', changed_part);
+END LOOP;
+
 SELECT EXISTS (
     SELECT 1 FROM timescaledb_information.chunks AS chunk
     WHERE chunk.hypertable_schema = 'public' AND chunk.hypertable_name = 'quantity_samples'
       AND chunk.is_compressed
-      AND format('%I.%I', chunk.chunk_schema, chunk.chunk_name)
-          IN (SELECT slot.part FROM unnest(all_slots) AS slot)
+      AND to_regclass(format('%I.%I', chunk.chunk_schema, chunk.chunk_name))
+          IN (SELECT slot.part::regclass FROM unnest(all_slots) AS slot)
 ) INTO compressed_here;
+
+-- Written into the statement, these keep a compressed week from being unpacked whole.
+SELECT min(at), max(at) INTO first_time, last_time FROM unnest(slot_times) AS at;
 
 FOR changed_part IN
     SELECT CASE WHEN compressed_here THEN 'quantity_samples' ELSE slot.part END
@@ -252,13 +262,15 @@ LOOP
         FROM unnest($1) AS slot
         WHERE q.owner_id = $2 AND q.metric_name = $3
           AND q.time = slot.time AND q.device_id = slot.device_id
-    $sql$, changed_part) USING put_back_slots, target_owner, stored_metric;
+          AND q.time BETWEEN %L AND %L
+    $sql$, changed_part, first_time, last_time) USING put_back_slots, target_owner, stored_metric;
     EXECUTE format($sql$
         DELETE FROM %s AS q
         USING unnest($1) AS slot
         WHERE q.owner_id = $2 AND q.metric_name = $3
           AND q.time = slot.time AND q.device_id = slot.device_id
-    $sql$, changed_part) USING removed_slots, target_owner, stored_metric;
+          AND q.time BETWEEN %L AND %L
+    $sql$, changed_part, first_time, last_time) USING removed_slots, target_owner, stored_metric;
 END LOOP;
 END;
 $$;

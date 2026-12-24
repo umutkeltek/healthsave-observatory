@@ -73,7 +73,8 @@ _COMPRESSED_PART = text(
     SELECT EXISTS (
         SELECT 1 FROM timescaledb_information.chunks
          WHERE hypertable_schema = 'public' AND hypertable_name = :table_name AND is_compressed
-           AND format('%I.%I', chunk_schema, chunk_name) = ANY(:parts)
+           AND to_regclass(format('%I.%I', chunk_schema, chunk_name))
+               = ANY(CAST(CAST(:parts AS text[]) AS regclass[]))
     )
     """
 )
@@ -161,6 +162,9 @@ async def parts_holding(
             for name, first in rows:
                 found[name] = min(first, found.get(name, first))
     if found:
+        # Waits for a compression that is under way, and keeps a new one from starting.
+        everyone = ", ".join(sorted(found))
+        await session.execute(text(f"LOCK TABLE {everyone} IN ROW EXCLUSIVE MODE"))
         named = {"table_name": table, "parts": list(found)}
         if (await session.execute(_COMPRESSED_PART, named)).scalar():
             return [table]
