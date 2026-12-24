@@ -8,7 +8,8 @@
 --
 -- This file only makes room for that. The server itself goes through the uploads it
 -- has kept, in the background after it starts (`older_phone_uploads.py`), and writes
--- every row it changes into `phone_record_changes`. An iPhone's rows are not touched.
+-- every row it changes into `phone_record_changes`. An iPhone's rows are not touched: where
+-- both kinds of phone use the same device name, everything stays as it is.
 --
 -- The way back: `SELECT * FROM undo_phone_record_changes();` puts those rows back. A
 -- row that a later upload has changed since is left alone. This version, when it
@@ -19,6 +20,18 @@ BEGIN;
 -- and are counted again when the time zone changes.
 CREATE TABLE IF NOT EXISTS phone_record_owners (
     owner_id UUID PRIMARY KEY
+);
+
+-- The device names those uploads used, with the first and the last moment of what other
+-- uploads (an iPhone's) sent under the same name: nothing is settled in and around that
+-- time (`phone_names.py`). Not `known`: the kept uploads have not been read for it yet.
+CREATE TABLE IF NOT EXISTS phone_names (
+    owner_id     UUID NOT NULL,
+    stream_id    UUID NOT NULL,
+    known        BOOLEAN NOT NULL DEFAULT FALSE,
+    others_from  TIMESTAMPTZ,
+    others_until TIMESTAMPTZ,
+    PRIMARY KEY (owner_id, stream_id)
 );
 
 -- How far the server has come in `raw_ingestion_log`.

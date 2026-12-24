@@ -39,6 +39,7 @@ from storage.timescale.history import (
     step_aside,
 )
 from storage.timescale.measurements import lock_quantity_projection_writer
+from storage.timescale.phone_names import learn_names, own_names
 from storage.timescale.phone_records import (
     UPLOADS_LOCK,
     WORKOUTS,
@@ -158,6 +159,11 @@ async def _list_end(session: AsyncSession) -> tuple[int, int | None]:
 async def _settle_until(
     session_factory: Callable[[], Any], place: int, upto: int, settled: Settled
 ) -> None:
+    if not await learn_names(session_factory, place, upto):
+        async with session_factory() as session:
+            await _move_on(session, place, upto)
+            await session.commit()
+        return
     while place < upto:
         async with session_factory() as session:
             window = {"after": place, "upto": upto, "many": _UPLOADS_AT_ONCE}
@@ -244,7 +250,13 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
         ),
         owner_id=owner_id,
     )
-    named = [obs for obs in read.observations if obs.provenance.phone_record_id]
+    own = await own_names(session, owner_id)
+    named = [
+        obs
+        for obs in read.observations
+        if obs.provenance.phone_record_id
+        and own.holds(str(obs.stream_id), obs.interval_start, obs.interval_end)
+    ]
     # A value that a later upload sent again belongs to that one, and is counted there.
     # The older values of its record are replaced here all the same: the later upload can
     # hold that value for another record.

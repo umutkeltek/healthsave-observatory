@@ -35,6 +35,7 @@ from storage.defaults import observation_repository
 from storage.results import RetryableMeasurementConflict
 from storage.timescale import registry
 from storage.timescale.measurements import lock_quantity_projection_writer
+from storage.timescale.phone_names import android_upload_names, other_upload_begins
 from storage.timescale.phone_records import android_upload_begins, settle_live_upload
 from storage.timescale.sync_receipts import (
     ReceiptIdempotencyConflict,
@@ -394,6 +395,8 @@ async def apple_batch(
         await lock_quantity_projection_writer(
             session, owner_id=owner_id, metric=metric, from_android=from_android
         )
+        names_begin = android_upload_names if from_android else other_upload_begins
+        await names_begin(session, owner_id, samples)
         first_device_id = await storage.get_or_create_device(session, first_device_name)
         raw_log_id = await audit.log_raw(session, first_device_id, raw_payload) if audit else None
         plugin = _resolve_apple_health_plugin(request)

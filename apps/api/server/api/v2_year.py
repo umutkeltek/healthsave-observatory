@@ -400,7 +400,11 @@ async def build_year(
             by_stream[key].append((datetime.combine(day, time(0)), float(point.value)))
         if metric_id == "activity.steps" and None not in by_stream:
             # Android has no total across all apps: each phone's day table is the answer.
-            by_stream.update(await _phone_steps(session, owner_id, presence, window[0], after_last))
+            phones = await _phone_steps(session, owner_id, presence, window[0], after_last)
+            for stream_id, days in phones.items():
+                counted = {day for day, _ in days}
+                rest = [point for point in by_stream[stream_id] if point[0] not in counted]
+                by_stream[stream_id] = [*rest, *days]
         headline_metrics.append(
             engine.HeadlineMetric(
                 id=headline_id,

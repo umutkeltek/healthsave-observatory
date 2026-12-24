@@ -94,6 +94,7 @@ from storage.timescale.measurements import (
 # suite never reached this line and the e2e run sent no idempotency headers;
 # tests/contract/test_v2_requests_accepted.py replays the iOS corpus with the
 # real header set and is the gate for it (audit 2026-09-05).
+from storage.timescale.phone_names import other_upload_begins
 from storage.timescale.sync_receipts import complete_receipt_idempotency
 
 from ..ingestion.owner import OWNER_HEADER, participant_owner_id, resolve_owner_id
@@ -691,6 +692,7 @@ async def v2_apple_batch(
 
     try:
         await lock_quantity_projection_writer(db_session, owner_id=owner_id, metric=metric)
+        await other_upload_begins(db_session, owner_id, samples)
         first_device_id = await storage.get_or_create_device(db_session, first_device_name)
         raw_log_id = (
             await audit.log_raw(db_session, first_device_id, raw_payload) if audit else None

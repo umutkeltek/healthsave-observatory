@@ -18,6 +18,8 @@ on; a long night can be cut in two by the size of an upload.
 
 ``older_phone_uploads`` does the same once for the uploads that came before the server
 could, and keeps a copy of every row it changes.
+
+Where an iPhone uses the same device name, nothing is settled (``phone_names``).
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from storage.timescale import measurements
 from storage.timescale.day_totals import supersede
 from storage.timescale.history import Span, parts_holding, rows_by_span, spans_of, whole_history
 from storage.timescale.observatory_settings import default_repository, saved_analytical_time
+from storage.timescale.phone_names import OwnNames, own_names
 
 HEART_RATE = "heart_rate"
 SLEEP = "sleep_analysis"
@@ -228,6 +231,7 @@ async def _replace_older_values(
     observations: Sequence[Observation],
     copies: _Copies,
     *,
+    own: OwnNames,
     last_batch: bool,
 ) -> list[_Replaced]:
     stored = {record_and_part(obs.provenance.phone_record_id or "")[0] for obs in observations}
@@ -257,7 +261,7 @@ async def _replace_older_values(
     async for rows in rows_by_span(session, _OLDER_VALUES, params, spans):
         for id_, start, end, stream_id, record_id in rows:
             record, part = record_and_part(record_id)
-            if sent[record].replaces(part):
+            if sent[record].replaces(part) and own.holds(stream_id, start, end):
                 older[id_] = _Replaced(id_, start, end, stream_id)
     replaced = sorted(older.values(), key=lambda row: (row.start, row.id))
     if replaced:
@@ -465,9 +469,10 @@ async def _count_days(
     metric_id: str,
     days: Iterable[date],
     zone: ZoneInfo,
+    own: OwnNames,
     copies: _Copies,
 ) -> None:
-    wanted = sorted(set(days))
+    wanted = sorted(day for day in set(days) if _whole_day_is_own(own, stream_id, day, zone))
     if not wanted:
         return
     column, as_stored = DAILY_ACTIVITY_QUANTITY_FIELDS[metric]
@@ -556,13 +561,19 @@ async def settle_upload(
     Call it in the transaction that wrote ``observations``, under the person's lock.
     ``since_sent_again`` are values of this upload that are stored under a later one.
     """
-    sent = [obs for obs in observations if obs.provenance.phone_record_id]
+    own = await own_names(session, owner_id)
+    sent = [
+        obs
+        for obs in observations
+        if obs.provenance.phone_record_id
+        and own.holds(str(obs.stream_id), obs.interval_start, obs.interval_end)
+    ]
     held = [*sent, *since_sent_again]
     if not held or metric == HEART_RATE:
         return
     copies = _Copies(session, owner_id, raw_id if keep_copies else None)
     replaced = await _replace_older_values(
-        session, owner_id, metric, raw_id, samples, held, copies, last_batch=last_batch
+        session, owner_id, metric, raw_id, samples, held, copies, own=own, last_batch=last_batch
     )
     if not replaced and not sent:
         return
@@ -605,6 +616,7 @@ async def settle_upload(
                 metric_id,
                 days,
                 zone,
+                own,
                 copies,
             )
 
@@ -630,20 +642,32 @@ def _joined(spans: Iterable[Span]) -> list[Span]:
     return joined
 
 
+def _whole_day_is_own(own: OwnNames, stream_id: str, day: date, zone: ZoneInfo) -> bool:
+    start = datetime.combine(day, time(), zone)
+    return own.holds(stream_id, start, start + timedelta(days=1))
+
+
 async def phone_day_steps(
     session: AsyncSession, *, owner_id: UUID, first: date, after_last: date
 ) -> dict[str, list[tuple[date, int]]]:
-    """Each phone's steps per day. Empty for a person who sends nothing from Android."""
+    """Each phone's steps per day, where the phone has its name for itself.
+
+    Empty for a person who sends nothing from Android.
+    """
+    own = await own_names(session, owner_id)
+    if not own.others:
+        return {}
+    zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     devices = {
         id_: stream_id
         for stream_id, (id_, _) in (await _devices_by_stream(session, owner_id)).items()
+        if stream_id in own.others
     }
     rows = await session.execute(
         text(
             """
             SELECT device_id, date, steps FROM daily_activity
-             WHERE owner_id IN (SELECT owner_id FROM phone_record_owners
-                                 WHERE owner_id = CAST(:owner_id AS uuid))
+             WHERE owner_id = CAST(:owner_id AS uuid)
                AND date >= :first AND date < :after_last AND steps IS NOT NULL
              ORDER BY date
             """
@@ -652,7 +676,7 @@ async def phone_day_steps(
     )
     steps: dict[str, list[tuple[date, int]]] = defaultdict(list)
     for device_id, day, total in rows:
-        if device_id in devices:
+        if device_id in devices and _whole_day_is_own(own, devices[device_id], day, zone):
             steps[devices[device_id]].append((day, total))
     return dict(steps)
 
@@ -703,6 +727,7 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
         for stream_id, metric_id, day in rows:
             days[stream_id, metric_id].add(day)
     devices = await _devices_by_stream(session, owner_id)
+    own = await own_names(session, owner_id)
     for (stream_id, metric_id), counted in sorted(days.items()):
         if stream_id not in devices:
             continue
@@ -726,6 +751,7 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
             metric_id,
             counted | set(stored.scalars()),
             zone,
+            own,
             _Copies(session, owner_id, None),
         )
 

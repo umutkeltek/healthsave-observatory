@@ -82,11 +82,9 @@ class _Person:
             zone,
         )
 
-    async def post(self, body: dict) -> dict:
+    async def post(self, body: dict, path: str = "/api/apple/batch") -> dict:
         async with httpx.AsyncClient(base_url=BASE_URL, timeout=60) as client:
-            response = await client.post(
-                "/api/apple/batch", json=body, headers={"X-API-Key": self.key}
-            )
+            response = await client.post(path, json=body, headers={"X-API-Key": self.key})
         assert response.status_code == 200, response.text[:300]
         return response.json()
 
@@ -119,6 +117,23 @@ class _Person:
             "WHERE raw_payload->>'bridge_install_id' = $1",
             str(self.owner),
             json.dumps(from_android),
+        )
+
+    async def iphone(
+        self, metric: str, samples: list[dict], *, source: str | None = None, v2: bool = False
+    ) -> None:
+        await self.post(
+            {
+                "schema_version": 2,
+                "metric": metric,
+                "batch_index": 0,
+                "total_batches": 1,
+                "samples": [{"source": source or self.phone, **sample} for sample in samples],
+                "deletions": [],
+                "source_bundle_id": "com.healthsave.ios",
+                "device": {"name": "iPhone", "model": "iPhone17,2"},
+            },
+            "/api/v2/apple/batch" if v2 else "/api/apple/batch",
         )
 
     async def everything(self) -> dict[str, list[tuple]]:
@@ -546,23 +561,9 @@ async def test_a_new_time_zone_counts_the_days_again(person: _Person) -> None:
 
 
 async def test_an_iphone_upload_is_stored_as_before(person: _Person) -> None:
-    async def iphone(metric: str, samples: list[dict]) -> None:
-        await person.post(
-            {
-                "schema_version": 2,
-                "metric": metric,
-                "batch_index": 0,
-                "total_batches": 1,
-                "samples": [{"source": person.phone, **s} for s in samples],
-                "deletions": [],
-                "source_bundle_id": "com.healthsave.ios",
-                "device": {"name": "iPhone", "model": "iPhone17,2"},
-            }
-        )
-
     for minute, steps in ((0, 500), (5, 700)):
         at = NOON + timedelta(minutes=minute)
-        await iphone(
+        await person.iphone(
             "step_count",
             [
                 {

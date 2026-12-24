@@ -3,6 +3,9 @@
 Each phone sends the same uploads twice, for two people. One person's server is
 the new version all the time. The other's was an older one for some rounds, and
 is then repaired. Every stored row must be the same for both.
+
+Some of the people have an iPhone too. Under another name it changes nothing. Under the
+name of the Android phone, every row stays as the older server wrote it.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import asyncio
 import os
 import random
 from datetime import timedelta
+from uuid import UUID
 
 from tests.e2e.test_android_numbers_e2e import (
     FIT,
@@ -26,8 +30,9 @@ from tests.e2e.test_android_numbers_e2e import (
     pytestmark,  # noqa: F401
 )
 
-PHONES = int(os.getenv("E2E_RANDOM_PHONES", "4"))
+PHONES = int(os.getenv("E2E_RANDOM_PHONES", "8"))
 FIRST = int(os.getenv("E2E_RANDOM_FIRST", "0"))
+NO_IPHONE, OTHER_NAME, SAME_NAME, SAME_NAME_LATER = range(4)
 STAGES = ["Core", "Deep", "REM", "Awake", "Asleep"]
 READINGS = {
     "step_count": [100, 250, 900, 4000],
@@ -40,11 +45,11 @@ READINGS = {
 
 
 class _Phone(_Person):
-    async def post(self, body: dict) -> dict:
+    async def post(self, body: dict, path: str = "/api/apple/batch") -> dict:
         """Several new phones in one second can be told to try again, and do."""
         for _ in range(8):
             try:
-                return await super().post(body)
+                return await super().post(body, path)
             except AssertionError as refused:
                 if "Internal Server Error" not in str(refused):
                     raise
@@ -110,10 +115,38 @@ def _rounds(seed: int) -> list[list[tuple[str, list[dict], int, int, str]]]:
     return rounds
 
 
+def _add_an_iphone(rounds: list, seed: int) -> None:
+    """Uploads of an iPhone, with ids or without: in the first round or in a later one too."""
+    kind = seed % 4
+    dice = random.Random(seed + 5000)  # noqa: S311
+    source = f"Watch {seed}" if kind == OTHER_NAME else None
+
+    def sent(sample: dict) -> dict:
+        named = {"uuid": str(UUID(int=dice.getrandbits(128)))} if seed // 4 % 2 else {}
+        kept = {key: value for key, value in sample.items() if key != "provider_object_id"}
+        return {**kept, **named, **({"source": source} if source else {})}
+
+    places = [0] if kind == SAME_NAME else sorted(dice.sample(range(1, len(rounds)), 2))
+    for place in places:
+        uploads = []
+        for metric, values in READINGS.items():
+            at = [NOON + timedelta(hours=dice.randint(-14, 14)) for _ in range(3)]
+            samples = [sent(_reading(moment, dice.choice(values), "")) for moment in at]
+            uploads.append((metric, samples, 0, 1, None))
+        start = NIGHT + timedelta(minutes=dice.choice([0, 0, 15]))
+        parts = [(dice.choice([0.5, 1, 2]), dice.choice(STAGES)) for _ in range(4)]
+        night = [sent(stage) for stage in _in_a_row("", start, parts)]
+        uploads.append(("sleep_analysis", night, 0, 1, None))
+        rounds[place][:0] = uploads
+
+
 async def _send(person: _Person, rounds: list) -> None:
     for uploads in rounds:
         for metric, samples, batch, of, app in uploads:
-            await person.android(metric, samples, batch=batch, of=of, app=app)
+            if app is None:
+                await person.iphone(metric, samples)
+            else:
+                await person.android(metric, samples, batch=batch, of=of, app=app)
 
 
 def _as_if(rows: dict, now: _Person, person: _Person) -> dict:
@@ -148,6 +181,11 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         await live.add()
         await repaired.add()
         rounds = _rounds(seed)
+        if seed % 4 != NO_IPHONE:
+            _add_an_iphone(rounds, seed)
+        # A name that was settled first and used by an iPhone afterwards keeps what was
+        # settled. So the wanted rows are here those of an older server.
+        live.older_server = seed % 4 == SAME_NAME_LATER
         later = random.Random(-seed - 1).choice([0, 0, 1, 2])  # noqa: S311
         pairs.append((seed, live, repaired, rounds[: len(rounds) - later], rounds))
 
@@ -173,6 +211,10 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         before = {seed: await repaired.everything() for seed, _, repaired, _, _ in pairs}
         assert (await _settle_older_uploads()).skipped == 0
         wrong = await compare("repaired")
+        for seed, _, repaired, _, _ in pairs:
+            changed = _differences(await repaired.everything(), before[seed])
+            if seed % 4 in (SAME_NAME, SAME_NAME_LATER):
+                wrong += [f"phone {seed}, not as before: {line}" for line in changed]
 
         await _back_to_before(pairs[0][2])
         for seed, _, repaired, _, _ in pairs:
