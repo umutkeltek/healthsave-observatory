@@ -103,6 +103,8 @@ async def apple_status(request: Request, session: AsyncSession = Depends(get_ses
                 "oldest": str(row[1]) if row and row[1] else None,
                 "newest": str(row[2]) if row and row[2] else None,
             }
+            # Each count locks every week of its table; give the locks back.
+            await session.rollback()
         except Exception as exc:
             timed_out = is_statement_timeout(exc)
             # iOS contract preserved: keep the silent {count:0} fallback.

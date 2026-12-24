@@ -1,4 +1,4 @@
-"""Change rows of the big tables without locking all of history.
+"""Read and change the big tables without locking all of history.
 
 The big tables keep one part per week. PostgreSQL locks every part a statement
 may touch, with each of its indexes, and keeps the locks until the transaction
@@ -12,10 +12,10 @@ rows and gives its own locks back, and the caller then names each part itself.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from datetime import datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import TextClause, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 Span = tuple[datetime, datetime]
@@ -56,6 +56,28 @@ def spans_of(times: Iterable[datetime]) -> list[Span]:
     return spans
 
 
+async def rows_by_span(
+    session: AsyncSession, statement: TextClause, params: dict, spans: list[Span]
+) -> AsyncIterator[list]:
+    """The rows of a read, span by span. It names ``:span_start`` and ``:span_end``.
+
+    The locks of one span are given back before the next span is read.
+    """
+    for start, end in spans:
+        # Rolling back is what gives the locks of the read back.
+        attempt = await session.begin_nested()
+        try:
+            # A plan made for any time range would lock every part again.
+            await session.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
+            result = await session.execute(
+                statement, {**params, "span_start": start, "span_end": end}
+            )
+            rows = list(result.all())
+        finally:
+            await attempt.rollback()
+        yield rows
+
+
 async def parts_holding(
     session: AsyncSession,
     table: str,
@@ -80,15 +102,7 @@ async def parts_holding(
         """
     )
     found: dict[str, datetime] = {}
-    for start, end in spans:
-        # Rolling back is what gives the locks of the search back.
-        attempt = await session.begin_nested()
-        try:
-            # A plan made for any time range would lock every part again.
-            await session.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
-            rows = await session.execute(search, {**params, "span_start": start, "span_end": end})
-            for name, first in rows.all():
-                found[name] = min(first, found.get(name, first))
-        finally:
-            await attempt.rollback()
+    async for rows in rows_by_span(session, search, params, spans):
+        for name, first in rows:
+            found[name] = min(first, found.get(name, first))
     return sorted(found, key=lambda name: found[name])

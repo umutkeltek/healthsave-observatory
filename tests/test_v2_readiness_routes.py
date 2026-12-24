@@ -19,7 +19,7 @@ with-queued-results technique the route tests used before this change.
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,8 +42,19 @@ class _Result:
     def fetchall(self):
         return list(self._rows)
 
+    def all(self):
+        return list(self._rows)
+
     def first(self):
         return self._rows[0] if self._rows else None
+
+
+_ONE_WEEK = [(datetime(2026, 4, 30, tzinfo=UTC), datetime(2026, 5, 7, tzinfo=UTC))]
+
+
+class _Nested:
+    async def rollback(self):
+        pass
 
 
 class _QueueSession:
@@ -57,6 +68,9 @@ class _QueueSession:
         self.calls.append((" ".join(str(statement).split()), params or {}))
         return self._queue.pop(0) if self._queue else _Result([])
 
+    async def begin_nested(self):
+        return _Nested()
+
 
 def _raw_coverage_row(metric_id, *, count, days):
     # Timestamps are not used by the gates (count/days drive sufficiency); they
@@ -65,7 +79,7 @@ def _raw_coverage_row(metric_id, *, count, days):
     return _Row(
         metric_id=metric_id,
         observation_count=count,
-        days_with_data=days,
+        days=[ts.date() - timedelta(days=n) for n in range(days)],
         first_at=ts,
         last_at=ts,
         last_ingested_at=ts,
@@ -161,17 +175,25 @@ async def test_readiness_repo_queries_canonical_store_scoped_to_active_rows():
     instead of via the route, since the route itself is DB-free by design now.
     """
     coverage_session = _QueueSession(
-        [_Result([]), _Result([_raw_coverage_row("vital.heart_rate", count=600, days=30)])]
+        [
+            _Result([]),
+            _Result(_ONE_WEEK),
+            _Result([]),
+            _Result([_raw_coverage_row("vital.heart_rate", count=600, days=30)]),
+        ]
     )
-    await v2_readiness._READINESS_REPO.fetch_canonical_coverage(coverage_session)
+    rows = await v2_readiness._READINESS_REPO.fetch_canonical_coverage(coverage_session)
+    assert [(r["metric_id"], r["observation_count"], r["days_with_data"]) for r in rows] == [
+        ("vital.heart_rate", 600, 30)
+    ]
     coverage_sql, _ = coverage_session.calls[-1]
     assert "FROM canonical_observations" in coverage_sql
     assert "status = 'active'" in coverage_sql
     assert "GROUP BY metric_id" in coverage_sql
 
-    sources_session = _QueueSession([_Result([])])
+    sources_session = _QueueSession([_Result(_ONE_WEEK)])
     await v2_readiness._READINESS_REPO.fetch_canonical_sources(sources_session)
-    sources_sql, _ = sources_session.calls[0]
+    sources_sql, _ = sources_session.calls[-1]
     assert "provenance->>'source_plugin_id'" in sources_sql
 
 

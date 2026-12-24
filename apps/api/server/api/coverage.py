@@ -132,6 +132,8 @@ async def apple_coverage(request: Request, session: AsyncSession = Depends(get_s
             value = row[0] if row else None
             latest_raw[metric] = value
             coverage[metric] = str(value) if value else None
+            # Each read locks every week of its table; give the locks back.
+            await session.rollback()
         except Exception as exc:
             timed_out = is_statement_timeout(exc)
             # Same operator-surface discipline as /api/apple/status: never let a

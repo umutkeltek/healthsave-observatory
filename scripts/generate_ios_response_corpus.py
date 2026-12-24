@@ -36,7 +36,7 @@ import argparse
 import asyncio
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -99,7 +99,7 @@ _COVERAGE_CANONICAL_ROWS: list[Any] = [
     SimpleNamespace(
         metric_id="vital.hrv_sdnn",
         observation_count=121,
-        days_with_data=9,
+        days=[date(2026, 9, day) for day in range(6, 15)],
         first_at=datetime(2026, 9, 6, 7, 0, tzinfo=UTC),
         last_at=datetime(2026, 9, 14, 12, 8, 0, 503000, tzinfo=UTC),
         last_ingested_at=datetime(2026, 9, 14, 12, 16, tzinfo=UTC),
@@ -107,7 +107,7 @@ _COVERAGE_CANONICAL_ROWS: list[Any] = [
     SimpleNamespace(
         metric_id="activity.steps",
         observation_count=9,
-        days_with_data=9,
+        days=[date(2026, 9, day) for day in range(6, 15)],
         first_at=datetime(2026, 9, 5, 22, 0, tzinfo=UTC),
         last_at=datetime(2026, 9, 13, 22, 0, tzinfo=UTC),
         last_ingested_at=datetime(2026, 9, 14, 12, 16, tzinfo=UTC),
@@ -151,6 +151,9 @@ class CorpusSession:
         # legacy table.
         if self.canonical_coverage_rows is not None and "FROM canonical_observations" in sql:
             return _FakeResult(rows=self.canonical_coverage_rows)
+        if self.canonical_coverage_rows is not None and "timescaledb_information.chunks" in sql:
+            weeks = (datetime(2026, 9, 3, tzinfo=UTC), datetime(2026, 9, 17, tzinfo=UTC))
+            return _FakeResult(rows=[weeks])
         if self.coverage_latest is not None and sql.startswith("SELECT max("):
             table = sql.split(" FROM ", 1)[1].split()[0]
             return _FakeResult(row=(self.coverage_latest.get(table),))
@@ -203,6 +206,9 @@ class CorpusSession:
 
     async def rollback(self):
         pass
+
+    async def begin_nested(self):
+        return self
 
 
 class CorpusRequest:

@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale import measurements
+from storage.timescale.analysis import fetch_canonical_coverage, fetch_canonical_sources
 
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
 WEEKS = 40
@@ -170,5 +171,42 @@ def test_a_deleted_amount_locks_only_its_own_week():
             {"owner": owner},
         )
         assert set(left.scalars()) == {sample["uuid"] for sample in history[AUDIO]} - {gone}
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_the_readiness_page_reads_all_of_history_and_keeps_no_week_locked():
+    async def check(session, owner, device, history):
+        whole = await session.execute(
+            text(
+                """
+                SELECT metric_id, count(*),
+                       count(DISTINCT (interval_start AT TIME ZONE 'UTC')::date),
+                       min(interval_start), max(interval_start), max(created_at)
+                  FROM canonical_observations
+                 WHERE owner_id = :owner AND status = 'active'
+                 GROUP BY 1 ORDER BY 1
+                """
+            ),
+            {"owner": owner},
+        )
+        expected = [tuple(row) for row in whole.all()]
+        await session.execute(
+            text(
+                """
+                UPDATE canonical_observations SET aggregation_scope = 'interval_component'
+                 WHERE owner_id = :owner
+                """
+            ),
+            {"owner": owner},
+        )
+        await session.commit()
+        coverage = await fetch_canonical_coverage(session, owner_id=owner)
+        assert [tuple(row.values()) for row in coverage] == expected
+        sources = await fetch_canonical_sources(session, owner_id=owner)
+        assert [(row["source_plugin_id"], row["observation_count"]) for row in sources] == [
+            (None, 5 * WEEKS)
+        ]
+        assert await _weeks_locked(session) == {}
 
     asyncio.run(_in_a_long_history(check))
