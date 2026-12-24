@@ -136,7 +136,7 @@ router = APIRouter(
 
 @router.get("/proposals", response_model=ProposalsListResponse)
 async def list_proposals(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     undecided_only: bool = Query(
         default=False,
         description=(
@@ -171,7 +171,7 @@ async def list_proposals(
 async def decide_proposal(
     proposal_id: UUID,
     body: DecideRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> DecideResponse:
     """Record the operator's decision on one proposal.
 

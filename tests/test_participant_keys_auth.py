@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from server.api import access, deps
 from server.api.access import (
@@ -327,8 +327,8 @@ def test_no_read_key_reaches_any_route_that_changes_something() -> None:
 
     writes = sorted(
         (method, route.path)
-        for route in app.routes
-        if isinstance(route, APIRoute)
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.original_route, APIRoute)
         for method in route.methods
         if method not in ("GET", "HEAD")
     )
@@ -353,12 +353,21 @@ def test_unclassified_routes_are_admin_only() -> None:
 def test_route_tables_name_real_routes() -> None:
     registered = {
         (method, route.path)
-        for route in app.routes
-        if isinstance(route, APIRoute)
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.original_route, APIRoute)
         for method in route.methods
     }
     missing = (PHONE_ROUTES | OWNER_READ_ROUTES | PRIMARY_READ_ROUTES) - registered
     assert not missing, f"access tables name routes the app does not serve: {sorted(missing)}"
+
+
+def test_the_access_rule_sees_the_path_that_is_served() -> None:
+    """``route_template`` reads the route's own path. A prefix given to
+    ``include_router`` is not part of it, so such a route would be judged
+    under the wrong name: give the prefix to the ``APIRouter`` instead."""
+    served = [r for r in iter_route_contexts(app.routes) if isinstance(r.original_route, APIRoute)]
+    assert len(served) > 50
+    assert [r.path for r in served] == [r.original_route.path for r in served]
 
 
 def test_403_comes_from_the_live_app(keyed, session) -> None:

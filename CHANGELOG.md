@@ -7,7 +7,55 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.5] - 2026-12-25
+## [1.9.6] - 2026-12-24
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.6`. On TrueNAS, update the app when the
+  catalogue offers 1.9.6. From 1.9.5 it adds no tables and changes nothing that is
+  stored. So you can go back to 1.9.5 at any time:
+  `git checkout v1.9.5`, then `healthsave up`.
+- **Do you come from an older version?** Read the upgrade part of 1.9.5 below first.
+  That update moves stored day totals.
+- The server image is larger: about 340 MB to download instead of 261 MB. The library
+  that talks to AI providers has grown.
+- **Did you change one of the bundled Grafana dashboards under a name of your own?**
+  Your copy stays as it is, and it still mixes people. The bundled ones are replaced.
+
+### Security
+
+- FastAPI, Starlette, Pydantic, Uvicorn and LiteLLM are new versions without a known
+  security notice. The versions in 1.9.5 had open ones, some of them serious. For the
+  85 packages in the server image, the public list of notices (osv.dev) has none today.
+- The new LiteLLM would fetch files from the internet when it starts. That is switched
+  off: the server still contacts nobody that you did not set up.
+
+### Added
+
+- **Grafana: a Person list at the top of each bundled dashboard.** Every panel shows
+  one person. Before, the panels added up everybody on the server.
+- **Each person's days begin in that person's own time zone.** Set it with
+  `healthsave participants zone "Alice Smith" America/New_York`. Without it, the person
+  has the time zone that you saved for yourself in Settings. This solves the limit about
+  time zones in 1.9.5.
+
+### Fixed
+
+- Saving the API key of an AI provider on a server that has no `HDH_TOKEN_ENC_KEY` ended
+  in "Internal Server Error". Now the page says what to set. A server that was set up long
+  ago can be without this key.
+
+### Known limits
+
+- A panel that shows an average for each day of a long period, such as resting heart
+  rate, still cuts its days in UTC.
+- Grafana draws its time axis in the time zone of your browser. A night of somebody in
+  another zone stands at the midnight of that zone.
+- Whoever may open Grafana can pick any person in the list.
+- The dashboard for an existing Grafana (26155) shows the primary person, in UTC.
+- The other limits of 1.9.5 still hold.
+
+## [1.9.5] - 2026-12-24
 
 ### Upgrade
 

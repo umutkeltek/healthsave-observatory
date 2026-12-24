@@ -117,7 +117,9 @@ async def update_reference(body: GeneticReferenceUpdate) -> GeneticReferenceStat
 
 
 @router.get("", response_model=GeneticIndex)
-async def index(session: Any = Depends(get_session), cursor: str | None = None) -> GeneticIndex:
+async def index(
+    session: Any = Depends(get_session, scope="function"), cursor: str | None = None
+) -> GeneticIndex:
     try:
         before = decode_cursor(cursor)
     except ValueError as exc:
@@ -127,7 +129,9 @@ async def index(session: Any = Depends(get_session), cursor: str | None = None) 
 
 
 @router.post("", response_model=GeneticDocumentDetail, status_code=201)
-async def upload(request: Request, session: Any = Depends(get_session)) -> GeneticDocumentDetail:
+async def upload(
+    request: Request, session: Any = Depends(get_session, scope="function")
+) -> GeneticDocumentDetail:
     if (
         request.headers.get("x-genetic-consent") != "accepted"
         or request.headers.get("x-forward-strand") != "confirmed"
@@ -190,7 +194,9 @@ async def upload(request: Request, session: Any = Depends(get_session)) -> Genet
 
 
 @router.get("/{document_id}", response_model=GeneticDocumentDetail)
-async def detail(document_id: UUID, session: Any = Depends(get_session)) -> GeneticDocumentDetail:
+async def detail(
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
+) -> GeneticDocumentDetail:
     row = await _get(session, document_id)
     versions = await documents.reports(session, document_id)
     if not versions:
@@ -203,7 +209,7 @@ async def detail(document_id: UUID, session: Any = Depends(get_session)) -> Gene
 
 @router.get("/{document_id}/reports/{report_id}", response_model=GeneticReport)
 async def report_version(
-    document_id: UUID, report_id: UUID, session: Any = Depends(get_session)
+    document_id: UUID, report_id: UUID, session: Any = Depends(get_session, scope="function")
 ) -> GeneticReport:
     report = await documents.report(session, document_id, report_id)
     if report is None:
@@ -212,7 +218,9 @@ async def report_version(
 
 
 @router.get("/{document_id}/original")
-async def original(document_id: UUID, session: Any = Depends(get_session)) -> Response:
+async def original(
+    document_id: UUID, session: Any = Depends(get_session, scope="function")
+) -> Response:
     row = await _get(session, document_id, content=True)
     if row["source_content"] is None:
         raise HTTPException(409, "Original retention was not enabled for this document.")
@@ -231,7 +239,9 @@ async def original(document_id: UUID, session: Any = Depends(get_session)) -> Re
 
 @router.post("/{document_id}/reanalyze", response_model=GeneticReport)
 async def reanalyze(
-    document_id: UUID, body: GeneticReanalysis, session: Any = Depends(get_session)
+    document_id: UUID,
+    body: GeneticReanalysis,
+    session: Any = Depends(get_session, scope="function"),
 ) -> GeneticReport:
     _primary(body)
     if not body.confirmed:
@@ -263,7 +273,7 @@ async def reanalyze(
 
 @router.delete("/{document_id}/original", response_model=GeneticDocument)
 async def discard_original(
-    document_id: UUID, body: GeneticDeletion, session: Any = Depends(get_session)
+    document_id: UUID, body: GeneticDeletion, session: Any = Depends(get_session, scope="function")
 ) -> GeneticDocument:
     _primary(body)
     if body.confirmation != document_id:
@@ -283,7 +293,7 @@ async def discard_original(
 
 @router.delete("/{document_id}", response_model=GeneticDeletionReceipt)
 async def delete_document(
-    document_id: UUID, body: GeneticDeletion, session: Any = Depends(get_session)
+    document_id: UUID, body: GeneticDeletion, session: Any = Depends(get_session, scope="function")
 ) -> GeneticDeletionReceipt:
     _primary(body)
     if body.confirmation != document_id:

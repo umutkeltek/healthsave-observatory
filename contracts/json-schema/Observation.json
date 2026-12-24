@@ -8,6 +8,7 @@
       "type": "string"
     },
     "findings": {
+      "additionalProperties": true,
       "title": "Findings",
       "type": "object"
     },

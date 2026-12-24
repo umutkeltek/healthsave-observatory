@@ -122,9 +122,9 @@ documented in [Privacy & the egress boundary](../concepts/privacy-and-egress.md)
 ### Outbound calls the stack makes by itself
 
 None that you did not turn on. Bundled Grafana has usage reporting, update
-checks and the news feed switched off, and the AI narrator loads LiteLLM with
-its bundled model price list (`LITELLM_LOCAL_MODEL_COST_MAP`) and telemetry
-off, so it does not fetch from GitHub on import. The connectors you enable
+checks and the news feed switched off. The AI narrator loads LiteLLM in its offline
+mode (`LITELLM_OFFLINE_MODE`), with its bundled lists and telemetry off, so it does
+not fetch from GitHub on import. The connectors you enable
 (Whoop, Amazfit and others) call their vendors, a cloud AI model you configure
 receives the redacted prompt, and messages go to the service you set up. Ollama runs with `OLLAMA_NO_CLOUD=1`.
 

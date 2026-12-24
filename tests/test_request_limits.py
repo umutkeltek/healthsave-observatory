@@ -20,11 +20,9 @@ import server.main as main_module  # noqa: E402
 
 class _Req:
     def __init__(self, headers, *, method="POST", path="/api/apple/batch"):
-        from types import SimpleNamespace
-
         self.headers = headers
         self.method = method
-        self.url = SimpleNamespace(path=path)
+        self.scope = {"path": path}
 
 
 async def _ok_next(request):

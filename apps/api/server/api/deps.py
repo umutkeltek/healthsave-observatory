@@ -41,7 +41,7 @@ class KeyLookup:
 
 
 async def lookup_participant_key(
-    request: Request, session: Any = Depends(get_session)
+    request: Request, session: Any = Depends(get_session, scope="function")
 ) -> KeyLookup | None:
     """Look a presented key up in ``api_keys`` unless it is the legacy key.
 

@@ -11,8 +11,9 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from storage.timescale import api_keys
+from storage.timescale import api_keys, observatory_settings
 from storage.timescale.api_keys import ApiKeyError, ApiKeyRecord
+from storage.timescale.observatory_settings import ObservatorySettings
 
 from scripts import participants as script
 
@@ -122,7 +123,12 @@ def test_add_needs_the_api_running(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "args",
-    [("participants", "add"), ("participants", "add", "A", "B"), ("participants", "bogus")],
+    [
+        ("participants", "add"),
+        ("participants", "add", "A", "B"),
+        ("participants", "zone", "A"),
+        ("participants", "bogus"),
+    ],
 )
 def test_bad_arguments_are_exit_2(tmp_path: Path, args: tuple[str, ...]) -> None:
     checkout, bin_dir = _checkout(tmp_path)
@@ -144,6 +150,7 @@ def test_revoke_and_list_go_through_the_container(tmp_path: Path) -> None:
     body = """case "$*" in
   *revoke*) echo "revoked=1" ;;
   *list*) echo "NAME   STATUS" ;;
+  *" zone "*) echo "zone=Europe/Berlin" ;;
 esac
 exit 0"""
     _fake_docker(bin_dir, log, exec_body=body)
@@ -152,7 +159,11 @@ exit 0"""
     assert "Revoked 1 key(s) for Alice" in revoked.stdout
     listed = _run(checkout, bin_dir, "participants", "list")
     assert listed.returncode == 0 and "NAME   STATUS" in listed.stdout
+    zoned = _run(checkout, bin_dir, "participants", "zone", "Alice Smith", "Europe/Berlin")
+    assert zoned.returncode == 0, zoned.stderr
+    assert "Alice Smith now follow the time zone Europe/Berlin" in zoned.stdout
     calls = log.read_text()
+    assert "scripts.participants zone Alice Smith Europe/Berlin" in calls
     assert "scripts.participants revoke Alice" in calls
     assert "scripts.participants list" in calls
 
@@ -160,7 +171,7 @@ exit 0"""
 def test_help_lists_the_command(tmp_path: Path) -> None:
     checkout, bin_dir = _checkout(tmp_path)
     proc = _run(checkout, bin_dir, "--help")
-    assert re.search(r"participants add\|list\|revoke", proc.stdout)
+    assert re.search(r"participants add\|list\|zone\|revoke", proc.stdout)
 
 
 # ─── python -m scripts.participants ────────────────────────────────────
@@ -230,6 +241,51 @@ async def test_script_revoke_unknown_label_exits_1(monkeypatch, capsys):
     assert "no live key" in capsys.readouterr().err
 
 
+class _Zones:
+    def __init__(self, **saved):
+        self.saved = {UUID(int=1): saved.get("primary"), UUID(OWNER): saved.get("alice")}
+
+    async def get(self, session, *, owner_id):
+        return self.saved.get(owner_id)
+
+    async def update(self, session, *, time_zone, day_boundary_minutes, owner_id):
+        self.saved[owner_id] = ObservatorySettings(time_zone, day_boundary_minutes, 1)
+        return self.saved[owner_id]
+
+
+async def _alice(session, label):
+    return UUID(OWNER) if label == "Alice" else None
+
+
+async def test_script_zone_keeps_the_hour_at_which_a_day_begins(monkeypatch, capsys):
+    zones = _Zones(primary=ObservatorySettings("Europe/Istanbul", 180, 1))
+    monkeypatch.setattr(observatory_settings, "default_repository", zones)
+    monkeypatch.setattr(api_keys, "find_participant", _alice)
+    session = _Session()
+    assert await script._zone(session, "Alice", "Asia/Tokyo") == 0
+    assert capsys.readouterr().out == "zone=Asia/Tokyo\n" and session.committed
+    assert zones.saved[UUID(OWNER)] == ObservatorySettings("Asia/Tokyo", 180, 1)
+    assert zones.saved[UUID(int=1)] == ObservatorySettings("Europe/Istanbul", 180, 1)
+
+
+@pytest.mark.parametrize(
+    ("label", "zone", "code", "says"),
+    [
+        ("Nobody", "Asia/Tokyo", 1, "no participant named 'Nobody'"),
+        ("Alice", "Tokyo", 2, "unknown time zone 'Tokyo'"),
+        ("Alice", "../etc/passwd", 2, "unknown time zone"),
+    ],
+)
+async def test_script_zone_refuses_and_saves_nothing(monkeypatch, capsys, label, zone, code, says):
+    zones = _Zones()
+    monkeypatch.setattr(observatory_settings, "default_repository", zones)
+    monkeypatch.setattr(api_keys, "find_participant", _alice)
+    session = _Session()
+    assert await script._zone(session, label, zone) == code
+    assert says in capsys.readouterr().err
+    assert not session.committed and zones.saved[UUID(OWNER)] is None
+
+
 async def test_script_list_shows_participants_not_the_primary(monkeypatch, capsys):
     async def _owners(session):
         return [
@@ -252,8 +308,14 @@ async def test_script_list_shows_participants_not_the_primary(monkeypatch, capsy
         ]
 
     monkeypatch.setattr(api_keys, "list_owners", _owners)
+    zones = _Zones(primary=ObservatorySettings("Europe/Istanbul", 240, 1))
+    monkeypatch.setattr(observatory_settings, "default_repository", zones)
+    assert await script._list(_Session()) == 0
+    assert "Europe/Istanbul (yours)" in capsys.readouterr().out
+    zones.saved[UUID(OWNER)] = ObservatorySettings("Asia/Tokyo", 240, 1)
     assert await script._list(_Session()) == 0
     out = capsys.readouterr().out
+    assert "Asia/Tokyo" in out and "yours" not in out
     assert "Alice" in out and "revoked" in out and "2026-11-02 07:55 UTC" in out
     assert out.count("\n") == 2  # header + one participant
 

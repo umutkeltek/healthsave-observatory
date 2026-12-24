@@ -106,7 +106,7 @@ async def metric_series(
     # asyncpg DataError → deterministic 500 deep in the query (this repo has
     # been bitten by deterministic 500s before — clients retry them forever).
     stream_id: UUID | None = None,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> dict:
     """One metric's time-series over a multi-timescale window.
@@ -216,7 +216,7 @@ async def metric_series_batch(
     ids: str,
     range: str = "7d",
     stream_id: UUID | None = None,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> dict:
     """Many metrics' time-series in one request (the dashboard's grid fetch).
@@ -317,7 +317,7 @@ def daily_value(bucket: DailyBucket, rollup: str) -> tuple[str, float | None]:
 async def metric_daily(
     metric_id: str,
     range: str = "30d",
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> dict:
     """One metric over a whole range: one bucket per local day and per device.

@@ -181,7 +181,14 @@ async def lifespan(a: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="HealthSave Observatory", version="1.9.5", lifespan=lifespan)
+# A script that sends JSON without naming a content type kept working until 1.9.5;
+# newer FastAPI versions refuse it unless told otherwise.
+app = FastAPI(
+    title="HealthSave Observatory",
+    version="1.9.6",
+    lifespan=lifespan,
+    strict_content_type=False,
+)
 
 
 @app.exception_handler(json.JSONDecodeError)
@@ -200,7 +207,7 @@ async def limit_request_body_size(request: Request, call_next):
     # The bounded genotype reader supports larger files than the frozen ingest
     # endpoints. Keep the exception exact; every other endpoint keeps its cap.
     limit = MAX_REQUEST_BODY_BYTES
-    if request.method == "POST" and request.url.path == "/api/v2/genetics":
+    if request.method == "POST" and request.scope["path"] == "/api/v2/genetics":
         limit = 50 * 1024 * 1024
     content_length = request.headers.get("content-length")
     if content_length is not None:

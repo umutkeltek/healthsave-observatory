@@ -9,14 +9,19 @@ Usage:
   python -m scripts.participants add LABEL [--scope ingest|read] [--primary]
   python -m scripts.participants list
   python -m scripts.participants revoke LABEL
+  python -m scripts.participants zone LABEL ZONE
 
 ``add`` prints ``key=``, ``owner_id=``, ``label=`` and ``scope=`` lines
-once; the caller shows them to the operator and keeps nothing.
+once; the caller shows them to the operator and keeps nothing. ``zone`` saves
+the time zone in which that person's days begin; without one the person has
+the zone of the primary person.
 
 Exit codes:
   0  done
-  1  DATABASE_URL missing, or ``revoke`` found no live key for the label
-  2  refused: bad label/scope, or the label already has a live key of that scope
+  1  DATABASE_URL missing, ``revoke`` found no live key for the label, or
+     ``zone`` found no participant of that name
+  2  refused: bad label/scope/zone, or the label already has a live key of that
+     scope
 """
 
 from __future__ import annotations
@@ -28,6 +33,8 @@ import sys
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
+from uuid import UUID
+from zoneinfo import available_timezones
 
 
 def _when(value: Any) -> str:
@@ -73,20 +80,29 @@ async def _add(session: Any, label: str, scope: str, primary: bool = False) -> i
 
 async def _list(session: Any) -> int:
     from storage.timescale.api_keys import list_owners
+    from storage.timescale.observatory_settings import default_repository, saved_analytical_time
 
     owners = await list_owners(session)
     participants = [owner for owner in owners if not owner["is_default"]]
     if not participants:
         print("No participants yet. Add one with: healthsave participants add NAME")
         return 0
-    rows = [("NAME", "STATUS", "KEYS", "LAST DATA", "OWNER ID")]
+    rows = [("NAME", "STATUS", "KEYS", "LAST DATA", "TIME ZONE", "OWNER ID")]
     for owner in participants:
+        owner_id = UUID(owner["id"])
+        saved = await default_repository.get(session, owner_id=owner_id)
+        if saved is not None:
+            zone = saved.time_zone
+        else:
+            fallback = await saved_analytical_time(session, owner_id=owner_id)
+            zone = f"{fallback.time_zone} (yours)"
         rows.append(
             (
                 owner["label"] or "-",
                 "active" if owner["active"] else "revoked",
                 ",".join(owner["scopes"]) or "-",
                 _when(owner["last_ingest_at"]),
+                zone,
                 owner["id"],
             )
         )
@@ -112,6 +128,35 @@ async def _revoke(session: Any, label: str) -> int:
     return 0
 
 
+async def _zone(session: Any, label: str, zone: str) -> int:
+    from storage.timescale.api_keys import ApiKeyError, find_participant
+    from storage.timescale.observatory_settings import default_repository, saved_analytical_time
+
+    if zone not in available_timezones():
+        print(
+            f"error: unknown time zone {zone!r}; use a name such as Europe/Berlin", file=sys.stderr
+        )
+        return 2
+    try:
+        owner_id = await find_participant(session, label)
+    except ApiKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if owner_id is None:
+        print(f"error: no participant named {label!r}", file=sys.stderr)
+        return 1
+    current = await saved_analytical_time(session, owner_id=owner_id)
+    saved = await default_repository.update(
+        session,
+        time_zone=zone,
+        day_boundary_minutes=current.day_boundary_minutes,
+        owner_id=owner_id,
+    )
+    await session.commit()
+    print(f"zone={saved.time_zone}")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m scripts.participants", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -126,6 +171,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="list participants")
     revoke = commands.add_parser("revoke", help="revoke every live key of a participant")
     revoke.add_argument("label")
+    zone = commands.add_parser("zone", help="set the time zone of a participant")
+    zone.add_argument("label")
+    zone.add_argument("zone")
     return parser
 
 
@@ -135,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_with_session(lambda s: _add(s, args.label, args.scope, args.primary)))
     if args.command == "list":
         return asyncio.run(_with_session(_list))
+    if args.command == "zone":
+        return asyncio.run(_with_session(lambda s: _zone(s, args.label, args.zone)))
     return asyncio.run(_with_session(lambda s: _revoke(s, args.label)))
 
 

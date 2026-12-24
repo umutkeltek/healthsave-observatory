@@ -517,7 +517,7 @@ class V2AppleBatchPayload(BaseModel):
 async def v2_apple_batch(
     request: Request,
     background_tasks: BackgroundTasks = None,
-    db_session: AsyncSession = Depends(get_session),
+    db_session: AsyncSession = Depends(get_session, scope="function"),
 ):
     """Receive a v2 Apple HealthKit batch.
 

@@ -69,7 +69,7 @@ def _caller_owner_id(request: Request | None) -> UUID | None:
 
 @router.get("/api/v2/sync/runs/latest", dependencies=[Depends(verify_api_key)])
 async def latest_sync_run(
-    session: Any = Depends(get_session),
+    session: Any = Depends(get_session, scope="function"),
     request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
 ) -> dict:
     """Summarize the most recently observed HealthSave sync run."""
@@ -83,7 +83,7 @@ async def latest_sync_run(
 @router.get("/api/v2/sync/runs/{sync_run_id}", dependencies=[Depends(verify_api_key)])
 async def sync_run(
     sync_run_id: str,
-    session: Any = Depends(get_session),
+    session: Any = Depends(get_session, scope="function"),
     request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
 ) -> dict:
     """Return the delivery receipt summary for one HealthSave sync run."""
@@ -133,7 +133,7 @@ async def put_sync_run_summary(
     sync_run_id: str,
     payload: SyncRunSummaryPayload,
     request: Request,
-    session: Any = Depends(get_session),
+    session: Any = Depends(get_session, scope="function"),
 ) -> dict:
     """Record (or replace) the client's closing summary for one sync run.
 
@@ -175,14 +175,14 @@ async def put_sync_run_summary(
 
 
 @router.get("/api/v2/sync/coverage", dependencies=[Depends(verify_api_key)])
-async def sync_coverage(session: Any = Depends(get_session)) -> dict:
+async def sync_coverage(session: Any = Depends(get_session, scope="function")) -> dict:
     """Return metric-level receipt and destination sample coverage."""
 
     return await _SYNC_RECEIPTS.sync_coverage(session)
 
 
 @router.get("/api/v2/sync/anomalies", dependencies=[Depends(verify_api_key)])
-async def sync_anomalies(session: Any = Depends(get_session)) -> dict:
+async def sync_anomalies(session: Any = Depends(get_session, scope="function")) -> dict:
     """Detect suspicious sync behavior visible from server receipts."""
 
     return await _SYNC_RECEIPTS.sync_anomalies(session)

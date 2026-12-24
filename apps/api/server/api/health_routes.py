@@ -24,7 +24,7 @@ async def api_health():
 
 
 @router.get("/ready")
-async def readiness_check(session: AsyncSession = Depends(get_session)):
+async def readiness_check(session: AsyncSession = Depends(get_session, scope="function")):
     try:
         await session.execute(text("SELECT 1"))
     except Exception as exc:

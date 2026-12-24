@@ -189,7 +189,9 @@ def _whoop_plugin_yaml() -> Path:
 
 
 @router.post("/sources/whoop/webhook")
-async def whoop_webhook(request: Request, session: Any = Depends(get_session)) -> dict[str, Any]:
+async def whoop_webhook(
+    request: Request, session: Any = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     # SECURITY-003: verify Whoop's HMAC over the RAW body before doing any work.
     raw_body = await request.body()
     now = time.time()

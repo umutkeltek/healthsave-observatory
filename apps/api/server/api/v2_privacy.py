@@ -35,7 +35,9 @@ router = APIRouter(prefix="/api/v2", dependencies=[Depends(verify_api_key)])
 
 
 @router.get("/privacy")
-async def privacy(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+async def privacy(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+) -> dict:
     """The host's egress posture: provider, local-vs-cloud, and what may leave.
 
     ``raw_observations_leave_host`` is always ``false`` — the privacy promise is

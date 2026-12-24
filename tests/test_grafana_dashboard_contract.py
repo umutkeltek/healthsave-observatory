@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -50,6 +51,35 @@ def _panel(file_name: str, title: str) -> dict:
         if panel.get("title") == title:
             return panel
     raise AssertionError(f"panel not found: {file_name} / {title}")
+
+
+PERSONAL_TABLE = re.compile(
+    r"\b(?:FROM|JOIN) (?:heart_rate|hrv|blood_oxygen|body_temperature|quantity_samples"
+    r"|daily_activity|sleep_sessions|sleep_stages|workouts)\b"
+)
+PRIMARY_PERSON = "00000000-0000-0000-0000-000000000001"
+
+
+def test_every_bundled_query_reads_one_person():
+    for file_name, sql in _raw_sql():
+        if file_name == PUBLIC_OVERVIEW.name:
+            continue
+        filters = re.findall(r"(?:WHERE|AND) (?:\w+\.)?owner_id = '\$person'", sql)
+        assert len(filters) == len(PERSONAL_TABLE.findall(sql)) > 0, (file_name, sql)
+        rest = sql.replace(f"owner_id IN ('$person', '{PRIMARY_PERSON}')", "")
+        assert PRIMARY_PERSON not in rest, (file_name, sql)
+
+
+def test_every_bundled_dashboard_begins_with_the_same_list_of_people():
+    people = [
+        _dashboard(path.name)["templating"]["list"][0] for path in sorted(DASHBOARDS.glob("*.json"))
+    ]
+
+    assert len(people) == 6
+    assert all(person == people[0] for person in people)
+    assert people[0]["name"] == "person"
+    assert people[0]["multi"] is people[0]["includeAll"] is False
+    assert people[0]["current"]["value"] == PRIMARY_PERSON
 
 
 def test_dashboards_do_not_query_legacy_personal_stack_columns():

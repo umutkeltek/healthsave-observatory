@@ -24,6 +24,8 @@ import json
 import sys
 from pathlib import Path
 
+from fastapi.routing import iter_route_contexts
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
@@ -31,8 +33,8 @@ from server.main import app  # noqa: E402
 
 
 def _v2_route_path() -> str:
-    for route in app.routes:
-        if hasattr(route, "path") and route.path == "/api/v2/apple/batch":
+    for route in iter_route_contexts(app.routes):
+        if route.path == "/api/v2/apple/batch":
             return route.path
     raise AssertionError(
         "POST /api/v2/apple/batch is not registered. Slice 2 of Plan 2026-09-03 must add it."

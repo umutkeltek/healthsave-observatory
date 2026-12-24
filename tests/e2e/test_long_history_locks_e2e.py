@@ -404,6 +404,7 @@ def test_the_heart_dashboard_reads_only_the_weeks_it_shows():
         connection = await session.connection()
         for query in heart:
             query = query.replace("$__timeFilter(time)", "time > now() - interval '30 days'")
+            query = query.replace("$person", "00000000-0000-0000-0000-000000000001")
             await connection.exec_driver_sql(query.replace("($device)", "(1)"))
         locked = await _weeks_locked(session)
         assert {table: weeks for table, weeks in locked.items() if weeks > 7} == {}

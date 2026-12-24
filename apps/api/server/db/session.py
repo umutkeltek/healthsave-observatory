@@ -51,5 +51,8 @@ async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False
 
 
 async def get_session():
+    """One session per request. Ask for it with ``Depends(get_session, scope="function")``:
+    the connection then goes back to the small pool before the answer is sent and
+    before background work starts, not after both."""
     async with async_session() as session:
         yield session

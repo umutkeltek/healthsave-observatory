@@ -17,6 +17,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from fastapi.routing import iter_route_contexts
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
@@ -34,7 +36,7 @@ IOS_BATCH_PAYLOAD_FIELDS: frozenset[str] = frozenset(
 
 def _live_routes() -> frozenset[str]:
     out = set()
-    for route in app.routes:
+    for route in iter_route_contexts(app.routes):
         methods = getattr(route, "methods", None) or set()
         path = getattr(route, "path", None)
         if not path:

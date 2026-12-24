@@ -228,7 +228,7 @@ def _number_error(location: list[str | int], subject: str) -> HTTPException:
 @router.post("/api/apple/batch", dependencies=[Depends(verify_api_key)])
 async def apple_batch(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     background_tasks: BackgroundTasks = None,
 ):
     """Receive a metric batch from HealthSave iOS app.

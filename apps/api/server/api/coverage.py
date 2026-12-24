@@ -109,7 +109,9 @@ def wire_timestamp(value: Any) -> str | None:
 
 
 @router.get("/api/apple/coverage", dependencies=[Depends(verify_api_key)])
-async def apple_coverage(request: Request, session: AsyncSession = Depends(get_session)):
+async def apple_coverage(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+):
     """Per-metric latest sample timestamp, for iOS backfill-recovery reconciliation."""
     owner_id = participant_owner_id(request) or resolve_owner_id(request.headers.get(OWNER_HEADER))
     params = {"owner_id": str(owner_id)}

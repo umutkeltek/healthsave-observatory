@@ -266,6 +266,7 @@
     "device": {
       "anyOf": [
         {
+          "additionalProperties": true,
           "type": "object"
         },
         {

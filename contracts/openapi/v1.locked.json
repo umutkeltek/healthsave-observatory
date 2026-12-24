@@ -58,6 +58,7 @@
           "context": {
             "anyOf": [
               {
+                "additionalProperties": true,
                 "type": "object"
               },
               {
@@ -779,6 +780,7 @@
             "type": "string"
           },
           "evidence": {
+            "additionalProperties": true,
             "title": "Evidence",
             "type": "object"
           },
@@ -790,9 +792,6 @@
           "status": {
             "const": "confirmed",
             "default": "confirmed",
-            "enum": [
-              "confirmed"
-            ],
             "title": "Status",
             "type": "string"
           }
@@ -826,9 +825,6 @@
           },
           "status": {
             "const": "confirmed",
-            "enum": [
-              "confirmed"
-            ],
             "title": "Status",
             "type": "string"
           }
@@ -1347,6 +1343,7 @@
           "structured_data": {
             "anyOf": [
               {
+                "additionalProperties": true,
                 "type": "object"
               },
               {
@@ -4725,6 +4722,7 @@
             "title": "Idempotency Key"
           },
           "payload": {
+            "additionalProperties": true,
             "title": "Payload",
             "type": "object"
           },
@@ -4788,6 +4786,7 @@
           "adherence": {
             "anyOf": [
               {
+                "additionalProperties": true,
                 "type": "object"
               },
               {
@@ -5460,9 +5459,6 @@
           "schema_version": {
             "const": 1,
             "default": 1,
-            "enum": [
-              1
-            ],
             "title": "Schema Version",
             "type": "integer"
           },
@@ -5837,6 +5833,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -6730,7 +6733,7 @@
   },
   "info": {
     "title": "HealthSave Observatory",
-    "version": "1.9.5"
+    "version": "1.9.6"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7786,6 +7789,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Candidates Api V2 Experiments Candidates Get",
                   "type": "object"
                 }
@@ -8142,6 +8146,7 @@
               "application/json": {
                 "schema": {
                   "items": {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   "title": "Response List Export Metrics Api V2 Export Metrics Get",
@@ -9075,6 +9080,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Correlations Api V2 Insights Correlations Get",
                   "type": "object"
                 }
@@ -9147,6 +9153,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Findings Api V2 Insights Findings Get",
                   "type": "object"
                 }
@@ -9189,6 +9196,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Latest Narratives Api V2 Insights Latest Get",
                   "type": "object"
                 }
@@ -9261,6 +9269,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Narratives Api V2 Insights Narratives Get",
                   "type": "object"
                 }
@@ -9320,6 +9329,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Trigger Api V2 Insights Trigger Post",
                   "type": "object"
                 }
@@ -9362,6 +9372,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Intelligence Api V2 Intelligence Get",
                   "type": "object"
                 }
@@ -9412,6 +9423,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Put Intelligence Api V2 Intelligence Put",
                   "type": "object"
                 }
@@ -9464,6 +9476,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Post Consent Api V2 Intelligence Consent Post",
                   "type": "object"
                 }
@@ -9506,6 +9519,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Detect Local Api V2 Intelligence Detect Local Get",
                   "type": "object"
                 }
@@ -9558,6 +9572,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Test Connection Api V2 Intelligence Test Connection Post",
                   "type": "object"
                 }
@@ -10355,6 +10370,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response V2 Meta Api V2 Meta Get",
                   "type": "object"
                 }
@@ -10376,6 +10392,7 @@
               "application/json": {
                 "schema": {
                   "items": {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   "title": "Response List Metrics Api V2 Metrics Get",
@@ -10448,6 +10465,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Metric Daily Api V2 Metrics  Metric Id  Daily Get",
                   "type": "object"
                 }
@@ -10545,6 +10563,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Metric Series Api V2 Metrics  Metric Id  Series Get",
                   "type": "object"
                 }
@@ -10695,6 +10714,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Delete Moment Api V2 Moments  Moment Id  Delete",
                   "type": "object"
                 }
@@ -10835,6 +10855,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Privacy Api V2 Privacy Get",
                   "type": "object"
                 }
@@ -10896,6 +10917,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Readiness Api V2 Readiness Get",
                   "type": "object"
                 }
@@ -10950,6 +10972,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Receipts Api V2 Receipts Get",
                   "type": "object"
                 }
@@ -11047,6 +11070,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Metric Series Batch Api V2 Series Get",
                   "type": "object"
                 }
@@ -11165,6 +11189,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Setup Diagnostics Api V2 Setup Diagnostics Get",
                   "type": "object"
                 }
@@ -11272,6 +11297,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Whoop Webhook Api V2 Sources Whoop Webhook Post",
                   "type": "object"
                 }
@@ -11461,6 +11487,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Anomalies Api V2 Sync Anomalies Get",
                   "type": "object"
                 }
@@ -11503,6 +11530,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Coverage Api V2 Sync Coverage Get",
                   "type": "object"
                 }
@@ -11545,6 +11573,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Latest Sync Run Api V2 Sync Runs Latest Get",
                   "type": "object"
                 }
@@ -11596,6 +11625,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Run Api V2 Sync Runs  Sync Run Id  Get",
                   "type": "object"
                 }
@@ -11657,6 +11687,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Put Sync Run Summary Api V2 Sync Runs  Sync Run Id  Summary Put",
                   "type": "object"
                 }

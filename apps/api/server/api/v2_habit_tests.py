@@ -197,7 +197,9 @@ async def _found(session: AsyncSession, experiment_id: UUID):
 
 
 @router.get("", response_model=HabitTestListResponse)
-async def list_habit_tests(session: AsyncSession = Depends(get_session)) -> HabitTestListResponse:
+async def list_habit_tests(
+    session: AsyncSession = Depends(get_session, scope="function"),
+) -> HabitTestListResponse:
     """The test that runs and those before it, newest first."""
     time_basis, today = await _clock(session)
     rows = await _REPO.list(session)
@@ -207,7 +209,7 @@ async def list_habit_tests(session: AsyncSession = Depends(get_session)) -> Habi
 
 @router.get("/choices", response_model=HabitTestChoicesResponse)
 async def habit_test_choices(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> HabitTestChoicesResponse:
     """Results a test can measure, with the difference each could find."""
     time_basis, today = await _clock(session)
@@ -228,7 +230,7 @@ async def habit_test_choices(
 
 @router.post("", response_model=HabitTestView, status_code=201)
 async def start_habit_test(
-    body: StartHabitTestRequest, session: AsyncSession = Depends(get_session)
+    body: StartHabitTestRequest, session: AsyncSession = Depends(get_session, scope="function")
 ) -> HabitTestView:
     """Draw the order of the days and start tomorrow. One test at a time."""
     time_basis, today = await _clock(session)
@@ -251,7 +253,7 @@ async def start_habit_test(
 
 @router.post("/{experiment_id}/stop", response_model=HabitTestView)
 async def stop_habit_test(
-    experiment_id: UUID, session: AsyncSession = Depends(get_session)
+    experiment_id: UUID, session: AsyncSession = Depends(get_session, scope="function")
 ) -> HabitTestView:
     """End a running test now. A stopped test gives no answer."""
     row = await _found(session, experiment_id)
@@ -279,7 +281,7 @@ async def _mark(
 
 @router.put("/{experiment_id}/missed-days/{day}", response_model=HabitTestView)
 async def mark_day_missed(
-    experiment_id: UUID, day: date, session: AsyncSession = Depends(get_session)
+    experiment_id: UUID, day: date, session: AsyncSession = Depends(get_session, scope="function")
 ) -> HabitTestView:
     """Mark a day "I did not manage it". It still counts and is shown at the end."""
     return await _mark(session, experiment_id, day, True)
@@ -287,7 +289,7 @@ async def mark_day_missed(
 
 @router.delete("/{experiment_id}/missed-days/{day}", response_model=HabitTestView)
 async def unmark_day_missed(
-    experiment_id: UUID, day: date, session: AsyncSession = Depends(get_session)
+    experiment_id: UUID, day: date, session: AsyncSession = Depends(get_session, scope="function")
 ) -> HabitTestView:
     """Take the mark back."""
     return await _mark(session, experiment_id, day, False)

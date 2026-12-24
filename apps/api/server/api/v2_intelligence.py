@@ -35,6 +35,7 @@ from analysis.config import LLMConfig
 from analysis.egress import Destination, EgressRoute, classify_destination
 from analysis.llm.client import HealthLLMClient
 from analysis.netguard import SsrfError
+from auth import TokenEncryptionError
 from contracts._base import V2Model
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
@@ -47,6 +48,11 @@ from .deps import get_session, verify_api_key
 _log = logging.getLogger("healthsave.api.v2_intelligence")
 
 router = APIRouter(prefix="/api/v2/intelligence", dependencies=[Depends(verify_api_key)])
+
+NO_KEY = (
+    "This server has no key to lock an API key with. Set HDH_TOKEN_ENC_KEY in the .env file "
+    "and restart the server."
+)
 
 # Injectable seams (monkeypatched in tests so route tests stay DB-/network-free).
 _repo = repo_module
@@ -153,15 +159,18 @@ async def _upsert_provider_connection(
     credential_id = existing[0].credential_id if existing else None
 
     if conn.api_key:
-        if credential_id is not None:
-            await _repo.default_repository.rotate_credential(
-                session, credential_id=credential_id, api_key=conn.api_key
-            )
-        else:
-            ref = await _repo.default_repository.put_credential(
-                session, provider=conn.provider, api_key=conn.api_key
-            )
-            credential_id = ref.id
+        try:
+            if credential_id is not None:
+                await _repo.default_repository.rotate_credential(
+                    session, credential_id=credential_id, api_key=conn.api_key
+                )
+            else:
+                ref = await _repo.default_repository.put_credential(
+                    session, provider=conn.provider, api_key=conn.api_key
+                )
+                credential_id = ref.id
+        except TokenEncryptionError as exc:
+            raise HTTPException(status_code=409, detail=NO_KEY) from exc
 
     destination = _classify(conn.provider, conn.base_url, trusted)
     saved = await _repo.default_repository.upsert_connection(
@@ -272,7 +281,7 @@ async def _build_view(session: AsyncSession, *, env_provider: str | None) -> dic
 
 
 @router.get("")
-async def get_intelligence(session: AsyncSession = Depends(get_session)) -> dict:
+async def get_intelligence(session: AsyncSession = Depends(get_session, scope="function")) -> dict:
     """Current narrator posture (no secrets)."""
     return await _build_view(session, env_provider=os.getenv("LLM_PROVIDER") or None)
 
@@ -281,7 +290,7 @@ async def get_intelligence(session: AsyncSession = Depends(get_session)) -> dict
 async def put_intelligence(
     request: Request,
     body: ApplyIntelligenceRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Apply mode + primary + fallback. Does NOT grant cloud egress (see consent)."""
     trusted = _trusted_local_hosts(request)
@@ -333,7 +342,7 @@ async def put_intelligence(
 @router.post("/consent")
 async def post_consent(
     body: ConsentRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Grant / revoke the cloud-egress opt-in (the separate consent step, D5)."""
     settings = await _repo.get_settings(session)
@@ -363,7 +372,7 @@ SAVED_KEY_UNREADABLE_MESSAGE = (
 async def test_connection(
     request: Request,
     body: TestConnectionRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     """Probe a provider (SSRF-guarded, one token, no health data); audit it."""
     if body.connection_id is not None:

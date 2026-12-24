@@ -40,7 +40,7 @@ class OwnersResponse(BaseModel):
 
 
 @router.get("/owners", response_model=OwnersResponse)
-async def owners(session: Any = Depends(get_session)) -> OwnersResponse:
+async def owners(session: Any = Depends(get_session, scope="function")) -> OwnersResponse:
     """The default owner first (``label`` null), then one entry per participant.
 
     A participant whose keys are all revoked stays listed with

@@ -34,7 +34,7 @@ _MAX_EXPORT_LIMIT = 100_000
 
 @router.get("/export/metrics")
 async def list_export_metrics(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ) -> list[dict]:
     return await _EXPORT_REPO.list_available_metrics(session, owner_id=owner_id)
@@ -48,7 +48,7 @@ async def export_data(
     date_to: date | None = Query(None, alias="to"),
     days: int | None = Query(None),
     limit: int | None = Query(None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
 ):
     # Normalize the FastAPI Query() defaults to real values so the handler

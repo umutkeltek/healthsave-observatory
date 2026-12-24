@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.routing import iter_route_contexts
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
@@ -51,7 +52,7 @@ def _is_v2_route(route_str: str) -> bool:
 
 def _live_routes() -> frozenset[str]:
     out = set()
-    for route in app.routes:
+    for route in iter_route_contexts(app.routes):
         methods = getattr(route, "methods", None) or set()
         path = getattr(route, "path", None)
         if not path:
@@ -90,8 +91,8 @@ def test_no_unexpected_v1_routes() -> None:
     )
 
 
-_PINNED_FASTAPI = "0.115.0"
-_PINNED_PYDANTIC = "2.9.2"
+_PINNED_FASTAPI = "0.168.3"
+_PINNED_PYDANTIC = "2.14.4"
 
 
 def _runtime_versions_match_pinned() -> tuple[bool, str]:

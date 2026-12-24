@@ -92,7 +92,7 @@ async def _body(request: Request) -> dict[str, Any]:
 async def ingest_health_auto_export(
     request: Request,
     background_tasks: BackgroundTasks,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, Any]:
     """Take in one request of the app Health Auto Export (JSON, export version 2).
 

@@ -105,7 +105,7 @@ def _view(moment) -> MomentView:
 
 @router.get("", response_model=MomentListResponse)
 async def list_moments(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> MomentListResponse:
     moments = await default_repository.list(session, limit=limit)
@@ -118,7 +118,7 @@ async def list_moments(
 @router.post("", response_model=MomentView, status_code=201)
 async def create_moment(
     body: CreateMomentRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> MomentView:
     moment = await default_repository.create(
         session,
@@ -137,7 +137,7 @@ async def create_moment(
 async def update_moment(
     moment_id: int,
     body: UpdateMomentRequest,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> MomentView:
     moment = await default_repository.update(
         session,
@@ -158,7 +158,7 @@ async def update_moment(
 @router.delete("/{moment_id}", status_code=200, response_model=dict)
 async def delete_moment(
     moment_id: int,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict:
     deleted = await default_repository.delete(session, id=moment_id)
     if not deleted:
