@@ -8,11 +8,18 @@ part, whatever times it names: with ten years of history one such statement hold
 
 So such a change is made in two steps: ``parts_holding`` finds the parts with the
 rows and gives its own locks back, and the caller then names each part itself.
+
+Looking for the parts reads far back, which is slow while the disk is cold. The phone
+waits 60 seconds for its answer, so a read nobody waits for steps aside meanwhile:
+see ``nobody_waits``.
 """
 
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import AsyncIterator, Iterable
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from sqlalchemy import TextClause, text
@@ -21,6 +28,34 @@ from sqlalchemy.ext.asyncio import AsyncSession
 Span = tuple[datetime, datetime]
 
 _WEEKS_AT_ONCE = 26
+
+# Set in a task that fills a cache in the background: it lets the uploads go first.
+nobody_waits: ContextVar[bool] = ContextVar("nobody_waits", default=False)
+
+_LONGEST_STEP_ASIDE_SECONDS = 120.0
+_QUIET_SECONDS = 1.0
+
+
+class _Searches:
+    """The searches for parts that run now in this process."""
+
+    def __init__(self) -> None:
+        self._running = 0
+        self._last_end = float("-inf")
+
+    def __enter__(self) -> None:
+        self._running += 1
+
+    def __exit__(self, *_: object) -> None:
+        self._running -= 1
+        self._last_end = time.monotonic()
+
+    def quiet(self) -> bool:
+        # One upload searches table after table, with short gaps between them.
+        return not self._running and time.monotonic() - self._last_end >= _QUIET_SECONDS
+
+
+_searches = _Searches()
 
 _PART_RANGES = text(
     """
@@ -63,7 +98,11 @@ async def rows_by_span(
 
     The locks of one span are given back before the next span is read.
     """
+    patience = _LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
     for start, end in spans:
+        while patience > 0 and not _searches.quiet():
+            await asyncio.sleep(0.25)
+            patience -= 0.25
         # Rolling back is what gives the locks of the read back.
         attempt = await session.begin_nested()
         try:
@@ -102,7 +141,8 @@ async def parts_holding(
         """
     )
     found: dict[str, datetime] = {}
-    async for rows in rows_by_span(session, search, params, spans):
-        for name, first in rows:
-            found[name] = min(first, found.get(name, first))
+    with _searches:
+        async for rows in rows_by_span(session, search, params, spans):
+            for name, first in rows:
+                found[name] = min(first, found.get(name, first))
     return sorted(found, key=lambda name: found[name])
