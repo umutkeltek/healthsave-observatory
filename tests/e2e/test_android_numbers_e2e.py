@@ -430,6 +430,23 @@ async def test_two_sleep_apps_on_one_phone_are_not_added_up(person: _Person) -> 
     assert await person.nights() == [(NIGHT, 6.0, 1.0, 5.0)]
 
 
+async def test_sleep_apps_that_do_not_overlap_both_count(person: _Person) -> None:
+    """Two nights that touch, and a nap of the app that has less sleep in the night."""
+    second = NIGHT + timedelta(hours=3)
+    await person.android("sleep_analysis", _in_a_row("a", NIGHT, [(3, "Core")]), app=FIT)
+    await person.android("sleep_analysis", _in_a_row("b", second, [(4, "Deep")]), app=SAMSUNG)
+    assert await person.nights() == [(NIGHT, 7.0, 4.0, 3.0)]
+    nap = NIGHT + timedelta(hours=14)
+    await person.android("sleep_analysis", _in_a_row("nap", nap, [(1, "Core")]), app=FIT)
+    assert await person.nights() == [(NIGHT, 7.0, 4.0, 3.0), (nap, 1.0, 0.0, 1.0)]
+
+    # The first app corrects its night: now it holds the other one's too, and more sleep.
+    await person.android("sleep_analysis", _in_a_row("a", NIGHT, [(8, "Core")]), app=FIT)
+    assert await person.nights() == [(NIGHT, 8.0, 0.0, 8.0), (nap, 1.0, 0.0, 1.0)]
+    await person.android("sleep_analysis", _in_a_row("a", NIGHT, [(3, "Core")]), app=FIT)
+    assert await person.nights() == [(NIGHT, 7.0, 4.0, 3.0), (nap, 1.0, 0.0, 1.0)]
+
+
 async def test_the_other_day_totals_are_filled_too(person: _Person) -> None:
     for metric, column, qty in (
         ("distance_walking_running", "distance_m", 1200.0),

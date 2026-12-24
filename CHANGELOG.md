@@ -65,9 +65,10 @@ from an iPhone stays as it is, also for a person with both phones.
   same on both, and the older tables tell sources apart by that name only. Where the iPhone
   has sent data under the name, and four days before and after, nothing is repaired: a
   corrected record counts twice there, as in 1.9.6, and there are no day totals from the
-  Android phone. The rest of the time is repaired. To end this, let the app write on one
-  phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
-  Health app, your picture, **Apps**, the app.
+  Android phone. When the Android phone sent first and the iPhone comes later, the Android
+  day total stays at its last value. The rest of the time is repaired. To end this, let the
+  app write on one phone only. On Android: Health Connect, **App permissions**, the app. On
+  an iPhone: the Health app, your picture, **Apps**, the app.
 - When an older upload arrives after a newer one, the older value wins.
 - A night that is corrected to a shorter one, and is sent in two uploads that are cut exactly
   at the new end, keeps its old end.
@@ -79,6 +80,9 @@ from an iPhone stays as it is, also for a person with both phones.
 - Two workouts, or two readings of one kind, that begin at the same second: the older tables,
   which Grafana reads, keep one of them. The web pages show both.
 - Two records of one app that begin at the same second with the same number count once.
+- When an iPhone app that sends no ids has the same reading at the same second as the
+  Android phone, the Android phone's day total or night can leave that reading out. If the
+  Android phone has moved its reading since, the old one can stay.
 - When a number changes and then changes back, and the phone sends exactly the same upload
   as the first time, the server takes it for a repeat and keeps the number in between.
 - Everybody's day begins in their saved time zone, also on a journey.

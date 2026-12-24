@@ -11,9 +11,11 @@ name of the Android phone, every row stays as the older server wrote it.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import random
-from datetime import timedelta
+from collections import Counter
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from tests.e2e.test_android_numbers_e2e import (
@@ -41,6 +43,12 @@ READINGS = {
     "flights_climbed": [1, 3, 9],
     "body_mass": [70, 71, 72.5],
     "oxygen_saturation": [95, 96, 97],
+}
+DAY_COLUMNS = {
+    "step_count": "steps",
+    "active_energy_burned": "active_calories",
+    "distance_walking_running": "distance_m",
+    "flights_climbed": "floors_climbed",
 }
 
 
@@ -144,6 +152,59 @@ def _has_an_iphone(rounds: list) -> bool:
     return any(app is None for uploads in rounds for *_, app in uploads)
 
 
+def _sent_by_both(rounds: list) -> set[tuple[str, datetime, float]]:
+    """The readings that another device sent with the same number for the same moment.
+
+    Without ids the server keeps one value for both, in the name of the one that came last.
+    What it can still know of the phone's reading depends on when it looks, so a repaired
+    server and a live one can differ here, in two ways. The changelog names this limit.
+    Every other number has to be the same.
+    """
+    sent: dict[bool, set] = {True: set(), False: set()}
+    for uploads in rounds:
+        for metric, samples, _, _, app in uploads:
+            if metric in READINGS:
+                sent[app is None].update(
+                    (metric, datetime.fromisoformat(s["date"]), float(s["qty"])) for s in samples
+                )
+    return sent[True] & sent[False]
+
+
+def _without_day_totals(rows: dict, both: set) -> dict:
+    """A total made before the other device came has the reading in it, a later one has not."""
+    cells = {(DAY_COLUMNS[m], at.date().isoformat()) for m, at, _ in both if m in DAY_COLUMNS}
+    days = []
+    for (row,) in rows["daily_activity"]:
+        day = json.loads(row)
+        for column, at in cells:
+            if day["date"] == at:
+                day[column] = None
+        if any(day[column] is not None for column in DAY_COLUMNS.values()):
+            days.append((json.dumps(day),))
+    return {**rows, "daily_activity": days}
+
+
+def _without_left_over(rows: dict, live: dict, both: set) -> dict:
+    """The phone moved its reading before the other device sent the same one.
+
+    The repair cannot know that the phone had it too, and the phone's row stays, as in
+    1.9.6. A row less than the live server has is always a fault.
+    """
+    kept = dict(rows)
+    for table in ("quantity_samples", "blood_oxygen"):
+        left = Counter(rows[table]) - Counter(live[table])
+        kept[table] = []
+        for row in rows[table]:
+            stored = json.loads(row[0])
+            metric = stored.get("metric_name", "oxygen_saturation")
+            value = float(stored["value"] if "value" in stored else stored["spo2_pct"])
+            if left[row] and (metric, datetime.fromisoformat(stored["time"]), value) in both:
+                left[row] -= 1
+            else:
+                kept[table].append(row)
+    return kept
+
+
 async def _send(person: _Person, rounds: list) -> None:
     for uploads in rounds:
         for metric, samples, batch, of, app in uploads:
@@ -180,6 +241,7 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
     few = asyncio.Semaphore(6)
     pairs = []
     shared_before = set()
+    sent_by_both = {}
     for seed in range(FIRST, FIRST + PHONES):
         live, repaired = _Phone(), _Phone()
         repaired.phone = live.phone
@@ -188,6 +250,8 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
         rounds = _rounds(seed)
         if seed % 4 != NO_IPHONE:
             _add_an_iphone(rounds, seed)
+        without_ids = seed % 4 == OTHER_NAME and not seed // 4 % 2
+        sent_by_both[seed] = _sent_by_both(rounds) if without_ids else set()
         later = random.Random(-seed - 1).choice([0, 0, 1, 2])  # noqa: S311
         first = rounds[: len(rounds) - later]
         # A name that was settled first and used by an iPhone afterwards keeps what was
@@ -206,8 +270,11 @@ async def test_repaired_numbers_equal_live_numbers() -> None:
     async def compare(step: str) -> list[str]:
         wrong = []
         for seed, live, repaired, _, _ in pairs:
-            wanted = _as_if(await live.everything(), live, repaired)
-            for line in _differences(await repaired.everything(), wanted):
+            both = sent_by_both[seed]
+            wanted = _without_day_totals(_as_if(await live.everything(), live, repaired), both)
+            found = _without_day_totals(await repaired.everything(), both)
+            found = _without_left_over(found, wanted, both)
+            for line in _differences(found, wanted):
                 wrong.append(f"phone {seed}, {step}: {line}")
         return wrong
 
