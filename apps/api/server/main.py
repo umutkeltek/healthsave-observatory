@@ -36,6 +36,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from storage.timescale.history import nobody_waits
 from storage.timescale.older_phone_uploads import open_list, settle_older_uploads
+from storage.timescale.phone_uploads import note_everybodys_uploads
 
 from .api import (
     coverage,
@@ -145,6 +146,10 @@ async def _settle_older_phone_uploads() -> None:
             v2_read_cache.clear()
     except Exception:
         log.warning("the older uploads from Android are not settled yet", exc_info=True)
+    try:
+        await note_everybodys_uploads(async_session)
+    except Exception:
+        log.warning("deletions from Android have to wait", exc_info=True)
 
 
 @asynccontextmanager

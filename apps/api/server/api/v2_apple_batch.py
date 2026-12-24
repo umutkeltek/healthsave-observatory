@@ -73,6 +73,7 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from compat_v1.models import BatchPayload  # noqa: F401  (used by sibling v1 tests)
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -94,9 +95,17 @@ from storage.timescale.measurements import (
 # suite never reached this line and the e2e run sent no idempotency headers;
 # tests/contract/test_v2_requests_accepted.py replays the iOS corpus with the
 # real header set and is the gate for it (audit 2026-09-05).
+from storage.timescale.phone_deletions import (
+    Answer,
+    apply_deletions,
+    deletions_begin,
+    read_deletions,
+)
 from storage.timescale.phone_names import other_upload_begins
+from storage.timescale.phone_uploads import note_uploads
 from storage.timescale.sync_receipts import complete_receipt_idempotency
 
+from ..db.session import async_session
 from ..ingestion.owner import OWNER_HEADER, participant_owner_id, resolve_owner_id
 from .deps import get_session, verify_api_key
 from .ingest import (
@@ -509,6 +518,25 @@ class V2AppleBatchPayload(BaseModel):
         return self
 
 
+async def _apply_phone_deletions(session: AsyncSession, **message: Any) -> Answer:
+    """What fails here changes nothing, and the answer makes the phone ask again."""
+    try:
+        async with session.begin_nested():
+            return await apply_deletions(session, **message)
+    except Exception as exc:
+        if _is_transient_write_error(exc):
+            raise
+        _log.exception("could not apply the deletions from an Android phone")
+        return Answer()
+
+
+async def _read_phone_uploads(owner_id: UUID) -> None:
+    try:
+        await note_uploads(async_session, owner_id)
+    except Exception:
+        _log.warning("deletions from Android have to wait", exc_info=True)
+
+
 # ──────────────────────────────────────────────────────────────────
 # Route
 # ─────────────────────────────────────────────────────────────────────────
@@ -621,7 +649,20 @@ async def v2_apple_batch(
     receipt_claimed = bool(idempotency_key and payload_hash)
 
     if not samples and not deletion_uuids:
+        phone_deletions = read_deletions(raw_payload)
+        own = await deletions_begin(db_session, owner_id) if phone_deletions else None
         raw_log_id = await audit.log_raw(db_session, None, raw_payload) if audit else None
+        phone_answer = Answer()
+        if phone_deletions and own and raw_log_id is not None:
+            phone_answer = await _apply_phone_deletions(
+                db_session,
+                owner_id=owner_id,
+                raw_id=raw_log_id,
+                deletions=phone_deletions,
+                own=own,
+            )
+            if phone_answer.reads_first and background_tasks is not None:
+                background_tasks.add_task(_read_phone_uploads, owner_id)
         response = _delivery_receipt_response(
             request=request,
             status="empty",
@@ -638,6 +679,8 @@ async def v2_apple_batch(
             sample_max_at=sample_max_at,
         )
         response["wire_schema_version"] = 2
+        if "phone_deletions" in raw_payload:
+            response["phone_deletions"] = phone_answer.as_json()
         if receipt_claimed:
             await complete_receipt_idempotency(
                 db_session,
@@ -657,6 +700,9 @@ async def v2_apple_batch(
         if audit and raw_log_id is not None:
             await audit.mark_processed(db_session, raw_log_id)
         await db_session.commit()
+        if phone_answer.removed:
+            for key in ("canonical_coverage", "canonical_sources"):
+                v2_read_cache.drop(owner_cache_key(key, owner_id))
         await _enrich_successful_sync_receipt(
             db_session,
             request=request,

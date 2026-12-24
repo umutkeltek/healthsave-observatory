@@ -205,24 +205,32 @@ async def learn_shared(session: AsyncSession, owner_id: UUID, raw_id: int) -> No
         row = stored.get((obs.dedup_key or "", obs.interval_start))
         if row is None or row.ref not in from_android:
             continue
-        senders[obs.dedup_key, obs.interval_start] = {
-            "stream_id": str(obs.stream_id) if obs.stream_id else None,
-            "device_id": str(obs.device_id) if obs.device_id else None,
-            "source_id": str(obs.source_id),
-            "provenance": loads(
-                obs.provenance.model_dump_json(exclude={"phone_record_id", "phone_app_id"})
-            ),
-        }
+        senders[obs.dedup_key, obs.interval_start] = sender_of(obs, without_record=True)
     await _note(session, owner_id, senders)
 
 
+def sender_of(obs: Observation, *, without_record: bool = False) -> dict[str, Any]:
+    """The columns that say whose value it is."""
+    record = {"phone_record_id", "phone_app_id"} if without_record else None
+    return {
+        "stream_id": str(obs.stream_id) if obs.stream_id else None,
+        "device_id": str(obs.device_id) if obs.device_id else None,
+        "source_id": str(obs.source_id),
+        "provenance": loads(obs.provenance.model_dump_json(exclude=record)),
+    }
+
+
 async def give_back(
-    session: AsyncSession, owner_id: UUID, rows: Mapping[Place, str]
+    session: AsyncSession,
+    owner_id: UUID,
+    rows: Mapping[Place, str],
+    *,
+    twins: Mapping[Place, dict[str, Any]] | None = None,
 ) -> dict[str, tuple[dict, dict]]:
     """Let the other sender have those of these values that it sent as well.
 
-    ``rows`` are ids by key and start. Gives the ids it changed, each with its sender
-    before and after.
+    ``rows`` are ids by key and start. ``twins`` are senders the caller knows already, and
+    they come first. Gives the ids it changed, each with its sender before and after.
     """
     found = await session.execute(
         text(
@@ -232,11 +240,9 @@ async def give_back(
         ),
         {"owner_id": str(owner_id), "keys": sorted(key for key, _ in rows)},
     )
-    after = {
-        rows[key, start]: (start, loads(sender))
-        for key, start, sender in found.all()
-        if (key, start) in rows
-    }
+    senders = {(key, start): loads(sender) for key, start, sender in found.all()}
+    senders.update(twins or {})
+    after = {rows[place]: (place[1], sender) for place, sender in senders.items() if place in rows}
     if not after:
         return {}
     here = (
