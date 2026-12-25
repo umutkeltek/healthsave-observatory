@@ -828,13 +828,18 @@ async def receipt_with_its_upload(session: AsyncSession, **receipt: Any) -> bool
     The receipt says whose upload it is. Before it is there the upload counts as the first
     person's, and a list that is kept for each person passes it by for good. An upload with
     a key is safe: its claim is part of the transaction. False: write it afterwards.
+
+    When the connection is lost, the readings are lost with it. The error goes on, so that
+    the sender hears "try again" (5xx) and not "give up" (422).
     """
     savepoint = await session.begin_nested()
     try:
         await _record_sync_receipt(session, **receipt)
         await savepoint.commit()
-    except Exception:
+    except Exception as exc:
         await savepoint.rollback()
+        if getattr(exc, "connection_invalidated", False):
+            raise
         log.warning("sync receipt has to wait for the end of the upload", exc_info=True)
         return False
     return True
