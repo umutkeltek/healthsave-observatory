@@ -9,13 +9,15 @@ Skipped unless ``E2E_BASE_URL`` + ``E2E_DATABASE_URL`` are set (``make e2e``).
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 
-from tests.e2e.test_android_deletions_e2e import _answer, _delete
+from tests.e2e.test_android_deletions_e2e import NOT_YET, _answer
+from tests.e2e.test_android_deletions_e2e import _delete as _delete_once
 from tests.e2e.test_android_numbers_e2e import (  # noqa: F401 - the fixture is used by name
     FIT,
     NIGHT,
@@ -34,6 +36,17 @@ from tests.e2e.test_android_numbers_e2e import (  # noqa: F401 - the fixture is 
 EARLY = NOON - timedelta(hours=2)
 LATE = NOON + timedelta(hours=2)
 FOUR_HOURS = [(1, "Core"), (1, "Deep"), (1, "REM"), (1, "Core")]
+
+
+async def _delete(*args, **kwargs) -> dict:
+    """As the app: ask again after "not yet". A new person in a full database gets that
+    answer until the server has looked at the uploads that were there before."""
+    for _ in range(60):
+        answer = await _delete_once(*args, **kwargs)
+        if answer != NOT_YET:
+            break
+        await asyncio.sleep(1)
+    return answer
 
 
 def _second_phone(person: _Person) -> _Person:  # noqa: F811
