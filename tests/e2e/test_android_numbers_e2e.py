@@ -230,6 +230,13 @@ class _Person:
 async def person():
     person = _Person()
     await person.add()
+    # Nothing that is there already is theirs. All tests share one database, and no phone waits
+    # while the server looks through hundreds of uploads for somebody new.
+    await person.rows(
+        "INSERT INTO phone_uploads_noted (owner_id, noted_until) "
+        "SELECT $1::uuid, COALESCE(max(id), 0) FROM raw_ingestion_log",
+        person.owner,
+    )
     try:
         yield person
     finally:
