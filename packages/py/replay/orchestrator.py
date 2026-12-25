@@ -148,7 +148,11 @@ def _batch_for_normalizer(payload: dict) -> dict:
             for sample in samples
             if isinstance(sample, dict)
         ]
-    return {"metric": payload.get("metric"), "samples": samples}
+    return {
+        "metric": payload.get("metric"),
+        "samples": samples,
+        "client_platform": payload.get("client_platform"),
+    }
 
 
 def _deletion_uuids(payload: dict) -> list[str]:

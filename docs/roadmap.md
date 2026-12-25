@@ -62,9 +62,9 @@ Two things that turn the Observatory from an app into a platform you build on:
 - **An agent surface** — a `healthsave` command-line tool and a local MCP server,
   with scoped read tokens, defaulting to localhost — so your own scripts and AI
   agents can query your body data through a clean, typed interface.
-- **Universal ingest** — a generic, secured batch ingest endpoint, plus
-  **Android Health Connect** (the first proof that capture is truly
-  source-agnostic) and a generic webhook. Both ride on the canonical observation
+- **Universal ingest** — a generic, secured batch ingest endpoint and a generic
+  webhook. ([Android Health Connect](capture/android-health-connect.md) already
+  arrives through the frozen v1 route.) Both ride on the canonical observation
   model, which is already device-agnostic, so this is a thin surface over plumbing
   that already exists. See [Canonical Observations](concepts/canonical-observations.md).
 

@@ -3,6 +3,7 @@ import type { MetricReadiness, Readiness } from "../lib/api";
 import { isOldReading } from "../lib/dataAge";
 import { formatAgo } from "../lib/format";
 import { friendlyName } from "../lib/provenance";
+import { PhoneWays } from "./PhoneWays";
 import { OldDataNote, PairingButton } from "./OldDataNote";
 
 // Human-meaningful labels for the per-metric gates the backend grades.
@@ -95,10 +96,10 @@ export function ReadinessCard({ tr = english,
         <p className="empty">{tr("No data yet.")}</p>
         <p className="rel-sub">
           {canPair
-            ? tr("Use the QR code or link to send the last 7 days from HealthSave for free.")
-            : tr("Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server. HealthSave then sends the last 7 days for free.")}{" "}
-          {tr("Pro adds automatic sync and your full history.")}
+            ? tr("Scan the QR code with an iPhone or an Android phone.")
+            : tr("Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server.")}
         </p>
+        <PhoneWays tr={tr} />
         <PairingButton tr={tr} canPair={canPair} />
       </article>
     );

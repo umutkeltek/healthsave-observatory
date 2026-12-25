@@ -84,3 +84,31 @@ test("only a password session gets the CLI pairing payload", async () => {
     }
   }
 });
+
+test("opened over our Tailscale container, the code holds the API's https address", async () => {
+  const code = async (host: string) => (await pairPage(host)).body.match(/healthsave:\/\/pair\?url=([^&"]*)/)?.[1] ?? "";
+  for (const host of ["healthsave-observatory.tail1234.ts.net", "healthsave-observatory-1.tail1234.ts.net"]) {
+    expect(decodeURIComponent(await code(host))).toBe(`https://${host}:8443`);
+    const { body } = await pairPage(host);
+    expect(body).not.toContain("Android phone?");
+    expect(body).toContain("Scan with the camera of an iPhone or an Android phone");
+  }
+  for (const host of ["nas.tail1234.ts.net:4173", "healthsave-observatory.example.com"]) {
+    expect(decodeURIComponent(await code(host))).toBe(`http://${host.split(":")[0]}:8000`);
+    const { body } = await pairPage(host);
+    expect(body.indexOf("Android phone?")).toBeGreaterThan(-1);
+    expect(body.indexOf("Android phone?")).toBeLessThan(body.indexOf("<img"));
+    expect(body).not.toContain("camera of an iPhone or an Android phone");
+  }
+});
+
+test("the pair page speaks to both phones and gives each app's own free offer", async () => {
+  for (const host of ["healthsave-observatory.tail1234.ts.net", "nas.example.com:4173"]) {
+    const { body } = await pairPage(host);
+    expect(body).toContain("<h1>Pair a phone</h1>");
+    expect(body).toContain("Open HealthSave on this phone");
+    expect(body).toMatch(/<b>iPhone<\/b> Without Pro, you can send the last 7 days for free\./);
+    expect(body).toMatch(/<b>Android<\/b> Setup and the connection test are free\. Sending to a server needs Pro/);
+  }
+  expect((await pairPage("nas.example.com:4173", false)).body).toContain("sign in to pair a phone");
+});

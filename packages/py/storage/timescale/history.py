@@ -31,8 +31,10 @@ _WEEKS_AT_ONCE = 26
 
 # Set in a task that fills a cache in the background: it lets the uploads go first.
 nobody_waits: ContextVar[bool] = ContextVar("nobody_waits", default=False)
+# Set in a task that changes rows in the background: its own searches do not count.
+in_background: ContextVar[bool] = ContextVar("in_background", default=False)
 
-_LONGEST_STEP_ASIDE_SECONDS = 120.0
+LONGEST_STEP_ASIDE_SECONDS = 120.0
 _QUIET_SECONDS = 1.0
 
 
@@ -44,11 +46,13 @@ class Searches:
         self._last_end = float("-inf")
 
     def __enter__(self) -> None:
-        self._running += 1
+        if not in_background.get():
+            self._running += 1
 
     def __exit__(self, *_: object) -> None:
-        self._running -= 1
-        self._last_end = time.monotonic()
+        if not in_background.get():
+            self._running -= 1
+            self._last_end = time.monotonic()
 
     def quiet(self) -> bool:
         # One upload searches table after table, with short gaps between them.
@@ -56,6 +60,15 @@ class Searches:
 
 
 searches = Searches()
+
+
+async def step_aside(patience: float = LONGEST_STEP_ASIDE_SECONDS) -> float:
+    """Wait until no upload searches, for ``patience`` seconds at most. Gives what is left."""
+    while patience > 0 and not searches.quiet():
+        await asyncio.sleep(0.25)
+        patience -= 0.25
+    return patience
+
 
 # A week at the very edge of the calendar can begin or end outside the years Python knows.
 _PART_RANGES = text(
@@ -111,11 +124,9 @@ async def rows_by_span(
 
     The locks of one span are given back before the next span is read.
     """
-    patience = _LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
+    patience = LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
     for start, end in spans:
-        while patience > 0 and not searches.quiet():
-            await asyncio.sleep(0.25)
-            patience -= 0.25
+        patience = await step_aside(patience)
         # Rolling back is what gives the locks of the read back.
         attempt = await session.begin_nested()
         try:

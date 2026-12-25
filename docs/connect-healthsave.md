@@ -4,11 +4,13 @@ The easiest way to push Apple Health data into HealthSave Observatory is the [**
 
 HealthSave expects a **base server URL** and appends API paths itself.
 
+On Android, sending to a server needs HealthSave Pro and an https:// address; setup and the connection test are free: [Android Health Connect](capture/android-health-connect.md). The steps below are for the iPhone.
+
 ## Pair The App
 
 With the QR code:
 
-1. On the server, run `./healthsave pair` from the Observatory checkout. It prints the server URL, the API key and a QR code. The dashboard shows the same code under **Settings → Pair an iPhone with this server**.
+1. On the server, run `./healthsave pair` from the Observatory checkout. It prints the server URL, the API key and a QR code. The dashboard shows the same code under **Settings → Pair a phone with this server**.
 2. Scan the QR code with the iPhone Camera. HealthSave opens **Server Sync** with the URL and key filled in.
 3. Tap **Sync Latest Changes** to send the last 7 days. To send your whole history, tap **Backfill Past Data** (needs Pro).
 

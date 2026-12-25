@@ -216,7 +216,7 @@ async function ActivityIntroNote() {
   return (
     <section className="route-note">
       <p>
-        {tr("Steps and exercise minutes come from Apple Health. Sync from the HealthSave app to see your daily strain.")}{" "}
+        {tr("Steps and exercise minutes come from your phone. Sync from the HealthSave app to see your daily strain.")}{" "}
         <a href="/demo" style={{ color: "var(--accent)", fontWeight: 500 }}>
           {tr("Explore demo →")}
         </a>
@@ -251,7 +251,7 @@ export default async function ActivityPage() {
           <h2>{tr("How to read this")}</h2>
           <div className="activity-notes">
             <div className="activity-note">
-              <strong>{tr("Steps.")}</strong>{" "}{tr("Your daily step count from Apple Health. 7,000–10,000/day is a solid baseline for most adults. The trend ribbon shows whether you're moving more or less than usual.")}
+              <strong>{tr("Steps.")}</strong>{" "}{tr("Your daily step count. 7,000–10,000/day is a solid baseline for most adults. The trend ribbon shows whether you're moving more or less than usual.")}
             </div>
             <div className="activity-note">
               <strong>{tr("Exercise minutes.")}</strong> {tr("Apple Watch records this automatically when your heart rate indicates moderate activity. 150 minutes/week is the WHO guideline — the card shows your daily contribution.")}

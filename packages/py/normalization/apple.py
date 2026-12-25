@@ -59,6 +59,8 @@ _ACTIVITY_SUMMARY_FIELD_TO_WIRE_METRIC: dict[str, str] = {
     "appleExerciseTime": "apple_exercise_time",
 }
 
+ANDROID_PLATFORM = "android-health-connect"
+
 _DAILY_TOTAL_OBJECT_TYPE = "apple_healthkit_daily_total"
 
 _TIME_KEYS = ("date", "startDate", "start", "start_date")
@@ -407,6 +409,16 @@ def _normalize_sample(
     )
 
 
+def _with_phone_record(provenance: Provenance, sample: dict[str, Any]) -> Provenance:
+    record = sample.get("provider_object_id")
+    if not isinstance(record, str) or not record:
+        return provenance
+    app = sample.get("source_bundle_id")
+    return provenance.model_copy(
+        update={"phone_record_id": record, "phone_app_id": app if isinstance(app, str) else None}
+    )
+
+
 def _expand_activity_summary_sample(sample: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Split one activity_summaries sample into (wire_metric, single-field sample) pairs.
 
@@ -519,6 +531,7 @@ def normalize_apple_batch(
             result.rejections.append(Rejection(f"unmapped_metric:{wire}", sample))
         return result
 
+    from_android = payload.get("client_platform") == ANDROID_PLATFORM
     for sample in samples:
         if not isinstance(sample, dict):
             result.rejections.append(Rejection("sample_not_object", {"raw": sample}))
@@ -527,7 +540,7 @@ def normalize_apple_batch(
             sample,
             metric,
             source_id=source_id,
-            provenance=provenance,
+            provenance=_with_phone_record(provenance, sample) if from_android else provenance,
             owner_id=owner_id,
             workspace_id=workspace_id,
             device_id=device_id,

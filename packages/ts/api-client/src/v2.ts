@@ -351,6 +351,8 @@ export type OwnerId25 = string;
 export type CapturedAt = string;
 export type LocalDate = string | null;
 export type MotionContext = string | null;
+export type PhoneAppId = string | null;
+export type PhoneRecordId = string | null;
 export type RawPayloadRef = string | null;
 export type SdkVersion = string;
 export type SourcePluginId1 = string;
@@ -1068,11 +1070,17 @@ export interface Measurement {
  *
  * ``local_date`` is the day the phone gives an all-source day total. The total's
  * midnight alone does not name it: after a flight the same day has two midnights.
+ *
+ * ``phone_record_id`` / ``phone_app_id`` are set on what HealthSave for Android sends:
+ * Health Connect's id of the record and the app that wrote it. Health Connect corrects
+ * a record under the same id, so the id tells which stored value the new one replaces.
  */
 export interface Provenance {
   captured_at: CapturedAt;
   local_date?: LocalDate;
   motion_context?: MotionContext;
+  phone_app_id?: PhoneAppId;
+  phone_record_id?: PhoneRecordId;
   raw_payload_ref?: RawPayloadRef;
   sdk_version: SdkVersion;
   source_plugin_id: SourcePluginId1;

@@ -30,6 +30,7 @@ import { metricBasis, timeBasisLabel } from "../../lib/analyticalTime";
 import { recoveryEvidence } from "../../lib/findingPresentation";
 import { recoveryState } from "../../lib/recoveryState";
 import { getFocusGoal, getPinnedMetrics } from "../../lib/prefs";
+import { PhoneWays } from "../PhoneWays";
 import { TodayTrend } from "../TodayTrend";
 import { friendlyName } from "../../lib/provenance";
 import { hasOwnerDailyTotalSemantics } from "../../lib/series";
@@ -187,32 +188,19 @@ export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) 
         <div className="hero-eyebrow">{tr("Welcome")}</div>
         <h2>{tr("Your private observatory is ready")}</h2>
         <p className="recovery-line">
-          {tr("Your Apple Health data will appear here after your first sync.")}
+          {tr("Your health data will appear here after your first sync.")}
         </p>
         <ol className="firstrun-steps">
           <li className="firstrun-step">
             <span className="firstrun-n">1</span>
             <div>
-              <a className="btn firstrun-pair" href="/settings/pair">{tr("Pair an iPhone")}</a>
-              <span className="firstrun-hint">
-                {tr("Use the QR code or link to send the last 7 days from HealthSave for free.")}
-              </span>
-              <span className="firstrun-hint">{tr("Pro adds automatic sync and your full history.")}</span>
+              <a className="btn firstrun-pair" href="/settings/pair">{tr("Pair a phone")}</a>
+              <span className="firstrun-hint">{tr("Scan the QR code with an iPhone or an Android phone.")}</span>
+              <PhoneWays tr={tr} />
             </div>
           </li>
           <li className="firstrun-step">
             <span className="firstrun-n">2</span>
-            <div>
-              <strong>{tr("Explore your data.")}</strong>
-              <span className="firstrun-hint">
-                <a href="/">{tr("Today")}</a> {tr("tracks recovery.")}{" "}
-                <a href="/sleep">{tr("Sleep")}</a> {tr("shows your nights.")}{" "}
-                <a href="/activity">{tr("Activity")}</a> {tr("measures daily strain.")}
-              </span>
-            </div>
-          </li>
-          <li className="firstrun-step">
-            <span className="firstrun-n">3</span>
             <div>
               <strong>{tr("Try the demo.")}</strong>
               <span className="firstrun-hint">
@@ -221,7 +209,7 @@ export async function EmptyToday({ state }: { state: "empty" | "unreachable" }) 
             </div>
           </li>
           <li className="firstrun-step">
-            <span className="firstrun-n">4</span>
+            <span className="firstrun-n">3</span>
             <div>
               <strong>{tr("Set your focus.")}</strong>
               <span className="firstrun-hint">

@@ -25,6 +25,7 @@ from compat_v1.models import BatchPayload
 from contracts._base import Provenance
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from normalization import identity, normalize_apple_batch
+from normalization.apple import ANDROID_PLATFORM
 from plugin_sdk import SDK_VERSION
 from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, OperationalError
@@ -34,6 +35,14 @@ from storage.defaults import observation_repository
 from storage.results import RetryableMeasurementConflict
 from storage.timescale import registry
 from storage.timescale.measurements import lock_quantity_projection_writer
+from storage.timescale.phone_names import android_upload_names, other_upload_begins
+from storage.timescale.phone_records import (
+    HEART_RATE,
+    android_upload_begins,
+    settle_live_upload,
+)
+from storage.timescale.phone_same import NEVER_THE_SAME, note_same
+from storage.timescale.phone_shared import note_taken_over, stored_under
 from storage.timescale.sync_receipts import (
     ReceiptIdempotencyConflict,
     _parse_time_value,
@@ -378,6 +387,7 @@ async def apple_batch(
     sample_groups = group_samples_by_device(samples)
     first_device_name, _ = sample_groups[0]
     raw_log_id = None
+    from_android = raw_payload.get("client_platform") == ANDROID_PLATFORM
 
     # Phase 5G error boundary preserved: pre-5G the per-device loop ran
     # without exception handling; a mid-loop raise left
@@ -386,14 +396,25 @@ async def apple_batch(
     # try/except so the loader inherits the same observability
     # guarantee — operators alert on RAW_LOG_ORPHANED{metric}.
     try:
-        await lock_quantity_projection_writer(session, owner_id=owner_id, metric=metric)
+        if from_android:
+            await android_upload_begins(session)
+        await lock_quantity_projection_writer(
+            session, owner_id=owner_id, metric=metric, from_android=from_android
+        )
+        names_begin = android_upload_names if from_android else other_upload_begins
+        await names_begin(session, owner_id, samples)
         first_device_id = await storage.get_or_create_device(session, first_device_name)
         raw_log_id = await audit.log_raw(session, first_device_id, raw_payload) if audit else None
         plugin = _resolve_apple_health_plugin(request)
         # Canonical observations are the success gate; per-metric tables are a
         # downstream projection in the same transaction.
         canonical_result = await _write_canonical_observations(
-            session, metric=metric, samples=samples, owner_id=owner_id, raw_log_id=raw_log_id
+            session,
+            metric=metric,
+            samples=samples,
+            owner_id=owner_id,
+            raw_log_id=raw_log_id,
+            client_platform=raw_payload.get("client_platform"),
         )
         result = await plugin.ingest(
             {
@@ -408,6 +429,16 @@ async def apple_batch(
                 "owner_id": owner_id,
             }
         )
+        if from_android and raw_log_id is not None and samples:
+            await _settle_phone_records(
+                session,
+                owner_id=owner_id,
+                metric=metric,
+                raw_id=raw_log_id,
+                samples=samples,
+                observations=canonical_result.observations,
+                last_batch=batch_idx + 1 >= total,
+            )
         count = int(result["accepted"])
         records_inserted_new = _optional_int(result.get("inserted_new"))
         records_deduped_existing = _optional_int(result.get("deduped_existing"))
@@ -435,6 +466,26 @@ async def apple_batch(
             sample_max_at=sample_max_at,
             records_deduped_in_batch=records_deduped_in_batch,
         )
+        receipt = dict(
+            request=request,
+            owner_id=owner_id,
+            payload_hash=payload_hash,
+            metric=metric,
+            batch_index=batch_idx,
+            total_batches=total,
+            status="processed",
+            records_received=len(samples),
+            records_accepted=count,
+            records_skipped=records_rejected,
+            records_inserted_new=records_inserted_new,
+            records_deduped_existing=records_deduped_existing,
+            storage_result_level=storage_result_level,
+            sample_min_at=sample_min_at,
+            sample_max_at=sample_max_at,
+            raw_log_id=raw_log_id,
+            response_payload=response,
+        )
+        receipt_stored = False
         if receipt_claimed:
             assert idempotency_key is not None and payload_hash is not None
             await complete_receipt_idempotency(
@@ -455,6 +506,8 @@ async def apple_batch(
                 sample_min_at=sample_min_at,
                 sample_max_at=sample_max_at,
             )
+        else:
+            receipt_stored = await receipt_with_its_upload(session, **receipt)
         if audit and raw_log_id is not None:
             await audit.mark_processed(session, raw_log_id)
         # The claim, frozen response, canonical observations, projection, and
@@ -535,26 +588,8 @@ async def apple_batch(
     # The core frozen response is already durable for claimed requests. This
     # best-effort upsert only enriches operator-facing receipt metadata; its
     # failure must never change a successful ingest response.
-    await _enrich_successful_sync_receipt(
-        session,
-        request=request,
-        owner_id=owner_id,
-        payload_hash=payload_hash,
-        metric=metric,
-        batch_index=batch_idx,
-        total_batches=total,
-        status="processed",
-        records_received=len(samples),
-        records_accepted=count,
-        records_skipped=records_rejected,
-        records_inserted_new=records_inserted_new,
-        records_deduped_existing=records_deduped_existing,
-        storage_result_level=storage_result_level,
-        sample_min_at=sample_min_at,
-        sample_max_at=sample_max_at,
-        raw_log_id=raw_log_id,
-        response_payload=response,
-    )
+    if not receipt_stored:
+        await _enrich_successful_sync_receipt(session, **receipt)
 
     # RELIABILITY-001: detect a silent dual-write divergence — the batch reported
     # success but one of the two writers landed NOTHING. Aggregation (sleep stages
@@ -589,6 +624,7 @@ async def _write_canonical_observations(
     samples: list[dict[str, Any]],
     owner_id: Any,
     raw_log_id: int | None,
+    client_platform: Any = None,
 ) -> Any:
     """Write v2 canonical observations inside the caller's ingest transaction."""
     provenance = Provenance(
@@ -598,12 +634,21 @@ async def _write_canonical_observations(
         raw_payload_ref=str(raw_log_id) if raw_log_id is not None else None,
     )
     result = normalize_apple_batch(
-        {"metric": metric, "samples": samples},
+        {"metric": metric, "samples": samples, "client_platform": client_platform},
         source_id=APPLE_HEALTHKIT_SOURCE_ID,
         provenance=provenance,
         owner_id=owner_id,
     )
     if result.observations:
+        if client_platform == ANDROID_PLATFORM and metric != HEART_RATE:
+            stored = await stored_under(
+                session,
+                owner_id,
+                [obs for obs in result.observations if obs.provenance.phone_record_id],
+            )
+            await note_taken_over(session, owner_id, stored)
+            if metric not in NEVER_THE_SAME and raw_log_id is not None:
+                await note_same(session, owner_id, raw_log_id, result.observations, stored)
         await _canonical_repo.insert_many(session, result.observations)
     if result.accepted:
         CANONICAL_DUAL_WRITE.labels(metric=metric, result="ok").inc(result.accepted)
@@ -617,6 +662,21 @@ async def _write_canonical_observations(
                 metric=metric, reason=_rejection_reason_label(rejection.reason)
             ).inc()
     return result
+
+
+async def _settle_phone_records(session: AsyncSession, *, metric: str, **upload: Any) -> None:
+    """Let the values of this upload replace the older ones of the same records.
+
+    The values themselves are stored by now. When only this step fails they stay, and
+    the next start of the server settles the upload (``older_phone_uploads``).
+    """
+    try:
+        async with session.begin_nested():
+            await settle_live_upload(session, metric=metric, **upload)
+    except Exception as exc:
+        if _is_transient_write_error(exc):
+            raise
+        log.exception("could not settle the records of an upload of %s", metric)
 
 
 def _rejection_reason_label(reason: str) -> str:
@@ -760,6 +820,29 @@ def _delivery_receipt_response(
         "verification_level": "delivery_receipt",
         "per_metric": per_metric,
     }
+
+
+async def receipt_with_its_upload(session: AsyncSession, **receipt: Any) -> bool:
+    """Store the receipt of an upload that came without a key in the upload's transaction.
+
+    The receipt says whose upload it is. Before it is there the upload counts as the first
+    person's, and a list that is kept for each person passes it by for good. An upload with
+    a key is safe: its claim is part of the transaction. False: write it afterwards.
+
+    When the connection is lost, the readings are lost with it. The error goes on, so that
+    the sender hears "try again" (5xx) and not "give up" (422).
+    """
+    savepoint = await session.begin_nested()
+    try:
+        await _record_sync_receipt(session, **receipt)
+        await savepoint.commit()
+    except Exception as exc:
+        await savepoint.rollback()
+        if getattr(exc, "connection_invalidated", False):
+            raise
+        log.warning("sync receipt has to wait for the end of the upload", exc_info=True)
+        return False
+    return True
 
 
 async def _enrich_successful_sync_receipt(

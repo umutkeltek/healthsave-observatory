@@ -93,7 +93,7 @@ async def test_a_read_someone_waits_for_does_not_step_aside():
 
 
 async def test_a_background_read_does_not_wait_for_ever(monkeypatch):
-    monkeypatch.setattr(history, "_LONGEST_STEP_ASIDE_SECONDS", 0.5)
+    monkeypatch.setattr(history, "LONGEST_STEP_ASIDE_SECONDS", 0.5)
     let_go, search, session, read = await _search_and_read(background=True)
     await asyncio.wait_for(read, 5)
     assert session.reads == len(SPANS) and not search.done()

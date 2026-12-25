@@ -2,7 +2,7 @@
   "$defs": {
     "Provenance": {
       "additionalProperties": false,
-      "description": "Always-attached \"where did this come from\" capsule.\n\n``raw_payload_ref`` is opaque \u2014 typically a row id in\n``raw_ingestion_log`` so a future replay can reach the exact\nbytes. Storage detail intentionally lives on the other side of\nthe storage port.\n\n``tz_offset_minutes`` / ``motion_context`` are per-sample capture\ncontext (Plan 2026-09-03, Eric's asks #4 + #5): the local UTC offset\nat the sample's startDate (``HKMetadataKeyTimeZone`` or the device\noffset) and the heart-rate motion context. The batch-level provenance\nthe ingest route builds carries neither; the normalizer copies it per\nobservation and fills what the wire sent. They persist inside the\n``canonical_observations.provenance`` JSONB \u2014 additive keys, no DDL.\n\n``local_date`` is the day the phone gives an all-source day total. The total's\nmidnight alone does not name it: after a flight the same day has two midnights.",
+      "description": "Always-attached \"where did this come from\" capsule.\n\n``raw_payload_ref`` is opaque \u2014 typically a row id in\n``raw_ingestion_log`` so a future replay can reach the exact\nbytes. Storage detail intentionally lives on the other side of\nthe storage port.\n\n``tz_offset_minutes`` / ``motion_context`` are per-sample capture\ncontext (Plan 2026-09-03, Eric's asks #4 + #5): the local UTC offset\nat the sample's startDate (``HKMetadataKeyTimeZone`` or the device\noffset) and the heart-rate motion context. The batch-level provenance\nthe ingest route builds carries neither; the normalizer copies it per\nobservation and fills what the wire sent. They persist inside the\n``canonical_observations.provenance`` JSONB \u2014 additive keys, no DDL.\n\n``local_date`` is the day the phone gives an all-source day total. The total's\nmidnight alone does not name it: after a flight the same day has two midnights.\n\n``phone_record_id`` / ``phone_app_id`` are set on what HealthSave for Android sends:\nHealth Connect's id of the record and the app that wrote it. Health Connect corrects\na record under the same id, so the id tells which stored value the new one replaces.",
       "properties": {
         "captured_at": {
           "format": "date-time",
@@ -33,6 +33,30 @@
           ],
           "default": null,
           "title": "Motion Context"
+        },
+        "phone_app_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone App Id"
+        },
+        "phone_record_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone Record Id"
         },
         "raw_payload_ref": {
           "anyOf": [

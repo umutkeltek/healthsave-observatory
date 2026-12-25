@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from storage.timescale import api_keys, observatory_settings
+from storage.timescale import api_keys, observatory_settings, phone_records
 from storage.timescale.api_keys import ApiKeyError, ApiKeyRecord
 from storage.timescale.observatory_settings import ObservatorySettings
 
@@ -261,8 +261,15 @@ async def test_script_zone_keeps_the_hour_at_which_a_day_begins(monkeypatch, cap
     zones = _Zones(primary=ObservatorySettings("Europe/Istanbul", 180, 1))
     monkeypatch.setattr(observatory_settings, "default_repository", zones)
     monkeypatch.setattr(api_keys, "find_participant", _alice)
+    counted_again = []
+
+    async def _time_zone_changed(session, *, owner_id):
+        counted_again.append((owner_id, session.committed))
+
+    monkeypatch.setattr(phone_records, "time_zone_changed", _time_zone_changed)
     session = _Session()
     assert await script._zone(session, "Alice", "Asia/Tokyo") == 0
+    assert counted_again == [(UUID(OWNER), False)]
     assert capsys.readouterr().out == "zone=Asia/Tokyo\n" and session.committed
     assert zones.saved[UUID(OWNER)] == ObservatorySettings("Asia/Tokyo", 180, 1)
     assert zones.saved[UUID(int=1)] == ObservatorySettings("Europe/Istanbul", 180, 1)

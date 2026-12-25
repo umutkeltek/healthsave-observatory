@@ -82,6 +82,9 @@ class DailyBucket:
     last_at: datetime
 
 
+_ANDROID_ONLY = {"phone_record_id", "phone_app_id"}
+
+
 def observation_columns(obs: Observation) -> dict[str, Any]:
     """Flatten an Observation onto canonical_observations columns (pure)."""
     numeric_value: float | None = None
@@ -130,7 +133,9 @@ def observation_columns(obs: Observation) -> dict[str, Any]:
         "source_record_uid": obs.source_record_uid,
         "confidence": obs.confidence,
         "quality_flags": list(obs.quality_flags),
-        "provenance": obs.provenance.model_dump_json(),
+        "provenance": obs.provenance.model_dump_json(
+            exclude=None if obs.provenance.phone_record_id else _ANDROID_ONLY
+        ),
         "normalizer_id": obs.normalizer_id,
         "normalizer_version": obs.normalizer_version,
         "normalization_run_id": str(obs.normalization_run_id) if obs.normalization_run_id else None,
@@ -406,6 +411,37 @@ _DAILY_BUCKETS_SQL = text(
         AND interval_start < :end
         AND status = 'active'
     ),
+    -- A reading that two phones sent is stored once, under one of them. It belongs
+    -- to the day of the other one too (`phone_same.py`).
+    same_on_another_phone AS (
+      SELECT DISTINCT ON (same.dedup_key, same.interval_start, same.stream_id)
+        stored.interval_start, stored.numeric_value, stored.canonical_unit, stored.source_id,
+        same.stream_id, stored.aggregation_scope, stored.recorded_at, stored.created_at
+      FROM phone_same_readings same
+      JOIN canonical_observations stored
+        ON stored.dedup_key = same.dedup_key
+       AND stored.interval_start = same.interval_start
+      WHERE same.owner_id = :owner_id
+        AND same.metric_id = :metric_id
+        AND same.interval_start >= CAST(:start AS timestamptz)
+              - make_interval(hours => 12, mins => :day_boundary_minutes)
+        AND same.interval_start < :end
+        AND stored.owner_id = :owner_id
+        AND stored.workspace_id = :workspace_id
+        AND stored.interval_start >= CAST(:start AS timestamptz)
+              - make_interval(hours => 12, mins => :day_boundary_minutes)
+        AND stored.interval_start < :end
+        AND stored.status = 'active'
+        AND stored.stream_id IS DISTINCT FROM same.stream_id
+    ),
+    counted AS (
+      SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
+             aggregation_scope, recorded_at, created_at
+      FROM ranked
+      WHERE fusion_rank = 1
+      UNION ALL
+      SELECT * FROM same_on_another_phone
+    ),
     fused AS (
       SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
              aggregation_scope, recorded_at, created_at,
@@ -414,8 +450,7 @@ _DAILY_BUCKETS_SQL = text(
                         - make_interval(mins => :day_boundary_minutes))::date
                   ELSE ((interval_start + interval '12 hours') AT TIME ZONE :time_zone)::date
              END AS day
-      FROM ranked
-      WHERE fusion_rank = 1
+      FROM counted
     )
     SELECT day, source_id, stream_id, aggregation_scope, canonical_unit AS unit,
            count(*) AS reading_count,

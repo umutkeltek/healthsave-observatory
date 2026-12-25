@@ -740,6 +740,29 @@ a.old-data-action {
   color: var(--accent);
 }
 
+.phone-ways {
+  display: grid;
+  gap: var(--s2);
+  max-width: 62ch;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.phone-ways b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.phone-ways a {
+  color: var(--accent);
+  white-space: nowrap;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -5289,7 +5312,7 @@ label.field-label {
   align-self: center;
 }
 
-/* ── First run - the guided three steps on an empty Today ───────────────── */
+/* ── First run - the three steps on an empty Today ───────────────── */
 
 .firstrun-steps {
   list-style: none;

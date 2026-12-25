@@ -633,3 +633,22 @@ async def test_a_reading_without_uuid_beside_a_deleted_one_is_no_error(phones) -
         "SELECT bpm FROM heart_rate WHERE owner_id = $1 AND status = 'active'", phone.owner
     )
     assert [row["bpm"] for row in active] == [61]
+
+
+async def test_the_move_leaves_other_tables_of_the_same_name_alone(phones) -> None:
+    phone = await phones()
+    names = ("sent_totals", "last_named", "stored_cells", "day_cells", "day_changes")
+    await phone.steps(NEW_YORK, {n: 1000 + n for n in range(4)})
+    await phone.steps(ISTANBUL, {n: 2000 + n for n in range(3, 7)})
+    right = await phone.everything()
+    await phone.as_the_old_server_left_it()
+    try:
+        for name in names:
+            await phone.db.execute(f"CREATE TABLE public.{name} AS SELECT 'mine' AS note")
+        await phone.refile()
+        for name in names:
+            assert await phone.db.fetchval(f"SELECT note FROM public.{name}") == "mine"  # noqa: S608
+    finally:
+        for name in names:
+            await phone.db.execute(f"DROP TABLE IF EXISTS public.{name}")
+    assert await phone.everything() == right

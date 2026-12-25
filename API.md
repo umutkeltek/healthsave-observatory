@@ -1023,6 +1023,7 @@ declare.
 | `device` | optional | Free-form `{name, model}` |
 | `samples` | required | The per-sample array |
 | `deletions` | optional | `[{uuid}]` — see Deletion semantics below |
+| `phone_deletions` | optional | HealthSave for Android only — see Deletions from Health Connect below |
 
 ### Response
 
@@ -1124,6 +1125,44 @@ silently; server-stamped timing lives in the sync receipt. For every entry,
 RHR (and other Apple HealthKit metrics that revise via delete+reinsert) is the
 motivating case. The schema-version=1 route silently ignores deletions; the v2
 route is the only path that propagates them.
+
+### Deletions from Health Connect (`phone_deletions`)
+
+HealthSave for Android 1.2.0 and newer names the records that were deleted in Health
+Connect. `samples` is empty in such a message.
+
+```json
+{"schema_version": 2, "metric": "blood_pressure_systolic", "batch_index": 0, "total_batches": 1,
+ "client_platform": "android-health-connect", "client_schema_version": 1,
+ "bridge_install_id": "5b0c0000-0000-4000-8000-000000000001",
+ "samples": [],
+ "phone_deletions": {
+   "metrics": ["blood_pressure_systolic", "blood_pressure_diastolic"],
+   "records": [{"id": "0b5f7c1e-0000-4000-8000-000000000001", "only_from": "2026-09-30T14:00:00Z"}]}}
+```
+
+| Key | Meaning |
+|---|---|
+| `metrics` | Every name that this kind of record is stored under |
+| `records[].id` | The Health Connect id. It stands for `id` itself and for `id#` with a number. At most 1,000 records in one message |
+| `records[].only_from` | A record that begins earlier stays |
+
+The answer has a block of its own, counted in record ids:
+
+```json
+{"phone_deletions": {"received": 12, "removed": 11, "not_found": 1}}
+```
+
+`received: 0` means that nothing was changed so far, and the app sends the message again
+later. That is the answer while the server still repairs older uploads, and when it still has
+to read more than about 500 stored uploads, of everybody in the home, before it can be sure.
+It reads them in the background. A record without a readable `only_from` is not counted in
+`received`.
+
+A record is removed as a whole or not at all, and only when the same person and the same
+`bridge_install_id` sent it and no other installation did. Its rows become `superseded`,
+and its night and day totals are counted again. Nothing is erased. An upload that comes
+later under the same id counts again. The same message twice gets the same answer.
 
 ### Idempotency
 

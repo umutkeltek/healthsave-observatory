@@ -237,6 +237,9 @@ async def _execute_batch_insert_with_flags(
     return flags[: len(rows)]
 
 
+_NEW_DEVICE_LOCK = 753270
+
+
 async def _get_or_create_device(session: AsyncSession, device_type: str) -> int:
     # Read first: the device almost always exists, and a plain SELECT takes no
     # row lock. The upsert below DOES lock the row until COMMIT — and device
@@ -250,9 +253,19 @@ async def _get_or_create_device(session: AsyncSession, device_type: str) -> int:
     row = result.first()
     if row:
         return row[0]
-    # First sighting of this device: two concurrent batches can both miss the
-    # SELECT above, so creation itself must be atomic. DO UPDATE (not DO
-    # NOTHING) so the losing writer still gets a row back to RETURN.
+    # First sighting: one upload at a time, and look again after the wait. The
+    # insert keeps ``devices`` locked until COMMIT, and a table that gets a new
+    # chunk needs a stronger lock on it. Two uploads that both inserted would
+    # each wait for the other, and the database would refuse one of them.
+    await session.execute(text(f"SELECT pg_advisory_xact_lock({_NEW_DEVICE_LOCK})"))
+    result = await session.execute(
+        text("SELECT id FROM devices WHERE device_type = :dt"), {"dt": device_type}
+    )
+    row = result.first()
+    if row:
+        return row[0]
+    # DO UPDATE (not DO NOTHING), so that there is a row to RETURN even when
+    # something that does not take the lock was quicker.
     result = await session.execute(
         text("""
             INSERT INTO devices (device_type)
@@ -1816,7 +1829,7 @@ def _quantity_projection_metric(metric: str) -> str | None:
 
 
 async def lock_quantity_projection_writer(
-    session: AsyncSession, *, owner_id: UUID, metric: str
+    session: AsyncSession, *, owner_id: UUID, metric: str, from_android: bool = False
 ) -> None:
     """One upload at a time per person for the metrics in ``quantity_samples``.
 
@@ -1824,8 +1837,10 @@ async def lock_quantity_projection_writer(
     otherwise decide on what the other has not written yet. Take it before
     anything else is written. The lock shared with Health Auto Export comes
     second, always in this order, so that two uploads never wait for each other.
+
+    An upload from Android takes it for every metric: it also corrects older rows.
     """
-    if _quantity_projection_metric(metric) is None:
+    if _quantity_projection_metric(metric) is None and not from_android:
         return
     from storage.timescale.health_auto_export import lock_owner
 

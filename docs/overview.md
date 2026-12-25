@@ -22,8 +22,8 @@ It runs on your hardware: laptop, NUC, Mac mini, NAS, Proxmox VM, or homelab ser
 
 There are two ingest lanes:
 
-- **Apple Health compatible importers:** `POST /api/apple/batch`, the frozen v1 compatibility contract used by the HealthSave iOS app.
-- **Native apps, generic sources, and webhooks:** planned `/api/v2/ingest/batch`, for source-agnostic clients such as Android Health Connect and HMAC-signed webhooks.
+- **Apple Health compatible importers:** `POST /api/apple/batch`, the frozen v1 compatibility contract used by the HealthSave apps for iPhone and Android.
+- **Native apps, generic sources, and webhooks:** planned `/api/v2/ingest/batch`, for source-agnostic clients and HMAC-signed webhooks.
 
 Both lanes normalize into the same canonical record.
 
@@ -44,7 +44,7 @@ Garmin/Samsung importers ----------> Observatory API
 
 ## What You Get
 
-- **Universal capture.** Apple Health today through the iOS app; early Whoop/Amazfit plugins and Garmin/Samsung importers; planned Android Health Connect and generic webhooks.
+- **Universal capture.** Apple Health today through the iOS app; [Android Health Connect](capture/android-health-connect.md) in a closed test that anyone can join; early Whoop/Amazfit plugins and Garmin/Samsung importers; planned generic webhooks.
 - **One record you own.** Source / Device / Stream identity keeps integrations, physical devices, and metric streams distinct.
 - **A private Observatory.** Observatory web shows today versus your personal baseline, what changed, and where numbers came from.
 - **Power-user dashboards.** Grafana stays bundled for raw SQL-backed exploration and custom dashboards.
