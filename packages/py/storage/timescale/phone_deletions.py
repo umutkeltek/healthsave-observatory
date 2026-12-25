@@ -442,14 +442,20 @@ async def _to_remove(
     starts = [row.start for rows in wanted.values() for row in rows]
     low, high = min(starts) - MOVES_AT_MOST, max(starts) + MOVES_AT_MOST
     around = [one for one in uploads.values() if one.from_android and one.near(low, high)]
-    others = [one for one in around if one.install_id != deletions.install_id]
+    # Of the other phones all: an old one can still have the record weeks from here.
+    others = [
+        one
+        for one in uploads.values()
+        if one.from_android and one.install_id != deletions.install_id
+    ]
     held = await _parts_sent(session, others, wanted) if others else {}
     if held:
         # Other phones have sent these. Each phone has to say that its own is deleted.
         shared = {record for _, record in held}
         own_uploads = [one for one in around if one.install_id == deletions.install_id]
         held |= await _parts_sent(session, own_uploads, shared)
-        for _, record in held.keys() - await _gone(session, owner_id, deletions, around, held):
+        asked = [*others, *own_uploads]
+        for _, record in held.keys() - await _gone(session, owner_id, deletions, asked, held):
             wanted.pop(record, None)
     return wanted
 

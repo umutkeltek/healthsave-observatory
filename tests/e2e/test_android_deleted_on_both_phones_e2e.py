@@ -136,6 +136,75 @@ async def test_a_record_that_was_put_back_stays(person: _Person) -> None:  # noq
     assert await person.active("body.weight") == []
 
 
+async def _sent(person: _Person) -> list[tuple]:  # noqa: F811
+    """Every upload with samples from this phone, and whose it is by its receipt."""
+    return await person.rows(
+        "SELECT raw.id, receipt.owner_id FROM raw_ingestion_log AS raw "
+        "LEFT JOIN healthsave_sync_receipts AS receipt ON receipt.raw_log_id = raw.id "
+        "WHERE raw.raw_payload->>'bridge_install_id' = $1 "
+        "AND raw.raw_payload->'samples' <> '[]' ORDER BY raw.id",
+        person.install or str(person.owner),
+    )
+
+
+@pytest.mark.parametrize("metric", KINDS)
+async def test_put_back_unchanged_on_one_phone(person: _Person, metric: str) -> None:  # noqa: F811
+    """The app then sends the same upload with the same key as before."""
+    person.with_key = True
+    await person.android(metric, KINDS[metric])
+    before = await person.everything()
+    for day in range(2):
+        assert await _gone_on(person, metric, SEEN + timedelta(days=day)) == _answer(1)
+        assert (await person.everything())["values"] == []
+        await person.android(metric, KINDS[metric])
+        assert await person.everything() == before
+        # A retry is still a retry.
+        await person.android(metric, KINDS[metric])
+        assert len(await _sent(person)) == 2 + day
+    await _look_at_all_uploads_again(person, person)
+    assert await person.everything() == before
+
+
+@pytest.mark.parametrize("metric", KINDS)
+async def test_put_back_unchanged_on_one_of_two_phones(
+    person: _Person,  # noqa: F811
+    metric: str,
+) -> None:
+    person.with_key = True
+    second = _second_phone(person)
+    for phone in (person, second):
+        await phone.android(metric, KINDS[metric])
+    before = await person.everything()
+    assert await _gone_on(second, metric) == _answer(0, 1)
+    await second.android(metric, KINDS[metric])
+    assert await _gone_on(person, metric) == _answer(0, 1)
+    assert await person.everything() == before
+    assert await _gone_on(second, metric, SEEN + timedelta(days=1)) == _answer(1)
+    assert (await person.everything())["values"] == []
+
+
+async def test_the_first_upload_still_belongs_to_the_person(person: _Person) -> None:  # noqa: F811
+    """Only its receipt says so. Without one it would count for the first person."""
+    person.with_key = True
+    await person.android("body_mass", KINDS["body_mass"])
+    assert await _gone_on(person, "body_mass") == _answer(1)
+    await asyncio.gather(*(person.android("body_mass", KINDS["body_mass"]) for _ in range(4)))
+    assert [owner for _, owner in await _sent(person)] == [person.owner] * 2
+
+
+async def test_a_retry_without_the_deleted_record_stays_a_retry(
+    person: _Person,  # noqa: F811
+) -> None:
+    person.with_key = True
+    other = [_reading(NOON + timedelta(hours=1), 71, "other")]
+    await person.android("body_mass", KINDS["body_mass"])
+    await person.android("body_mass", other)
+    assert await _gone_on(person, "body_mass") == _answer(1)
+    await person.android("body_mass", other)
+    assert len(await _sent(person)) == 2
+    assert [row[1] for row in await person.active("body.weight")] == [71.0]
+
+
 async def test_only_the_sending_since_its_own_deletion_counts(
     person: _Person,  # noqa: F811
 ) -> None:
@@ -208,6 +277,22 @@ async def test_three_phones(person: _Person) -> None:  # noqa: F811
     assert await _gone_on(second, "step_count") == _answer(1)
     assert await person.daily("activity.steps") == []
     assert await _days(person) == {}
+
+
+@pytest.mark.parametrize("phones", [2, 3])
+async def test_an_old_phone_still_has_it_weeks_away(person: _Person, phones: int) -> None:  # noqa: F811
+    """The record was moved twice. The old phone never heard of it."""
+    old, last = _second_phone(person), person
+    if phones == 3:
+        last = _second_phone(person)
+    for phone, days, value in ((old, 0, 70), (person, 25, 71), (last, 51, 72)):
+        place = NOON + timedelta(days=days)
+        await phone.android("body_mass", [_reading(place, value, "r1")])
+    for phone in dict.fromkeys((last, person)):
+        assert await _gone_on(phone, "body_mass") == _answer(0, 1)
+        assert [row[1] for row in await person.active("body.weight")] == [72.0]
+    assert await _gone_on(old, "body_mass") == _answer(1)
+    assert await person.active("body.weight") == []
 
 
 async def test_a_night_in_two_uploads(person: _Person) -> None:  # noqa: F811

@@ -9,8 +9,9 @@ Plugins carry their own versions.
 
 ## [1.9.9] - 2026-12-26
 
-This version is for people with two or more Android phones that share their Health Connect
-records. Nothing else changes, and what the server has stored from an iPhone stays as it is.
+This version is for people who send from HealthSave for Android, above all from two or more
+phones that share their Health Connect records. Nothing else changes, and what the server has
+stored from an iPhone stays as it is.
 
 ### Upgrade
 
@@ -29,12 +30,18 @@ records. Nothing else changes, and what the server has stored from an iPhone sta
   deletes it. With three phones, all three have to delete it.
 - As long as one phone still has the record, it stays. It also stays when a phone sent it
   again after deleting it, and when the server cannot be sure that no phone has it.
+- **A record that you deleted and then put back unchanged counts again.** The server took it
+  for an upload that it already had, and the reading stayed away. This happened with one
+  phone too.
 
 ### Known limits
 
 - A record that both phones had already deleted while the server ran 1.9.8 stays. When only
   one phone had deleted it by then, the server remembers that, and the record leaves when the
   other phone deletes it too.
+- A record that was deleted and put back unchanged while the server ran 1.9.8 stays away until
+  the app sends it again. With two phones it can still count, and then it leaves when the
+  other phone deletes it.
 - An app that was installed again counts as another phone. What only the earlier installation
   could delete stays.
 - The other limits of 1.9.8 below still hold.

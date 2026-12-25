@@ -1177,6 +1177,10 @@ unique index on the v1 dedicated tables (TimescaleDB hypertables require
 the partition column `time` in every unique index) and `source_record_uid`
 on `canonical_observations`.
 
+An upload from Android is not a replay when it holds a record that its own phone has reported
+as deleted since the first time: the record was put back. It is then processed like a new
+upload. Before 1.9.9 it got the first answer again, and the record stayed away.
+
 ### Error cases
 
 For a validation failure, HTTP `422` carries a **list** in `detail`. Each
