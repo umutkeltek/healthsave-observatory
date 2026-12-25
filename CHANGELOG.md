@@ -12,9 +12,11 @@ Plugins carry their own versions.
 ### Upgrade
 
 - After the update the server goes once more through the uploads that it keeps from Android
-  phones, in the background. It answers and takes uploads meanwhile. A day that two Android
-  phones share can change during that time. `docker compose logs api | grep "older uploads
-  from Android"` shows when it is done.
+  phones, in the background. It answers and takes uploads meanwhile. Until it is done, a day
+  that two Android phones share can change, a new reading from Android can be missing from the
+  day's total in Grafana, and a record that is corrected meanwhile can count twice. All of
+  this is right again at the end. `docker compose logs api | grep "older uploads from
+  Android"` shows when it is done.
 - You can go back to 1.9.7 at any time: `git checkout v1.9.7`, then `healthsave up`. The
   numbers stay as they are there. After the next update the server goes through the uploads
   again.
