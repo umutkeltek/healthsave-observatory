@@ -7,7 +7,7 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.9] - 2026-12-26
+## [1.9.9] - 2026-12-25
 
 This version is for people who send from HealthSave for Android, above all from two or more
 phones that share their Health Connect records. Nothing else changes, and what the server has
