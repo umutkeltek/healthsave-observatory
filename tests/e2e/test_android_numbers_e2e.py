@@ -75,6 +75,13 @@ class _Person:
 
     async def leave(self) -> None:
         await self.rows("UPDATE api_keys SET revoked_at = NOW() WHERE owner_id = $1", self.owner)
+        # All tests share one database, and some let the server look at every upload again.
+        # It then reads those of this source: only the ones of people who are still there.
+        await self.rows(
+            "UPDATE raw_ingestion_log SET source_type = 'e2e-finished' WHERE id IN "
+            "(SELECT raw_log_id FROM healthsave_sync_receipts WHERE owner_id = $1)",
+            self.owner,
+        )
 
     async def save_zone(self, zone: str) -> None:
         await self.rows(
