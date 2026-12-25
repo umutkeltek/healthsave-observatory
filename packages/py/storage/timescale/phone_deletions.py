@@ -8,9 +8,11 @@ A value that stays is better than a wrong one taken away. So a record goes only 
 
 * its first value begins at or after ``only_from``. Health Connect also deletes by itself
   what is older than some months, and it reports that like a person's own deletion;
-* every value of it came from the same installed app as this message;
-* no other phone has sent a record of the same id;
-* its device name is the phone's alone (``phone_names``).
+* every phone that ever sent it has said so too, since it last sent it, and for each of them
+  the record begins at or after its own ``only_from``. The phone that says so last takes it
+  away. An app that was installed again counts as another phone;
+* every value of it came from Android, under a name that is the phone's alone
+  (``phone_names``).
 
 It goes whole or not at all. Where another record that is still there holds the same
 reading, the value now belongs to that one.
@@ -25,6 +27,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from itertools import product
 from json import loads
 from typing import Any
 from uuid import UUID
@@ -320,6 +323,45 @@ async def _sent_at(
     return found
 
 
+async def _gone(
+    session: AsyncSession,
+    owner_id: UUID,
+    deletions: Deletions,
+    uploads: Iterable[_Upload],
+    held: Mapping[tuple[int, str], _Held],
+) -> set[tuple[int, str]]:
+    """What of this its phone has said to be deleted since, and not only cleaned up for its age."""
+    of = {one.raw_id: one for one in uploads}
+    said = await session.execute(
+        text(
+            "SELECT install_id, metric, record_id, raw_id, only_from FROM phone_deleted_records "
+            "WHERE owner_id = CAST(:owner_id AS uuid) AND metric = ANY(CAST(:metrics AS text[])) "
+            "AND record_id = ANY(CAST(:records AS text[]))"
+        ),
+        {
+            "owner_id": str(owner_id),
+            "metrics": sorted({one.metric for one in of.values()}),
+            "records": sorted({record for _, record in held}),
+        },
+    )
+    lines = {(install, metric, record): line for install, metric, record, *line in said.all()}
+    # This message is not written down yet. It is newer than all the uploads.
+    for metric, (record, only_from) in product(deletions.metrics, deletions.records.items()):
+        lines[deletions.install_id, metric, record] = [max(of, default=0) + 1, only_from]
+    by_phone: dict[tuple[str | None, str, str], list[int]] = defaultdict(list)
+    for raw_id, record in held:
+        by_phone[of[raw_id].install_id, of[raw_id].metric, record].append(raw_id)
+    gone: set[tuple[int, str]] = set()
+    for (install, metric, record), raw_ids in by_phone.items():
+        if install is None or (install, metric, record) not in lines:
+            continue
+        said_at, only_from = lines[install, metric, record]
+        starts = [held[raw_id, record].first for raw_id in raw_ids]
+        if all(start is not None and start >= only_from for start in starts):
+            gone |= {(raw_id, record) for raw_id in raw_ids if raw_id < said_at}
+    return gone
+
+
 async def _twins(
     session: AsyncSession,
     owner_id: UUID,
@@ -354,32 +396,8 @@ async def _twins(
         one for one in uploads if one.metric == metric and one.from_android and one.near(low, high)
     ]
     held = await _parts_sent(session, around, records)
+    gone = await _gone(session, owner_id, deletions, around, held)
     install_of = {one.raw_id: one.install_id for one in around}
-    gone = await session.execute(
-        text(
-            "SELECT install_id, record_id, raw_id, only_from FROM phone_deleted_records "
-            "WHERE owner_id = CAST(:owner_id AS uuid) AND metric = :metric "
-            "AND record_id = ANY(CAST(:records AS text[]))"
-        ),
-        {"owner_id": str(owner_id), "metric": metric, "records": sorted(records)},
-    )
-    deleted = {(install, record): (at, line) for install, record, at, line in gone.all()}
-
-    def is_gone(upload: _Upload, record: str) -> bool:
-        """Said to be deleted since, and not only cleaned up for its age."""
-        if upload.install_id == deletions.install_id and record in deletions.records:
-            line = deletions.records[record]
-        else:
-            at, line = deleted.get((upload.install_id, record), (0, None))
-            if at < upload.raw_id or line is None:
-                return False
-        starts = [
-            one.first
-            for (raw_id, other), one in held.items()
-            if other == record and install_of[raw_id] == upload.install_id
-        ]
-        return all(start is not None and start >= line for start in starts)
-
     twins: dict[Place, Observation] = {}
     for upload, record, part, obs in candidates:
         corrected = any(
@@ -389,7 +407,7 @@ async def _twins(
             and one.sent.replaces(part)
             for (raw_id, other), one in held.items()
         )
-        if not corrected and not is_gone(upload, record):
+        if not corrected and (upload.raw_id, record) not in gone:
             twins[obs.dedup_key or "", obs.interval_start] = obs
     return twins
 
@@ -399,16 +417,17 @@ async def _twins(
 
 async def _to_remove(
     session: AsyncSession,
+    owner_id: UUID,
     deletions: Deletions,
     values: Mapping[str, Sequence[_Row]],
     uploads: Mapping[int, _Upload],
     own: OwnNames,
 ) -> dict[str, Sequence[_Row]]:
-    def is_the_phones(row: _Row) -> bool:
+    def is_a_phones(row: _Row) -> bool:
         upload = uploads.get(row.raw_id) if row.raw_id is not None else None
         return (
             upload is not None
-            and upload.install_id == deletions.install_id
+            and upload.from_android
             and own.holds(row.stream_id, row.start, row.end)
         )
 
@@ -416,19 +435,27 @@ async def _to_remove(
         record: rows
         for record, rows in values.items()
         if min(row.start for row in rows) >= deletions.records[record]
-        and all(is_the_phones(row) for row in rows)
+        and all(is_a_phones(row) for row in rows)
     }
     if not wanted:
         return {}
     starts = [row.start for rows in wanted.values() for row in rows]
     low, high = min(starts) - MOVES_AT_MOST, max(starts) + MOVES_AT_MOST
+    around = [one for one in uploads.values() if one.from_android and one.near(low, high)]
+    # Of the other phones all: an old one can still have the record weeks from here.
     others = [
         one
         for one in uploads.values()
-        if one.from_android and one.install_id != deletions.install_id and one.near(low, high)
+        if one.from_android and one.install_id != deletions.install_id
     ]
-    if others:
-        for _, record in await _parts_sent(session, others, wanted):
+    held = await _parts_sent(session, others, wanted) if others else {}
+    if held:
+        # Other phones have sent these. Each phone has to say that its own is deleted.
+        shared = {record for _, record in held}
+        own_uploads = [one for one in around if one.install_id == deletions.install_id]
+        held |= await _parts_sent(session, own_uploads, shared)
+        asked = [*others, *own_uploads]
+        for _, record in held.keys() - await _gone(session, owner_id, deletions, asked, held):
             wanted.pop(record, None)
     return wanted
 
@@ -653,7 +680,7 @@ async def apply_deletions(
             },
         )
         uploads = {row[0]: _Upload(*row) for row in found.all()}
-        wanted = await _to_remove(session, new, values, uploads, own)
+        wanted = await _to_remove(session, owner_id, new, values, uploads, own)
         await _remove(session, owner_id, raw_id, new, wanted, uploads, own)
         removed |= set(wanted)
         removed |= {

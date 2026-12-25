@@ -240,15 +240,20 @@ async def test_a_night_that_begins_before_the_line_stays_whole(
     assert await person.everything() == before
 
 
-async def test_a_record_that_a_second_phone_has_too_stays(person: _Person) -> None:  # noqa: F811
+async def test_a_record_that_a_second_phone_has_too_goes_with_the_second_deletion(
+    person: _Person,  # noqa: F811
+) -> None:
     first, second = str(person.owner), str(uuid4())
     await person.android("body_mass", [_reading(NOON, 70, "r1"), _reading(NIGHT, 71, "r2")])
     # The same reading from both is one stored value, now the second phone's.
     await _from_another_phone(person, second, "body_mass", [_reading(NOON, 70, "r1")])
-    for install in (first, second):
-        assert await _delete(person, "body_mass", "r1", install=install) == _answer(0, 1)
-    assert await _delete(person, "body_mass", "r2", install=second) == _answer(0, 1)
+    assert await _delete(person, "body_mass", "r1", install=first) == _answer(0, 1)
     assert len(await person.active("body.weight")) == 2
+    assert await _delete(person, "body_mass", "r1", install=second) == _answer(1)
+    assert [row[1] for row in await person.active("body.weight")] == [71.0]
+    # The second phone never sent this one.
+    assert await _delete(person, "body_mass", "r2", install=second) == _answer(0, 1)
+    assert len(await person.active("body.weight")) == 1
     assert await _delete(person, "body_mass", "r2", install=first) == _answer(1)
 
 

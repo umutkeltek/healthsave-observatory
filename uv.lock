@@ -567,7 +567,7 @@ wheels = [
 
 [[package]]
 name = "healthsave-observatory"
-version = "1.9.8"
+version = "1.9.9"
 source = { editable = "." }
 dependencies = [
     { name = "apprise" },
