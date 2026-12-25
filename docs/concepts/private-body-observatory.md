@@ -34,7 +34,8 @@ honest about what it does and does not know:
 
 1. **Capture.** Body data flows in from any connected source. Apple Health is
    supported today, via the [HealthSave](https://apps.apple.com/app/id6759843047)
-   iOS app; more sources (Android Health Connect, generic webhooks) are planned.
+   iOS app, and [Android Health Connect](../capture/android-health-connect.md) is in a
+   closed test; generic webhooks are planned.
 2. **Canonical record.** Each incoming reading becomes a source-tagged
    observation in one canonical store. Raw data is preserved exactly as it
    arrived — nothing is overwritten or thrown away at ingest. See

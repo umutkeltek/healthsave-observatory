@@ -131,6 +131,7 @@ async def _revoke(session: Any, label: str) -> int:
 async def _zone(session: Any, label: str, zone: str) -> int:
     from storage.timescale.api_keys import ApiKeyError, find_participant
     from storage.timescale.observatory_settings import default_repository, saved_analytical_time
+    from storage.timescale.phone_records import time_zone_changed
 
     if zone not in available_timezones():
         print(
@@ -152,6 +153,7 @@ async def _zone(session: Any, label: str, zone: str) -> int:
         day_boundary_minutes=current.day_boundary_minutes,
         owner_id=owner_id,
     )
+    await time_zone_changed(session, owner_id=owner_id)
     await session.commit()
     print(f"zone={saved.time_zone}")
     return 0

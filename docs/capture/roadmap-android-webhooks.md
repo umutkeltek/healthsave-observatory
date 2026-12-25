@@ -1,9 +1,10 @@
-# Roadmap: Android & webhooks
+# Roadmap: webhooks
 
 > **Status: Planned (roadmap item R5).** Everything on this page describes
 > *universal ingest* that is not yet shipped. For sources you can capture today,
 > see the [capture index](./index.md) — Apple Health, the Whoop and Amazfit
-> plugins, and the Garmin / Samsung importers are all live.
+> plugins, and the Garmin / Samsung importers are all live. HealthSave for Android
+> has [its own page](./android-health-connect.md).
 
 Apple Health, the direct plugins, and the file importers already prove that
 Apple is the on-ramp, not the boundary. The next step is to make *adding a new
@@ -26,7 +27,7 @@ ingest paths into one envelope contract:
   the server does not need source-specific parsing.
 
 The existing `/api/apple/batch` ingest stays a **frozen v1 contract** for the
-iOS app; the generic envelope evolves under `/api/v2/`.
+HealthSave apps; the generic envelope evolves under `/api/v2/`.
 
 ## The envelope concept
 
@@ -35,8 +36,8 @@ identity using the same model every shipped source already resolves to —
 [Source / Device / Stream](../concepts/source-device-stream.md) — and then
 carries the readings as canonical observations:
 
-- **Source** — which integration is posting (your Android app, a registered
-  webhook, a custom script).
+- **Source** — which integration is posting (a registered webhook, a custom
+  script).
 - **Device** — the physical emitter the readings came from.
 - **Stream** — the source + device + metric join the observations belong to.
 - **Observations** — the normalized readings themselves (metric, timestamp,
@@ -45,14 +46,6 @@ carries the readings as canonical observations:
 Because the envelope speaks the same canonical model as Apple Health, Whoop, and
 the importers, data posted this way lands in the same per-metric tables and flows
 to the same dashboards, findings, and routes — no special-casing downstream.
-
-## Android Health Connect
-
-Native Android capture into the generic ingest API is planned: an Android client
-reads from Health Connect and posts canonical observations to
-`/api/v2/ingest/batch`, mirroring how the iOS app pushes Apple Health today. This
-closes the gap for users without an Apple device while keeping a single
-canonical record.
 
 ## Generic webhook / native API sources
 

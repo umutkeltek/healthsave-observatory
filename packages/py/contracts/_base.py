@@ -87,6 +87,10 @@ class Provenance(V2Model):
 
     ``local_date`` is the day the phone gives an all-source day total. The total's
     midnight alone does not name it: after a flight the same day has two midnights.
+
+    ``phone_record_id`` / ``phone_app_id`` are set on what HealthSave for Android sends:
+    Health Connect's id of the record and the app that wrote it. Health Connect corrects
+    a record under the same id, so the id tells which stored value the new one replaces.
     """
 
     source_plugin_id: str
@@ -96,3 +100,5 @@ class Provenance(V2Model):
     tz_offset_minutes: int | None = None
     motion_context: str | None = None
     local_date: date | None = None
+    phone_record_id: str | None = None
+    phone_app_id: str | None = None

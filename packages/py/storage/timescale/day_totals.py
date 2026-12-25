@@ -120,10 +120,11 @@ async def _keep_last_totals(
             _, older_start, older_id = min(this, other)
             replaced.append((older_id, older_start))
     if replaced:
-        await _supersede(session, replaced)
+        await supersede(session, replaced)
 
 
-async def _supersede(session: AsyncSession, rows: list[tuple[str, datetime]]) -> None:
+async def supersede(session: AsyncSession, rows: list[tuple[str, datetime]]) -> None:
+    """Rows, named by id and start, stop counting. They stay in the table."""
     named = {"ids": [id_ for id_, _ in rows], "starts": [start for _, start in rows]}
     this_row = (
         "existing.id = ANY(CAST(:ids AS uuid[])) "

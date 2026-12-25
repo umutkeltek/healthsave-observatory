@@ -38,6 +38,16 @@ const headers = {
 
 const isLoopback = (hostname: string) => /^(?:localhost|.+\.localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(hostname);
 
+const ANDROID_GUIDE_URL = "https://github.com/umutkeltek/healthsave-observatory/blob/main/docs/capture/android-health-connect.md";
+
+// Our Tailscale container serves the web app on 443 and the API on 8443 of one name.
+// Tailscale adds "-1" to the name when another device has it already.
+function onOurTailscale(host: string): boolean {
+  const [device, ...tailnet] = host.toLowerCase().split(".");
+  const name = (process.env.TAILSCALE_HOSTNAME || "healthsave-observatory").toLowerCase();
+  return tailnet.length === 3 && host.toLowerCase().endsWith(".ts.net") && device.replace(/-\d+$/, "") === name.replace(/-\d+$/, "");
+}
+
 export async function GET(request: NextRequest) {
   const tr = await getPageText();
   function page(body: string, status = 200) {
@@ -56,14 +66,19 @@ export async function GET(request: NextRequest) {
     if (isLoopback(server.hostname)) {
       return page(`<p>${tr("You opened the dashboard at an address that works only on this computer, so a phone cannot send there.")}</p><p>${tr("Open the dashboard at the server's address in your home network, then come back to this page. If it does not answer there, open it with this command on the server: healthsave lan on")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`);
     }
-    server.port = process.env.API_HOST_PORT || api.port;
+    if (onOurTailscale(host)) {
+      server.protocol = "https:";
+      server.port = "8443";
+    } else {
+      server.port = process.env.API_HOST_PORT || api.port;
+    }
     const result = spawnSync("bash", [resolve("pairing.sh")], {
       env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, PAIR_SERVER_URL: server.origin, API_KEY: process.env.API_KEY ?? "" },
       encoding: "utf8",
     });
     if (result.status !== 0) throw new Error();
     const qr = await QRCode.toDataURL(result.stdout, { width: 640, margin: 2 });
-    return page(`<p>${tr("Scan with your iPhone Camera, then confirm this server in HealthSave.")}</p><img width="640" height="640" alt="${tr("iPhone pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this iPhone")}</a>`);
+    return page(`<p>${tr("Scan with your iPhone Camera, then confirm this server in HealthSave.")}</p><img width="640" height="640" alt="${tr("iPhone pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this iPhone")}</a>${server.protocol === "http:" ? `<p class="quiet"><a href="${ANDROID_GUIDE_URL}">${tr("Android phone? HealthSave for Android needs an https:// address.")}</a></p>` : ""}`);
   } catch {
     return page(`<p>${tr("Could not create the pairing code. Check the server address in your installation settings.")}</p>`, 503);
   }

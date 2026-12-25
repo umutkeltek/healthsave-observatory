@@ -82,6 +82,9 @@ class DailyBucket:
     last_at: datetime
 
 
+_ANDROID_ONLY = {"phone_record_id", "phone_app_id"}
+
+
 def observation_columns(obs: Observation) -> dict[str, Any]:
     """Flatten an Observation onto canonical_observations columns (pure)."""
     numeric_value: float | None = None
@@ -130,7 +133,9 @@ def observation_columns(obs: Observation) -> dict[str, Any]:
         "source_record_uid": obs.source_record_uid,
         "confidence": obs.confidence,
         "quality_flags": list(obs.quality_flags),
-        "provenance": obs.provenance.model_dump_json(),
+        "provenance": obs.provenance.model_dump_json(
+            exclude=None if obs.provenance.phone_record_id else _ANDROID_ONLY
+        ),
         "normalizer_id": obs.normalizer_id,
         "normalizer_version": obs.normalizer_version,
         "normalization_run_id": str(obs.normalization_run_id) if obs.normalization_run_id else None,

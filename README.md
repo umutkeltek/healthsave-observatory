@@ -204,7 +204,7 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to ju
 | **Polar**, **Google Health** | Direct plugins ([`plugins/sources`](plugins/sources)) | Experimental |
 | **Blood tests** | `healthsave labs import FILE.csv` ([guide](docs/capture/labs-csv.md)); CSV and PDF upload with review in the web app | Ready |
 | **Genetic evidence**: 23andMe or Ancestry TXT/TSV, VCF | Matched against public ClinVar data on your own server ([guide](docs/capture/genetic-evidence.md)) | Ready |
-| **Android Health Connect** | HealthSave for Android, same data format | Closed test, open to join (steps at the top) |
+| **Android Health Connect** | HealthSave for Android; your server needs an https:// address ([guide](docs/capture/android-health-connect.md)) | Closed test, open to join (steps at the top) |
 | **Any device, signed webhook** | Generic ingest API ([roadmap](docs/capture/roadmap-android-webhooks.md)) | Planned |
 
 ### Data out, only where you send it
@@ -271,7 +271,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.9.6 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.9.7 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:

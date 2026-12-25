@@ -8,7 +8,7 @@ sql:
     query: >
       SELECT bpm
       FROM heart_rate
-      WHERE time > now() - interval '30 minutes'
+      WHERE status = 'active' AND time > now() - interval '30 minutes'
       ORDER BY time DESC
       LIMIT 1;
     column: bpm
@@ -19,11 +19,9 @@ sql:
   - name: HealthSave Steps Today
     db_url: !secret healthsave_db_url
     query: >
-      SELECT COALESCE(steps, 0) AS steps
+      SELECT COALESCE(max(steps), 0) AS steps
       FROM daily_activity
-      WHERE date = current_date
-      ORDER BY date DESC
-      LIMIT 1;
+      WHERE date = current_date;
     column: steps
     state_class: total
     unique_id: healthsave_steps_today
@@ -33,6 +31,7 @@ sql:
     query: >
       SELECT ROUND(COALESCE(total_duration_ms, 0) / 3600000.0, 2) AS sleep_hours
       FROM sleep_sessions
+      WHERE status = 'active'
       ORDER BY start_time DESC
       LIMIT 1;
     column: sleep_hours
@@ -45,7 +44,7 @@ sql:
     query: >
       SELECT ROUND(COALESCE(AVG(value_ms), 0)::numeric, 1) AS hrv_avg
       FROM hrv
-      WHERE time >= now() - interval '7 days';
+      WHERE status = 'active' AND time >= now() - interval '7 days';
     column: hrv_avg
     unit_of_measurement: ms
     state_class: measurement

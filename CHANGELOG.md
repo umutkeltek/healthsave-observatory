@@ -7,6 +7,93 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.7] - 2026-12-25
+
+This version is for people who send from HealthSave for Android. What the server has stored
+from an iPhone stays as it is, also for a person with both phones, and also when the iPhone
+sends while the server repairs older uploads.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.7`. On TrueNAS, update the app when the
+  catalogue offers 1.9.7.
+- **Do you come from a version before 1.9.5?** Read the upgrade part of 1.9.5 below first.
+  That update moves stored day totals.
+- **After the update the server repairs what came from an Android phone.** It does this in
+  the background, and it answers and takes uploads meanwhile. It goes through the uploads
+  that it keeps, oldest first. `docker compose logs api | grep "older uploads from Android"`
+  shows when it is done.
+- **Every row that it changes is kept as it was** in the new table `phone_record_changes`.
+- You can go back to 1.9.6 at any time: `git checkout v1.9.6`, then `healthsave up`. The
+  repaired numbers stay repaired there.
+  [Troubleshooting](docs/operations/troubleshooting.md) has the command that brings the old
+  rows back, if you want them.
+
+### Fixed, for Android
+
+- **A corrected record counts once.** Health Connect corrects a record under the same id.
+  The server kept both values: a step count that grew from 2,000 to 5,000 and 8,200 in one
+  day counted as 15,200. Now only the newest value counts. The same holds for workouts,
+  weight, sleep and every other kind except heart rate.
+- **Steps, distance, floors and active energy have a total for each day.** The Year page,
+  the Home Assistant sensors, Grafana and the activity board had no steps from a person
+  with only an Android phone. When two apps on one phone count the same steps, the larger
+  sum is the day's total. The day begins at midnight in the person's saved time zone.
+- **A night that is sent again is one night.** When the phone added the sleep stages later,
+  or corrected the start, the older night stayed next to the new one, and the hours
+  doubled. A night that came in two uploads was two nights.
+- **Two sleep apps on one phone are not added up.** When both wrote the same night, the app
+  with the longest single record of that night counts.
+- **A correction from the Android phone changes only its own data.** An iPhone app that sends
+  no ids can have sent the same reading at the same second under another name. The server
+  keeps such a reading once. When the Android phone corrects it, the iPhone's reading stays.
+- New guide: [connect an Android phone](docs/capture/android-health-connect.md).
+
+### Fixed, for everybody
+
+- **The activity board takes one value for each day, the largest.** The table
+  `daily_activity` has a row for each source, so a day can have two: from an iPhone and an
+  Android phone, or from two apps. The board added them up in "Total Calories This Week"
+  and mixed them in the averages. "Daily Steps by Device" still shows each source.
+- The example package for Home Assistant takes the largest value too, and leaves out
+  nights and readings that were replaced or deleted.
+- The page **Settings → Pair** offers the HTTPS address also when the server is reached
+  over Tailscale.
+- The move of day totals from 1.9.5 works with five temporary tables. If you had made a
+  table of your own in the same database with the name `sent_totals`, `last_named`,
+  `stored_cells`, `day_cells` or `day_changes`, it was dropped. Now it is left alone.
+
+### Known limits, for Android
+
+- **The same ring, watch or sleep app on an iPhone and an Android phone:** its name is the
+  same on both, and the older tables tell sources apart by that name only. Where the iPhone
+  has sent data under the name, and four days before and after, nothing is repaired: a
+  corrected record can count twice there, as in 1.9.6, and there are no day totals from the
+  Android phone. When the Android phone sent first and the iPhone comes later, the Android
+  day total stays at its last value. The rest of the time is repaired. To end this, let the
+  app write on one phone only. On Android: Health Connect, **App permissions**, the app. On
+  an iPhone: the Health app, your picture, **Apps**, the app.
+- When an older upload arrives after a newer one, the older value wins.
+- A night that is corrected to a shorter one, and is sent in two uploads that are cut exactly
+  at the new end, keeps its old end.
+- A record that is moved to another time counts twice when it moves further than 2 days
+  (steps, distance, floors, active energy) or 31 days (every other kind).
+- A record that is deleted in Health Connect stays on the server. The app does not send
+  deletions.
+- When a heart rate record is sent again with fewer readings, the readings that it lost stay.
+- Two workouts, or two readings of one kind, that begin at the same second: the older tables,
+  which Grafana reads, keep one of them. The web pages show both.
+- Two records of one app that begin at the same second with the same number count once.
+- When an iPhone app that sends no ids has the same reading at the same second as the
+  Android phone, the Android phone's day total or night can leave that reading out. If the
+  Android phone has moved its reading since, the old one can stay.
+- When a number changes and then changes back, and the phone sends exactly the same upload
+  as the first time, the server takes it for a repeat and keeps the number in between.
+- Known: when two Android phones of one person hold the same readings and one holds only a
+  part of them, a day or a night of the fuller phone can show too little in Grafana and Home
+  Assistant. The readings themselves are all kept.
+- Everybody's day begins in their saved time zone, also on a journey.
+
 ## [1.9.6] - 2026-12-24
 
 ### Upgrade
