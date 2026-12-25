@@ -1160,9 +1160,12 @@ It reads them in the background. A record without a readable `only_from` is not 
 `received`.
 
 A record is removed as a whole or not at all, and only when the same person and the same
-`bridge_install_id` sent it and no other installation did. Its rows become `superseded`,
-and its night and day totals are counted again. Nothing is erased. An upload that comes
-later under the same id counts again. The same message twice gets the same answer.
+`bridge_install_id` sent it. When other installations of that person sent it too, it is
+removed with the message of the last one: each of them must have reported it as deleted since
+it last sent it, and the record must begin at or after the `only_from` of each. Until then the
+answer counts it in `not_found`. Before 1.9.9 such a record always stayed. Its rows become
+`superseded`, and its night and day totals are counted again. Nothing is erased. An upload
+that comes later under the same id counts again. The same message twice gets the same answer.
 
 ### Idempotency
 
