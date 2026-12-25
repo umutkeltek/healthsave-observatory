@@ -68,9 +68,9 @@ first: [Participants](../operations/participants.md).
 - **A record that you delete in Health Connect** leaves the server's numbers when three things
   are true: the app is version 1.2.0 or newer, the server is newer than 1.9.7, and the same
   installation of the app has sent the record. If you installed the app again since, or a
-  second phone sent the same record, it stays. So does a record that is older than about
-  85 days when you delete it: Health Connect removes old records by itself, and the app
-  cannot tell the two apart.
+  second phone sent the same record, it stays, also after you deleted it on both phones. So
+  does a record that is older than about 85 days when you delete it: Health Connect removes
+  old records by itself, and the app cannot tell the two apart.
 - The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.7.
 
 ## See also

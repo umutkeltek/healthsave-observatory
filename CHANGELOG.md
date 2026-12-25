@@ -57,9 +57,10 @@ Plugins carry their own versions.
 ### Known limits
 
 - These stay on the server: a record that was sent before the app was installed again, a
-  record that a second phone sent too, a record under a name that an iPhone uses too, and a
-  record that began more than about 85 days before you deleted it. Health Connect removes
-  old records by itself, and the app cannot tell the two apart.
+  record that a second phone sent too (also after both phones have deleted it), a record
+  under a name that an iPhone uses too, and a record that began more than about 85 days
+  before you deleted it. Health Connect removes old records by itself, and the app cannot
+  tell the two apart.
 - When two records of one phone begin at the same second, the older tables, which Grafana
   reads, keep one of them. After you delete one, they show the other.
 
