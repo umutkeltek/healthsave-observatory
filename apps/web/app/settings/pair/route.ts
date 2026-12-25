@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import QRCode from "qrcode";
 
+import { ANDROID_GUIDE_URL } from "../../components/PhoneWays";
 import { isValidSessionToken, SESSION_COOKIE } from "../../lib/webAuth";
 import { resolveWebAuth } from "../../lib/webAuthStore.server";
 
@@ -21,6 +22,7 @@ h1{margin:0 0 12px;font-size:20px;line-height:1.25;letter-spacing:-.01em}
 p{margin:0 0 12px;overflow-wrap:anywhere}
 .quiet{color:#6e6e73;font-size:13px}
 img{display:block;width:100%;height:auto;margin:0 0 12px}
+.ways{margin-top:16px}
 a{color:#0066cc}
 .back,.open{display:flex;align-items:center;min-height:44px;font-size:14px}
 .back{margin:-12px 0 0;width:max-content;text-decoration:none}
@@ -38,8 +40,6 @@ const headers = {
 
 const isLoopback = (hostname: string) => /^(?:localhost|.+\.localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(hostname);
 
-const ANDROID_GUIDE_URL = "https://github.com/umutkeltek/healthsave-observatory/blob/main/docs/capture/android-health-connect.md";
-
 // Our Tailscale container serves the web app on 443 and the API on 8443 of one name.
 // Tailscale adds "-1" to the name when another device has it already.
 function onOurTailscale(host: string): boolean {
@@ -51,12 +51,12 @@ function onOurTailscale(host: string): boolean {
 export async function GET(request: NextRequest) {
   const tr = await getPageText();
   function page(body: string, status = 200) {
-    const title = tr("Pair an iPhone");
+    const title = tr("Pair a phone");
     return new Response(`<!doctype html><html lang="${tr.locale}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HealthSave Observatory</title><style>${style}</style><main><div class="card"><a class="back" href="/settings">← ${tr("Settings")}</a><h1>${title}</h1>${body}</div></main></html>`, { status, headers });
   }
   const auth = await resolveWebAuth();
   if (auth.mode !== "password" || !await isValidSessionToken(request.cookies.get(SESSION_COOKIE)?.value, auth.credential)) {
-    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair an iPhone.")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`, 403);
+    return page(`<p>${tr("Enable web sign-in in Settings and sign in to pair a phone.")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`, 403);
   }
   const host = request.headers.get("host") ?? "";
   if (!/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?$/i.test(host)) return page(`<p>${tr("Invalid server address.")}</p>`, 400);
@@ -78,7 +78,13 @@ export async function GET(request: NextRequest) {
     });
     if (result.status !== 0) throw new Error();
     const qr = await QRCode.toDataURL(result.stdout, { width: 640, margin: 2 });
-    return page(`<p>${tr("Scan with your iPhone Camera, then confirm this server in HealthSave.")}</p><img width="640" height="640" alt="${tr("iPhone pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this iPhone")}</a>${server.protocol === "http:" ? `<p class="quiet"><a href="${ANDROID_GUIDE_URL}">${tr("Android phone? HealthSave for Android needs an https:// address.")}</a></p>` : ""}`);
+    // The Android app refuses an http:// address, so its owner reads that before the code.
+    const http = server.protocol === "http:";
+    const scan = http ? tr("Scan with the camera of an iPhone, then confirm this server in HealthSave.") : tr("Scan with the camera of an iPhone or an Android phone, then confirm this server in HealthSave.");
+    const android = http ? `<p><a href="${ANDROID_GUIDE_URL}">${tr("Android phone? HealthSave for Android needs an https:// address.")}</a></p>` : "";
+    return page(`<p>${scan}</p>${android}<img width="640" height="640" alt="${tr("Pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this phone")}</a>
+<p class="quiet ways"><b>${tr("iPhone")}</b> ${tr("Without Pro, you can send the last 7 days for free. Your whole history and automatic sync need Pro.")}</p>
+<p class="quiet"><b>${tr("Android")}</b> ${tr("Setup and the connection test are free. Sending to a server needs Pro and an https:// address.")} <a href="${ANDROID_GUIDE_URL}">${tr("Android guide ↗")}</a></p>`);
   } catch {
     return page(`<p>${tr("Could not create the pairing code. Check the server address in your installation settings.")}</p>`, 503);
   }

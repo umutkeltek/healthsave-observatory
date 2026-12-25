@@ -21,7 +21,8 @@ could, and keeps a copy of every row it changes. Until it has come to the end, a
 upload is left to it as well.
 
 Where an iPhone uses the same device name, nothing is settled (``phone_names``). A value
-that another app has sent as well goes back to that one (``phone_shared``).
+that another app has sent as well goes back to that one (``phone_shared``). A reading that
+two phones or two apps have sent counts for each of them (``phone_same``).
 """
 
 from __future__ import annotations
@@ -34,11 +35,11 @@ from datetime import date, datetime, time, timedelta
 from itertools import chain
 from json import dumps, loads
 from operator import itemgetter
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
+from contracts._base import DEFAULT_OWNER_ID
 from contracts.observation import Observation
 from normalization import identity
 from normalization.apple import apple_wire_metric
@@ -55,33 +56,34 @@ from storage.timescale.day_totals import supersede
 from storage.timescale.history import Span, parts_holding, rows_by_span, spans_of, whole_history
 from storage.timescale.observatory_settings import default_repository, saved_analytical_time
 from storage.timescale.phone_names import OwnNames, own_names
-from storage.timescale.phone_shared import give_back
+from storage.timescale.phone_same import (
+    ACTIVE,
+    HEART_RATE,
+    HELD,
+    NEVER_THE_SAME,
+    WORKOUTS,
+    Held,
+    at_places,
+    forget,
+    of_records,
+    phone_and_record,
+    who_is,
+)
+from storage.timescale.phone_shared import Place, give_back, record_and_part
 
-HEART_RATE = "heart_rate"
 SLEEP = "sleep_analysis"
-WORKOUTS = "workouts"
 
 # A record that is corrected can also move. Steps are dense and stay close to their time.
-_MOVES_AT_MOST = timedelta(days=31)
+MOVES_AT_MOST = timedelta(days=31)
 _STEPS_MOVE_AT_MOST = timedelta(days=2)
 # Two stages with a longer gap between them are two nights (``sleep_session_rows``).
 _BETWEEN_NIGHTS = timedelta(hours=4)
 _LONGEST_NIGHT = timedelta(hours=36)
 
-_MINE = (
-    "existing.owner_id = CAST(:owner_id AS uuid) "
-    "AND existing.workspace_id = CAST(:workspace_id AS uuid) "
-    "AND existing.normalizer_id = 'apple_health'"
-)
-_ACTIVE = f"{_MINE} AND existing.status = 'active'"
 _UPLOAD = """
     CASE WHEN pg_input_is_valid(existing.provenance->>'raw_payload_ref', 'bigint')
          THEN (existing.provenance->>'raw_payload_ref')::bigint END
 """
-
-
-def _who(owner_id: UUID) -> dict[str, str]:
-    return {"owner_id": str(owner_id), "workspace_id": str(DEFAULT_WORKSPACE_ID)}
 
 
 # ── which older values an upload replaces: pure ────────────────────
@@ -102,13 +104,6 @@ class SentRecord:
         if part is None:
             return self.first == 0
         return self.first <= part and (part <= self.last or self.complete)
-
-
-def record_and_part(record_id: str) -> tuple[str, int | None]:
-    record, mark, part = record_id.rpartition("#")
-    if mark and part.isascii() and part.isdigit():
-        return record, int(part)
-    return record_id, None
 
 
 def sent_records(record_ids: Sequence[str], *, last_batch: bool) -> dict[str, SentRecord]:
@@ -148,7 +143,7 @@ _KEEP = text(
 
 
 @dataclass(frozen=True, slots=True)
-class _Copies:
+class Copies:
     """Writes down what a change does to a table. ``raw_id`` None: writes nothing."""
 
     session: AsyncSession
@@ -206,7 +201,8 @@ class _Copies:
 
 
 @dataclass(frozen=True, slots=True)
-class _Replaced:
+class Replaced:
+    # Empty: the value is stored under another record, which still holds it.
     id: str
     start: datetime
     end: datetime
@@ -218,7 +214,7 @@ _OLDER_VALUES = text(
     SELECT existing.id::text, existing.interval_start, existing.interval_end,
            existing.stream_id::text, existing.provenance->>'phone_record_id', existing.dedup_key
       FROM canonical_observations AS existing
-     WHERE {_ACTIVE} AND existing.metric_id = :metric_id
+     WHERE {ACTIVE} AND existing.metric_id = :metric_id
        AND existing.interval_start BETWEEN :span_start AND :span_end
        AND regexp_replace(existing.provenance->>'phone_record_id', '#[0-9]+$', '')
            = ANY(CAST(:records AS text[]))
@@ -234,11 +230,11 @@ async def _replace_older_values(
     raw_id: int,
     samples: Sequence[Any],
     observations: Sequence[Observation],
-    copies: _Copies,
+    copies: Copies,
     *,
     own: OwnNames,
     last_batch: bool,
-) -> list[_Replaced]:
+) -> list[Replaced]:
     stored = {record_and_part(obs.provenance.phone_record_id or "")[0] for obs in observations}
     # A part the server could not read still counts as sent: its older value is gone too.
     record_ids = [
@@ -251,9 +247,9 @@ async def _replace_older_values(
         for record, held in sent_records(record_ids, last_batch=last_batch).items()
         if record in stored
     }
-    moves = _STEPS_MOVE_AT_MOST if metric in DAILY_ACTIVITY_QUANTITY_FIELDS else _MOVES_AT_MOST
+    moves = _STEPS_MOVE_AT_MOST if metric in DAILY_ACTIVITY_QUANTITY_FIELDS else MOVES_AT_MOST
     params = {
-        **_who(owner_id),
+        **who_is(owner_id),
         "metric_id": observations[0].metric_id,
         "records": sorted(sent),
         "raw_id": raw_id,
@@ -262,43 +258,142 @@ async def _replace_older_values(
         (first - moves, last + moves)
         for first, last in spans_of(obs.interval_start for obs in observations)
     ]
-    older: dict[str, _Replaced] = {}
-    places: dict[tuple[str, datetime], str] = {}
+    # What the record still says after this upload, and from which phones.
+    here: dict[tuple[str, Place], set[str]] = defaultdict(set)
+    for obs in observations:
+        stream_id, record = phone_and_record(obs)
+        here[record, (obs.dedup_key or "", obs.interval_start)].add(stream_id)
+    older: dict[str, Replaced] = {}
+    places: dict[Place, str] = {}
     async for rows in rows_by_span(session, _OLDER_VALUES, params, spans):
         for id_, start, end, stream_id, record_id, key in rows:
             record, part = record_and_part(record_id)
-            if sent[record].replaces(part) and own.holds(stream_id, start, end):
-                older[id_] = _Replaced(id_, start, end, stream_id)
+            if (
+                (record, (key, start)) not in here
+                and sent[record].replaces(part)
+                and own.holds(stream_id, start, end)
+            ):
+                older[id_] = Replaced(id_, start, end, stream_id)
                 places[key, start] = id_
     replaced = sorted(older.values(), key=lambda row: (row.start, row.id))
-    if replaced:
-        given_back = await give_back(session, owner_id, places)
-        gone = [(row.id, row.start) for row in replaced if row.id not in given_back]
-        if gone:
-            await supersede(session, gone)
-        changes: list[tuple[str, dict | None, dict | None]] = []
-        for row in replaced:
-            named = {"id": row.id, "interval_start": row.start.isoformat(), "status": "active"}
-            if row.id in given_back:
-                before, after = given_back[row.id]
-                change = ({**named, **before}, {**named, **after})
-            else:
-                change = (named, {**named, "status": "superseded"})
-            changes.append(("canonical_observations", *change))
-        await copies.write(changes)
+    if metric in NEVER_THE_SAME:
+        await step_back(session, owner_id, replaced, places, copies)
+        return replaced
+    outdated: list[Held] = []
+    for held in await of_records(session, owner_id, [observations[0].metric_id], sent):
+        if held.raw_id >= raw_id:
+            continue
+        still_from = here.get((held.record, held.place))
+        if still_from is not None:
+            # The same phone has said it again. Another phone's record still says it.
+            if held.stream_id in still_from:
+                outdated.append(held)
+        elif sent[held.record].replaces(record_and_part(held.record_id)[1]) and own.holds(
+            held.stream_id, held.start, held.end
+        ):
+            outdated.append(held)
+            replaced.append(Replaced("", held.start, held.end, held.stream_id))
+    await forget(session, owner_id, outdated)
+    twins = await next_holders(session, owner_id, places, own)
+    await step_back(
+        session,
+        owner_id,
+        [row for row in replaced if row.id],
+        places,
+        copies,
+        twins={place: held.sender for place, held in twins.items()},
+    )
     return replaced
+
+
+async def next_holders(
+    session: AsyncSession, owner_id: UUID, places: Iterable[Place], own: OwnNames
+) -> dict[Place, Held]:
+    """Whose each of these values is from now on, where another record holds it too.
+
+    These no longer need an entry of their own.
+    """
+    found = {
+        place: max(others, key=lambda one: own.holds(one.stream_id, one.start, one.end))
+        for place, others in (await at_places(session, owner_id, places)).items()
+    }
+    await forget(session, owner_id, found.values())
+    return found
+
+
+async def step_back(
+    session: AsyncSession,
+    owner_id: UUID,
+    rows: Sequence[Replaced],
+    places: Mapping[Place, str],
+    copies: Copies,
+    *,
+    twins: Mapping[Place, dict[str, Any]] | None = None,
+) -> None:
+    """These values no longer count, or go back to another app that sent them as well.
+
+    ``twins`` are the senders of values that another record holds too.
+    """
+    if not rows:
+        return
+    given_back = await give_back(session, owner_id, places, twins=twins)
+    gone = [(row.id, row.start) for row in rows if row.id not in given_back]
+    if gone:
+        await supersede(session, gone)
+    changes: list[tuple[str, dict | None, dict | None]] = []
+    for row in rows:
+        named = {"id": row.id, "interval_start": row.start.isoformat(), "status": "active"}
+        if row.id in given_back:
+            before, after = given_back[row.id]
+            change = ({**named, **before}, {**named, **after})
+        else:
+            change = (named, {**named, "status": "superseded"})
+        changes.append(("canonical_observations", *change))
+    await copies.write(changes)
 
 
 _STILL_THERE = text(
     f"""
     SELECT DISTINCT existing.interval_start
-      FROM canonical_observations AS existing
-     WHERE {_ACTIVE} AND existing.metric_id = :metric_id
+      FROM {HELD} AS existing
+     WHERE existing.metric_id = :metric_id
        AND existing.stream_id = CAST(:stream_id AS uuid)
-       AND existing.interval_start BETWEEN :span_start AND :span_end
        AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
     """
 )
+
+
+class OlderRows(NamedTuple):
+    """One device's rows in the older table of a metric, at these times."""
+
+    table: str
+    column: str
+    condition: str
+    params: dict[str, Any]
+    spans: list[Span]
+
+    @classmethod
+    def at(
+        cls, owner_id: UUID, metric: str, device_id: int, starts: Iterable[datetime]
+    ) -> OlderRows:
+        table, column = "quantity_samples", "time"
+        condition = "existing.metric_name = :metric AND "
+        if metric == WORKOUTS:
+            table, column, condition = "workouts", "start_time", ""
+        elif metric in DEDICATED_TABLES:
+            table, condition = DEDICATED_TABLES[metric]["table"], ""
+        condition += (
+            "existing.owner_id = CAST(:owner_id AS uuid) AND existing.device_id = :device_id "
+            f"AND existing.{column} = ANY(CAST(:starts AS timestamptz[]))"
+        )
+        params: dict[str, Any] = {
+            "owner_id": str(owner_id),
+            "device_id": device_id,
+            "starts": sorted(starts),
+        }
+        if table == "quantity_samples":
+            params["metric"] = metric
+        return cls(table, column, condition, params, spans_of(params["starts"]))
 
 
 async def _clear_older_table(
@@ -307,14 +402,14 @@ async def _clear_older_table(
     metric: str,
     metric_id: str,
     device_id: int,
-    replaced: Sequence[_Replaced],
-    copies: _Copies,
+    replaced: Sequence[Replaced],
+    copies: Copies,
 ) -> None:
     """Take a time out of the older table when no value is left there."""
     starts = {row.start for row in replaced}
     spans = spans_of(starts)
     params = {
-        **_who(owner_id),
+        **who_is(owner_id),
         "metric_id": metric_id,
         "stream_id": replaced[0].stream_id,
         "starts": sorted(starts),
@@ -323,26 +418,9 @@ async def _clear_older_table(
         starts.difference_update(start for (start,) in rows)
     if not starts:
         return
-    table, column = "quantity_samples", "time"
-    condition = "existing.metric_name = :metric AND "
-    if metric == WORKOUTS:
-        table, column, condition = "workouts", "start_time", ""
-    elif metric in DEDICATED_TABLES:
-        table, condition = DEDICATED_TABLES[metric]["table"], ""
-    condition += (
-        "existing.owner_id = CAST(:owner_id AS uuid) AND existing.device_id = :device_id "
-        f"AND existing.{column} = ANY(CAST(:starts AS timestamptz[]))"
-    )
-    gone: dict[str, Any] = {
-        "owner_id": str(owner_id),
-        "device_id": device_id,
-        "starts": sorted(starts),
-    }
-    if table == "quantity_samples":
-        gone["metric"] = metric
-    spans = spans_of(starts)
-    async with copies.around(table, column, condition, gone, spans):
-        await _delete(session, table, column, condition, gone, spans)
+    where = OlderRows.at(owner_id, metric, device_id, starts)
+    async with copies.around(*where):
+        await _delete(session, *where)
 
 
 async def _delete(
@@ -361,12 +439,10 @@ async def _delete(
 _STAGES = text(
     f"""
     SELECT existing.interval_start, existing.interval_end, existing.code,
-           existing.provenance->>'phone_app_id', existing.provenance->>'phone_record_id',
-           existing.provenance->>'raw_payload_ref'
-      FROM canonical_observations AS existing
-     WHERE {_ACTIVE} AND existing.metric_id = 'sleep.stage'
+           existing.app_id, existing.record_id, existing.upload
+      FROM {HELD} AS existing
+     WHERE existing.metric_id = 'sleep.stage'
        AND existing.stream_id = CAST(:stream_id AS uuid)
-       AND existing.interval_start BETWEEN :span_start AND :span_end
      ORDER BY existing.interval_start, existing.interval_end
     """
 )
@@ -393,7 +469,9 @@ async def _still_waiting(session: AsyncSession, refs: set[str], raw_id: int) -> 
 
 def _nights_of(device_id: int, parts: Iterable[list[dict[str, Any]]]) -> list[dict[str, Any]]:
     samples = sorted(chain.from_iterable(parts), key=itemgetter("startDate", "endDate"))
-    return measurements.sleep_session_rows(device_id, samples)
+    # Two records can hold the same stage: it is one stage of the night all the same.
+    once = {(one["startDate"], one["endDate"], one["value"]): one for one in samples}
+    return measurements.sleep_session_rows(device_id, list(once.values()))
 
 
 def _one_app_at_a_time(
@@ -438,14 +516,14 @@ async def _build_nights(
     device_name: str,
     changed: Span,
     raw_id: int,
-    copies: _Copies,
+    copies: Copies,
 ) -> None:
     low, high = changed
     around = _pieces(low - _LONGEST_NIGHT, high + _LONGEST_NIGHT)
     records: dict[tuple[int, str, str], list[dict[str, Any]]] = defaultdict(list)
     found: list[Any] = []
     async for rows in rows_by_span(
-        session, _STAGES, {**_who(owner_id), "stream_id": stream_id}, around
+        session, _STAGES, {**who_is(owner_id), "stream_id": stream_id}, around
     ):
         found.extend(rows)
     waiting = await _still_waiting(session, {row[5] or "" for row in found}, raw_id)
@@ -507,20 +585,20 @@ async def _build_nights(
 
 # ── the day table ──────────────────────────────────────────────────
 
-_FROM_PHONE = (
-    f"{_ACTIVE} AND existing.aggregation_scope = 'interval_component' "
-    "AND existing.provenance->>'phone_record_id' IS NOT NULL"
-)
+_FROM_PHONE = "existing.aggregation_scope = 'interval_component' AND existing.record_id IS NOT NULL"
 _DAY_SUMS = text(
     f"""
     SELECT day, max(total)
       FROM (
-        SELECT (existing.interval_start AT TIME ZONE :zone)::date AS day,
-               existing.provenance->>'phone_app_id' AS app, sum(existing.numeric_value) AS total
-          FROM canonical_observations AS existing
-         WHERE {_FROM_PHONE} AND existing.metric_id = :metric_id
-           AND existing.stream_id = CAST(:stream_id AS uuid)
-           AND existing.interval_start BETWEEN :span_start AND :span_end
+        SELECT (interval_start AT TIME ZONE :zone)::date AS day, app_id,
+               sum(numeric_value) AS total
+          FROM (
+            SELECT DISTINCT existing.interval_start, existing.dedup_key, existing.app_id,
+                   existing.numeric_value
+              FROM {HELD} AS existing
+             WHERE {_FROM_PHONE} AND existing.metric_id = :metric_id
+               AND existing.stream_id = CAST(:stream_id AS uuid)
+          ) AS readings
          GROUP BY 1, 2
       ) AS apps
      WHERE day = ANY(CAST(:days AS date[]))
@@ -546,14 +624,14 @@ async def _count_days(
     days: Iterable[date],
     zone: ZoneInfo,
     own: OwnNames,
-    copies: _Copies,
+    copies: Copies,
 ) -> None:
     wanted = sorted(day for day in set(days) if _whole_day_is_own(own, stream_id, day, zone))
     if not wanted:
         return
     column, as_stored = DAILY_ACTIVITY_QUANTITY_FIELDS[metric]
     params = {
-        **_who(owner_id),
+        **who_is(owner_id),
         "metric_id": metric_id,
         "stream_id": stream_id,
         "zone": zone.key,
@@ -612,7 +690,7 @@ async def _count_days(
             )
 
 
-async def _devices_by_stream(session: AsyncSession, owner_id: UUID) -> dict[str, tuple[int, str]]:
+async def devices_by_stream(session: AsyncSession, owner_id: UUID) -> dict[str, tuple[int, str]]:
     devices = await session.execute(text("SELECT id, device_type FROM devices ORDER BY id DESC"))
     return {
         str(identity.resolve_apple_origin(owner_id, name).stream_id): (id_, name)
@@ -631,11 +709,15 @@ async def settle_upload(
     last_batch: bool,
     keep_copies: bool = False,
     since_sent_again: Sequence[Observation] = (),
+    counted_again: Sequence[Observation] = (),
+    since_gone: Sequence[Observation] = (),
 ) -> None:
     """Make every reader see only the newest value of the records this upload holds.
 
     Call it in the transaction that wrote ``observations``, under the person's lock.
-    ``since_sent_again`` are values of this upload that are stored under a later one.
+    ``since_sent_again`` are values of this upload that are stored under a later one. Of
+    those, ``counted_again`` count for this upload's phone too from now on, and
+    ``since_gone`` no longer count for it.
     """
     own = await own_names(session, owner_id, to_settle=True)
     sent = [
@@ -647,18 +729,50 @@ async def settle_upload(
     held = [*sent, *since_sent_again]
     if not held or metric == HEART_RATE:
         return
-    copies = _Copies(session, owner_id, raw_id if keep_copies else None)
+    copies = Copies(session, owner_id, raw_id if keep_copies else None)
     replaced = await _replace_older_values(
         session, owner_id, metric, raw_id, samples, held, copies, own=own, last_batch=last_batch
     )
+    replaced += [
+        Replaced("", obs.interval_start, obs.interval_end, str(obs.stream_id)) for obs in since_gone
+    ]
+    gone = {id(obs) for obs in since_gone}
+    sent = [*sent, *counted_again]
     if not replaced and not sent:
         return
     if not replaced and metric != SLEEP and metric not in DAILY_ACTIVITY_QUANTITY_FIELDS:
         return
-    devices = await _devices_by_stream(session, owner_id)
-    metric_id = held[0].metric_id
+    await settle_around(
+        session,
+        owner_id=owner_id,
+        metric=metric,
+        metric_id=held[0].metric_id,
+        raw_id=raw_id,
+        replaced=replaced,
+        sent=sent,
+        since_sent_again=[obs for obs in since_sent_again if id(obs) not in gone],
+        own=own,
+        copies=copies,
+    )
+
+
+async def settle_around(
+    session: AsyncSession,
+    *,
+    owner_id: UUID,
+    metric: str,
+    metric_id: str,
+    raw_id: int,
+    replaced: Sequence[Replaced],
+    sent: Sequence[Observation] = (),
+    since_sent_again: Sequence[Observation] = (),
+    own: OwnNames,
+    copies: Copies,
+) -> None:
+    """The older tables, the nights and the day totals, where values changed."""
+    devices = await devices_by_stream(session, owner_id)
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
-    older: dict[str, list[_Replaced]] = defaultdict(list)
+    older: dict[str, list[Replaced]] = defaultdict(list)
     for row in replaced:
         older[row.stream_id].append(row)
     touched: dict[str, list[Span]] = defaultdict(list)
@@ -748,7 +862,7 @@ async def phone_day_steps(
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     devices = {
         id_: stream_id
-        for stream_id, (id_, _) in (await _devices_by_stream(session, owner_id)).items()
+        for stream_id, (id_, _) in (await devices_by_stream(session, owner_id)).items()
         if stream_id in own.others
     }
     rows = await session.execute(
@@ -775,9 +889,8 @@ _PHONE_DAYS = text(
     f"""
     SELECT DISTINCT existing.stream_id::text, existing.metric_id,
            (existing.interval_start AT TIME ZONE :zone)::date
-      FROM canonical_observations AS existing
+      FROM {HELD} AS existing
      WHERE {_FROM_PHONE} AND existing.metric_id = ANY(CAST(:metric_ids AS text[]))
-       AND existing.interval_start BETWEEN :span_start AND :span_end
     """
 )
 
@@ -809,12 +922,12 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
     }
     zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     days: dict[tuple[str, str], set[date]] = defaultdict(set)
-    params = {**_who(owner_id), "zone": zone.key, "metric_ids": sorted(metrics)}
+    params = {**who_is(owner_id), "zone": zone.key, "metric_ids": sorted(metrics)}
     spans = await whole_history(session, "canonical_observations")
     async for rows in rows_by_span(session, _PHONE_DAYS, params, spans):
         for stream_id, metric_id, day in rows:
             days[stream_id, metric_id].add(day)
-    devices = await _devices_by_stream(session, owner_id)
+    devices = await devices_by_stream(session, owner_id)
     own = await own_names(session, owner_id, to_settle=True)
     for (stream_id, metric_id), counted in sorted(days.items()):
         if stream_id not in devices:
@@ -840,7 +953,7 @@ async def _count_all_days_again(session: AsyncSession, owner_id: UUID) -> None:
             counted | set(stored.scalars()),
             zone,
             own,
-            _Copies(session, owner_id, None),
+            Copies(session, owner_id, None),
         )
 
 
@@ -881,17 +994,22 @@ async def settle_live_upload(
     caught_up = await session.execute(text("SELECT caught_up FROM phone_record_progress"))
     if not caught_up.scalar():
         return
-    await remember_phone_owner(session, owner_id)
-    await settle_upload(
-        session,
-        owner_id=owner_id,
-        metric=metric,
-        raw_id=raw_id,
-        samples=samples,
-        observations=observations,
-        last_batch=last_batch,
-    )
+    if observations:
+        await remember_phone_owner(session, owner_id)
+        await settle_upload(
+            session,
+            owner_id=owner_id,
+            metric=metric,
+            raw_id=raw_id,
+            samples=samples,
+            observations=observations,
+            last_batch=last_batch,
+        )
+    # Also where nothing could be read: without a mark it looks like an older version's.
     await session.execute(
-        text("INSERT INTO phone_uploads_settled (raw_id) VALUES (:raw_id) ON CONFLICT DO NOTHING"),
+        text(
+            "INSERT INTO phone_uploads_settled (raw_id, same_noted) VALUES (:raw_id, TRUE) "
+            "ON CONFLICT DO NOTHING"
+        ),
         {"raw_id": raw_id},
     )

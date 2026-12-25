@@ -50,7 +50,7 @@ export default async function SettingsPage() {
       <Suspense fallback={<CardSkeleton />}>
         <WebSignInSection />
       </Suspense>
-      <p><a href="/settings/pair">{tr("Pair an iPhone with this server")}</a></p>
+      <p><a href="/settings/pair">{tr("Pair a phone with this server")}</a></p>
       <BackupsSection tr={tr} />
       <Suspense fallback={<CardSkeleton />}>
         <SystemSection />

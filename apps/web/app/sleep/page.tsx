@@ -1,6 +1,7 @@
 import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
+import { PhoneWays } from "../components/PhoneWays";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { DayRuler, DayScrub, ScrubAnswer } from "../components/chart/DayRuler";
 import { buildScrubSeries, calendarDays, usualBand } from "../components/chart/dayScrub";
@@ -77,13 +78,10 @@ export default async function SleepPage() {
           <p className="recovery-line">
             {tr("Sync sleep data from HealthSave to see your nightly patterns, stage breakdown, and trends.")}
           </p>
-          <p className="empty">
-            {tr("Use the QR code or link to send the last 7 days from HealthSave for free.")}{" "}
-            {tr("Pro adds automatic sync and your full history.")}
-          </p>
+          <PhoneWays tr={tr} />
           <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 12 }}>
             <a href="/settings/pair" className="btn btn-ghost">
-              {tr("Pair an iPhone")}
+              {tr("Pair a phone")}
             </a>
             <a href="/" className="btn btn-ghost">
               {tr("← Today")}

@@ -8,6 +8,10 @@ This runs in the background when the server starts, one upload per transaction, 
 on where it stopped. Uploads that an older version of the server took after a way back
 are found too, at the next start of this one.
 
+An upload also shows which readings its records held before another phone or app sent the
+same ones (``_note_same_again``). An older version did not write that down. So after one has
+run, this one begins at the first upload again (``_since_an_older_version``).
+
 ``phone_record_changes`` keeps every row that changes, before and after.
 ``undo_phone_record_changes()`` puts them back.
 """
@@ -16,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -39,12 +44,32 @@ from storage.timescale.history import (
     step_aside,
 )
 from storage.timescale.measurements import lock_quantity_projection_writer
+from storage.timescale.phone_deletions import show_what_is_left
 from storage.timescale.phone_names import learn_names, own_names
 from storage.timescale.phone_records import (
+    SLEEP,
     UPLOADS_LOCK,
-    WORKOUTS,
+    Copies,
+    OlderRows,
+    devices_by_stream,
     remember_phone_owner,
     settle_upload,
+)
+from storage.timescale.phone_same import (
+    NEVER_THE_SAME,
+    WORKOUTS,
+    Held,
+    held_by,
+    phone_and_record,
+    remember,
+)
+from storage.timescale.phone_shared import (
+    Place,
+    Stored,
+    hand_over,
+    record_and_part,
+    sender_of,
+    stored_under,
 )
 
 log = logging.getLogger(__name__)
@@ -143,8 +168,60 @@ async def open_list(session_factory: Callable[[], Any]) -> None:
     """
     async with session_factory() as session:
         await session.execute(text(f"SELECT pg_advisory_xact_lock({UPLOADS_LOCK})"))
-        await session.execute(text("UPDATE phone_record_progress SET caught_up = FALSE"))
+        if await _since_an_older_version(session):
+            await _begin_again(session)
+        await session.execute(
+            text("UPDATE phone_record_progress SET caught_up = FALSE, same_done = FALSE")
+        )
         await session.commit()
+
+
+async def _since_an_older_version(session: AsyncSession) -> bool:
+    """Whether a version that does not know ``phone_same_readings`` has worked here.
+
+    1.9.7 leaves the columns of this version as they are when it settles something. An even
+    older one settles nothing: it leaves uploads without a mark behind the end of the list.
+    """
+    seen = await session.execute(
+        text(
+            """
+            SELECT settled_until <> same_until
+                OR EXISTS (SELECT 1 FROM phone_uploads_settled WHERE NOT same_noted)
+                OR EXISTS (SELECT 1 FROM phone_deleted_records
+                            WHERE raw_id IS DISTINCT FROM same_noted_for)
+                OR same_done AND EXISTS (
+                    SELECT 1 FROM raw_ingestion_log AS raw
+                     WHERE raw.id > settled_until
+                       AND raw.source_type = 'healthsave' AND raw.processed
+                       AND raw.raw_payload->>'client_platform' = :platform
+                       AND raw.raw_payload->'samples' @? '$[0]'
+                       AND NOT EXISTS (SELECT 1 FROM phone_uploads_settled AS done
+                                        WHERE done.raw_id = raw.id))
+              FROM phone_record_progress
+            """
+        ),
+        {"platform": ANDROID_PLATFORM},
+    )
+    return bool(seen.scalar_one())
+
+
+async def _begin_again(session: AsyncSession) -> None:
+    from_android = await session.execute(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM phone_record_owners) "
+            "OR EXISTS (SELECT 1 FROM phone_names)"
+        )
+    )
+    if not from_android.scalar_one():
+        await session.execute(text("UPDATE phone_record_progress SET same_until = settled_until"))
+        return
+    log.info("the uploads from Android are read once more, for readings two phones have sent")
+    await session.execute(text("DELETE FROM phone_same_readings"))
+    await session.execute(text("DELETE FROM phone_uploads_settled"))
+    await session.execute(
+        text("UPDATE phone_record_progress SET settled_until = 0, same_until = 0")
+    )
+    await session.execute(text("UPDATE phone_deleted_records SET same_noted_for = raw_id"))
 
 
 async def _list_end(session: AsyncSession) -> tuple[int, int | None]:
@@ -157,7 +234,9 @@ async def _list_end(session: AsyncSession) -> tuple[int, int | None]:
     last = (await session.execute(text("SELECT max(id) FROM raw_ingestion_log"))).scalar()
     if last is not None and last > place:
         return place, last
-    await session.execute(text("UPDATE phone_record_progress SET caught_up = TRUE"))
+    await session.execute(
+        text("UPDATE phone_record_progress SET caught_up = TRUE, same_done = TRUE")
+    )
     return place, None
 
 
@@ -190,7 +269,7 @@ async def _settle_until(
 async def _move_on(session: AsyncSession, place: int, reached: int) -> None:
     moved = await session.execute(
         text(
-            "UPDATE phone_record_progress SET settled_until = :reached "
+            "UPDATE phone_record_progress SET settled_until = :reached, same_until = :reached "
             "WHERE settled_until = :place RETURNING 1"
         ),
         {"place": place, "reached": reached},
@@ -270,6 +349,17 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
     if not named:
         return
     await remember_phone_owner(session, owner_id)
+    since_sent_again = [obs for obs in named if id(obs) not in counted]
+    copies = Copies(session, owner_id, raw_id)
+    counted_again, since_gone = await _note_same_again(
+        session,
+        owner_id,
+        metric,
+        raw_id,
+        str(payload.get("bridge_install_id") or ""),
+        since_sent_again,
+        copies,
+    )
     await settle_upload(
         session,
         owner_id=owner_id,
@@ -280,8 +370,160 @@ async def _settle_stored_upload(session: AsyncSession, raw_id: int) -> None:
         last_batch=int(payload.get("batch_index") or 0) + 1
         >= int(payload.get("total_batches") or 1),
         keep_copies=True,
-        since_sent_again=[obs for obs in named if id(obs) not in counted],
+        since_sent_again=since_sent_again,
+        counted_again=counted_again,
+        since_gone=since_gone,
     )
+    if metric != SLEEP:
+        await _show_again(session, owner_id, metric, counted_again, copies)
+
+
+# ── readings that another record holds too ─────────────────────────
+
+
+_DELETED_SINCE = text(
+    """
+    SELECT record_id, removed, only_from FROM phone_deleted_records
+     WHERE owner_id = CAST(:owner_id AS uuid) AND install_id = :install_id AND metric = :metric
+       AND record_id = ANY(CAST(:records AS text[])) AND raw_id > :raw_id
+    """
+)
+
+
+async def _deleted_since(
+    session: AsyncSession,
+    owner_id: UUID,
+    metric: str,
+    raw_id: int,
+    install_id: str,
+    observations: Sequence[Observation],
+) -> set[str]:
+    """The records that the phone has said to be deleted after this upload."""
+    first: dict[str, datetime] = {}
+    for obs in observations:
+        _, record = phone_and_record(obs)
+        first[record] = min(obs.interval_start, first.get(record, obs.interval_start))
+    rows = await session.execute(
+        _DELETED_SINCE,
+        {
+            "owner_id": str(owner_id),
+            "install_id": install_id,
+            "metric": metric,
+            "records": sorted(first),
+            "raw_id": raw_id,
+        },
+    )
+    # A phone also reports what it only cleaned up for its age: that is before the line.
+    return {record for record, removed, line in rows.all() if removed or first[record] >= line}
+
+
+async def _note_same_again(
+    session: AsyncSession,
+    owner_id: UUID,
+    metric: str,
+    raw_id: int,
+    install_id: str,
+    observations: Sequence[Observation],
+    copies: Copies,
+) -> tuple[list[Observation], list[Observation]]:
+    """Values of this upload that another upload has taken over: do they still count for it?
+
+    The value can be stored under another record now. Then this one gets an entry in
+    ``phone_same_readings``. Or it left the pages together with that other record, and then
+    it comes back for this one. A later upload of the same record settles the rest, when
+    the list comes to it.
+
+    Gives the ones that count for this phone from now on, and the ones that do not.
+    """
+    if not observations or metric in NEVER_THE_SAME:
+        return [], []
+    stored = await stored_under(session, owner_id, observations, active=False)
+    deleted = await _deleted_since(session, owner_id, metric, raw_id, install_id, observations)
+    counted: list[Observation] = []
+    gone: list[Observation] = []
+    entries: dict[Place, list[Held]] = {}
+    comes_back: dict[Place, Observation] = {}
+    for obs in observations:
+        place = (obs.dedup_key or "", obs.interval_start)
+        phone, record = phone_and_record(obs)
+        now = stored.get(place)
+        if now is None:
+            continue
+        if record in deleted:
+            gone.append(obs)
+            continue
+        same_phone = str(now.sender["stream_id"]) == phone
+        same_record = record_and_part(now.record_id or "")[0] == record
+        if now.status == "active":
+            if same_phone and same_record:
+                continue
+            entries.setdefault(place, []).append(held_by(obs, raw_id))
+            # A value without a record's id is from an upload that comes later in the list.
+            if now.record_id or not same_phone:
+                counted.append(obs)
+        elif same_record and now.raw_id >= raw_id:
+            # A newer version of this record held it, and has been replaced itself.
+            if not same_phone:
+                gone.append(obs)
+        else:
+            comes_back[place] = obs
+            stored[place] = Stored(str(raw_id), sender_of(obs), now.id, "active")
+            counted.append(obs)
+    await remember(session, owner_id, [one for held in entries.values() for one in held])
+    before = await hand_over(
+        session,
+        {stored[place].id: (place[1], sender_of(obs)) for place, obs in comes_back.items()},
+    )
+    changes: list[tuple[str, dict | None, dict | None]] = []
+    for place, obs in comes_back.items():
+        id_ = stored[place].id
+        named = {"id": id_, "interval_start": obs.interval_start.isoformat()}
+        changes.append(
+            (
+                "canonical_observations",
+                {**named, "status": "superseded", **before[id_]},
+                {**named, "status": "active", **sender_of(obs)},
+            )
+        )
+    await copies.write(changes)
+    return counted, gone
+
+
+async def _show_again(
+    session: AsyncSession,
+    owner_id: UUID,
+    metric: str,
+    observations: Sequence[Observation],
+    copies: Copies,
+) -> None:
+    """Write the row in the older table again, where it left with another record."""
+    if not observations:
+        return
+    devices = await devices_by_stream(session, owner_id)
+    starts: dict[str, set[datetime]] = defaultdict(set)
+    for obs in observations:
+        starts[str(obs.stream_id)].add(obs.interval_start)
+    for stream_id, wanted in sorted(starts.items()):
+        if stream_id not in devices:
+            continue
+        rows = OlderRows.at(owner_id, metric, devices[stream_id][0], wanted)
+        there = text(
+            f"SELECT existing.{rows.column} FROM {rows.table} AS existing WHERE {rows.condition} "
+            f"AND existing.{rows.column} BETWEEN :span_start AND :span_end"
+        )
+        async for found in rows_by_span(session, there, rows.params, rows.spans):
+            wanted.difference_update(start for (start,) in found)
+        if not wanted:
+            continue
+        async with copies.around(*OlderRows.at(owner_id, metric, devices[stream_id][0], wanted)):
+            await show_what_is_left(
+                session,
+                owner_id,
+                metric,
+                observations[0].metric_id,
+                starts=wanted,
+                streams=[stream_id],
+            )
 
 
 async def _name_records(
@@ -303,20 +545,27 @@ async def _name_records(
     if metric == WORKOUTS:
         observations = await _with_stored_keys(session, params, observations, spans)
     params["keys"] = [obs.dedup_key for obs in observations]
-    stored: set[str] = set()
+    stored: dict[str, str | None] = {}
     async for rows in rows_by_span(
         session,
         text(
-            "SELECT existing.dedup_key FROM canonical_observations AS existing "
+            "SELECT existing.dedup_key, existing.provenance->>'phone_record_id' "
+            "FROM canonical_observations AS existing "
             f"WHERE {_THESE_VALUES} "
             "AND existing.interval_start BETWEEN :span_start AND :span_end"
         ),
         params,
         spans,
     ):
-        stored.update(key for (key,) in rows)
-    # Two samples with the same key are one stored value, the later one.
+        stored.update({key: record for key, record in rows})
+    # Two samples with the same key are one stored value: the later one, or the one it has
+    # gone to since.
     by_key = {obs.dedup_key: obs for obs in observations if obs.dedup_key in stored}
+    by_key |= {
+        obs.dedup_key: obs
+        for obs in observations
+        if stored.get(obs.dedup_key) == obs.provenance.phone_record_id
+    }
     found = list(by_key.values())
     if not found:
         return []

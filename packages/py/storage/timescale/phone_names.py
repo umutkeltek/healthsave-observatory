@@ -39,11 +39,11 @@ from storage.timescale.phone_shared import learn_shared, uploads_without_ids
 # person's lock (``lock_quantity_projection_writer``) and before a row of ``phone_names``.
 _NAMES_LOCK = 753269
 _NAME_FIELDS = ("source", "source_id", "sourceName", "device", "deviceName", "device_id")
-_TIME_FIELDS = (
+TIME_FIELDS = (
     *("date", "startDate", "start_date", "start", "start_time", "time"),
     *("endDate", "end_date", "end", "end_time"),
 )
-_ALWAYS = (datetime(1, 2, 1, tzinfo=UTC), datetime(9999, 11, 1, tzinfo=UTC))
+ALWAYS = (datetime(1, 2, 1, tzinfo=UTC), datetime(9999, 11, 1, tzinfo=UTC))
 # A changed record makes the nights around it be built again, from three days before it.
 _CLEAR_OF_OTHERS = timedelta(days=4)
 
@@ -68,7 +68,7 @@ class OwnNames:
 async def own_names(session: AsyncSession, owner_id: UUID, *, to_settle: bool = False) -> OwnNames:
     """The names as they are now, and ``to_settle``: as they stay until the commit."""
     if to_settle:
-        await _names_wait(session, owner_id, alone=True)
+        await names_wait(session, owner_id, alone=True)
     rows = await session.execute(
         text(
             "SELECT stream_id::text, others_from, others_until FROM phone_names "
@@ -84,14 +84,14 @@ async def own_names(session: AsyncSession, owner_id: UUID, *, to_settle: bool = 
     )
 
 
-def _span_of(times: Iterable[Any]) -> Span | None:
+def span_of(times: Iterable[Any]) -> Span | None:
     """The first and the last of these times. One that cannot be read may be any time."""
     read = [parse_ts(value) for value in times if isinstance(value, str) and value]
     if not read:
         return None
     found = [moment for moment in read if moment is not None]
-    if len(found) < len(read) or min(found) < _ALWAYS[0] or max(found) > _ALWAYS[1]:
-        return _ALWAYS
+    if len(found) < len(read) or min(found) < ALWAYS[0] or max(found) > ALWAYS[1]:
+        return ALWAYS
     return min(found), max(found)
 
 
@@ -100,11 +100,11 @@ def _streams_of(owner_id: UUID, samples: Iterable[Any]) -> dict[str, Span]:
     times: dict[str, list[Any]] = {}
     for sample in samples:
         if isinstance(sample, dict):
-            values = [sample.get(field) for field in _TIME_FIELDS]
+            values = [sample.get(field) for field in TIME_FIELDS]
             times.setdefault(sample_device_name(sample), []).extend(values)
     found: dict[str, Span] = {}
     for name, values in times.items():
-        if (span := _span_of(values)) is not None:
+        if (span := span_of(values)) is not None:
             _widen(found, str(identity.resolve_apple_origin(owner_id, name).stream_id), span)
     return found
 
@@ -114,7 +114,7 @@ def _widen(spans: dict[str, Span], stream_id: str, span: Span) -> None:
     spans[stream_id] = (min(first, span[0]), max(last, span[1]))
 
 
-async def _names_wait(session: AsyncSession, owner_id: UUID, *, alone: bool) -> None:
+async def names_wait(session: AsyncSession, owner_id: UUID, *, alone: bool) -> None:
     lock = "pg_advisory_xact_lock" if alone else "pg_advisory_xact_lock_shared"
     await session.execute(
         text(f"SELECT {lock}({_NAMES_LOCK}, hashtext(CAST(:owner_id AS text)))"),
@@ -163,7 +163,7 @@ async def _others_were_here(
 
 async def other_upload_begins(session: AsyncSession, owner_id: UUID, samples: Sequence) -> None:
     """An upload that is not from Android. Call it before anything of it is written."""
-    await _names_wait(session, owner_id, alone=False)
+    await names_wait(session, owner_id, alone=False)
     await _others_were_here(session, owner_id, _streams_of(owner_id, samples))
 
 
@@ -182,7 +182,7 @@ async def android_upload_names(session: AsyncSession, owner_id: UUID, samples: S
     streams = sorted(_streams_of(owner_id, samples))
     # An upload from the iPhone that is just using one of the names comes first, and the
     # next one waits: this upload is going to settle its records.
-    await _names_wait(session, owner_id, alone=True)
+    await names_wait(session, owner_id, alone=True)
     known = await session.execute(
         text(
             "SELECT stream_id::text FROM phone_names WHERE owner_id = CAST(:owner_id AS uuid) "
@@ -238,7 +238,7 @@ _NAMES_SENT = text(
                 WHEN 'array' THEN raw.raw_payload->'samples' ELSE '[]' END) AS sample
      CROSS JOIN LATERAL (
            SELECT min(NULLIF(value, '')) AS first, max(NULLIF(value, '')) AS last
-             FROM unnest(ARRAY[{", ".join(f"sample->>'{name}'" for name in _TIME_FIELDS)}])
+             FROM unnest(ARRAY[{", ".join(f"sample->>'{name}'" for name in TIME_FIELDS)}])
                   AS value) AS moment
      WHERE (CAST(:owner_id AS uuid) IS NULL OR wanted.owner_id = CAST(:owner_id AS uuid))
        AND (raw.raw_payload->>'client_platform' IS NOT DISTINCT FROM :platform) = :from_android
@@ -246,7 +246,7 @@ _NAMES_SENT = text(
      GROUP BY 1, 2
     """
 )
-_NEXT_UPLOADS = text(
+NEXT_UPLOADS = text(
     """
     SELECT max(id) FROM (
         SELECT id FROM raw_ingestion_log WHERE id > :after ORDER BY id LIMIT :many
@@ -256,7 +256,7 @@ _NEXT_UPLOADS = text(
 _ANDROID_AT_ONCE = 1000
 _OTHERS_AT_ONCE = 200
 # The texts are compared as they are, and one can name another place on earth.
-_ANY_ZONE = timedelta(hours=26)
+ANY_ZONE = timedelta(hours=26)
 
 
 async def _sent(
@@ -271,7 +271,7 @@ async def _sent(
     while upto is None or after < upto:
         await step_aside()
         async with session_factory() as session:
-            end = (await session.execute(_NEXT_UPLOADS, {"after": after, "many": at_once})).scalar()
+            end = (await session.execute(NEXT_UPLOADS, {"after": after, "many": at_once})).scalar()
             if end is None:
                 return
             end = end if upto is None else min(end, upto)
@@ -288,10 +288,10 @@ async def _sent(
             )
             found: dict[UUID, dict[str, Span]] = {}
             for person, fields, *times in rows.all():
-                if (span := _span_of(times)) is None:
+                if (span := span_of(times)) is None:
                     continue
-                if span != _ALWAYS:
-                    span = (span[0] - _ANY_ZONE, span[1] + _ANY_ZONE)
+                if span != ALWAYS:
+                    span = (span[0] - ANY_ZONE, span[1] + ANY_ZONE)
                 name = sample_device_name(dict(zip(_NAME_FIELDS, loads(fields), strict=True)))
                 stream_id = str(identity.resolve_apple_origin(person, name).stream_id)
                 _widen(found.setdefault(person, {}), stream_id, span)
@@ -305,7 +305,7 @@ async def _learn_shared(session_factory: Callable[[], Any], owner_id: UUID, afte
         await step_aside()
         async with session_factory() as session:
             window = {"after": after, "many": _OTHERS_AT_ONCE}
-            end = (await session.execute(_NEXT_UPLOADS, window)).scalar()
+            end = (await session.execute(NEXT_UPLOADS, window)).scalar()
             raw_ids = await uploads_without_ids(session, owner_id, after, end) if end else []
             await session.rollback()
         if end is None:
@@ -328,7 +328,7 @@ async def learn_names(session_factory: Callable[[], Any], after: int, upto: int)
         for owner_id, streams in found.items():
             from_android = True
             async with session_factory() as session:
-                await _names_wait(session, owner_id, alone=True)
+                await names_wait(session, owner_id, alone=True)
                 await session.execute(
                     text(
                         "INSERT INTO phone_names (owner_id, stream_id) "

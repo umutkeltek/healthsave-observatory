@@ -1,13 +1,13 @@
 {
   "name": "healthsave-observatory",
-  "version": "1.9.7",
+  "version": "1.9.8",
   "description": "Ask Gemini about the Apple Health data on your own HealthSave Observatory. Read-only: sleep, activity, workouts, trends and lab results.",
   "mcpServers": {
     "healthsave": {
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/umutkeltek/healthsave-observatory@v1.9.7#subdirectory=packages/mcp",
+        "git+https://github.com/umutkeltek/healthsave-observatory@v1.9.8#subdirectory=packages/mcp",
         "healthsave-mcp"
       ]
     }

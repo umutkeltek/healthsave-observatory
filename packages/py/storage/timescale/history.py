@@ -34,7 +34,7 @@ nobody_waits: ContextVar[bool] = ContextVar("nobody_waits", default=False)
 # Set in a task that changes rows in the background: its own searches do not count.
 in_background: ContextVar[bool] = ContextVar("in_background", default=False)
 
-_LONGEST_STEP_ASIDE_SECONDS = 120.0
+LONGEST_STEP_ASIDE_SECONDS = 120.0
 _QUIET_SECONDS = 1.0
 
 
@@ -62,7 +62,7 @@ class Searches:
 searches = Searches()
 
 
-async def step_aside(patience: float = _LONGEST_STEP_ASIDE_SECONDS) -> float:
+async def step_aside(patience: float = LONGEST_STEP_ASIDE_SECONDS) -> float:
     """Wait until no upload searches, for ``patience`` seconds at most. Gives what is left."""
     while patience > 0 and not searches.quiet():
         await asyncio.sleep(0.25)
@@ -124,7 +124,7 @@ async def rows_by_span(
 
     The locks of one span are given back before the next span is read.
     """
-    patience = _LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
+    patience = LONGEST_STEP_ASIDE_SECONDS if nobody_waits.get() else 0.0
     for start, end in spans:
         patience = await step_aside(patience)
         # Rolling back is what gives the locks of the read back.

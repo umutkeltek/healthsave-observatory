@@ -39,7 +39,13 @@ healthsave license activate healthsave-license.txt
 
 `healthsave license status` shows the tier, the expiry date and the features. Without a licence it says you are on Observatory Community, the free edition. Set `HEALTHSAVE_LICENSE_FILE` to keep the file somewhere else.
 
-To renew, activate the new file or fetch the same code again.
+**After each renewal, fetch the licence again with the same code**: every month on the monthly plan, every year on the yearly plan. Observatory never contacts a server by itself, so it cannot see that you paid.
+
+```bash
+healthsave license fetch <code>
+```
+
+Without the new file, Care features and scheduled backups stop 14 days after the expiry date. A scheduled backup writes the reason to `backups/scheduled-backup.log`. Lost the code? Write to support@healthsave.app from the email you paid with, with the order number from your Paddle receipt.
 
 ## How the licence is checked (no phone-home)
 

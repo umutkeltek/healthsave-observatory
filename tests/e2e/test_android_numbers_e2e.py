@@ -54,6 +54,7 @@ class _Person:
         self.owner: UUID = uuid4()
         self.key = secrets.token_hex(24)
         self.phone = f"Pixel {self.owner.hex[:8]}"
+        self.install: str | None = None
         self.older_server = False
 
     async def rows(self, sql: str, *args) -> list[tuple]:
@@ -103,7 +104,7 @@ class _Person:
             "batch_index": batch,
             "total_batches": of,
             "client_schema_version": 1,
-            "bridge_install_id": str(self.owner),
+            "bridge_install_id": self.install or str(self.owner),
             "samples": [{**described, **sample} for sample in samples],
         }
         from_android = {"client_platform": "android-health-connect"}
@@ -115,7 +116,7 @@ class _Person:
         await self.rows(
             "UPDATE raw_ingestion_log SET raw_payload = raw_payload || $2::jsonb "
             "WHERE raw_payload->>'bridge_install_id' = $1",
-            str(self.owner),
+            self.install or str(self.owner),
             json.dumps(from_android),
         )
 

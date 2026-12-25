@@ -7,6 +7,72 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.8] - 2026-12-25
+
+This version is mostly for people who send from HealthSave for Android. What the server has
+stored from an iPhone stays as it is.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.8`. On TrueNAS, update the app when the
+  catalogue offers 1.9.8.
+- **Do you come from a version before 1.9.5?** Read the upgrade part of 1.9.5 below first.
+  That update moves stored day totals.
+- After the update the server goes once more through the uploads that it keeps from Android
+  phones, in the background. It answers and takes uploads meanwhile. Until it is done, a day
+  that two Android phones share can change, a new reading from Android can be missing from the
+  day's total in Grafana, and a record that is corrected meanwhile can count twice. All of
+  this is right again at the end. `docker compose logs api | grep "older uploads from
+  Android"` shows when it is done.
+- You can go back to 1.9.7 at any time: `git checkout v1.9.7`, then `healthsave up`. The
+  numbers stay as they are there. After the next update the server goes through the uploads
+  again.
+
+### Added, for Android
+
+- **A record that you delete in Health Connect no longer counts on the server.** This needs
+  HealthSave for Android 1.2.0 or newer. The reading, the night and the day's total are
+  counted again without it, on the web pages, in Home Assistant and in Grafana. Nothing is
+  erased: the server keeps the upload that the record came with. If you enter the reading
+  again, it counts again.
+- While the server still repairs older uploads (see 1.9.7), or still reads a phone's many
+  uploads for the first time, it answers "not yet", and the app asks again later.
+
+### Fixed, for Android
+
+- **Two Android phones of one person that hold the same readings.** The day or the night of
+  one of them could be too low: 400 steps instead of 650, or two hours of sleep instead of
+  four. Now a reading counts for each phone that sent it, and still only once on each. Your
+  older numbers are put right without sending anything: after the update the server goes
+  through the stored uploads from Android once more, in the background.
+- When a record was corrected or deleted, the same reading of another record could leave
+  with it. Now it stays, for as long as one record holds it.
+
+### Fixed
+
+- When the first uploads of a new device arrived together, the server could refuse all but
+  one of them with an error 500. The app sent them again, so nothing was lost. Now they are
+  almost always stored at once.
+- **Observatory Care: after each renewal, fetch the licence again** with `healthsave license
+  fetch CODE`, every month or every year. The server never asks whether you paid, so without
+  the new file Care features and scheduled backups stop 14 days after the expiry date. The
+  messages about an ended licence, the activation and the Care guide now say so.
+- **The first pages of an empty server speak to both phones.** Today, Sleep, the data card,
+  Settings and the pairing page named only the iPhone, and promised everybody "the last 7
+  days for free". That is true for the iPhone. On Android, setup and the connection test are
+  free, and sending to a server needs Pro and an https:// address. Each phone now has its own
+  line. "Explore your data" is gone from Today while there is no data.
+
+### Known limits
+
+- These stay on the server: a record that was sent before the app was installed again, a
+  record that a second phone sent too (also after both phones have deleted it), a record
+  under a name that an iPhone uses too, and a record that began more than about 85 days
+  before you deleted it. Health Connect removes old records by itself, and the app cannot
+  tell the two apart.
+- When two records of one phone begin at the same second, the older tables, which Grafana
+  reads, keep one of them. After you delete one, they show the other.
+
 ## [1.9.7] - 2026-12-25
 
 This version is for people who send from HealthSave for Android. What the server has stored

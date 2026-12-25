@@ -660,6 +660,9 @@ async def test_get_or_create_device_creates_atomically_when_absent():
             if sql.startswith("SELECT id FROM devices"):
                 return SimpleNamespace(first=lambda: None)
 
+            if sql.startswith("SELECT pg_advisory_xact_lock"):
+                return SimpleNamespace(first=lambda: (None,))
+
             if sql.startswith("INSERT INTO devices"):
                 if "ON CONFLICT" not in sql:
                     raise IntegrityError(

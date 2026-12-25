@@ -36,6 +36,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from storage.timescale.history import nobody_waits
 from storage.timescale.older_phone_uploads import open_list, settle_older_uploads
+from storage.timescale.phone_uploads import keep_noting_uploads
 
 from .api import (
     coverage,
@@ -138,13 +139,14 @@ async def _open_older_phone_uploads() -> None:
         log.warning("the older uploads from Android are not looked at yet", exc_info=True)
 
 
-async def _settle_older_phone_uploads() -> None:
+async def _look_after_phone_uploads() -> None:
     """Best effort, like the warmup: what it does not reach waits for the next start."""
     try:
         if (await settle_older_uploads(async_session)).uploads:
             v2_read_cache.clear()
     except Exception:
         log.warning("the older uploads from Android are not settled yet", exc_info=True)
+    await keep_noting_uploads(async_session)
 
 
 @asynccontextmanager
@@ -191,7 +193,7 @@ async def lifespan(a: FastAPI):
     background = [asyncio.create_task(_warm_v2_read_cache())]
     if a.state.measurement_projection is not None:
         await _open_older_phone_uploads()
-        background.append(asyncio.create_task(_settle_older_phone_uploads()))
+        background.append(asyncio.create_task(_look_after_phone_uploads()))
     try:
         yield
     finally:
@@ -207,7 +209,7 @@ async def lifespan(a: FastAPI):
 # newer FastAPI versions refuse it unless told otherwise.
 app = FastAPI(
     title="HealthSave Observatory",
-    version="1.9.7",
+    version="1.9.8",
     lifespan=lifespan,
     strict_content_type=False,
 )

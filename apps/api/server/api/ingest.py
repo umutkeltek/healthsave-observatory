@@ -41,7 +41,8 @@ from storage.timescale.phone_records import (
     android_upload_begins,
     settle_live_upload,
 )
-from storage.timescale.phone_shared import note_taken_over
+from storage.timescale.phone_same import NEVER_THE_SAME, note_same
+from storage.timescale.phone_shared import note_taken_over, stored_under
 from storage.timescale.sync_receipts import (
     ReceiptIdempotencyConflict,
     _parse_time_value,
@@ -428,7 +429,7 @@ async def apple_batch(
                 "owner_id": owner_id,
             }
         )
-        if from_android and raw_log_id is not None and canonical_result.observations:
+        if from_android and raw_log_id is not None and samples:
             await _settle_phone_records(
                 session,
                 owner_id=owner_id,
@@ -465,6 +466,26 @@ async def apple_batch(
             sample_max_at=sample_max_at,
             records_deduped_in_batch=records_deduped_in_batch,
         )
+        receipt = dict(
+            request=request,
+            owner_id=owner_id,
+            payload_hash=payload_hash,
+            metric=metric,
+            batch_index=batch_idx,
+            total_batches=total,
+            status="processed",
+            records_received=len(samples),
+            records_accepted=count,
+            records_skipped=records_rejected,
+            records_inserted_new=records_inserted_new,
+            records_deduped_existing=records_deduped_existing,
+            storage_result_level=storage_result_level,
+            sample_min_at=sample_min_at,
+            sample_max_at=sample_max_at,
+            raw_log_id=raw_log_id,
+            response_payload=response,
+        )
+        receipt_stored = False
         if receipt_claimed:
             assert idempotency_key is not None and payload_hash is not None
             await complete_receipt_idempotency(
@@ -485,6 +506,8 @@ async def apple_batch(
                 sample_min_at=sample_min_at,
                 sample_max_at=sample_max_at,
             )
+        else:
+            receipt_stored = await receipt_with_its_upload(session, **receipt)
         if audit and raw_log_id is not None:
             await audit.mark_processed(session, raw_log_id)
         # The claim, frozen response, canonical observations, projection, and
@@ -565,26 +588,8 @@ async def apple_batch(
     # The core frozen response is already durable for claimed requests. This
     # best-effort upsert only enriches operator-facing receipt metadata; its
     # failure must never change a successful ingest response.
-    await _enrich_successful_sync_receipt(
-        session,
-        request=request,
-        owner_id=owner_id,
-        payload_hash=payload_hash,
-        metric=metric,
-        batch_index=batch_idx,
-        total_batches=total,
-        status="processed",
-        records_received=len(samples),
-        records_accepted=count,
-        records_skipped=records_rejected,
-        records_inserted_new=records_inserted_new,
-        records_deduped_existing=records_deduped_existing,
-        storage_result_level=storage_result_level,
-        sample_min_at=sample_min_at,
-        sample_max_at=sample_max_at,
-        raw_log_id=raw_log_id,
-        response_payload=response,
-    )
+    if not receipt_stored:
+        await _enrich_successful_sync_receipt(session, **receipt)
 
     # RELIABILITY-001: detect a silent dual-write divergence — the batch reported
     # success but one of the two writers landed NOTHING. Aggregation (sleep stages
@@ -636,7 +641,14 @@ async def _write_canonical_observations(
     )
     if result.observations:
         if client_platform == ANDROID_PLATFORM and metric != HEART_RATE:
-            await note_taken_over(session, owner_id, result.observations)
+            stored = await stored_under(
+                session,
+                owner_id,
+                [obs for obs in result.observations if obs.provenance.phone_record_id],
+            )
+            await note_taken_over(session, owner_id, stored)
+            if metric not in NEVER_THE_SAME and raw_log_id is not None:
+                await note_same(session, owner_id, raw_log_id, result.observations, stored)
         await _canonical_repo.insert_many(session, result.observations)
     if result.accepted:
         CANONICAL_DUAL_WRITE.labels(metric=metric, result="ok").inc(result.accepted)
@@ -808,6 +820,29 @@ def _delivery_receipt_response(
         "verification_level": "delivery_receipt",
         "per_metric": per_metric,
     }
+
+
+async def receipt_with_its_upload(session: AsyncSession, **receipt: Any) -> bool:
+    """Store the receipt of an upload that came without a key in the upload's transaction.
+
+    The receipt says whose upload it is. Before it is there the upload counts as the first
+    person's, and a list that is kept for each person passes it by for good. An upload with
+    a key is safe: its claim is part of the transaction. False: write it afterwards.
+
+    When the connection is lost, the readings are lost with it. The error goes on, so that
+    the sender hears "try again" (5xx) and not "give up" (422).
+    """
+    savepoint = await session.begin_nested()
+    try:
+        await _record_sync_receipt(session, **receipt)
+        await savepoint.commit()
+    except Exception as exc:
+        await savepoint.rollback()
+        if getattr(exc, "connection_invalidated", False):
+            raise
+        log.warning("sync receipt has to wait for the end of the upload", exc_info=True)
+        return False
+    return True
 
 
 async def _enrich_successful_sync_receipt(

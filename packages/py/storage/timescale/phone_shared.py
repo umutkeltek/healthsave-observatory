@@ -13,7 +13,7 @@ kept uploads of the others (``learn_shared``).
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from json import dumps, loads
@@ -38,11 +38,12 @@ _STORED_UNDER = text(
     f"""
     SELECT existing.dedup_key, existing.interval_start,
            existing.provenance->>'raw_payload_ref',
-           jsonb_build_object({", ".join(f"'{name}', existing.{name}" for name in _SENDER)})::text
+           jsonb_build_object({", ".join(f"'{name}', existing.{name}" for name in _SENDER)})::text,
+           existing.id::text, existing.status
       FROM canonical_observations AS existing
      WHERE existing.owner_id = CAST(:owner_id AS uuid)
        AND existing.workspace_id = CAST(:workspace_id AS uuid)
-       AND existing.normalizer_id = 'apple_health' AND existing.status = 'active'
+       AND existing.normalizer_id = 'apple_health'
        AND existing.dedup_key = ANY(CAST(:keys AS text[]))
        AND existing.interval_start BETWEEN :span_start AND :span_end
     """
@@ -86,31 +87,55 @@ _WITHOUT_IDS = text(
 
 
 @dataclass(frozen=True, slots=True)
-class _Stored:
+class Stored:
+    """The value at one place, and whose it is."""
+
     ref: str | None
     sender: dict[str, Any]
+    id: str
+    status: str
+
+    @property
+    def raw_id(self) -> int:
+        return int(self.ref) if self.ref and self.ref.isascii() and self.ref.isdecimal() else 0
+
+    @property
+    def record_id(self) -> str | None:
+        return self.sender["provenance"].get("phone_record_id")
 
 
 def _who(owner_id: UUID) -> dict[str, str]:
     return {"owner_id": str(owner_id), "workspace_id": str(DEFAULT_WORKSPACE_ID)}
 
 
-async def _stored_under(
-    session: AsyncSession, owner_id: UUID, observations: Iterable[Observation]
-) -> dict[Place, _Stored]:
-    """The values that are stored where these are, or would be."""
+def record_and_part(record_id: str) -> tuple[str, int | None]:
+    record, mark, part = record_id.rpartition("#")
+    if mark and part.isascii() and part.isdigit():
+        return record, int(part)
+    return record_id, None
+
+
+async def stored_under(
+    session: AsyncSession,
+    owner_id: UUID,
+    observations: Iterable[Observation],
+    *,
+    active: bool = True,
+) -> dict[Place, Stored]:
+    """The values that are stored where these are, or would be: ``active`` ones, or all."""
     keys: dict[str, datetime] = {
         obs.dedup_key: obs.interval_start for obs in observations if obs.dedup_key
     }
     params = {**_who(owner_id), "keys": sorted(keys)}
-    found: dict[Place, _Stored] = {}
+    found: dict[Place, Stored] = {}
     async for rows in rows_by_span(session, _STORED_UNDER, params, spans_of(keys.values())):
-        for key, start, ref, sender in rows:
-            found[key, start] = _Stored(ref, loads(sender))
+        for key, start, ref, sender, id_, status in rows:
+            if status == "active" or not active:
+                found[key, start] = Stored(ref, loads(sender), id_, status)
     return found
 
 
-async def _android_uploads(session: AsyncSession, stored: Iterable[_Stored]) -> set[str]:
+async def _android_uploads(session: AsyncSession, stored: Iterable[Stored]) -> set[str]:
     refs = sorted({row.ref for row in stored if row.ref and row.ref.isdecimal()}, key=int)
     if not refs:
         return set()
@@ -135,20 +160,13 @@ async def _note(session: AsyncSession, owner_id: UUID, senders: Mapping[Place, d
 
 
 async def note_taken_over(
-    session: AsyncSession, owner_id: UUID, observations: Sequence[Observation]
+    session: AsyncSession, owner_id: UUID, stored: Mapping[Place, Stored]
 ) -> None:
-    """An upload from Android: note the others' values that it is going to take over.
+    """An upload from Android is going to take over these values: note the others' ones.
 
     Call it before the values are written, under the person's lock.
     """
-    stored = await _stored_under(
-        session, owner_id, [obs for obs in observations if obs.provenance.phone_record_id]
-    )
-    others = {
-        place: row
-        for place, row in stored.items()
-        if not row.sender["provenance"].get("phone_record_id")
-    }
+    others = {place: row for place, row in stored.items() if not row.record_id}
     # An older server did not write the record's id: such a value can be Android's too.
     from_android = await _android_uploads(session, others.values())
     await _note(
@@ -198,31 +216,39 @@ async def learn_shared(session: AsyncSession, owner_id: UUID, raw_id: int) -> No
         log.warning("could not read upload %d", raw_id, exc_info=True)
         return
     sent = [obs for obs in read.observations if not obs.source_record_uid]
-    stored = await _stored_under(session, owner_id, sent)
+    stored = await stored_under(session, owner_id, sent)
     from_android = await _android_uploads(session, stored.values())
     senders: dict[Place, dict] = {}
     for obs in sent:
         row = stored.get((obs.dedup_key or "", obs.interval_start))
         if row is None or row.ref not in from_android:
             continue
-        senders[obs.dedup_key, obs.interval_start] = {
-            "stream_id": str(obs.stream_id) if obs.stream_id else None,
-            "device_id": str(obs.device_id) if obs.device_id else None,
-            "source_id": str(obs.source_id),
-            "provenance": loads(
-                obs.provenance.model_dump_json(exclude={"phone_record_id", "phone_app_id"})
-            ),
-        }
+        senders[obs.dedup_key, obs.interval_start] = sender_of(obs, without_record=True)
     await _note(session, owner_id, senders)
 
 
+def sender_of(obs: Observation, *, without_record: bool = False) -> dict[str, Any]:
+    """The columns that say whose value it is."""
+    record = {"phone_record_id", "phone_app_id"} if without_record else None
+    return {
+        "stream_id": str(obs.stream_id) if obs.stream_id else None,
+        "device_id": str(obs.device_id) if obs.device_id else None,
+        "source_id": str(obs.source_id),
+        "provenance": loads(obs.provenance.model_dump_json(exclude=record)),
+    }
+
+
 async def give_back(
-    session: AsyncSession, owner_id: UUID, rows: Mapping[Place, str]
+    session: AsyncSession,
+    owner_id: UUID,
+    rows: Mapping[Place, str],
+    *,
+    twins: Mapping[Place, dict[str, Any]] | None = None,
 ) -> dict[str, tuple[dict, dict]]:
     """Let the other sender have those of these values that it sent as well.
 
-    ``rows`` are ids by key and start. Gives the ids it changed, each with its sender
-    before and after.
+    ``rows`` are ids by key and start. ``twins`` are senders the caller knows already, and
+    they come first. Gives the ids it changed, each with its sender before and after.
     """
     found = await session.execute(
         text(
@@ -232,11 +258,22 @@ async def give_back(
         ),
         {"owner_id": str(owner_id), "keys": sorted(key for key, _ in rows)},
     )
-    after = {
-        rows[key, start]: (start, loads(sender))
-        for key, start, sender in found.all()
-        if (key, start) in rows
-    }
+    senders = {(key, start): loads(sender) for key, start, sender in found.all()}
+    senders.update(twins or {})
+    after = {rows[place]: (place[1], sender) for place, sender in senders.items() if place in rows}
+    if not after:
+        return {}
+    before = await hand_over(session, after)
+    return {id_: (before[id_], sender) for id_, (_, sender) in after.items()}
+
+
+async def hand_over(
+    session: AsyncSession, after: Mapping[str, tuple[datetime, dict[str, Any]]]
+) -> dict[str, dict]:
+    """Write another sender on these values, and let them count. Gives the senders before.
+
+    ``after`` holds the start and the new sender by id.
+    """
     if not after:
         return {}
     here = (
@@ -264,7 +301,8 @@ async def give_back(
                    SET stream_id = (sent.sender->>'stream_id')::uuid,
                        device_id = (sent.sender->>'device_id')::uuid,
                        source_id = (sent.sender->>'source_id')::uuid,
-                       provenance = sent.sender->'provenance'
+                       provenance = sent.sender->'provenance',
+                       status = 'active'
                   FROM unnest(CAST(:ids AS uuid[]),
                               CAST(CAST(:senders AS text[]) AS jsonb[])) AS sent(id, sender)
                  WHERE {here} AND existing.id = sent.id
@@ -278,4 +316,4 @@ async def give_back(
                 "high": spans[-1][1],
             },
         )
-    return {id_: (before[id_], sender) for id_, (_, sender) in after.items()}
+    return before
