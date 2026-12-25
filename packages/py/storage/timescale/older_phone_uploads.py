@@ -545,20 +545,27 @@ async def _name_records(
     if metric == WORKOUTS:
         observations = await _with_stored_keys(session, params, observations, spans)
     params["keys"] = [obs.dedup_key for obs in observations]
-    stored: set[str] = set()
+    stored: dict[str, str | None] = {}
     async for rows in rows_by_span(
         session,
         text(
-            "SELECT existing.dedup_key FROM canonical_observations AS existing "
+            "SELECT existing.dedup_key, existing.provenance->>'phone_record_id' "
+            "FROM canonical_observations AS existing "
             f"WHERE {_THESE_VALUES} "
             "AND existing.interval_start BETWEEN :span_start AND :span_end"
         ),
         params,
         spans,
     ):
-        stored.update(key for (key,) in rows)
-    # Two samples with the same key are one stored value, the later one.
+        stored.update({key: record for key, record in rows})
+    # Two samples with the same key are one stored value: the later one, or the one it has
+    # gone to since.
     by_key = {obs.dedup_key: obs for obs in observations if obs.dedup_key in stored}
+    by_key |= {
+        obs.dedup_key: obs
+        for obs in observations
+        if stored.get(obs.dedup_key) == obs.provenance.phone_record_id
+    }
     found = list(by_key.values())
     if not found:
         return []

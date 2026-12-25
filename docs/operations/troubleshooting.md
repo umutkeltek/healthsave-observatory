@@ -97,6 +97,8 @@ Before 1.9.7, the server kept every version of a record that Health Connect had 
 docker compose logs api | grep "older uploads from Android"
 ```
 
+The version after 1.9.7 goes through them one more time, for a person with two Android phones: when both had sent the same readings, one phone's day or night was too low. The same command shows when that is done.
+
 "Settled" counts the uploads it went through. "Left as they are" counts uploads that it could not read; the log says why.
 
 **To go back to 1.9.6,** run `git checkout v1.9.6` and `./healthsave up` in your server's folder. The repaired numbers stay repaired. New corrections count twice again there, until you update. After the next update the server repairs those too.

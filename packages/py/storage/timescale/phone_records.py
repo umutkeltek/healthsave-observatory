@@ -994,16 +994,18 @@ async def settle_live_upload(
     caught_up = await session.execute(text("SELECT caught_up FROM phone_record_progress"))
     if not caught_up.scalar():
         return
-    await remember_phone_owner(session, owner_id)
-    await settle_upload(
-        session,
-        owner_id=owner_id,
-        metric=metric,
-        raw_id=raw_id,
-        samples=samples,
-        observations=observations,
-        last_batch=last_batch,
-    )
+    if observations:
+        await remember_phone_owner(session, owner_id)
+        await settle_upload(
+            session,
+            owner_id=owner_id,
+            metric=metric,
+            raw_id=raw_id,
+            samples=samples,
+            observations=observations,
+            last_batch=last_batch,
+        )
+    # Also where nothing could be read: without a mark it looks like an older version's.
     await session.execute(
         text(
             "INSERT INTO phone_uploads_settled (raw_id, same_noted) VALUES (:raw_id, TRUE) "

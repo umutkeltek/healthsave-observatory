@@ -398,7 +398,9 @@ async def test_a_reading_goes_when_no_record_holds_it_any_more(
 ) -> None:
     await person.android("body_mass", [_reading(NOON, 70, "a"), _reading(NIGHT, 60, "c")])
     await person.android("body_mass", [_reading(NOON, 70, "b"), _reading(NIGHT, 60, "d")])
-    assert await _delete(person, "body_mass", "a") == _answer(0, 1)
+    # The value is stored under the second record by now, and the first one held it too.
+    assert await _delete(person, "body_mass", "a") == _answer(1)
+    assert [row[1] for row in await person.active("body.weight")] == [60.0, 70.0]
     await person.android("body_mass", [_reading(NIGHT, 61, "c")])
     assert await _delete(person, "body_mass", "b", "d") == _answer(2)
     assert [row[1] for row in await person.active("body.weight")] == [61.0]

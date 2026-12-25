@@ -429,7 +429,7 @@ async def apple_batch(
                 "owner_id": owner_id,
             }
         )
-        if from_android and raw_log_id is not None and canonical_result.observations:
+        if from_android and raw_log_id is not None and samples:
             await _settle_phone_records(
                 session,
                 owner_id=owner_id,

@@ -19,6 +19,16 @@ Plugins carry their own versions.
 - While the server still repairs older uploads (see 1.9.7), or still reads a phone's many
   uploads for the first time, it answers "not yet", and the app asks again later.
 
+### Fixed, for Android
+
+- **Two Android phones of one person that hold the same readings.** The day or the night of
+  one of them could be too low: 400 steps instead of 650, or two hours of sleep instead of
+  four. Now a reading counts for each phone that sent it, and still only once on each. Your
+  older numbers are put right without sending anything: after the update the server goes
+  through the stored uploads from Android once more, in the background.
+- When a record was corrected or deleted, the same reading of another record could leave
+  with it. Now it stays, for as long as one record holds it.
+
 ### Fixed
 
 - When the first uploads of a new device arrived together, the server could refuse all but
