@@ -9,6 +9,16 @@ Plugins carry their own versions.
 
 ## [Unreleased]
 
+### Upgrade
+
+- After the update the server goes once more through the uploads that it keeps from Android
+  phones, in the background. It answers and takes uploads meanwhile. A day that two Android
+  phones share can change during that time. `docker compose logs api | grep "older uploads
+  from Android"` shows when it is done.
+- You can go back to 1.9.7 at any time: `git checkout v1.9.7`, then `healthsave up`. The
+  numbers stay as they are there. After the next update the server goes through the uploads
+  again.
+
 ### Added, for Android
 
 - **A record that you delete in Health Connect no longer counts on the server.** This needs
