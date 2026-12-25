@@ -15,9 +15,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+import asyncpg
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from storage.timescale.phone_uploads import note_uploads
 
 from tests.e2e.test_android_numbers_e2e import (  # noqa: F401 - the fixture is used by name
+    DATABASE_URL,
     FIT,
     NIGHT,
     NOON,
@@ -377,6 +381,49 @@ async def test_a_busy_home_does_not_hold_a_deletion_back(person: _Person) -> Non
             [row[0] for row in sent_by_others],
         )
     assert await person.active("body.weight") == []
+
+
+async def _note_uploads(person: _Person) -> None:  # noqa: F811
+    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://"))
+    try:
+        await note_uploads(async_sessionmaker(engine, expire_on_commit=False), person.owner, 0)
+    finally:
+        await engine.dispose()
+
+
+async def _somebody_waits_for_a_receipt(conn: asyncpg.Connection) -> None:
+    for _ in range(200):
+        if await conn.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted "
+            "AND relation = 'healthsave_sync_receipts'::regclass)"
+        ):
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the upload did not get to its receipt")
+
+
+async def test_an_upload_is_its_persons_from_the_first_moment(
+    person: _Person,  # noqa: F811
+) -> None:
+    """Sent without a key, and the list is read just before the receipt is written."""
+    await person.android("oxygen_saturation", [_reading(NOON - timedelta(hours=1), 97, "old")])
+    conn = await asyncpg.connect(DATABASE_URL)
+    try:
+        await conn.execute("BEGIN; LOCK TABLE healthsave_sync_receipts IN SHARE MODE")
+        upload = asyncio.create_task(
+            person.android("oxygen_saturation", [_reading(NOON, 96, "r1")])
+        )
+        await _somebody_waits_for_a_receipt(conn)
+        noting = asyncio.create_task(_note_uploads(person))
+        await asyncio.wait([noting], timeout=2)
+        await conn.execute("COMMIT")
+        await asyncio.gather(upload, noting)
+    finally:
+        await conn.close()
+    assert await _delete(person, "oxygen_saturation", "r1") == _answer(1)
+    assert [row[0] for row in await person.active("vital.blood_oxygen")] == [
+        NOON - timedelta(hours=1)
+    ]
 
 
 async def test_the_same_reading_of_another_record_stays(person: _Person) -> None:  # noqa: F811

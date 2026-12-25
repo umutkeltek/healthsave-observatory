@@ -466,6 +466,26 @@ async def apple_batch(
             sample_max_at=sample_max_at,
             records_deduped_in_batch=records_deduped_in_batch,
         )
+        receipt = dict(
+            request=request,
+            owner_id=owner_id,
+            payload_hash=payload_hash,
+            metric=metric,
+            batch_index=batch_idx,
+            total_batches=total,
+            status="processed",
+            records_received=len(samples),
+            records_accepted=count,
+            records_skipped=records_rejected,
+            records_inserted_new=records_inserted_new,
+            records_deduped_existing=records_deduped_existing,
+            storage_result_level=storage_result_level,
+            sample_min_at=sample_min_at,
+            sample_max_at=sample_max_at,
+            raw_log_id=raw_log_id,
+            response_payload=response,
+        )
+        receipt_stored = False
         if receipt_claimed:
             assert idempotency_key is not None and payload_hash is not None
             await complete_receipt_idempotency(
@@ -486,6 +506,8 @@ async def apple_batch(
                 sample_min_at=sample_min_at,
                 sample_max_at=sample_max_at,
             )
+        else:
+            receipt_stored = await receipt_with_its_upload(session, **receipt)
         if audit and raw_log_id is not None:
             await audit.mark_processed(session, raw_log_id)
         # The claim, frozen response, canonical observations, projection, and
@@ -566,26 +588,8 @@ async def apple_batch(
     # The core frozen response is already durable for claimed requests. This
     # best-effort upsert only enriches operator-facing receipt metadata; its
     # failure must never change a successful ingest response.
-    await _enrich_successful_sync_receipt(
-        session,
-        request=request,
-        owner_id=owner_id,
-        payload_hash=payload_hash,
-        metric=metric,
-        batch_index=batch_idx,
-        total_batches=total,
-        status="processed",
-        records_received=len(samples),
-        records_accepted=count,
-        records_skipped=records_rejected,
-        records_inserted_new=records_inserted_new,
-        records_deduped_existing=records_deduped_existing,
-        storage_result_level=storage_result_level,
-        sample_min_at=sample_min_at,
-        sample_max_at=sample_max_at,
-        raw_log_id=raw_log_id,
-        response_payload=response,
-    )
+    if not receipt_stored:
+        await _enrich_successful_sync_receipt(session, **receipt)
 
     # RELIABILITY-001: detect a silent dual-write divergence — the batch reported
     # success but one of the two writers landed NOTHING. Aggregation (sleep stages
@@ -816,6 +820,24 @@ def _delivery_receipt_response(
         "verification_level": "delivery_receipt",
         "per_metric": per_metric,
     }
+
+
+async def receipt_with_its_upload(session: AsyncSession, **receipt: Any) -> bool:
+    """Store the receipt of an upload that came without a key in the upload's transaction.
+
+    The receipt says whose upload it is. Before it is there the upload counts as the first
+    person's, and a list that is kept for each person passes it by for good. An upload with
+    a key is safe: its claim is part of the transaction. False: write it afterwards.
+    """
+    savepoint = await session.begin_nested()
+    try:
+        await _record_sync_receipt(session, **receipt)
+        await savepoint.commit()
+    except Exception:
+        await savepoint.rollback()
+        log.warning("sync receipt has to wait for the end of the upload", exc_info=True)
+        return False
+    return True
 
 
 async def _enrich_successful_sync_receipt(

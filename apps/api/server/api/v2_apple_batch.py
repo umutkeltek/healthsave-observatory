@@ -131,6 +131,7 @@ from .ingest import (
     _schedule_anomaly_check_if_enabled,
     _trusted_payload_hash,
     _write_canonical_observations,
+    receipt_with_its_upload,
 )
 from .swr import owner_cache_key, v2_read_cache
 
@@ -851,6 +852,26 @@ async def v2_apple_batch(
             "canonical_superseded": canonical_deletion_count,
             "v1_dedicated_superseded": v1_deletion_counts,
         }
+        receipt = dict(
+            request=request,
+            owner_id=owner_id,
+            payload_hash=payload_hash,
+            metric=metric,
+            batch_index=batch_idx,
+            total_batches=total,
+            status="processed",
+            records_received=len(samples),
+            records_accepted=count,
+            records_skipped=records_rejected,
+            records_inserted_new=records_inserted_new,
+            records_deduped_existing=records_deduped_existing,
+            storage_result_level=storage_result_level,
+            sample_min_at=sample_min_at,
+            sample_max_at=sample_max_at,
+            raw_log_id=raw_log_id,
+            response_payload=response,
+        )
+        receipt_stored = False
         if receipt_claimed:
             await complete_receipt_idempotency(
                 db_session,
@@ -870,6 +891,8 @@ async def v2_apple_batch(
                 sample_min_at=sample_min_at,
                 sample_max_at=sample_max_at,
             )
+        else:
+            receipt_stored = await receipt_with_its_upload(db_session, **receipt)
         if audit and raw_log_id is not None:
             await audit.mark_processed(db_session, raw_log_id)
         await db_session.commit()
@@ -936,26 +959,8 @@ async def v2_apple_batch(
         _log.warning("v2 registry origin upsert failed (non-fatal)", exc_info=True)
         await db_session.rollback()
 
-    await _enrich_successful_sync_receipt(
-        db_session,
-        request=request,
-        owner_id=owner_id,
-        payload_hash=payload_hash,
-        metric=metric,
-        batch_index=batch_idx,
-        total_batches=total,
-        status="processed",
-        records_received=len(samples),
-        records_accepted=count,
-        records_skipped=records_rejected,
-        records_inserted_new=records_inserted_new,
-        records_deduped_existing=records_deduped_existing,
-        storage_result_level=storage_result_level,
-        sample_min_at=sample_min_at,
-        sample_max_at=sample_max_at,
-        raw_log_id=raw_log_id,
-        response_payload=response,
-    )
+    if not receipt_stored:
+        await _enrich_successful_sync_receipt(db_session, **receipt)
 
     canonical_accepted = int(getattr(canonical_result, "accepted", 0) or 0)
     # Samples deleted in their own batch are written to canonical only.
