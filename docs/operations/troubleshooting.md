@@ -97,7 +97,7 @@ Before 1.9.7, the server kept every version of a record that Health Connect had 
 docker compose logs api | grep "older uploads from Android"
 ```
 
-The version after 1.9.7 goes through them one more time, for a person with two Android phones: when both had sent the same readings, one phone's day or night was too low. The same command shows when that is done.
+1.9.8 goes through them one more time, for a person with two Android phones: when both had sent the same readings, one phone's day or night was too low. The same command shows when that is done.
 
 "Settled" counts the uploads it went through. "Left as they are" counts uploads that it could not read; the log says why.
 
@@ -111,7 +111,7 @@ docker compose exec db psql -U healthsave -d healthsave -c "SELECT * FROM undo_p
 docker compose start api
 ```
 
-- Do not run it on 1.9.7: at its next start the server would do the repair again.
+- Do not run it on 1.9.7 or newer: at its next start the server would do the repair again.
 - Each row goes back to what it was before the repair. A row that a later upload has changed stays as it is, and so does a night if another one that begins at the same moment has been stored since; `rows_changed_since` counts those.
 - With very many corrected records it can take some minutes. The command is safe to repeat: a second run changes nothing. Every changed row stays in the table `phone_record_changes`.
 - Records that were deleted in Health Connect can count again after this command, and also after you restore a backup from before the deletion. The app does not send such a deletion a second time.

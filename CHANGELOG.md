@@ -7,10 +7,17 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [Unreleased]
+## [1.9.8] - 2026-12-25
+
+This version is mostly for people who send from HealthSave for Android. What the server has
+stored from an iPhone stays as it is.
 
 ### Upgrade
 
+- Run `healthsave update --to v1.9.8`. On TrueNAS, update the app when the
+  catalogue offers 1.9.8.
+- **Do you come from a version before 1.9.5?** Read the upgrade part of 1.9.5 below first.
+  That update moves stored day totals.
 - After the update the server goes once more through the uploads that it keeps from Android
   phones, in the background. It answers and takes uploads meanwhile. Until it is done, a day
   that two Android phones share can change, a new reading from Android can be missing from the

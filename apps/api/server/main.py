@@ -209,7 +209,7 @@ async def lifespan(a: FastAPI):
 # newer FastAPI versions refuse it unless told otherwise.
 app = FastAPI(
     title="HealthSave Observatory",
-    version="1.9.7",
+    version="1.9.8",
     lifespan=lifespan,
     strict_content_type=False,
 )

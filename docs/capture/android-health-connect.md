@@ -7,8 +7,9 @@ to your own server. It is in a closed test on Google Play that anyone can join:
 Google Play account, then
 [tap "Become a tester"](https://play.google.com/apps/testing/com.healthsave.android).
 
-Your server should be version 1.9.7 or newer. Older versions counted a corrected
-record twice.
+Your server should be version 1.9.8 or newer. Versions before 1.9.7 counted a corrected
+record twice. With 1.9.7, a day or a night could be too low for a person with two Android
+phones.
 
 ## An https:// address comes first
 
@@ -66,12 +67,12 @@ first: [Participants](../operations/participants.md).
   phone only. On Android: Health Connect, **App permissions**, the app. On an iPhone: the
   Health app, your picture, **Apps**, the app.
 - **A record that you delete in Health Connect** leaves the server's numbers when three things
-  are true: the app is version 1.2.0 or newer, the server is newer than 1.9.7, and the same
-  installation of the app has sent the record. If you installed the app again since, or a
+  are true: the app is version 1.2.0 or newer, the server is version 1.9.8 or newer, and
+  the same installation of the app has sent the record. If you installed the app again since, or a
   second phone sent the same record, it stays, also after you deleted it on both phones. So
   does a record that is older than about 85 days when you delete it: Health Connect removes
   old records by itself, and the app cannot tell the two apart.
-- The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.7.
+- The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.8 and 1.9.7.
 
 ## See also
 
