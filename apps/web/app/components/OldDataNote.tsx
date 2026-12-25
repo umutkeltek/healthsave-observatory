@@ -40,18 +40,18 @@ export function OldDataNote({ tr = english, sources, canPair }: { sources: Readi
           <dt>{tr("Without Pro")}</dt>
           <dd>
             {canPair
-              ? tr("Scan the pairing code with your iPhone, then tap Sync Latest Changes in HealthSave. It sends the last 7 days, free.")
-              : tr("Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server. Scan it with your iPhone, then tap Sync Latest Changes in HealthSave. It sends the last 7 days, free.")}
+              ? tr("On an iPhone, scan the pairing code, then tap Sync Latest Changes in HealthSave. It sends the last 7 days, free. On Android, sending to a server needs Pro.")
+              : tr("Turn on web sign-in in Settings to see the pairing code, or run healthsave pair on the server. On an iPhone, scan it, then tap Sync Latest Changes in HealthSave. It sends the last 7 days, free. On Android, sending to a server needs Pro.")}
             <PairingButton tr={tr} canPair={canPair} />
           </dd>
         </div>
         <div>
           <dt>{tr("With Pro")}</dt>
-          <dd>{tr("When automatic sync is on, HealthSave sends new readings by itself. iOS picks the time, so it can be hours late. Open the app to send them now.")}</dd>
+          <dd>{tr("When automatic sync is on, HealthSave sends new readings by itself. The phone picks the time, so it can be hours late. Open the app to send them now.")}</dd>
         </div>
       </dl>
       <p className="old-data-more">
-        {tr("Pro is a one-time purchase in the iPhone app.")}{" "}
+        {tr("Pro is a one-time purchase in the app. Each app store sells its own.")}{" "}
         <a href={PRO_URL} target="_blank" rel="noreferrer">{tr("See what Pro adds ↗")}</a>
       </p>
     </div>

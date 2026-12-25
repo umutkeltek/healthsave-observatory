@@ -48,6 +48,11 @@ Plugins carry their own versions.
   fetch CODE`, every month or every year. The server never asks whether you paid, so without
   the new file Care features and scheduled backups stop 14 days after the expiry date. The
   messages about an ended licence, the activation and the Care guide now say so.
+- **The first pages of an empty server speak to both phones.** Today, Sleep, the data card,
+  Settings and the pairing page named only the iPhone, and promised everybody "the last 7
+  days for free". That is true for the iPhone. On Android, setup and the connection test are
+  free, and sending to a server needs Pro and an https:// address. Each phone now has its own
+  line. "Explore your data" is gone from Today while there is no data.
 
 ### Known limits
 
