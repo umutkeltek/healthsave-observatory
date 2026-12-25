@@ -254,6 +254,28 @@ def _frozen_receipt_response(
     return dict(response_payload) if isinstance(response_payload, dict) else None
 
 
+# HealthSave for Android uses the hash of the upload as its key. A record that is deleted
+# and then put back unchanged makes the same upload once more, and this time it is news.
+_PUT_BACK_ON_A_PHONE = text(
+    """
+    SELECT receipt.id
+      FROM phone_uploads AS upload
+      JOIN healthsave_sync_receipts AS receipt ON receipt.raw_log_id = upload.raw_id
+      JOIN raw_ingestion_log AS raw ON raw.id = upload.raw_id
+     CROSS JOIN LATERAL jsonb_array_elements(
+           CASE jsonb_typeof(raw.raw_payload->'samples')
+                WHEN 'array' THEN raw.raw_payload->'samples' ELSE '[]' END) AS sample
+      JOIN phone_deleted_records AS gone
+        ON gone.owner_id = upload.owner_id AND gone.install_id = upload.install_id
+       AND gone.metric = upload.metric AND gone.raw_id > upload.raw_id
+       AND gone.record_id = regexp_replace(sample->>'provider_object_id', '#[0-9]+$', '')
+     WHERE receipt.owner_id = CAST(:owner_id AS uuid)
+       AND receipt.idempotency_key = :idempotency_key
+     LIMIT 1
+    """
+)
+
+
 async def claim_receipt_idempotency(
     session: AsyncSession,
     *,
@@ -273,6 +295,9 @@ async def claim_receipt_idempotency(
     ``None`` means this transaction owns the ``processing`` claim (or that the
     request supplied no usable key/hash); callers must finalize an owned claim
     before committing their ingest writes.
+
+    An upload with a record that its phone has reported as deleted since is not a
+    retry: the person put the record back. It is processed like a new one.
     """
 
     if not idempotency_key or not payload_hash:
@@ -371,9 +396,29 @@ async def claim_receipt_idempotency(
         raise RuntimeError("idempotency claim conflict resolved without a visible receipt row")
 
     frozen_response = _frozen_receipt_response(row, payload_hash=payload_hash)
-    if frozen_response is not None:
+    if frozen_response is None:
+        raise RuntimeError("idempotency key is already held by an incomplete receipt")
+    put_back = await session.execute(
+        _PUT_BACK_ON_A_PHONE,
+        {"owner_id": str(owner_id), "idempotency_key": idempotency_key},
+    )
+    first_receipt = put_back.mappings().first()
+    if first_receipt is None:
         return frozen_response
-    raise RuntimeError("idempotency key is already held by an incomplete receipt")
+    # The first receipt gives its key away, but stays with its upload: it says whose that is.
+    await session.execute(
+        text("UPDATE healthsave_sync_receipts SET idempotency_key = NULL WHERE id = :id"),
+        {"id": first_receipt["id"]},
+    )
+    return await claim_receipt_idempotency(
+        session,
+        owner_id=owner_id,
+        idempotency_key=idempotency_key,
+        payload_hash=payload_hash,
+        metric=metric,
+        batch_index=batch_index,
+        total_batches=total_batches,
+    )
 
 
 async def complete_receipt_idempotency(

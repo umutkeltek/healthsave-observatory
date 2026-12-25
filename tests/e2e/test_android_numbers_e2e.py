@@ -56,6 +56,7 @@ class _Person:
         self.phone = f"Pixel {self.owner.hex[:8]}"
         self.install: str | None = None
         self.older_server = False
+        self.with_key = False
 
     async def rows(self, sql: str, *args) -> list[tuple]:
         conn = await asyncpg.connect(DATABASE_URL)
@@ -84,8 +85,19 @@ class _Person:
         )
 
     async def post(self, body: dict, path: str = "/api/apple/batch") -> dict:
+        sent = json.dumps(body).encode()
+        headers = {"X-API-Key": self.key, "Content-Type": "application/json"}
+        if self.with_key and body.get("samples"):
+            # As the app does: the same samples make the same key, also a year later.
+            made_from = f"sha256:{hashlib.sha256(sent).hexdigest()}"
+            headers |= {
+                "Idempotency-Key": made_from,
+                "X-HealthSave-Payload-Hash": made_from,
+                "X-HealthSave-Batch-ID": str(uuid4()),
+                "X-HealthSave-Sync-Run-ID": str(uuid4()),
+            }
         async with httpx.AsyncClient(base_url=BASE_URL, timeout=60) as client:
-            response = await client.post(path, json=body, headers={"X-API-Key": self.key})
+            response = await client.post(path, content=sent, headers=headers)
         assert response.status_code == 200, response.text[:300]
         return response.json()
 
@@ -218,6 +230,13 @@ class _Person:
 async def person():
     person = _Person()
     await person.add()
+    # Nothing that is there already is theirs. All tests share one database, and no phone waits
+    # while the server looks through hundreds of uploads for somebody new.
+    await person.rows(
+        "INSERT INTO phone_uploads_noted (owner_id, noted_until) "
+        "SELECT $1::uuid, COALESCE(max(id), 0) FROM raw_ingestion_log",
+        person.owner,
+    )
     try:
         yield person
     finally:

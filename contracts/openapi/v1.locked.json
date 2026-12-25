@@ -6733,7 +6733,7 @@
   },
   "info": {
     "title": "HealthSave Observatory",
-    "version": "1.9.8"
+    "version": "1.9.9"
   },
   "openapi": "3.1.0",
   "paths": {
