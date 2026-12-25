@@ -522,7 +522,10 @@ async def test_one_run_written_by_two_apps_counts_once(screens) -> None:
     ]
     assert month == [1, 40, 303]
     # What each device recorded stays its own count.
-    assert len(await screens.panel("dashboards/workouts.json", "Workouts by Device")) == 2
+    devices = await screens.panel(
+        "dashboards/workouts.json", "Workouts by Device", start=start, end=end
+    )
+    assert len(devices) == 2
 
 
 async def test_two_workouts_stay_two(screens) -> None:

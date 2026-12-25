@@ -6,6 +6,12 @@ on:
     branches:
       - main
 
+# The jobs run side by side; the answer time is the slowest one.
+# A newer push to a pull request replaces its older run. Runs on main all finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,12 +21,18 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
 
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
 
       - name: Install local document extraction tools
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr
+        uses: ./.github/actions/system-packages
+        with:
+          packages: poppler-utils tesseract-ocr
 
       - name: Check formatting
         run: python -m ruff format --check .
@@ -36,6 +48,28 @@ jobs:
 
       - name: Verify iOS response corpus (no drift)
         run: python -m scripts.generate_ios_response_corpus --check
+
+      - name: Test
+        run: pytest -q --durations=25
+
+      - name: Health import engineering benchmark
+        run: >-
+          python -m scripts.benchmark_health_imports --require-pdf
+          --json "${{ runner.temp }}/health-import-benchmark.json"
+          --markdown "${{ runner.temp }}/health-import-benchmark.md"
+
+      - name: Keep synthetic benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-import-benchmark
+          path: ${{ runner.temp }}/health-import-benchmark.*
+          if-no-files-found: ignore
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -60,28 +94,14 @@ jobs:
       - name: Web production build
         run: bun run --cwd apps/web build
 
-      - name: Test
-        run: pytest -q
-
-      - name: Health import engineering benchmark
-        run: >-
-          python -m scripts.benchmark_health_imports --require-pdf
-          --json "${{ runner.temp }}/health-import-benchmark.json"
-          --markdown "${{ runner.temp }}/health-import-benchmark.md"
-
-      - name: Keep synthetic benchmark results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: health-import-benchmark
-          path: ${{ runner.temp }}/health-import-benchmark.*
-          if-no-files-found: ignore
-
-      - name: Build Docker image
-        run: docker build -t health-data-hub-ci .
-
+  # The whole e2e suite, split by measured time (tests/e2e/shard_files.py). Each
+  # shard has its own stack and database.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     env:
       # SECURITY-005: docker-compose now REQUIRES these secrets (${VAR:?}), so
       # the ephemeral e2e stack must provide throwaway values (compose
@@ -98,12 +118,34 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
 
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
 
+      - uses: docker/setup-buildx-action@v3
+
+      # The image the Dockerfile makes from this commit. Unchanged layers come
+      # from the build cache that main fills.
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: health-data-hub-ci
+          cache-from: type=gha,scope=ci-api
+          cache-to: ${{ matrix.shard == 1 && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ci-api' || '' }}
+
       - name: Boot ephemeral stack
-        run: docker compose -p hdh-e2e up -d --build db migrate api
+        run: |
+          docker tag health-data-hub-ci "$(docker compose config --images api | grep '/healthsave-observatory:' | head -n 1)"
+          docker compose -p hdh-e2e up -d --no-build db migrate api
+          built=$(docker image inspect --format '{{.Id}}' health-data-hub-ci)
+          running=$(docker inspect --format '{{.Image}}' "$(docker compose -p hdh-e2e ps -q api)")
+          test "$built" = "$running"
 
       - name: Wait for api readiness
         run: |
@@ -117,11 +159,13 @@ jobs:
 
       - name: Run e2e
         run: |
+          files=$(python tests/e2e/shard_files.py ${{ matrix.shard }} ${{ strategy.job-total }})
           E2E_BASE_URL=http://localhost:8000 \
           E2E_DATABASE_URL=postgresql://healthsave:${DB_PASSWORD}@localhost:5432/healthsave \
-          pytest -m e2e -q tests/e2e
+          pytest -m e2e -q --durations=0 --durations-min=0.5 $files
 
       - name: Replay 30 daily syncs under the API memory budget
+        if: matrix.shard == 1
         run: |
           docker compose -p hdh-e2e up -d --wait --force-recreate --no-deps api
           docker compose -p hdh-e2e exec -T api python - < tests/e2e/replay_sync_rss.py

@@ -149,7 +149,8 @@ def _export_has_elevation(read_key: str) -> bool:
 
 def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> None:
     read_key, seeded = synthetic_year
-    today = dt.datetime.now(dt.UTC).date()
+    now = dt.datetime.now(dt.UTC)
+    today = now.date()
     names, instructions, (sleep, year, overview, found, sessions) = asyncio.run(
         _ask(
             read_key,
@@ -172,9 +173,16 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
     if cut is not None:  # late in December a year of stages passes the 5,000 cap
         kept_from = cut["detail"].split(" before ")[1][:10]
         expected = [n for n in expected if n >= kept_from]
-    assert sleep["summary"]["nights"] == len(expected), sleep["summary"]
-    assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
-    assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
+    # Shortly after midnight the last night can hold less than the hour of sleep
+    # that makes it a night.
+    just_begun = 1 if expected and now.hour < 2 else 0
+    nights = sleep["summary"]["nights"]
+    assert len(expected) - just_begun <= nights <= len(expected), sleep["summary"]
+    # In the first days of January there is no night yet, or the one still going on
+    # decides the median.
+    if nights > (2 if now.hour < 8 else 0):
+        assert 6.0 <= sleep["summary"]["asleep_h"]["median"] <= 7.6
+        assert sleep["summary"]["typical_bedtime"].startswith(("22:", "23:"))
     assert "time_basis_utc" in codes  # a participant read key cannot read the time setting
     off_from, off_to = seeded["nothing_recorded"]
     if today.isoformat() > off_to and cut is None:
@@ -191,7 +199,8 @@ def test_how_did_i_sleep_this_year_through_a_real_mcp_client(synthetic_year) -> 
         assert any(
             off_from <= g["start"] <= g["end"] <= off_to and g["days"] >= 7 for g in year["gaps"]
         ), year["gaps"]
-    assert any(c["device"] == "Oura Ring" for c in year["device_changes"])
+    if today > dt.date(seeded["year"], 4, 10):  # the ring's first day
+        assert any(c["device"] == "Oura Ring" for c in year["device_changes"])
 
     # Phone batch -> workouts table -> export -> one record per workout, with the
     # participant's own read key (the export is one of the routes it may read).

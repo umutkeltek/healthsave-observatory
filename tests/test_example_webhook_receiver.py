@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 import queue
-import socket
 import subprocess
 import sys
 import threading
@@ -16,14 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.ports import free_port
+
 SCRIPT = Path(__file__).parents[1] / "examples/webhook-receiver/healthsave-receiver.py"
 KEY = "made-up-key-for-this-test"
-
-
-def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def _ask(base, path, body=None, key=KEY):
@@ -38,7 +33,7 @@ def _ask(base, path, body=None, key=KEY):
 
 @contextlib.contextmanager
 def _receiver(folder, **settings):
-    port = _free_port()
+    port = free_port()
     unwanted = {"WEBHOOK_URL", "SHEET_URL", "INFLUX_URL"}
     env = {k: v for k, v in os.environ.items() if k not in unwanted}
     env |= {"API_KEY": KEY, "PORT": str(port), "DB_FILE": str(folder / "test.db"), **settings}

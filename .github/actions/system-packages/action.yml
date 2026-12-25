@@ -1,0 +1,68 @@
+name: System packages
+description: >-
+  Install apt packages from a saved copy. The package mirror is asked only when
+  the runner image changed; if it does not answer then, the copy saved for the
+  previous image is used, so a mirror fault does not turn a code check red.
+
+inputs:
+  packages:
+    description: apt package names, separated by spaces
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Name the saved copy
+      id: name
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        list=$(printf '%s' "$PACKAGES" | sha256sum | cut -c1-12)
+        echo "prefix=apt-${ImageOS}-${RUNNER_ARCH}-${list}-" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+    - name: Saved copy
+      id: saved
+      uses: actions/cache@v4
+      with:
+        path: ~/apt-saved
+        key: ${{ steps.name.outputs.prefix }}${{ steps.name.outputs.image }}
+        restore-keys: ${{ steps.name.outputs.prefix }}
+
+    - name: Install
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        SAVED_FOR_THIS_IMAGE: ${{ steps.saved.outputs.cache-hit }}
+      run: |
+        saved="$HOME/apt-saved"
+        archives=/var/cache/apt/archives
+        mkdir -p "$saved"
+        read -ra packages <<< "$PACKAGES"
+        # apt_get SECONDS ...: stop after that time, 0 is no limit
+        apt_get() { sudo timeout "$1" apt-get -y -o DPkg::Lock::Timeout=60 "${@:2}"; }
+
+        # dpkg, not apt: apt downloads a package again that it knows from the mirror.
+        from_saved() {
+          compgen -G "$saved/*.deb" > /dev/null && sudo dpkg --install "$saved"/*.deb
+        }
+        from_mirror() {
+          apt_get 0 clean
+          apt_get "$1" update || return 1
+          apt_get "$1" install --download-only "${packages[@]}" || return 1
+          rm -f "$saved"/*.deb
+          cp "$archives"/*.deb "$saved"/ 2>/dev/null || true
+          apt_get 0 install "${packages[@]}"
+        }
+
+        if [ "$SAVED_FOR_THIS_IMAGE" = true ] && from_saved; then
+          echo "installed from the saved copy"
+        elif from_mirror 60; then
+          echo "installed from the package mirror"
+        elif from_saved; then
+          echo "::warning::The package mirror is down or slow; used the copy saved for an earlier runner image."
+        else
+          from_mirror 0
+        fi
+        dpkg -s "${packages[@]}" > /dev/null
