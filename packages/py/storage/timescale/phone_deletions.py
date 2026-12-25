@@ -22,7 +22,7 @@ server cannot tell yet, and the phone then asks another day.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from json import loads
@@ -42,8 +42,6 @@ from storage.timescale.history import Span, rows_by_span, spans_of, whole_histor
 from storage.timescale.measurements import lock_quantity_projection_writer
 from storage.timescale.phone_names import ALWAYS, OwnNames, own_names
 from storage.timescale.phone_records import (
-    ACTIVE,
-    HEART_RATE,
     MOVES_AT_MOST,
     SLEEP,
     Copies,
@@ -51,13 +49,13 @@ from storage.timescale.phone_records import (
     SentRecord,
     android_upload_begins,
     devices_by_stream,
-    record_and_part,
+    next_holders,
     sent_records,
     settle_around,
     step_back,
-    who_is,
 )
-from storage.timescale.phone_shared import Place, learn_shared, sender_of
+from storage.timescale.phone_same import ACTIVE, HEART_RATE, HELD, Held, forget, of_records, who_is
+from storage.timescale.phone_shared import Place, learn_shared, record_and_part, sender_of
 from storage.timescale.phone_uploads import note_uploads_before
 
 _RECORDS_AT_MOST = 1000
@@ -145,6 +143,8 @@ class _Row:
     stream_id: str
     record: str
     raw_id: int | None
+    # Set when the value is stored under another record, which holds the reading too.
+    entry: Held | None = None
 
     @property
     def place(self) -> Place:
@@ -218,25 +218,23 @@ _SAME_MOMENT = text(
 
 _STILL_COUNTS = text(
     f"""
-    SELECT COALESCE(existing.provenance->>'phone_record_id', existing.dedup_key),
-           existing.interval_start, existing.stream_id::text,
-           existing.provenance->>'raw_payload_ref'
-      FROM canonical_observations AS existing
-     WHERE {ACTIVE} AND existing.metric_id = :metric_id
+    SELECT COALESCE(existing.record_id, existing.dedup_key),
+           existing.interval_start, existing.stream_id::text, existing.upload
+      FROM {HELD} AS existing
+     WHERE existing.metric_id = :metric_id
        AND existing.stream_id = ANY(CAST(:streams AS uuid[]))
-       AND existing.interval_start BETWEEN :span_start AND :span_end
        AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
     """
 )
 
 
 async def _values(
-    session: AsyncSession, who: dict[str, str], deletions: Deletions
+    session: AsyncSession, owner_id: UUID, deletions: Deletions
 ) -> dict[str, list[_Row]]:
-    """Every value that counts and carries one of the ids, by record."""
+    """Every reading that counts and that one of these records holds, by record."""
     known = [apple_wire_metric(name) for name in deletions.metrics]
     params = {
-        **who,
+        **who_is(owner_id),
         "metric_ids": sorted({metric.id for metric in known if metric is not None}),
         "records": sorted(deletions.records),
     }
@@ -253,6 +251,11 @@ async def _values(
             record, _ = record_and_part(record_id)
             raw_id = int(ref) if ref and ref.isascii() and ref.isdecimal() else None
             found[record].append(_Row(id_, key, start, end, stream_id, record, raw_id))
+    for one in await of_records(session, owner_id, params["metric_ids"], deletions.records):
+        if one.start >= low:
+            found[one.record].append(
+                _Row("", *one.place, one.end, one.stream_id, one.record, one.raw_id, one)
+            )
     return found
 
 
@@ -326,6 +329,8 @@ async def _twins(
     deletions: Deletions,
 ) -> dict[Place, Observation]:
     """The same readings in other records that are still there."""
+    if not rows:
+        return {}
     places = {row.place for row in rows}
     starts = sorted({row.start for row in rows})
     from_android = {
@@ -441,9 +446,20 @@ async def _remove(
     by_metric: dict[str, list[_Row]] = defaultdict(list)
     for row in (row for rows in wanted.values() for row in rows):
         by_metric[uploads[row.raw_id].metric].append(row)
-    for metric, rows in sorted(by_metric.items()):
-        twins = await _twins(session, owner_id, metric, rows, [*uploads.values()], deletions)
-        if metric == HEART_RATE:
+    for metric, held in sorted(by_metric.items()):
+        await forget(session, owner_id, [row.entry for row in held if row.entry])
+        rows = [row for row in held if not row.entry]
+        others = await next_holders(session, owner_id, {row.place for row in rows}, own)
+        # Two records whose name an iPhone uses as well, or a kind that has no entries.
+        twins = await _twins(
+            session,
+            owner_id,
+            metric,
+            [row for row in rows if row.place not in others],
+            [*uploads.values()],
+            deletions,
+        )
+        if metric == HEART_RATE and rows:
             # Not noted when the phone took them over: nothing else needs it.
             starts = [row.start for row in rows]
             for one in uploads.values():
@@ -459,7 +475,10 @@ async def _remove(
             replaced,
             {row.place: row.id for row in rows},
             copies,
-            twins={place: sender_of(obs) for place, obs in twins.items()},
+            twins={
+                **{place: sender_of(obs) for place, obs in twins.items()},
+                **{place: one.sender for place, one in others.items()},
+            },
         )
         definition = apple_wire_metric(metric)
         assert definition is not None  # noqa: S101 - the rows were found by its id
@@ -469,7 +488,10 @@ async def _remove(
             metric=metric,
             metric_id=definition.id,
             raw_id=raw_id,
-            replaced=replaced,
+            replaced=[
+                *replaced,
+                *(Replaced("", row.start, row.end, row.stream_id) for row in held if row.entry),
+            ],
             sent=[
                 obs
                 for obs in twins.values()
@@ -479,11 +501,24 @@ async def _remove(
             copies=copies,
         )
         if metric != SLEEP:
-            await _show_what_is_left(session, owner_id, metric, definition.id, rows)
+            await show_what_is_left(
+                session,
+                owner_id,
+                metric,
+                definition.id,
+                starts={row.start for row in held},
+                streams={row.stream_id for row in held},
+            )
 
 
-async def _show_what_is_left(
-    session: AsyncSession, owner_id: UUID, metric: str, metric_id: str, rows: Sequence[_Row]
+async def show_what_is_left(
+    session: AsyncSession,
+    owner_id: UUID,
+    metric: str,
+    metric_id: str,
+    *,
+    starts: Collection[datetime],
+    streams: Collection[str],
 ) -> None:
     """Records of one phone that begin together share one row in the older table.
 
@@ -491,11 +526,10 @@ async def _show_what_is_left(
     uploads of those that are left. They are found by the record's id: the key of a workout
     depends on the order of its fields, and the stored upload has another one.
     """
-    starts = {row.start for row in rows}
     params = {
         **who_is(owner_id),
         "metric_id": metric_id,
-        "streams": sorted({row.stream_id for row in rows}),
+        "streams": sorted(streams),
         "starts": sorted(starts),
     }
     left: dict[tuple[int, str, datetime], str] = {}
@@ -557,14 +591,16 @@ async def _write_down(
         text(
             """
             INSERT INTO phone_deleted_records
-                   (owner_id, install_id, metric, record_id, raw_id, only_from, removed)
-            SELECT CAST(:owner_id AS uuid), :install_id, metric, record, :raw_id, only_from, removed
+                   (owner_id, install_id, metric, record_id, raw_id, only_from, removed,
+                    same_noted_for)
+            SELECT CAST(:owner_id AS uuid), :install_id, metric, record, :raw_id, only_from,
+                   removed, :raw_id
               FROM unnest(CAST(:metrics AS text[])) AS metric
              CROSS JOIN unnest(CAST(:records AS text[]), CAST(:times AS timestamptz[]),
                                CAST(:removed AS boolean[])) AS sent(record, only_from, removed)
             ON CONFLICT (owner_id, install_id, metric, record_id) DO UPDATE
                SET raw_id = EXCLUDED.raw_id, only_from = EXCLUDED.only_from,
-                   removed = EXCLUDED.removed
+                   removed = EXCLUDED.removed, same_noted_for = EXCLUDED.same_noted_for
             """
         ),
         {
@@ -606,7 +642,7 @@ async def apply_deletions(
         },
     )
     if new.records:
-        values = await _values(session, who_is(owner_id), new)
+        values = await _values(session, owner_id, new)
         found = await session.execute(
             _UPLOADS,
             {

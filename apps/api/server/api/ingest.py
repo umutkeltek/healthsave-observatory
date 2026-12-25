@@ -41,7 +41,8 @@ from storage.timescale.phone_records import (
     android_upload_begins,
     settle_live_upload,
 )
-from storage.timescale.phone_shared import note_taken_over
+from storage.timescale.phone_same import NEVER_THE_SAME, note_same
+from storage.timescale.phone_shared import note_taken_over, stored_under
 from storage.timescale.sync_receipts import (
     ReceiptIdempotencyConflict,
     _parse_time_value,
@@ -636,7 +637,14 @@ async def _write_canonical_observations(
     )
     if result.observations:
         if client_platform == ANDROID_PLATFORM and metric != HEART_RATE:
-            await note_taken_over(session, owner_id, result.observations)
+            stored = await stored_under(
+                session,
+                owner_id,
+                [obs for obs in result.observations if obs.provenance.phone_record_id],
+            )
+            await note_taken_over(session, owner_id, stored)
+            if metric not in NEVER_THE_SAME and raw_log_id is not None:
+                await note_same(session, owner_id, raw_log_id, result.observations, stored)
         await _canonical_repo.insert_many(session, result.observations)
     if result.accepted:
         CANONICAL_DUAL_WRITE.labels(metric=metric, result="ok").inc(result.accepted)
