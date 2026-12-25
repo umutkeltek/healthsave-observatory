@@ -101,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       # SECURITY-005: docker-compose now REQUIRES these secrets (${VAR:?}), so
       # the ephemeral e2e stack must provide throwaway values (compose
