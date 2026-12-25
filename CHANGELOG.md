@@ -24,9 +24,10 @@ stored from an iPhone stays as it is.
   day's total in Grafana, and a record that is corrected meanwhile can count twice. All of
   this is right again at the end. `docker compose logs api | grep "older uploads from
   Android"` shows when it is done.
-- You can go back to 1.9.7 at any time: `git checkout v1.9.7`, then `healthsave up`. The
-  numbers stay as they are there. After the next update the server goes through the uploads
-  again.
+- You can go back to 1.9.7 at any time: `git checkout v1.9.7`, then `healthsave up`. No
+  reading is lost. But for a person with two Android phones, the web pages of 1.9.7 show the
+  old, too low days again, and after new uploads Grafana can show them too. After the next
+  update the server goes through the uploads again and puts them right.
 
 ### Added, for Android
 
