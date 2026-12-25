@@ -7,7 +7,7 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.7] - 2026-12-24
+## [1.9.7] - 2026-12-25
 
 This version is for people who send from HealthSave for Android. What the server has stored
 from an iPhone stays as it is, also for a person with both phones, and also when the iPhone
