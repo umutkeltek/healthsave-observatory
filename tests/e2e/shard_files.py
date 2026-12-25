@@ -1,8 +1,11 @@
 """Split the e2e test files over CI runners: ``python tests/e2e/shard_files.py 1 5``.
 
 Prints the files of one shard. Every ``test_*.py`` here is in exactly one shard;
-``seconds.json`` holds the longest measured time and only decides which one. A file without
-a time counts as an average one, so a new file needs no entry.
+``seconds.json`` holds measured times and only decides which one, and in which order. A
+file without a time counts as an average one, so a new file needs no entry.
+
+The short files run first. All files of a shard share one database, and some tests run a
+command over all of it: 8 seconds in an empty one, 125 after the long files filled it.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ def split(
         lightest = load.index(min(load))
         shards[lightest].append(name)
         load[lightest] += seconds.get(name, usual)
-    return [sorted(shard) for shard in shards]
+    return [sorted(shard, key=lambda name: (seconds.get(name, usual), name)) for shard in shards]
 
 
 def main(index: int, count: int) -> None:

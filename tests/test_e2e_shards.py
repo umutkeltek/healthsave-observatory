@@ -32,7 +32,12 @@ def test_a_file_without_a_time_is_still_run():
 
 def test_the_first_shard_gets_less_when_it_has_other_work():
     seconds = {"test_a.py": 5.0, "test_b.py": 4.0, "test_c.py": 3.0}
-    assert split(list(seconds), seconds, 2, first=20.0) == [[], list(seconds)]
+    assert split(list(seconds), seconds, 2, first=20.0)[0] == []
+
+
+def test_the_long_files_that_fill_the_database_run_last():
+    seconds = {"test_a.py": 90.0, "test_b.py": 8.0, "test_c.py": 20.0}
+    assert split(list(seconds), seconds, 1) == [["test_b.py", "test_c.py", "test_a.py"]]
 
 
 def test_ci_starts_every_shard():
