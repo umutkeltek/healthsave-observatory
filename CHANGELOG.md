@@ -7,6 +7,38 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.9] - 2026-12-26
+
+This version is for people with two or more Android phones that share their Health Connect
+records. Nothing else changes, and what the server has stored from an iPhone stays as it is.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.9`. On TrueNAS, update the app when the
+  catalogue offers 1.9.9.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.8 at any time: `git checkout v1.9.8`, then `healthsave up`. The
+  numbers stay as they are there.
+
+### Fixed, for Android
+
+- **A record that you deleted on both phones no longer counts.** When two Android phones had
+  sent the same Health Connect record, it stayed on the server for good, also after you had
+  deleted it on both. Now it leaves the day, the night and the total with the last phone that
+  deletes it. With three phones, all three have to delete it.
+- As long as one phone still has the record, it stays. It also stays when a phone sent it
+  again after deleting it, and when the server cannot be sure that no phone has it.
+
+### Known limits
+
+- A record that both phones had already deleted while the server ran 1.9.8 stays. When only
+  one phone had deleted it by then, the server remembers that, and the record leaves when the
+  other phone deletes it too.
+- An app that was installed again counts as another phone. What only the earlier installation
+  could delete stays.
+- The other limits of 1.9.8 below still hold.
+
 ## [1.9.8] - 2026-12-25
 
 This version is mostly for people who send from HealthSave for Android. What the server has
@@ -67,10 +99,10 @@ stored from an iPhone stays as it is.
 ### Known limits
 
 - These stay on the server: a record that was sent before the app was installed again, a
-  record that a second phone sent too (also after both phones have deleted it), a record
-  under a name that an iPhone uses too, and a record that began more than about 85 days
-  before you deleted it. Health Connect removes old records by itself, and the app cannot
-  tell the two apart.
+  record that a second phone sent too (1.9.9 removes it when both phones have deleted it), a
+  record under a name that an iPhone uses too, and a record that began more than about 85
+  days before you deleted it. Health Connect removes old records by itself, and the app
+  cannot tell the two apart.
 - When two records of one phone begin at the same second, the older tables, which Grafana
   reads, keep one of them. After you delete one, they show the other.
 
