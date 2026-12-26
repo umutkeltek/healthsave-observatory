@@ -1111,3 +1111,43 @@ async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
     )
     assert [row["total"] for row in result["days"]] == [1200, 400]
     assert "window_cut" in [lim["code"] for lim in result["limitations"]]
+
+
+@pytest.mark.parametrize(("hour", "offset"), [(2, -1), (23, 1)])
+async def test_read_key_keeps_the_unfinished_phone_day_out_of_averages(hour, offset):
+    now = NOW.replace(hour=hour)
+    local = now.date() + timedelta(days=offset)
+    days = {(local - timedelta(days=i)).isoformat(): 8000 for i in range(1, 8)}
+    days[local.isoformat()] = 4000
+    point = _point_dicts([_sp(now, 4000, stream=PHONE)])[0]
+    steps = {
+        "metric": {"id": "activity.steps"},
+        "points": [{**point, "phone_day": local.isoformat()}],
+        "phone_days": {PHONE: days},
+        "phone_today": local.isoformat(),
+    }
+
+    class Phone(FakeObservatory):
+        def handler(self, request):
+            if request.url.path == "/api/v2/metrics/activity.steps/series":
+                return httpx.Response(200, json=steps)
+            if request.url.path == "/api/v2/series":
+                return httpx.Response(200, json={"series": [steps]})
+            return super().handler(request)
+
+    client = Phone(deny=("/api/v2/settings",), synced_at=None).client()
+    try:
+        summary = await tools.activity_summary(client, "last_7_days", clock=lambda: now)
+        today = await tools.today_vs_usual(client, clock=lambda: now)
+        trend = await tools.metric_trend(client, "activity.steps", "last_7_days", clock=lambda: now)
+    finally:
+        await client.aclose()
+    assert summary["totals"]["steps"]["per_day"]["mean"] == 8000
+    assert summary["totals"]["steps"]["days_with_data"] == 7
+    assert summary["window"]["to"] == local.isoformat()
+    assert today["activity_today"] == local.isoformat()
+    assert today["totals"][0]["today_so_far"] == 4000
+    assert today["totals"][0]["yesterday"] == 8000
+    assert trend["days"][-1] == {"date": local.isoformat(), "total": 4000}
+    assert "today_in_progress" in [lim["code"] for lim in trend["limitations"]]
+    assert "phone" in trend["window"]["time_basis"]

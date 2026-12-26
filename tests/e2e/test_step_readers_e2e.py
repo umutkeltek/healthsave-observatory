@@ -58,9 +58,7 @@ async def _check(owner: _Person, client: ObservatoryClient, day, expected: int):
 @pytest.mark.parametrize("zone, hour", [("UTC", 12), ("UTC", 1), ("Europe/Istanbul", 1)])
 async def test_two_apps_report_the_same_walks(person: _Person, zone: str, hour: int):
     await person.save_zone(zone)
-    day = (datetime.now(UTC) - timedelta(days=1)).replace(
-        hour=hour, minute=0, second=0, tzinfo=ZoneInfo(zone)
-    )
+    day = (datetime.now(ZoneInfo(zone)) - timedelta(days=1)).replace(hour=hour, minute=0, second=0)
     later = day.replace(hour=14)
     await person.android("step_count", [_reading(day, 3000, "a"), _reading(later, 5000, "b")])
     await person.android("step_count", [_reading(day.replace(hour=13), 7600, "c")], app=SAMSUNG)
@@ -80,7 +78,9 @@ async def test_shared_steps_on_two_phones_today(person: _Person):
     now = datetime.now(UTC)
     at = now.replace(hour=0, minute=0, second=0, microsecond=0)
     await person.android("step_count", [_reading(at, 3000, "a"), _reading(now, 5000, "b")])
-    await _second_phone(person).android("step_count", [_reading(at, 3000, "c")])
+    await _second_phone(person).android(
+        "step_count", [_reading(at, 3000, "c"), _reading(now, 4600, "d")]
+    )
     engine = create_async_engine(android.DATABASE_URL.replace("postgresql:", "postgresql+asyncpg:"))
     client = await _reader(person)
     try:
@@ -88,20 +88,18 @@ async def test_shared_steps_on_two_phones_today(person: _Person):
             snapshot = await TimescaleHealthSnapshotRepository(person.owner).fetch_snapshot(session)
         assert snapshot.steps_today == 8000
         series = await client.get("/api/v2/metrics/activity.steps/series")
-        assert len(series["points"]) == 2
+        assert len(series["points"]) == 3
         totals = series["phone_days"]
-        assert sorted(days[at.date().isoformat()] for days in totals.values()) == [3000, 8000]
+        assert sorted(days[at.date().isoformat()] for days in totals.values()) == [7600, 8000]
         for stream in totals:
             single = await client.get(
                 "/api/v2/metrics/activity.steps/series", {"stream_id": stream}
             )
+            assert single["points"]
             assert [p["value"] for p in single["points"]] == [
                 p["value"] for p in series["points"] if p["stream_id"] == stream
             ]
-            if single["points"]:
-                assert single["phone_days"] == {stream: totals[stream]}
-            else:
-                assert "phone_days" not in single
+            assert single["phone_days"] == {stream: totals[stream]}
         _, _, [summary] = await _ask(
             client.config.api_key, [("activity_summary", {"period": "today"})]
         )
@@ -126,6 +124,10 @@ async def test_read_key_sees_only_its_own_day_and_no_time_settings(person: _Pers
         batch = await client.get("/api/v2/series", {"ids": "activity.steps,body.weight"})
         assert list(series["phone_days"].values()) == [{at.date().isoformat(): 4400}]
         assert batch["series"][0]["phone_days"] == series["phone_days"]
+        local = datetime.fromisoformat(series["end"]).astimezone(ZoneInfo("Europe/Istanbul"))
+        assert series["phone_today"] == local.date().isoformat()
+        assert batch["series"][0]["phone_today"] == series["phone_today"]
+        assert "phone_today" not in batch["series"][1]
         assert "phone_days" not in batch["series"][1]
         assert "Europe/Istanbul" not in json.dumps([series, batch])
         with pytest.raises(ObservatoryError, match="403"):

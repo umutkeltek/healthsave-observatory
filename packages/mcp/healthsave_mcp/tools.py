@@ -127,8 +127,8 @@ class Reader:
             if self._basis.source != "settings":
                 self.note(
                     "time_basis_utc",
-                    "Days are grouped in UTC: this key cannot read the person's time zone "
-                    "setting, so a day may start or end a few hours off local midnight.",
+                    "This key cannot read the time zone. Phone totals keep their supplied "
+                    "calendar dates. Other readings use UTC and may fall on a different day.",
                 )
         return self._basis
 
@@ -199,6 +199,15 @@ class Reader:
         """The local calendar date (daily totals and nights are calendar days)."""
 
         return self.now.astimezone(basis.tz).date()
+
+    def activity_calendar(self, basis: TimeBasis, *items: dict) -> tuple[date, str]:
+        """A read key can know which phone day is unfinished without reading the zone."""
+        for item in items:
+            if item.get("phone_days") and item.get("phone_today"):
+                return date.fromisoformat(item["phone_today"]), (
+                    f"phone totals use local calendar dates; other readings use {basis.describe()}"
+                )
+        return self.calendar_today(basis), basis.describe()
 
     def result(self, tool: str, **payload: Any) -> dict[str, Any]:
         return {
@@ -469,13 +478,13 @@ async def activity_summary(
         for item in body.get("series") or []
         if isinstance(item, dict) and "metric" in item
     }
-    today = reader.calendar_today(basis)  # totals are calendar days
+    today, time_basis = reader.activity_calendar(basis, *by_id.values())
     start, end = _window(today, days)
     window = {
         "period": period,
         "from": start.isoformat(),
         "to": end.isoformat(),
-        "time_basis": basis.describe(),
+        "time_basis": time_basis,
     }
 
     per_metric: dict[str, dict[date, float]] = {}
@@ -688,7 +697,7 @@ async def today_vs_usual(
         readings.append(entry)
 
     totals = []
-    cal = reader.calendar_today(basis)  # totals and nights are calendar days
+    cal, time_basis = reader.activity_calendar(basis, *by_id.values())
     late = await reader.awaiting_sync(
         basis, cal - timedelta(days=1), cal, what="That day's totals may be partial"
     )
@@ -725,7 +734,7 @@ async def today_vs_usual(
 
     nights = derive.sleep_nights(by_id.get("sleep.stage", {}).get("points") or [], basis)
     last_night: dict[str, Any] | None = None
-    finished = _last_night(nights, cal)
+    finished = _last_night(nights, reader.calendar_today(basis))
     if finished:
         latest = finished[0]
         earlier = [
@@ -767,7 +776,8 @@ async def today_vs_usual(
     return reader.result(
         "today_vs_usual",
         today=today.isoformat(),
-        time_basis=basis.describe(),
+        **({"activity_today": cal.isoformat()} if totals and cal != today else {}),
+        time_basis=time_basis,
         usual_means="median and 10th-90th percentile of the same source over the previous 28 days",
         readings=readings,
         totals=totals,
@@ -819,7 +829,10 @@ async def metric_trend(
         p.get("aggregation_scope") in derive.DAY_TOTAL_SCOPES for p in points
     )
     # Totals are calendar days; readings use the person's analytical day.
-    today = reader.calendar_today(basis) if is_total else reader.today(basis)
+    if is_total:
+        today, time_basis = reader.activity_calendar(basis, body)
+    else:
+        today, time_basis = reader.today(basis), basis.describe()
     start, end = _window(today, days)
     cut = _cut(reader, points, metric_id, basis, start, body.get("phone_days"))
     first = max(start, cut or start)
@@ -828,7 +841,7 @@ async def metric_trend(
         "period": period,
         "from": start.isoformat(),
         "to": end.isoformat(),
-        "time_basis": basis.describe(),
+        "time_basis": time_basis,
     }
     labels = await reader.labels()
 

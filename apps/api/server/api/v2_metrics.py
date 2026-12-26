@@ -177,6 +177,7 @@ async def _add_phone_days(
             totals = {key: values for key, values in totals.items() if key == str(stream_id)}
         if totals:
             item["phone_days"] = totals
+            item["phone_today"] = end.astimezone(zone).date().isoformat()
             for point in item["points"]:
                 counted = totals.get(str(point["stream_id"]))
                 if counted and point["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT:
