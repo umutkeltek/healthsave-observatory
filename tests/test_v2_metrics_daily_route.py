@@ -306,3 +306,31 @@ def test_the_web_switches_to_the_daily_view_at_the_server_row_limit() -> None:
 
     api_ts = Path(__file__).resolve().parents[1] / "apps/web/app/lib/api.ts"
     assert f"export const SERIES_ROW_LIMIT = {SERIES_ROW_LIMIT};" in api_ts.read_text()
+
+
+@pytest.mark.parametrize("saved", [True, False])
+@pytest.mark.parametrize("zone,hour", [("Europe/Istanbul", 2), ("America/Los_Angeles", 18)])
+async def test_phone_today_follows_midnight_even_with_a_four_am_boundary(
+    monkeypatch, saved, zone, hour
+):
+    owner = UUID(_SOURCE)
+    now = datetime(2026, 3, 1, hour, tzinfo=ZoneInfo(zone)).astimezone(UTC)
+    assert now.date() != _DAY
+
+    async def settings(session, *, owner_id):
+        if owner_id == owner:
+            return AnalyticalTime(zone, 240) if saved else None
+        assert owner_id == v2_metrics.DEFAULT_OWNER_ID
+        return AnalyticalTime("UTC" if saved else zone, 240)
+
+    async def phone_days(session, *, owner_id, **kwargs):
+        assert owner_id == owner
+        return {"activity.steps": {_WATCH: {_DAY: 4000}}}
+
+    monkeypatch.setattr(v2_metrics._SETTINGS, "get", settings)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_phone_days", phone_days)
+    point = {"t": now.isoformat(), "aggregation_scope": "interval_component", "stream_id": _WATCH}
+    item = {"metric": {"id": "activity.steps"}, "points": [point]}
+    await v2_metrics._add_phone_days(None, [item], owner, now - timedelta(days=7), now, None)
+    assert item["phone_today"] == point["phone_day"] == _DAY.isoformat()
+    assert zone not in str(item)

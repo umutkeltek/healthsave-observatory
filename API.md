@@ -890,8 +890,10 @@ For Android activity, a single or batch series can include `phone_days` beside
 `points`. It maps each device stream ID to its local calendar dates and totals
 in the metric's canonical unit. A component marked with `phone_day` belongs
 to that date's total. The optional `phone_today` is the current calendar
-date for these totals, so a reader can leave the unfinished day out of
-averages without reading time settings. Unmarked readings can predate a switch of phones.
+date in the person's saved time zone, or the server's if none was saved.
+It runs from midnight even when other days start later. A reader can leave
+the unfinished day out of averages without reading time settings.
+Unmarked readings can predate a switch of phones.
 A date uses the largest sum from one app on
 that phone. Read the total once. The raw points remain available for detail
 and can include the same walk from more than one app. The daily view labels
