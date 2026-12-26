@@ -127,8 +127,9 @@ class Reader:
             if self._basis.source != "settings":
                 self.note(
                     "time_basis_utc",
-                    "This key cannot read the time zone. Phone totals keep their supplied "
-                    "calendar dates. Other readings use UTC and may fall on a different day.",
+                    "This key cannot read the time zone. Phone totals, when present, keep "
+                    "their supplied calendar dates. Other readings use UTC and may fall "
+                    "on a different day.",
                 )
         return self._basis
 
