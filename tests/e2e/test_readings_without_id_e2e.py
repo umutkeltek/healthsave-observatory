@@ -6,6 +6,7 @@ are set (``make e2e``).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import secrets
@@ -15,6 +16,9 @@ from uuid import uuid4
 import asyncpg
 import httpx
 import pytest
+from server.api.ingest import _write_canonical_observations
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 BASE_URL = os.getenv("E2E_BASE_URL")
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
@@ -227,6 +231,41 @@ async def test_another_watch_and_another_person_stay(phone):
     await phone.send()
     assert await stranger.counted() == (0, 240, 0)
     assert await phone.counted() == (240, 240, 0)
+
+
+async def test_another_watch_takes_the_row_over_meanwhile(phone):
+    """Without an id a row belongs to the watch that sent it last."""
+    other_watch = "Another Watch"
+    await phone.send_without_ids(beats=[120])
+    await phone.send_without_ids(beats=[121], source=other_watch)
+    upload = await phone.db.fetchval(
+        "SELECT max((provenance->>'raw_payload_ref')::bigint) FROM canonical_observations "
+        "WHERE owner_id = $1",
+        phone.owner,
+    )
+    engine = create_async_engine(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1))
+    async with AsyncSession(engine) as other:
+        await _write_canonical_observations(
+            other,
+            metric="heart_rate",
+            samples=[{"date": START.isoformat(), "qty": 120, "source": other_watch}],
+            owner_id=phone.owner,
+            raw_log_id=upload,
+        )
+        writer = (await other.execute(text("SELECT pg_backend_pid()"))).scalar()
+        resend = asyncio.create_task(phone.send(beats=[120]))
+        async with asyncio.timeout(30):
+            while not await phone.db.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                "WHERE $1 = ANY(pg_blocking_pids(pid)))",
+                writer,
+            ):
+                assert not resend.done()
+                await asyncio.sleep(0.05)
+        await other.commit()
+        await resend
+    await engine.dispose()
+    assert await phone.counted() == (1, 2, 0)
 
 
 async def test_half_the_readings_sent_again(phone):
