@@ -123,7 +123,9 @@ documented in [Privacy & the egress boundary](../concepts/privacy-and-egress.md)
 
 From 1.9.10 on, none that you did not turn on. A new installation on TrueNAS has one
 exception, see below. Before 1.9.10 we recorded every name and address the containers asked
-for during a first install, an hour of normal use and a restart.
+for during a first install, an hour of normal use and a restart. One small thing can
+still leave the stack: when it restarts, Docker can ask the DNS server your machine uses for
+`db`, the internal name of the database. No connection is opened and no data goes with it.
 
 **Servers up to 1.9.9 did send something:** the database sent usage reports to its maker,
 every hour in the first 12 hours, then once a day. The [changelog of 1.9.10](../../CHANGELOG.md) says what they held.
