@@ -9,6 +9,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "healthsave"
 
@@ -586,7 +588,19 @@ def test_healthsave_home_assistant_external_broker_skips_bundled_mosquitto(
     assert "--profile mosquitto" not in calls.read_text(encoding="utf-8")
 
 
-def test_down_stops_the_optional_services_and_keeps_the_data(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("running", "start_lines"),
+    [
+        ("db api web", []),
+        ("db api mqtt homeassistant-mqtt", ["healthsave up --mqtt --home-assistant"]),
+        ("db api homeassistant-mqtt", ["healthsave up --home-assistant"]),
+        ("api ollama agents", ["healthsave up --ai --agents"]),
+        ("api tailscale", ["docker compose --profile tailscale up -d tailscale"]),
+    ],
+)
+def test_down_stops_the_optional_services_and_says_how_to_start_them_again(
+    tmp_path: Path, running: str, start_lines: list[str]
+) -> None:
     checkout = tmp_path / "checkout"
     bin_dir = tmp_path / "bin"
     calls = tmp_path / "docker-args.txt"
@@ -596,11 +610,13 @@ def test_down_stops_the_optional_services_and_keeps_the_data(tmp_path: Path) -> 
         shutil.copy(ROOT / name, checkout / name)
     docker = bin_dir / "docker"
     docker.write_text(
-        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {calls}\nexit 0\n", encoding="utf-8"
+        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {calls}\n"
+        f"case \"$*\" in *'ps --services') printf '%s\\n' {running} ;; esac\n",
+        encoding="utf-8",
     )
     docker.chmod(0o755)
 
-    subprocess.run(
+    proc = subprocess.run(
         [str(checkout / "healthsave"), "down"],
         cwd="/tmp",
         env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
@@ -612,6 +628,9 @@ def test_down_stops_the_optional_services_and_keeps_the_data(tmp_path: Path) -> 
 
     down = [line for line in calls.read_text(encoding="utf-8").splitlines() if " down" in line]
     assert down == ["compose --profile * down"]
+    said = [line for line in (proc.stdout + proc.stderr).splitlines() if "running too" in line]
+    assert len(said) == len(start_lines)
+    assert all(line.endswith(start) for line, start in zip(said, start_lines, strict=True))
 
 
 def _names_after_home_assistant_up(tmp_path: Path, env_text: str) -> str:

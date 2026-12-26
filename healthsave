@@ -3513,8 +3513,28 @@ cmd_restore_drill() {
 
 cmd_down() {
     require_docker
+    local optional
+    optional="$(docker compose --profile "*" ps --services 2>/dev/null | tr '\n' ' ' || true)"
     # Without the profiles, compose leaves the optional services running.
     docker compose --profile "*" down
+    print_optional_start "$optional"
+}
+
+print_optional_start() {
+    # Plain 'up' starts only the core, so name the way back for what 'down' just stopped.
+    local flags=""
+    case " $1 " in *" ollama "*) flags+=" --ai" ;; esac
+    case " $1 " in *" agents "*) flags+=" --agents" ;; esac
+    case " $1 " in *" mqtt "*) flags+=" --mqtt" ;; esac
+    case " $1 " in *" homeassistant-mqtt "*) flags+=" --home-assistant" ;; esac
+    if [ -n "$flags" ]; then
+        log_info "Optional services were running too. To start everything again: ${CLI} up${flags}"
+    fi
+    case " $1 " in
+        *" tailscale "*)
+            log_info "Remote access was running too. Start it again with: docker compose --profile tailscale up -d tailscale"
+            ;;
+    esac
 }
 
 cmd_verify() {

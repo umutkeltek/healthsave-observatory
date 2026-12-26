@@ -25,12 +25,13 @@ message broker for Home Assistant. No reading and no table changes.
 ### Fixed: calls to the internet
 
 - **The database no longer sends usage reports to its maker.** Observatory stores your data in
-  TimescaleDB. Up to 1.9.9 it sent a report to `telemetry.timescale.com` once a day. We had not
-  switched that off, and our privacy pages said that no such call was made. That was wrong.
+  TimescaleDB. Up to 1.9.9 it sent reports to `telemetry.timescale.com`: every hour in the first
+  12 hours, then once a day, for our database and for the server's own database `postgres`. We had
+  not switched that off, and our privacy pages said that no such call was made. That was wrong.
   - In the report: a random number for the database, the versions of the database and of the
     operating system, the type of processor, when the database was made, how big it is, how many
-    tables and rows it has, which built-in functions were used, and how often its own background
-    jobs ran. As with every connection, the receiver sees the internet address it comes from.
+    tables and rows it has, which built-in functions were used, how often its own background
+    jobs ran, and the error codes they ended with. As with every connection, the receiver sees the internet address it comes from.
   - Not in the report: readings, dates of readings, names, passwords or keys.
   - It stops with this update. Each start and update of Observatory also turns it off in a
     restored or new database, and on a database server of your own.
@@ -51,7 +52,8 @@ message broker for Home Assistant. No reading and no table changes.
   with "Permission denied" at its second start, and Home Assistant got nothing more.
 - `HA_MQTT_BROKER=... healthsave up --home-assistant` keeps the address for the next start.
 - `healthsave down` also stops the optional services, such as the broker and the bridge. Your
-  data stays.
+  data stays. A plain `healthsave up` does not start them again, so `down` prints the line that
+  does, for example `healthsave up --mqtt --home-assistant`.
 - The log of the bridge says "publishing" only when it is connected to the broker.
 
 ### Known limits

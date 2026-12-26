@@ -125,8 +125,8 @@ From 1.9.10 on, none that you did not turn on. A new installation on TrueNAS has
 exception, see below. Before 1.9.10 we recorded every name and address the containers asked
 for during a first install, an hour of normal use and a restart.
 
-**Servers up to 1.9.9 did send something:** the database sent usage reports to its maker
-once a day. The [changelog of 1.9.10](../../CHANGELOG.md) says what they held.
+**Servers up to 1.9.9 did send something:** the database sent usage reports to its maker,
+every hour in the first 12 hours, then once a day. The [changelog of 1.9.10](../../CHANGELOG.md) says what they held.
 
 | Part | What it would do by itself | What Observatory does |
 |---|---|---|
