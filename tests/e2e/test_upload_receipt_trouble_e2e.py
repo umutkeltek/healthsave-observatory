@@ -115,3 +115,32 @@ async def test_the_readings_stay_when_only_the_receipt_fails(
         await person.rows(f"DROP FUNCTION {name}() CASCADE")
     assert [row[1] for row in await person.active("body.weight")] == [70.0]
     assert await _receipts(person) == []
+
+
+@pytest.mark.parametrize("error, answer", [("57014", 500), ("22003", 422)])
+@pytest.mark.parametrize("way", WAYS)
+async def test_a_database_timeout_means_try_again(
+    person: _Person,  # noqa: F811
+    way: str,
+    error: str,
+    answer: int,
+) -> None:
+    """A cancelled statement says nothing about the reading; a number too large does."""
+    path, body = _upload(person, way)
+    name = f"no_reading_{person.owner.hex}"
+    await person.rows(
+        f"CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS "
+        f"$$ BEGIN RAISE EXCEPTION 'no reading' USING ERRCODE = '{error}'; END $$"
+    )
+    try:
+        await person.rows(
+            f"CREATE TRIGGER {name} BEFORE INSERT ON canonical_observations FOR EACH ROW "
+            f"WHEN (NEW.owner_id = '{person.owner}') EXECUTE FUNCTION {name}()"
+        )
+        assert await _send(person, path, body) == answer
+    finally:
+        await person.rows(f"DROP FUNCTION {name}() CASCADE")
+    assert await person.active("body.weight") == []
+
+    assert await _send(person, path, body) == 200
+    assert [row[1] for row in await person.active("body.weight")] == [70.0]
