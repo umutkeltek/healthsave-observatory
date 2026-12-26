@@ -198,7 +198,17 @@ def test_source_conflicts_affect_only_the_habit_with_the_collision():
     )
     for extra, missing in [(rate, "resting_heart_rate"), (sleep, "sleep_hours")]:
         for writer in (None, "org.watch"):
-            mixed = read_synced_health_age([*rows, replace(extra, writer=writer)], now=now, age=42)
+            alternatives = [
+                replace(
+                    extra,
+                    writer=writer,
+                    start=extra.start - timedelta(days=i),
+                    end=extra.end - timedelta(days=i),
+                    number=90 if extra.number else None,
+                )
+                for i in range(30)
+            ]
+            mixed = read_synced_health_age([*rows, *alternatives], now=now, age=42)
             assert mixed.writer_match_ambiguous
             assert mixed.reading.score.missing == (
                 (missing, "cardio_minutes") if missing == "resting_heart_rate" else (missing,)
@@ -237,3 +247,40 @@ def test_tie_between_names_cannot_be_broken_by_an_arbitrary_stream_key():
     result = read_synced_health_age([*rows, *other], now=now, age=42)
     assert result.reading.score.health_age is None
     assert result.writer_match_ambiguous
+
+
+@pytest.mark.parametrize(("second", "shown"), [(71, True), (73, False)])
+def test_compare_both_resting_sources_with_each_other_not_only_the_combined_mean(second, shown):
+    now, rows = _name_history()
+    # The two possible rates lie on opposite sides of the limit. Each
+    # rate by itself is less than half a year away from the combined mean.
+    extra = [
+        replace(
+            row,
+            number=second,
+            start=row.start + timedelta(hours=10),
+            end=row.end + timedelta(hours=10),
+        )
+        for row in rows
+        if row.metric == "vital.resting_heart_rate"
+    ]
+    result = read_synced_health_age([*rows, *extra], now=now, age=42)
+    assert (result.reading.score.health_age is not None) == shown
+    assert result.writer_match_ambiguous != shown
+
+
+def test_large_sleep_overlap_is_independent_of_an_identified_resting_source():
+    now, rows = _name_history()
+    rows = [
+        replace(row, writer="org.watch") if row.metric == "vital.resting_heart_rate" else row
+        for row in rows
+    ]
+    extra = [
+        replace(row, end=row.start + timedelta(hours=4))
+        for row in rows
+        if row.metric == "sleep.stage"
+    ]
+    result = read_synced_health_age([*rows, *extra], now=now, age=42)
+    assert result.reading.score.missing == ("sleep_hours",)
+    assert result.reading.habits.resting_heart_rate == 64
+    assert result.reading.habits.cardio_minutes == 420

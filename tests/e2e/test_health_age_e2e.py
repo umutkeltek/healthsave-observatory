@@ -634,7 +634,10 @@ def _watch_history(case, now):
     for ago in range(1, 21 if case == "short_change" else 91):
         day = today - timedelta(days=ago)
         batches["step_count"].append(_all_source_day(day, 8200, "count"))
-        if case in ("rest_days", "alternate_rest"):
+        if case == "alternate_today":
+            if ago % 2 == 0:
+                batches["apple_exercise_time"].append(_all_source_day(day, 45, "min"))
+        elif case in ("rest_days", "alternate_rest"):
             if ago % 7 < 3:
                 batches["apple_exercise_time"].append(_all_source_day(day, 60, "min"))
         else:
@@ -643,7 +646,9 @@ def _watch_history(case, now):
         if case in ("another_name", "same_night") and ago <= 60 and ago % 4:
             devices.append("b")
         if (
-            (case in ("alternate", "alternate_rest") and ago % 2 == 0)
+            (case == "alternate_today" and ago % 2 == 1)
+            or (case == "replacement_today" and ago > 14)
+            or (case in ("alternate", "alternate_rest") and ago % 2 == 0)
             or (case in ("replacement", "large_change", "rest_days", "sleep_change") and ago > 45)
             or (case == "short_change" and ago > 10)
         ):
@@ -656,6 +661,10 @@ def _watch_history(case, now):
                 rate, hours = (
                     (87, 5) if case in ("large_change", "another_name", "same_night") else (67, 6.5)
                 )
+            if case == "replacement_today":
+                rate = 87 if device == "a" else 64
+            if case == "alternate_today":
+                rate = 60 if device == "a" else 63
             if case in ("varied", "partial") and ago % 6 == 0:
                 hours = 5
             if case == "sleep_change" and device == "b":
@@ -672,12 +681,45 @@ def _watch_history(case, now):
                     date=_wire_date(at),
                 )
             )
-            start = day - timedelta(hours=1)
-            batches["sleep_analysis"].append(
-                _interval(
-                    start, start + timedelta(hours=hours), writer=writer, source=name, value="Deep"
+            if case == "corrected" and ago == 1:
+                evening = day + timedelta(hours=20)
+                batches["resting_heart_rate"].append(
+                    _interval(
+                        evening,
+                        evening,
+                        writer=writer,
+                        source=name,
+                        qty=68,
+                        unit="count/min",
+                        date=_wire_date(evening),
+                    )
                 )
+            start = day - timedelta(hours=1)
+            parts = [(0, hours, "Deep")]
+            if case == "stages":
+                parts = [(0, 7, "Asleep"), (0, 2, "Core"), (2, 5, "Deep"), (5, 7, "REM")]
+            for begin, end, stage in parts:
+                batches["sleep_analysis"].append(
+                    _interval(
+                        start + timedelta(hours=begin),
+                        start + timedelta(hours=end),
+                        writer=writer,
+                        source=name,
+                        value=stage,
+                    )
+                )
+    if case in ("alternate_today", "replacement_today"):
+        batches["resting_heart_rate"].append(
+            _interval(
+                today,
+                today,
+                writer="com.example.a",
+                source="Watch",
+                qty=60 if case == "alternate_today" else 87,
+                unit="count/min",
+                date=_wire_date(today),
             )
+        )
     return batches
 
 
@@ -706,12 +748,16 @@ def _phone_upload(case, batches):
         "same_night",
         "replacement",
         "mixed",
+        "stages",
+        "corrected",
         "large_change",
         "partial",
         "varied",
         "short_change",
         "rest_days",
         "alternate_rest",
+        "alternate_today",
+        "replacement_today",
         "sleep_change",
     ],
 )
@@ -766,6 +812,8 @@ def test_estimates_from_source_names(case):
         "short_change",
         "rest_days",
         "alternate_rest",
+        "alternate_today",
+        "replacement_today",
         "sleep_change",
     ):
         assert value is None
@@ -780,9 +828,10 @@ def test_estimates_from_source_names(case):
         assert not result["writer_match_ambiguous"]
         assert result["days"]["sleep_hours"] == 90
         assert result["days"]["resting_heart_rate"] == 90
-        assert result["habits"]["resting_heart_rate"] == (
-            65.5 if case in ("alternate", "replacement") else 64
-        )
+        expected = 65.5 if case in ("alternate", "replacement") else 64
+        if case == "corrected":
+            expected += 2 / 90
+        assert result["habits"]["resting_heart_rate"] == pytest.approx(expected)
 
 
 def test_saved_zone_belongs_to_the_selected_person():

@@ -83,13 +83,13 @@ export function HealthAgeForm({ owner, savedZone }: { owner: string | null; save
               <>
                 <p className={styles.score}>{tr("{0} years", tr.decimal(summary.health_age.toFixed(1)))}</p>
                 <p>{summary.used_source_names
-                  ? tr("Your sync identifies apps and watches by name. Shared names or missing readings can make this estimate differ from your iPhone’s.")
+                  ? tr("Your sync identifies some watches and apps by name only. Shared names or missing readings can make this estimate differ from your iPhone’s.")
                   : tr("If some readings haven’t synced, this estimate can differ from the one on your iPhone.")}</p>
                 <Method />
               </>
             )}
             {summary.writer_match_ambiguous ? (
-              <p>{tr("Two sources can share a name, so we can’t tell which readings your iPhone used. Check Health Age on your iPhone.")}</p>
+              <p>{tr("Two sources can share a name. Which readings we count changes the estimate too much or leaves too few days. Check Health Age on your iPhone.")}</p>
             ) : summary.writer_backfill_needed && (
               <p>{tr("Some readings have no source name. Check Health Age on your iPhone.")}</p>
             )}

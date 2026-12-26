@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from math import isfinite, log
 from statistics import mean
@@ -105,6 +105,7 @@ class DailyWriter:
     values: Mapping[date, float]
     latest_sample_at: datetime | None = None
     named_days: frozenset[date] = frozenset()
+    split_values: Mapping[date, tuple[float, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -180,25 +181,29 @@ def _primary_writer(
     return min(writers, key=lambda w: (_rank(w, today, sleep), w.source_id), default=None)
 
 
-def _conflicting_sources(rows: list[HealthAgeSample], now: datetime) -> bool:
-    """Only unidentified readings can confuse otherwise distinct, identified writers."""
-    if rows[0].metric == "sleep.stage":
-        last_end = unnamed_end = datetime.min.replace(tzinfo=UTC)
-        for row in sorted(rows, key=lambda sample: sample.start):
-            if row.start < unnamed_end or (row.writer is None and row.start < last_end):
-                return True
-            if row.writer is None:
-                unnamed_end = max(unnamed_end, row.end)
-            last_end = max(last_end, row.end)
-        return False
-    by_day: dict[date, set[float | None]] = defaultdict(set)
-    unnamed = set()
-    for row in rows:
-        day = row.start.astimezone(now.tzinfo).date()
-        by_day[day].add(row.number)
-        if row.writer is None:
-            unnamed.add(day)
-    return any(len(by_day[day]) > 1 for day in unnamed)
+def _sleep_tracks(intervals: Sequence[tuple[datetime, datetime]]) -> tuple[float, float]:
+    """Keep a continuous sleep block together and its overlapping stages together.
+
+    For separate stretches of overlap the track labels can swap. Sum the shorter
+    and longer tracks separately to bound both interpretations of the night.
+    """
+    totals = [0.0, 0.0]
+    tracks: list[list[tuple[datetime, datetime]]] = [[], []]
+    for start, end in sorted(set(intervals)):
+        if tracks[0] and start >= max(track[-1][1] for track in tracks if track):
+            hours = sorted(_sleep_hours(track) for track in tracks if track)
+            totals[0] += hours[0]
+            totals[1] += hours[-1]
+            tracks = [[], []]
+        for track in tracks:
+            if not track or start >= track[-1][1]:
+                track.append((start, end))
+                break
+        else:
+            # More than two simultaneous intervals cannot be assigned safely.
+            return 0.0, _sleep_hours(intervals)
+    hours = sorted(_sleep_hours(track) for track in tracks if track)
+    return totals[0] + hours[0], totals[1] + hours[-1]
 
 
 def _resolve_writers(
@@ -242,7 +247,7 @@ def _resolve_writers(
             resolved.extend(rows)
             continue
         ids = {row.writer for row in rows if row.writer}
-        if len(ids) > 1 or _conflicting_sources(rows, now):
+        if len(ids) > 1:
             ambiguous = True
             unavailable.add(metric)
             continue
@@ -272,14 +277,23 @@ def _possible_writers(
 
     if not best.named_days:
         return
+    for index in (0, 1):
+        changed = {
+            day: pair[index]
+            for day, pair in best.split_values.items()
+            if day in best.named_days and pair[index] != best.values[day]
+        }
+        if changed:
+            yield replace(best, values={**best.values, **changed})
+
     dates = sorted(_complete_days(best.values, today))
-    # A replacement or alternating watches can share a name without overlapping.
-    # Require at least a week on each side and distinct ranges. Known samples
-    # from one writer must stay together even when other days lack IDs.
+    # Two patterned histories can share a name without ever overlapping.
+    # Only consider a split with distinct ranges, never split known IDs,
+    # and keep the current resting sample for ranking, not averaging.
     if len(dates) < 14:
         return
     splits = [(dates[::2], dates[1::2])]
-    splits.extend((dates[:i], dates[i:]) for i in range(7, len(dates) - 6))
+    splits.extend((dates[:i], dates[i:]) for i in range(2, len(dates) - 1))
     known = set(dates) - best.named_days
     for left, right in splits:
         if known.intersection(left) and known.intersection(right):
@@ -288,13 +302,44 @@ def _possible_writers(
         b = {d: best.values[d] for d in right}
         if max(a.values()) >= min(b.values()) and max(b.values()) >= min(a.values()):
             continue
-        alternative = _primary_writer(
-            [*others, DailyWriter("first", a), DailyWriter("second", b, best.latest_sample_at)],
-            today,
-            sleep=sleep,
-        )
-        if alternative is not None:
-            yield alternative
+        if min(len(left), len(right)) < 7 and (
+            len(set(a.values())) > 1 or len(set(b.values())) > 1
+        ):
+            continue
+        candidates = [a, b]
+        if not sleep and today in best.values:
+            for current in (0, 1):
+                if today not in best.named_days and known.intersection(candidates[1 - current]):
+                    continue
+                pair = [DailyWriter(str(i), values) for i, values in enumerate(candidates)]
+                pair[current] = DailyWriter(
+                    str(current),
+                    {**candidates[current], today: best.values[today]},
+                    best.latest_sample_at,
+                )
+                alternative = _primary_writer([*others, *pair], today)
+                if alternative is not None:
+                    yield alternative
+        else:
+            latest = int(right[-1] > left[-1])
+            pair = [
+                DailyWriter(str(i), values, best.latest_sample_at if i == latest else None)
+                for i, values in enumerate(candidates)
+            ]
+            alternative = _primary_writer([*others, *pair], today, sleep=sleep)
+            if alternative is not None:
+                yield alternative
+
+
+def _score_range(baseline: float, alternatives: Iterator[HealthAgeReading]) -> tuple[float, float]:
+    low = high = 0.0
+    for alternative in alternatives:
+        difference = alternative.score.difference
+        if difference is None:
+            return float("-inf"), float("inf")
+        change = difference - baseline
+        low, high = min(low, change), max(high, change)
+    return low, high
 
 
 def read_synced_health_age(
@@ -353,6 +398,7 @@ def read_synced_health_age(
             {day: mean(values) for day, values in days.items()},
             latest_resting.get(writer),
             frozenset(inferred.get(("vital.resting_heart_rate", writer), ())),
+            {day: (min(values), max(values)) for day, values in days.items() if len(values) > 1},
         )
         for writer, days in daily_resting.items()
         if "vital.resting_heart_rate" not in missing_writers
@@ -372,6 +418,12 @@ def read_synced_health_age(
                         writer,
                         nights,
                         named_days=frozenset(inferred.get(("sleep.stage", writer), ())),
+                        split_values={
+                            day: _sleep_tracks(days[day])
+                            for day in nights
+                            if day in inferred.get(("sleep.stage", writer), ())
+                            and len(days[day]) > 1
+                        },
                     )
                 )
     missing_totals = tuple(
@@ -400,31 +452,33 @@ def read_synced_health_age(
         )
 
     reading = calculate(resting_writers, sleep_writers)
-    baseline = reading.score.health_age
+    baseline = reading.score.difference
     if inferred and baseline is not None:
-
-        def difference(other: HealthAgeReading) -> float:
-            value = other.score.health_age
-            return abs(value - baseline) if value is not None else float("inf")
-
-        # Recompute the whole reading. Choosing a watch also changes the set
-        # of rest days and the pulse threshold for hard workout minutes.
-        resting_risk = max(
+        # Changing the resting writer also changes rest days and the pulse
+        # threshold. Sleep is additive, so combine both ranges before the age floor.
+        rest = _score_range(
+            baseline,
             (
-                difference(calculate([alt], sleep_writers))
+                calculate([alt], sleep_writers)
                 for alt in _possible_writers(resting_writers, now.date(), sleep=False)
             ),
-            default=0,
         )
-        sleep_risk = max(
+        nights = _score_range(
+            baseline,
             (
-                difference(calculate(resting_writers, [alt]))
+                calculate(resting_writers, [alt])
                 for alt in _possible_writers(sleep_writers, now.date(), sleep=True)
             ),
-            default=0,
         )
-        if resting_risk + sleep_risk > 0.5:
+        raw = age + baseline
+
+        def span(low: float, high: float) -> float:
+            return max(18, raw + high) - max(18, raw + low)
+
+        if span(rest[0] + nights[0], rest[1] + nights[1]) > 0.5:
             writer_match_ambiguous = True
+            resting_risk = span(*rest)
+            sleep_risk = span(*nights)
             if resting_risk > 0.5 or resting_risk >= sleep_risk:
                 missing_writers.add("vital.resting_heart_rate")
                 resting_writers.clear()
