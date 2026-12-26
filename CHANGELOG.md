@@ -22,6 +22,16 @@ Plugins carry their own versions.
   that is stored changes. If two apps on one Android phone counted the same walk, charts and
   the connector then show the old, wrong numbers for those days again.
 
+### Explore
+
+- Explore now counts each walk once. If your iPhone sends a daily total,
+  Explore uses it instead of adding the walks again. On days without a
+  total, it adds up the readings. Older days stay in the chart even when
+  you have more than 5,000 readings.
+- Daily and weekly activity averages use finished days with data. Today
+  still counts toward sums. Views you pinned to Today follow the same rules.
+- Today names the source of the step count when devices overlap.
+
 ### Daily activity
 
 - If two Android apps count the same walk, Today, Activity, Explore sums and the
