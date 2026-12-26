@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from contracts._base import DEFAULT_OWNER_ID
@@ -22,7 +23,10 @@ class _OkSession:
 
     async def execute(self, statement, params=None):
         self.calls.append((statement, params))
-        return SimpleNamespace(scalar=lambda: None)
+        return SimpleNamespace(scalar=lambda: None, all=list)
+
+    async def begin_nested(self):
+        return SimpleNamespace(rollback=AsyncMock())
 
     async def commit(self) -> None:
         self.committed += 1

@@ -1931,6 +1931,7 @@ async def test_setup_diagnostics_identifies_datahub_without_grafana_dependency()
     assert result["health_endpoint"] == "/api/health"
     assert result["latest_sync_endpoint"] == "/api/v2/sync/runs/latest"
     assert result["anomalies_endpoint"] == "/api/v2/sync/anomalies"
+    assert result["packed_readings"] is True
     assert result["grafana_required"] is False
     assert "Grafana" in result["wrong_port_hint"]
 
