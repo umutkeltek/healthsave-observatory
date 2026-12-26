@@ -26,6 +26,7 @@ from normalization.apple import ANDROID_PLATFORM, normalize_apple_batch
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from storage.timescale.android_uploads import sent_by_android
 from storage.timescale.health_auto_export import HEALTHSAVE_SOURCE_ID
 from storage.timescale.history import parts_holding, rows_by_span, spans_of
 
@@ -46,12 +47,6 @@ _STORED_UNDER = text(
        AND existing.normalizer_id = 'apple_health'
        AND existing.dedup_key = ANY(CAST(:keys AS text[]))
        AND existing.interval_start BETWEEN :span_start AND :span_end
-    """
-)
-_FROM_ANDROID = text(
-    """
-    SELECT id::text FROM raw_ingestion_log
-     WHERE id = ANY(CAST(:refs AS bigint[])) AND raw_payload->>'client_platform' = :platform
     """
 )
 _NOTE = text(
@@ -135,16 +130,6 @@ async def stored_under(
     return found
 
 
-async def _android_uploads(session: AsyncSession, stored: Iterable[Stored]) -> set[str]:
-    refs = sorted({row.ref for row in stored if row.ref and row.ref.isdecimal()}, key=int)
-    if not refs:
-        return set()
-    rows = await session.execute(
-        _FROM_ANDROID, {"refs": [int(ref) for ref in refs], "platform": ANDROID_PLATFORM}
-    )
-    return set(rows.scalars())
-
-
 async def _note(session: AsyncSession, owner_id: UUID, senders: Mapping[Place, dict]) -> None:
     if not senders:
         return
@@ -168,7 +153,7 @@ async def note_taken_over(
     """
     others = {place: row for place, row in stored.items() if not row.record_id}
     # An older server did not write the record's id: such a value can be Android's too.
-    from_android = await _android_uploads(session, others.values())
+    from_android = await sent_by_android(session, (row.ref for row in others.values()))
     await _note(
         session,
         owner_id,
@@ -217,7 +202,7 @@ async def learn_shared(session: AsyncSession, owner_id: UUID, raw_id: int) -> No
         return
     sent = [obs for obs in read.observations if not obs.source_record_uid]
     stored = await stored_under(session, owner_id, sent)
-    from_android = await _android_uploads(session, stored.values())
+    from_android = await sent_by_android(session, (row.ref for row in stored.values()))
     senders: dict[Place, dict] = {}
     for obs in sent:
         row = stored.get((obs.dedup_key or "", obs.interval_start))

@@ -121,12 +121,18 @@ async def test_a_reading_sent_again_with_its_id_counts_once(phone, one_id):
     assert (await phone.counted())[1] == 0
 
 
-async def test_an_old_app_that_sends_later_changes_nothing(phone):
+async def test_a_reading_of_an_android_phone_stays(phone):
+    """An older server kept no id for these. The kept upload shows who sent them."""
+    await phone.send_without_ids()
+    await phone.db.execute(
+        "UPDATE raw_ingestion_log SET raw_payload = raw_payload || "
+        '\'{"client_platform": "android-health-connect"}\' WHERE id IN ('
+        "SELECT (provenance->>'raw_payload_ref')::bigint "
+        "FROM canonical_observations WHERE owner_id = $1)",
+        phone.owner,
+    )
     await phone.send()
-    await phone.send_without_ids()
-    assert await phone.counted() == (240, 0, 240)
-    await phone.send_without_ids()
-    assert await phone.counted() == (240, 0, 240)
+    assert await phone.counted() == (240, 240, 0)
 
 
 async def test_a_deleted_reading_does_not_come_back_without_its_id(phone):
