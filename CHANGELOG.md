@@ -7,6 +7,52 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.11] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.11`. On TrueNAS, update the app when the
+  catalogue offers 1.9.11.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.10 at any time: `git checkout v1.9.10`, then `healthsave up`. Nothing
+  that is stored changes. If two apps on one Android phone counted the same walk, charts and
+  the connector then show the old, wrong numbers for those days again.
+
+### Daily activity
+
+- If two Android apps count the same walk, Today, Activity, Explore sums and the
+  connector now use the phone's daily total from the export. This covers steps,
+  distance, flights climbed, active and resting calories, and exercise minutes.
+  You can still see the individual readings.
+- If you leave your old iPhone at home, a larger daily count from your Android
+  phone now shows up. The iPhone total already includes its apps and rings.
+  On days without an iPhone total, you see the device that counted most that
+  day. Observatory never adds two devices' counts together.
+- If you use both phones and your watch sends thousands of readings, older
+  days now keep their full counts in charts and in the connector's averages.
+- A year of steps can take longer to load if you use two devices. The page now
+  waits up to 30 seconds for long ranges, so the chart no longer stays empty.
+- The connector keeps today's unfinished phone total out of full-day averages.
+  Update both the server and the connector to get these changes.
+- A read key can now open its own person's daily charts. If that person uses
+  the household's time zone, the reply leaves its name out. The days still
+  follow that time zone, so someone can work out the UTC offset from their
+  readings.
+
+### Running Observatory at home
+
+- If you set `API_HOST_PORT`, startup, status, diagnostics and updates check that
+  address and port, including a binding like `127.0.0.1:8000`. An explicit
+  `API_URL` still takes priority.
+- After `docker compose restart`, Observatory waits up to a minute for the
+  database to start. A wrong password still gives an error right away.
+
+Your saved readings and database tables stay as they are.
+
 ## [1.9.10] - 2026-12-26
 
 This version stops calls to the internet that nobody turned on, and it repairs the bundled

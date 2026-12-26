@@ -9,6 +9,7 @@ import {
   dailyDateLabel,
   dailyGroupSummaries,
   dailyPoints,
+  dailyValueWords,
   isCutAtRowLimit,
   readingLineKeys,
   shortHistoryNote,
@@ -92,6 +93,10 @@ describe("daily points", () => {
       [`${WATCH}|interval_component`, 62],
       [`${RING}|interval_component`, 51],
     ]);
+  });
+
+  test("a phone total explains what the line counts", () => {
+    expect(dailyValueWords(daily("30d", [bucket({ rollup: "phone_day_total" })]))).toBe("the day's total on this phone");
   });
 
   test("a day total stays its own line beside the summed readings", () => {

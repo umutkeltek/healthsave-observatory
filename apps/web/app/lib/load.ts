@@ -211,6 +211,7 @@ const batchSeriesCached = cache(
             start: batch.start,
             end: batch.end,
             points: item.points,
+            ...(item.day_totals && { day_totals: item.day_totals, phone_today: item.phone_today }),
           });
         } else if (item.error) {
           // A typo'd pinned/grid id should be visible, not a forever-empty card.

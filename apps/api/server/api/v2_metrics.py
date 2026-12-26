@@ -16,7 +16,7 @@ from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
 from contracts.aggregation import AggregationScope
 from contracts.analytical_time import AnalyticalTime, analytical_day_bounds
 from contracts.ontology import MetricDefinition, all_metrics, get_metric
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.defaults import (
     daily_bucket_query,
@@ -30,7 +30,7 @@ from storage.ports import (
     TimeSeriesQueryService,
 )
 
-from .access import ReadOwner
+from .access import ReadOwner, principal_of
 from .deps import get_session, verify_api_key
 
 if TYPE_CHECKING:
@@ -135,13 +135,128 @@ async def metric_series(
         stream_id=stream_id,
         owner_id=owner_id,
     )
-    return {
+    item = {
         "metric": _metric_summary(metric),
         "range": range,
         "start": start.isoformat(),
         "end": end.isoformat(),
         "points": _point_dicts(points),
     }
+    await _add_day_totals(session, [item], owner_id, start, end, stream_id)
+    return item
+
+
+def _day_entry(value: float, stream: str | None, source: str, scope: str) -> dict:
+    return {
+        "value": value,
+        "stream_id": stream,
+        "source_id": source,
+        "aggregation_scope": (
+            AggregationScope.DEVICE_DAY_TOTAL
+            if scope == AggregationScope.INTERVAL_COMPONENT
+            else scope
+        ),
+    }
+
+
+def _choose_total(rows: list[tuple[DailyBucket, float]]) -> dict:
+    """Choose a single device for this date, independently of other dates."""
+    apple = AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL
+    if any(b.aggregation_scope == apple for b, _ in rows):
+        # The iPhone includes its apps and rings, but not an Android phone.
+        rows = [
+            (b, v) for b, v in rows if b.aggregation_scope == apple or b.phone_total is not None
+        ]
+    else:
+        # A device's own snapshot replaces its components, even if smaller.
+        snapshots = {
+            b.stream_id or b.source_id
+            for b, _ in rows
+            if b.aggregation_scope != AggregationScope.INTERVAL_COMPONENT
+            or b.phone_total is not None
+        }
+        rows = [
+            (b, v)
+            for b, v in rows
+            if b.aggregation_scope != AggregationScope.INTERVAL_COMPONENT
+            or b.phone_total is not None
+            or (b.stream_id or b.source_id) not in snapshots
+        ]
+    chosen, value = max(
+        rows,
+        key=lambda pair: (
+            pair[1],
+            pair[0].aggregation_scope == apple,
+            pair[0].stream_id or pair[0].source_id,
+        ),
+    )
+    return _day_entry(value, chosen.stream_id, chosen.source_id, chosen.aggregation_scope)
+
+
+def _day_totals(buckets: list[DailyBucket], stream_id: UUID | None) -> dict:
+    by_day = {}
+    for bucket in buckets:
+        if stream_id is not None and bucket.stream_id != str(stream_id):
+            continue
+        _, value = daily_value(bucket, "sum")
+        if value is not None:
+            by_day.setdefault(bucket.day, []).append((bucket, value))
+    return {day.isoformat(): _choose_total(rows) for day, rows in sorted(by_day.items())}
+
+
+async def _add_day_totals(
+    session: AsyncSession,
+    series: list[dict],
+    owner_id: UUID,
+    start: datetime,
+    end: datetime,
+    stream_id: UUID | None,
+) -> None:
+    """Only Android activity needs a separate answer across devices."""
+    wanted = {item["metric"]["id"] for item in series if "metric" in item}
+    if not wanted:
+        return
+    days = await _DAILY.query_phone_days(
+        session, owner_id=owner_id, metric_ids=wanted, start=start, end=end
+    )
+    if not days:
+        return
+    config = await _owner_analytical_time(session, owner_id)
+    today = end.astimezone(config.zone).date()
+    first = today - (end - start)
+    for item in series:
+        metric_id = item.get("metric", {}).get("id")
+        phones = days.get(metric_id)
+        if not phones or (stream_id is not None and str(stream_id) not in phones):
+            continue
+        window = dict(
+            owner_id=owner_id,
+            workspace_id=DEFAULT_WORKSPACE_ID,
+            metric_id=metric_id,
+            start=datetime.combine(first, time(), config.zone),
+            end=end,
+            time_zone=config.time_zone,
+        )
+        totals = {}
+        if len(phones) == 1:
+            stream, values = next(iter(phones.items()))
+            source = await _DAILY.sole_phone_source(
+                session, **window, stream_id=stream, days=set(values)
+            )
+            if source is not None:
+                totals = {
+                    day.isoformat(): _day_entry(
+                        value, stream, source, AggregationScope.DEVICE_DAY_TOTAL
+                    )
+                    for day, value in values.items()
+                }
+        if not totals:
+            buckets = await _DAILY.query_daily_buckets(
+                session, **window, day_boundary_minutes=config.day_boundary_minutes
+            )
+            totals = _day_totals([b for b in buckets if first <= b.day <= today], stream_id)
+        if totals:
+            item.update({"day_totals": totals, "phone_today": today.isoformat()})
 
 
 def _point_dicts(points) -> list[dict]:
@@ -267,6 +382,7 @@ async def metric_series_batch(
                 owner_id=owner_id,
             )
             series.append({"metric": _metric_summary(metric), "points": _point_dicts(points)})
+    await _add_day_totals(session, series, owner_id, start, end, stream_id)
     return {
         "range": range,
         "start": start.isoformat(),
@@ -296,8 +412,11 @@ def daily_value(bucket: DailyBucket, rollup: str) -> tuple[str, float | None]:
 
     A day total (any scope but ``interval_component``) is already the day's
     number: it is shown as sent (the newest copy), never added up. Readings
-    follow the metric's own rollup: heart rate is a mean, steps a sum.
+    follow the metric's own rollup. For an Android day the settled total
+    takes precedence over a raw sum that could include two tracking apps.
     """
+    if bucket.phone_total is not None:
+        return "phone_day_total", bucket.phone_total
     if bucket.aggregation_scope != AggregationScope.INTERVAL_COMPONENT:
         return "day_total", bucket.latest
     picks = {
@@ -319,6 +438,7 @@ async def metric_daily(
     range: str = "30d",
     session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
+    request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
 ) -> dict:
     """One metric over a whole range: one bucket per local day and per device.
 
@@ -340,7 +460,18 @@ async def metric_daily(
             detail=f"unknown range '{range}'; expected one of {sorted(RANGE_WINDOWS)}",
         )
 
-    config = await _owner_analytical_time(session, owner_id)
+    principal = principal_of(request)
+    inherited = False
+    if principal and principal.bound and owner_id != DEFAULT_OWNER_ID:
+        own = await _SETTINGS.get(session, owner_id=owner_id)
+        inherited = own is None
+        config = (
+            AnalyticalTime(own.time_zone, own.day_boundary_minutes)
+            if own is not None
+            else await _owner_analytical_time(session, DEFAULT_OWNER_ID)
+        )
+    else:
+        config = await _owner_analytical_time(session, owner_id)
     end = datetime.now(UTC)
     start = daily_window_start(end, window, config)
     buckets = await _DAILY.query_daily_buckets(
@@ -354,13 +485,21 @@ async def metric_daily(
         day_boundary_minutes=config.day_boundary_minutes,
     )
     rollup = metric.aggregation.default_rollup
+
+    # Inherited days still follow the household clock. Even without the zone
+    # name, frequent readings can reveal the UTC offset at day boundaries.
+    def instant(value: datetime) -> str:
+        return (value.astimezone(UTC) if inherited else value).isoformat()
+
     items = []
     for bucket in buckets:
         name, value = daily_value(bucket, rollup)
         items.append(
             {
                 "day": bucket.day.isoformat(),
-                "t": datetime.combine(bucket.day, time(0), tzinfo=config.zone).isoformat(),
+                "t": bucket.day.isoformat()
+                if inherited
+                else datetime.combine(bucket.day, time(0), tzinfo=config.zone).isoformat(),
                 "source_id": bucket.source_id,
                 "stream_id": bucket.stream_id,
                 "aggregation_scope": bucket.aggregation_scope,
@@ -374,17 +513,17 @@ async def metric_daily(
                 "max": bucket.max,
                 "sum": bucket.sum,
                 "latest": bucket.latest,
-                "first_at": bucket.first_at.isoformat(),
-                "last_at": bucket.last_at.isoformat(),
+                "first_at": instant(bucket.first_at),
+                "last_at": instant(bucket.last_at),
             }
         )
     return {
         "metric": _metric_summary(metric),
         "range": range,
-        "start": start.isoformat(),
+        "start": start.date().isoformat() if inherited else start.isoformat(),
         "end": end.isoformat(),
         "view": "daily",
-        "time_zone": config.time_zone,
+        "time_zone": None if inherited else config.time_zone,
         "row_limit": SERIES_ROW_LIMIT,
         "reading_count": sum(bucket.count for bucket in buckets),
         "buckets": items,

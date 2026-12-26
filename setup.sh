@@ -42,7 +42,46 @@ CONFIG_EXAMPLE="config.yaml.example"
 COMPOSE_OVERRIDE="docker-compose.override.yml"
 COMPOSE_OVERRIDE_EXAMPLE="docker-compose.override.yml.example"
 
-API_URL_DEFAULT="http://localhost:8000"
+env_file_value() {
+    # env_file_value <KEY> - the whole value from .env ('=' kept), quotes removed.
+    local value
+    [ -f "$ENV_FILE" ] || return 0
+    value="$(grep -E "^$1=" "$ENV_FILE" 2>/dev/null | head -n 1 | cut -d= -f2- || true)"
+    case "$value" in
+        \"*\") value="${value#\"}"; value="${value%\"}" ;;
+        \'*\') value="${value#\'}"; value="${value%\'}" ;;
+    esac
+    printf '%s' "$value"
+}
+
+# Compose accepts an address before the published port and uses the last setting.
+api_setting() {
+    [ -f "$ENV_FILE" ] || return 0
+    awk -v key="$1" '
+        $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            sub(/[[:space:]]+#.*/, "")
+            sub(/[[:space:]]+$/, "")
+            if (/^".*"$/ || /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
+            value = $0
+        }
+        END { printf "%s", value }
+    ' "$ENV_FILE"
+}
+
+API_CHECK_BIND="${API_HOST_PORT:-$(api_setting API_HOST_PORT)}"
+API_PORT="${API_CHECK_BIND##*:}"
+API_PORT="${API_PORT:-8000}"
+case "$API_CHECK_BIND" in
+    *:*) API_CHECK_HOST="${API_CHECK_BIND%:*}" ;;
+    *) API_CHECK_HOST="" ;;
+esac
+case "$API_CHECK_HOST" in
+    ""|0.0.0.0|"[::]") API_CHECK_HOST=localhost ;;
+esac
+API_URL_DEFAULT="${API_URL:-$(api_setting API_URL)}"
+API_URL_DEFAULT="${API_URL_DEFAULT:-http://$API_CHECK_HOST:$API_PORT}"
+API_URL_DEFAULT="${API_URL_DEFAULT%/}"
 WEB_URL_DEFAULT="http://localhost:4173"
 GRAFANA_URL_DEFAULT="http://localhost:3000"
 OLLAMA_URL_DEFAULT="http://localhost:11434"
@@ -213,7 +252,7 @@ JS
 }
 
 default_server_url() {
-    printf 'http://%s:%s' "$(detect_lan_ip)" "$(read_env_value API_HOST_PORT | grep . || printf '8000')"
+    printf 'http://%s:%s' "$(detect_lan_ip)" "$API_PORT"
 }
 
 # awk test for an interface of Docker or libvirt. Docker names a network's bridge

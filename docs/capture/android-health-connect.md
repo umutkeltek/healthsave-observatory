@@ -51,6 +51,17 @@ first: [Participants](../operations/participants.md).
 - Health Connect corrects a record under the same id. **Only the newest value counts.**
 - Steps, distance, floors and active energy have a total for each day. When two apps
   on one phone count the same steps, the larger sum is the day's total.
+  For example, if one app reports 3,000 steps and later another 5,000,
+  and a second app reports 7,600, the day shows 8,000. Resting energy and
+  exercise minutes follow the same rule when present.
+- When you use both an iPhone and an Android phone, the iPhone total already
+  includes its apps and rings. A larger Android total wins for that day. On
+  dates without an iPhone total, the largest device total counts. Devices
+  are never added together. This works even when the watch sends thousands
+  of short readings. The [series API](../../API.md) returns the selected
+  numbers in `day_totals` and identifies the unfinished date in `phone_today`.
+- To get those totals in the AI connector, update both the server and the
+  connector. An older version of either can still count both apps together.
 - When two sleep apps on one phone wrote the same night, the app with the longest single
   record of that night counts.
 - The day begins at midnight in the person's saved time zone.

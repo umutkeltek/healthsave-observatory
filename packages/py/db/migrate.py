@@ -196,6 +196,36 @@ async def _default_connect(url: str) -> _Connection:  # pragma: no cover
     return await asyncpg.connect(normalized)
 
 
+_STARTUP_TIMEOUT = 60
+
+
+async def _connect_at_startup(connect: Connector, url: str) -> _Connection:
+    """Compose can restart the migration service before PostgreSQL accepts connections."""
+    import asyncpg
+
+    last_error = None
+    try:
+        async with asyncio.timeout(_STARTUP_TIMEOUT):
+            while True:
+                try:
+                    return await connect(url)
+                except (
+                    OSError,
+                    asyncpg.CannotConnectNowError,
+                    asyncpg.ConnectionDoesNotExistError,
+                ) as exc:
+                    if last_error is None:
+                        log.info(
+                            "Waiting for the database to start (up to %s seconds).",
+                            _STARTUP_TIMEOUT,
+                        )
+                    last_error = exc
+                    await asyncio.sleep(1)
+    except TimeoutError as exc:
+        detail = f": {last_error}" if last_error else ""
+        raise TimeoutError(f"Timed out waiting for the database{detail}") from exc
+
+
 async def _execute_with_notices(conn: _Connection, sql: str) -> None:
     listen = getattr(conn, "add_log_listener", None)
     if listen is None:
@@ -271,7 +301,7 @@ async def apply_migrations(
     Returns a :class:`MigrationResult` listing filenames applied + skipped.
     """
     connector = connect or _default_connect
-    conn = await connector(database_url)
+    conn = await _connect_at_startup(connector, database_url)
     locked = False
     try:
         await conn.execute(_LOCK_SQL)

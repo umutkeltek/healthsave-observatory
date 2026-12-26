@@ -47,6 +47,13 @@ export type MetricSeries = {
   start: string;
   end: string;
   points: SeriesPoint[];
+  day_totals?: Record<string, {
+    value: number;
+    stream_id: string | null;
+    source_id: string;
+    aggregation_scope: string;
+  }>;
+  phone_today?: string;
 };
 
 // The raw series route answers at most this many readings, newest first kept.
@@ -82,7 +89,7 @@ export type MetricDaily = {
   start: string;
   end: string;
   view: "daily";
-  time_zone: string;
+  time_zone: string | null;
   row_limit: number;
   reading_count: number;
   buckets: DailyBucket[];
@@ -93,6 +100,8 @@ export type MetricDaily = {
 export type SeriesBatchItem = {
   metric?: MetricSummary;
   points?: SeriesPoint[];
+  day_totals?: MetricSeries["day_totals"];
+  phone_today?: string;
   metric_id?: string;
   error?: string;
 };
@@ -345,15 +354,21 @@ export function fetchMetrics(): Promise<MetricSummary[]> {
   return getJson<MetricSummary[]>("/api/v2/metrics");
 }
 
-export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSeries> {
-  return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`);
-}
-
 // The whole range as one bucket per day and per device stream. Used when the
 // raw series would be cut at SERIES_ROW_LIMIT. It reads every reading in the
 // range (about 2.4 s for a million on a laptop), so it gets a longer timeout
 // than a page read: a home server may be several times slower.
 export const DAILY_TIMEOUT_MS = 30_000;
+
+// A year of steps in a home with two devices reads every reading too. Short
+// ranges keep the page's timeout, so a hung server still shows quickly.
+function seriesTimeout(range: string): number {
+  return ["90d", "1y", "all"].includes(range) ? DAILY_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+}
+
+export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSeries> {
+  return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`, seriesTimeout(range));
+}
 
 export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily> {
   return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}`, DAILY_TIMEOUT_MS);
@@ -363,7 +378,7 @@ export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily
 // fan-out. Max 24 ids per request (server-enforced).
 export function fetchSeriesBatch(metricIds: string[], range = "7d"): Promise<SeriesBatch> {
   const ids = encodeURIComponent(metricIds.join(","));
-  return getJson<SeriesBatch>(`/api/v2/series?ids=${ids}&range=${range}`);
+  return getJson<SeriesBatch>(`/api/v2/series?ids=${ids}&range=${range}`, seriesTimeout(range));
 }
 
 // Receipts - the Local Vault's real chain-of-custody data. Mirrors

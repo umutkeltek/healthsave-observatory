@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import logging
 from pathlib import Path
@@ -570,3 +571,66 @@ async def test_what_a_migration_reports_is_logged(tmp_path: Path, caplog) -> Non
     assert "3 days moved" in caplog.messages
     assert "table exists, skipping" not in caplog.messages
     assert conn.listeners == []
+
+
+@pytest.mark.parametrize("failure", ["refused", "unreachable", "dual_stack", "closed"])
+async def test_restart_waits_once_for_database_startup(tmp_path, caplog, failure):
+    import asyncpg
+
+    conn = RecordingConnection()
+    initial = {
+        "refused": ConnectionRefusedError(),
+        "unreachable": OSError(errno.EHOSTUNREACH, "No route to host"),
+        "dual_stack": OSError("Multiple exceptions: IPv4 refused, IPv6 unreachable"),
+        "closed": asyncpg.ConnectionDoesNotExistError("closed during handshake"),
+    }
+    errors = [initial[failure], asyncpg.CannotConnectNowError("starting up")]
+
+    async def connect(_url):
+        if errors:
+            raise errors.pop(0)
+        return conn
+
+    with caplog.at_level(logging.INFO):
+        await apply_migrations("postgresql://db/test", tmp_path, connect=connect)
+    assert caplog.text.count("Waiting for the database") == 1
+    assert len(executed(conn, "pg_advisory_lock")) == 1
+    assert conn.closed
+
+
+@pytest.mark.parametrize("failure", ["InvalidPasswordError", "InvalidCatalogNameError"])
+async def test_restart_does_not_retry_bad_configuration(monkeypatch, capsys, caplog, failure):
+    import asyncpg
+    import db.migrate as runner
+
+    from scripts import migrate as cli
+
+    attempts = 0
+
+    async def connect(_url):
+        nonlocal attempts
+        attempts += 1
+        raise getattr(asyncpg, failure)("bad configuration")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db/test")
+    monkeypatch.setattr(runner, "_default_connect", connect)
+    with caplog.at_level(logging.INFO):
+        assert await asyncio.wait_for(cli._run(), timeout=1) == 2
+    assert attempts == 1
+    assert "bad configuration" in capsys.readouterr().err
+    assert "Waiting for the database" not in caplog.text
+
+
+async def test_restart_bounds_the_wait_including_a_stalled_connection(monkeypatch, capsys):
+    import db.migrate as runner
+
+    from scripts import migrate as cli
+
+    async def connect(_url):
+        await asyncio.Event().wait()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db/test")
+    monkeypatch.setattr(runner, "_default_connect", connect)
+    monkeypatch.setattr(runner, "_STARTUP_TIMEOUT", 0.02, raising=False)
+    assert await asyncio.wait_for(cli._run(), timeout=1) == 2
+    assert "database" in capsys.readouterr().err

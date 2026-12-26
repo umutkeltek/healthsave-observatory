@@ -348,6 +348,30 @@ class DailyBucketQuery(Protocol):
     across streams or scopes, and there is no row limit.
     """
 
+    async def query_phone_days(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        metric_ids: set[str],
+        start: datetime,
+        end: datetime,
+    ) -> dict[str, dict[str, dict[date, float]]]: ...
+
+    async def sole_phone_source(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        workspace_id: UUID,
+        metric_id: str,
+        stream_id: str,
+        start: datetime,
+        end: datetime,
+        time_zone: str,
+        days: set[date],
+    ) -> str | None: ...
+
     async def query_daily_buckets(
         self,
         session: AsyncSession,

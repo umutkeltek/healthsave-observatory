@@ -13,8 +13,8 @@ storage-port discipline.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from contracts.analytical_time import day_boundary_for
@@ -80,6 +80,7 @@ class DailyBucket:
     latest: float | None
     first_at: datetime
     last_at: datetime
+    phone_total: float | None = None
 
 
 _ANDROID_ONLY = {"phone_record_id", "phone_app_id"}
@@ -398,6 +399,7 @@ _DAILY_BUCKETS_SQL = text(
       SELECT
         interval_start, numeric_value, canonical_unit, source_id, stream_id,
         aggregation_scope, recorded_at, created_at,
+        (:phone_metric AND provenance ? 'phone_record_id') AS phone_total,
         ROW_NUMBER() OVER (
           PARTITION BY COALESCE(semantic_key, id::text)
           ORDER BY is_primary DESC, recorded_at DESC NULLS LAST, created_at DESC, id
@@ -416,7 +418,8 @@ _DAILY_BUCKETS_SQL = text(
     same_on_another_phone AS (
       SELECT DISTINCT ON (same.dedup_key, same.interval_start, same.stream_id)
         stored.interval_start, stored.numeric_value, stored.canonical_unit, stored.source_id,
-        same.stream_id, stored.aggregation_scope, stored.recorded_at, stored.created_at
+        same.stream_id, stored.aggregation_scope, stored.recorded_at, stored.created_at,
+        :phone_metric AS phone_total
       FROM phone_same_readings same
       JOIN canonical_observations stored
         ON stored.dedup_key = same.dedup_key
@@ -436,7 +439,7 @@ _DAILY_BUCKETS_SQL = text(
     ),
     counted AS (
       SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
-             aggregation_scope, recorded_at, created_at
+             aggregation_scope, recorded_at, created_at, phone_total
       FROM ranked
       WHERE fusion_rank = 1
       UNION ALL
@@ -445,7 +448,9 @@ _DAILY_BUCKETS_SQL = text(
     fused AS (
       SELECT interval_start, numeric_value, canonical_unit, source_id, stream_id,
              aggregation_scope, recorded_at, created_at,
-             CASE WHEN aggregation_scope = 'interval_component'
+             phone_total,
+             CASE WHEN phone_total THEN (interval_start AT TIME ZONE :time_zone)::date
+                  WHEN aggregation_scope = 'interval_component'
                   THEN ((interval_start AT TIME ZONE :time_zone)
                         - make_interval(mins => :day_boundary_minutes))::date
                   ELSE ((interval_start + interval '12 hours') AT TIME ZONE :time_zone)::date
@@ -453,6 +458,7 @@ _DAILY_BUCKETS_SQL = text(
       FROM counted
     )
     SELECT day, source_id, stream_id, aggregation_scope, canonical_unit AS unit,
+           bool_and(phone_total) AS phone_total,
            count(*) AS reading_count,
            count(numeric_value) AS numeric_count,
            avg(numeric_value) AS mean_value,
@@ -693,6 +699,99 @@ class CanonicalObservationRepository:
             grouped.setdefault(row["metric_id"], []).append(row_to_series_point(row))
         return grouped
 
+    async def query_phone_days(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        metric_ids: set[str],
+        start: datetime,
+        end: datetime,
+    ) -> dict[str, dict[str, dict[date, float]]]:
+        from storage.timescale.observatory_settings import saved_analytical_time
+        from storage.timescale.phone_records import PHONE_DAY_COLUMNS, phone_day_totals
+
+        if metric_ids.isdisjoint(PHONE_DAY_COLUMNS):
+            return {}
+        zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
+        return await phone_day_totals(
+            session,
+            owner_id=owner_id,
+            metric_ids=metric_ids,
+            first=end.astimezone(zone).date() - (end - start),
+            after_last=end.astimezone(zone).date() + timedelta(days=1),
+            zone=zone,
+        )
+
+    async def sole_phone_source(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        workspace_id: UUID,
+        metric_id: str,
+        stream_id: str,
+        start: datetime,
+        end: datetime,
+        time_zone: str,
+        days: set[date],
+    ) -> str | None:
+        """Skip a second fusion sort only when one phone covers the entire series.
+
+        Check every active row, including the lead-in for displaced midnight
+        totals. A missing date, a second source or a shared reading sends the
+        caller through the full daily query.
+        """
+        since = start.astimezone(UTC) - timedelta(hours=12)
+        # A question of its own: inside the one below, TimescaleDB 2.17 can pick a
+        # parallel plan it cannot run when there are many readings.
+        shared = await session.scalar(
+            text(
+                """
+                SELECT EXISTS (
+                  SELECT 1 FROM phone_same_readings
+                  WHERE owner_id = :owner AND metric_id = :metric
+                    AND interval_start >= :since AND interval_start < :end
+                )
+                """
+            ),
+            {"owner": str(owner_id), "metric": metric_id, "since": since, "end": end},
+        )
+        if shared:
+            return None
+        rows = await session.execute(
+            text(
+                """
+                SELECT (interval_start AT TIME ZONE :zone)::date AS day, source_id,
+                       bool_and((stream_id IS NOT DISTINCT FROM CAST(:stream AS uuid)
+                                AND aggregation_scope = 'interval_component'
+                                AND provenance ? 'phone_record_id') IS TRUE) AS covered
+                FROM canonical_observations
+                WHERE owner_id = :owner AND workspace_id = :workspace
+                  AND metric_id = :metric AND status = 'active'
+                  AND interval_start >= :since AND interval_start < :end
+                GROUP BY 1, 2
+                """
+            ),
+            {
+                "owner": str(owner_id),
+                "workspace": str(workspace_id),
+                "stream": stream_id,
+                "metric": metric_id,
+                "zone": time_zone,
+                "since": since,
+                "end": end,
+            },
+        )
+        sources, found = set(), set()
+        for day, source, covered in rows:
+            if not covered:
+                return None
+            if day >= start.date():
+                sources.add(str(source))
+                found.add(day)
+        return sources.pop() if len(sources) == 1 and found == days else None
+
     async def query_daily_buckets(
         self,
         session: AsyncSession,
@@ -710,7 +809,7 @@ class CanonicalObservationRepository:
         No row limit: the answer grows with the number of days, not readings.
         A reading belongs to the ``time_zone`` day it starts on; days begin
         ``day_boundary_minutes`` after midnight, at midnight itself for
-        ``CALENDAR_DAY_METRICS``. A day total (any scope but
+        ``CALENDAR_DAY_METRICS`` and Android activity days. A day total (any scope but
         ``interval_component``) is stored at its local midnight, so it is read
         at midnight + 12 h and stays on its own day, whatever the phone's UTC
         offset. ``start`` should be the start of a local day: only days from
@@ -718,6 +817,8 @@ class CanonicalObservationRepository:
         midnight are read so a day total stored a little earlier still lands
         on its day. Ascending by day.
         """
+        from storage.timescale.phone_records import PHONE_DAY_COLUMNS, phone_day_totals
+
         result = await session.execute(
             _DAILY_BUCKETS_SQL,
             {
@@ -726,11 +827,30 @@ class CanonicalObservationRepository:
                 "metric_id": metric_id,
                 "start": start,
                 "end": end,
+                "phone_metric": metric_id in PHONE_DAY_COLUMNS,
                 "time_zone": time_zone,
                 "day_boundary_minutes": day_boundary_for(metric_id, day_boundary_minutes),
             },
         )
-        return [row_to_daily_bucket(dict(row)) for row in result.mappings().all()]
+        rows = result.mappings().all()
+        buckets = [row_to_daily_bucket(dict(row)) for row in rows]
+        if not any(row.get("phone_total") for row in rows):
+            return buckets
+
+        days = await phone_day_totals(
+            session,
+            metric_ids=[metric_id],
+            owner_id=owner_id,
+            first=min(b.day for b in buckets),
+            after_last=max(b.day for b in buckets) + timedelta(days=1),
+        )
+        totals = days.get(metric_id, {})
+        return [
+            replace(bucket, phone_total=totals.get(bucket.stream_id or "", {}).get(bucket.day))
+            if row["phone_total"]
+            else bucket
+            for row, bucket in zip(rows, buckets, strict=True)
+        ]
 
 
 default_repository = CanonicalObservationRepository()

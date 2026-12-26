@@ -849,17 +849,31 @@ def _whole_day_is_own(own: OwnNames, stream_id: str, day: date, zone: ZoneInfo) 
     return own.holds(stream_id, start, start + timedelta(days=1))
 
 
-async def phone_day_steps(
-    session: AsyncSession, *, owner_id: UUID, first: date, after_last: date
-) -> dict[str, list[tuple[date, int]]]:
-    """Each phone's steps per day, where the phone has its name for itself.
+PHONE_DAY_COLUMNS = {
+    definition.id: column
+    for wire, (column, _) in DAILY_ACTIVITY_QUANTITY_FIELDS.items()
+    if (definition := apple_wire_metric(wire)) is not None
+}
 
-    Empty for a person who sends nothing from Android.
-    """
+
+async def phone_day_totals(
+    session: AsyncSession,
+    *,
+    owner_id: UUID,
+    metric_ids: Iterable[str],
+    first: date,
+    after_last: date,
+    zone: ZoneInfo | None = None,
+) -> dict[str, dict[str, dict[date, float]]]:
+    """Settled calendar days by metric and phone, only where the name is its own."""
+    columns = {key: PHONE_DAY_COLUMNS[key] for key in metric_ids if key in PHONE_DAY_COLUMNS}
+    if not columns:
+        return {}
     own = await own_names(session, owner_id)
     if not own.others:
         return {}
-    zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
+    if zone is None:
+        zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     devices = {
         id_: stream_id
         for stream_id, (id_, _) in (await devices_by_stream(session, owner_id)).items()
@@ -868,19 +882,42 @@ async def phone_day_steps(
     rows = await session.execute(
         text(
             """
-            SELECT device_id, date, steps FROM daily_activity
+            SELECT device_id, date, steps, distance_m, floors_climbed,
+                   active_calories, total_calories, active_minutes
+              FROM daily_activity
              WHERE owner_id = CAST(:owner_id AS uuid)
-               AND date >= :first AND date < :after_last AND steps IS NOT NULL
+               AND date >= :first AND date < :after_last
              ORDER BY date
             """
         ),
         {"owner_id": str(owner_id), "first": first, "after_last": after_last},
     )
-    steps: dict[str, list[tuple[date, int]]] = defaultdict(list)
-    for device_id, day, total in rows:
-        if device_id in devices and _whole_day_is_own(own, devices[device_id], day, zone):
-            steps[devices[device_id]].append((day, total))
-    return dict(steps)
+    totals: dict[str, dict[str, dict[date, float]]] = {}
+    for row in rows.mappings():
+        stream = devices.get(row["device_id"])
+        day = row["date"]
+        if stream is None or not _whole_day_is_own(own, stream, day, zone):
+            continue
+        for metric, column in columns.items():
+            if row[column] is not None:
+                totals.setdefault(metric, {}).setdefault(stream, {})[day] = row[column]
+    return totals
+
+
+async def phone_day_steps(
+    session: AsyncSession, *, owner_id: UUID, first: date, after_last: date
+) -> dict[str, list[tuple[date, int]]]:
+    days = await phone_day_totals(
+        session,
+        owner_id=owner_id,
+        metric_ids=["activity.steps"],
+        first=first,
+        after_last=after_last,
+    )
+    return {
+        stream: [(day, int(steps)) for day, steps in values.items()]
+        for stream, values in days.get("activity.steps", {}).items()
+    }
 
 
 # ── a new time zone ────────────────────────────────────────────────

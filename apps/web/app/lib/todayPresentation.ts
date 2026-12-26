@@ -4,14 +4,16 @@ import {
   type AnalyticalTimeBasis,
   calendarDayKey,
   dayTotalKey,
+  localMidnightMs,
   metricBasis,
+  UTC_TIME_BASIS,
   readingDayKey,
 } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import { findingGroups, type FindingGroup } from "./findingGroups";
 import { groupFindingsForDisplay } from "./findingPresentation";
 import { formatAgo } from "./format";
-import { hasOwnerDailyTotalSemantics } from "./series";
+import { hasDailyTotalSemantics, hasOwnerDailyTotalSemantics } from "./series";
 import { deriveNight, groupSleepNights } from "./sleep";
 
 type Reading = SeriesPoint & { value: number };
@@ -93,7 +95,7 @@ export function dailyReadings(
   readings: Reading[],
   basis: AnalyticalTimeBasis,
 ): { date: string; value: number }[] {
-  if (!hasOwnerDailyTotalSemantics(readings)) return dailyMedians(readings, basis);
+  if (!hasDailyTotalSemantics(readings)) return dailyMedians(readings, basis);
   const days = new Map<string, { date: string; value: number }>();
   for (const point of [...readings].sort(
     (a, b) => Date.parse(a.t) - Date.parse(b.t),
@@ -156,9 +158,9 @@ export function weekSummary(
   tr = english,
 ): WeekSummary {
   const basis = series ? metricBasis(series.metric.id, saved) : saved;
-  const readings = todayReadings(series);
-  const totals = hasOwnerDailyTotalSemantics(readings);
-  const today = todayKey(totals ? "day-total" : "readings", basis, now);
+  const readings = todayReadings(series, basis);
+  const totals = hasDailyTotalSemantics(readings);
+  const today = series?.phone_today ?? todayKey(totals ? "day-total" : "readings", basis, now);
   const recent = readings.flatMap((point) => {
     const date = readingDayKey(point, basis);
     return date && trendWindow([{ date, value: point.value }], totals ? 8 : 7, today).length ? [{ ...point, date }] : [];
@@ -204,12 +206,8 @@ export function findingEvidenceHref(id: number): string {
   return `/findings?finding=${id}#selected-finding`;
 }
 
-// A glance must never turn disagreement between devices into an average.
-// Prefer the canonical daily total or primary stream; otherwise show the
-// latest stream. The full source comparison remains available in the detail.
-export function todayReadings(series: MetricSeries | null): Reading[] {
-  if (!series) return [];
-  const readings = series.points
+function validReadings(series: MetricSeries): Reading[] {
+  return series.points
     .filter(
       (point): point is Reading =>
         point.value !== null &&
@@ -217,6 +215,28 @@ export function todayReadings(series: MetricSeries | null): Reading[] {
         Number.isFinite(Date.parse(point.t)),
     )
     .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+}
+
+// The server chooses from the whole day, including readings outside the raw limit.
+export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis): Reading[] {
+  return Object.entries(series.day_totals ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, total]) => ({
+      ...total,
+      t: new Date(localMidnightMs(date, basis)).toISOString(),
+      unit: series.metric.canonical_unit, code: null, confidence: null,
+      aggregation_scope: total.aggregation_scope === "owner_all_source_day_total"
+        ? total.aggregation_scope : "phone_day_total",
+    }));
+}
+
+// A glance must never turn disagreement between devices into an average.
+// Prefer the canonical daily total or primary stream; otherwise show the
+// latest stream. The full source comparison remains available in the detail.
+export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASIS): Reading[] {
+  if (!series) return [];
+  if (series.day_totals) return phoneReadings(series, basis);
+  const readings = validReadings(series);
   if (hasOwnerDailyTotalSemantics(readings)) {
     return readings.filter(
       (point) => point.aggregation_scope === "owner_all_source_day_total",

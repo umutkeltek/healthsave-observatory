@@ -24,6 +24,7 @@ import {
   type ExploreState,
   type GrainOpt,
 } from "../../lib/explore";
+import { exploreLineReadings } from "../../lib/exploreReadings";
 import { safeMetrics, safeSeries, safeTimeBasis } from "../../lib/load";
 import { DayOfWeekChart } from "../DayOfWeekChart";
 import { ExploreControls, PanelToolbar, type MetricOpt } from "../ExploreControls";
@@ -167,6 +168,8 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
   );
   const pointsById = new Map(seriesEntries.map(([id, data]) => [id, data.points]));
 
+  const lines = new Map(seriesEntries.map(([id, data]) => [id, exploreLineReadings(data.series, state, timeBasis)]));
+
   // Honest data-density hint: counts the non-null samples across every panel
   // and reports the actual span of the data we have. "All time" hides the
   // calendar interval; "30d" shows it. Helps users see why a sparse-looking
@@ -187,7 +190,7 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
               <PanelChart tr={tr}
                 panel={panel}
                 state={state}
-                pointsById={pointsById}
+                pointsById={panel.chart === "line" ? lines : pointsById}
                 nameById={nameById}
                 unitById={unitById}
                 timeBasis={timeBasis}

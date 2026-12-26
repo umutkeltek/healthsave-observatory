@@ -478,6 +478,7 @@ class DailyValues:
     basis: str = "none"
     streams: int = 0
     other_streams: int = 0
+    chosen_streams: dict[date, str] = field(default_factory=dict)
     #: Days with readings but no all-source total (left out, never mixed in).
     uncovered_days: int = 0
 
@@ -488,17 +489,24 @@ def _finite(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyValues:
-    """One total per day for a daily-total metric.
-
-    Reads the all-source day total (the phone's own sum across sources) when
-    it exists; days that only have other rows are left out and counted in
-    ``uncovered_days``. Without any all-source total, the totals of ONE stream
-    are used, the stream with the most days, and the others are counted, never
-    added: two devices counting the same steps must not double them. Within
-    that stream a day total wins over its own components; the two are never
-    added either.
-    """
+def daily_totals(
+    points: Iterable[dict[str, Any]],
+    basis: TimeBasis,
+    day_totals: dict[str, dict[str, Any]] | None = None,
+) -> DailyValues:
+    """Use complete daily answers where available, else read the legacy series."""
+    if day_totals:
+        out = DailyValues(basis="phone_day_total")
+        for day, total in day_totals.items():
+            value = _finite(total.get("value"))
+            if value is None:
+                continue
+            when = date.fromisoformat(day)
+            out.values[when] = value
+            out.counts[when] = 1
+            out.chosen_streams[when] = total.get("stream_id") or total["source_id"]
+        out.streams = len(set(out.chosen_streams.values()))
+        return out
 
     rows = [p for p in points if _finite(p.get("value")) is not None]
     all_source = [p for p in rows if p.get("aggregation_scope") == ALL_SOURCE_DAY_TOTAL]

@@ -12,6 +12,10 @@ export function hasOwnerDailyTotalSemantics(points: SeriesPoint[]): boolean {
   return points.some((point) => point.aggregation_scope === OWNER_DAILY_TOTAL_SCOPE);
 }
 
+export function hasDailyTotalSemantics(points: SeriesPoint[]): boolean {
+  return hasOwnerDailyTotalSemantics(points) || points.some((point) => point.aggregation_scope === "phone_day_total");
+}
+
 // Series endpoints currently return ascending timestamps, but UI correctness
 // should not depend on transport order. Resolve the latest valued observation
 // explicitly and compute the average over every finite numeric reading.
