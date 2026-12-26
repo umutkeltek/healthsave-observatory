@@ -14,9 +14,9 @@ metric, device stream and start, and an equal value. The rest is decided so:
   it starts. It is the same reading when no other row without an id starts there too. If one
   does, nobody knows which of them it is, and both stay.
 * A reading that another app wrote is another reading.
-
-So does a row from an Android phone stay, which an older server stored without an id too: it
-is another phone's reading, not this one again.
+* An older server stored readings from an Android phone without an id too. Such a row is
+  another phone's reading, not this one again. So only a row that an iPhone surely sent is
+  replaced, and a row whose kept upload is gone or has another form stays.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from normalization.fusion import AggregationScope
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from storage.timescale.android_uploads import sent_by_android
+from storage.timescale.android_uploads import readings_from_old_iphone_app
 from storage.timescale.day_totals import supersede
 from storage.timescale.history import rows_by_span, spans_of
 
@@ -135,7 +135,7 @@ async def count_each_reading_once(
             sent[str(obs.owner_id), str(obs.workspace_id)].append(obs)
     for (owner_id, workspace_id), readings in sent.items():
         older = await _older_rows(session, owner_id, workspace_id, readings)
-        android = await sent_by_android(session, (row.upload for row in older))
-        replaced = [(row.id, row.interval_start) for row in older if row.upload not in android]
+        iphone = await readings_from_old_iphone_app(session, (row.upload for row in older))
+        replaced = [(row.id, row.interval_start) for row in older if row.upload in iphone]
         if replaced:
             await supersede(session, replaced)
