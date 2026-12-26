@@ -634,7 +634,10 @@ def _watch_history(case, now):
     for ago in range(1, 21 if case == "short_change" else 91):
         day = today - timedelta(days=ago)
         batches["step_count"].append(_all_source_day(day, 8200, "count"))
-        if case == "alternate_today":
+        if case == "partial_cardio":
+            if ago % 2 == 0:
+                batches["apple_exercise_time"].append(_all_source_day(day, 60, "min"))
+        elif case == "alternate_today":
             if ago % 2 == 0:
                 batches["apple_exercise_time"].append(_all_source_day(day, 45, "min"))
         elif case in ("rest_days", "alternate_rest"):
@@ -669,6 +672,23 @@ def _watch_history(case, now):
                 hours = 5
             if case == "sleep_change" and device == "b":
                 hours = 4
+            if case == "partial_rate":
+                rate = 80
+            if case == "partial_cardio":
+                rate = 63 + ago % 3
+            if case in ("partial_rate", "partial_cardio") and ago <= 30:
+                later = day + timedelta(hours=20)
+                batches["resting_heart_rate"].append(
+                    _interval(
+                        later,
+                        later,
+                        writer="com.example.b",
+                        source=name,
+                        qty=90 if case == "partial_rate" else rate + 1,
+                        unit="count/min",
+                        date=_wire_date(later),
+                    )
+                )
             at = day + timedelta(hours=9)
             batches["resting_heart_rate"].append(
                 _interval(
@@ -698,6 +718,13 @@ def _watch_history(case, now):
             parts = [(0, hours, "Deep")]
             if case == "stages":
                 parts = [(0, 7, "Asleep"), (0, 2, "Core"), (2, 5, "Deep"), (5, 7, "REM")]
+            if case == "short_track":
+                parts = [(0, 4, "Deep"), (4.25, 8, "Core")]
+            if case == "short_track" or (case == "partial_sleep" and ago <= 30):
+                stop = start + timedelta(hours=3.9 if case == "short_track" else 4.5)
+                batches["sleep_analysis"].append(
+                    _interval(start, stop, writer="com.example.0", source=name, value="Deep")
+                )
             for begin, end, stage in parts:
                 batches["sleep_analysis"].append(
                     _interval(
@@ -759,6 +786,10 @@ def _phone_upload(case, batches):
         "alternate_today",
         "replacement_today",
         "sleep_change",
+        "partial_sleep",
+        "short_track",
+        "partial_rate",
+        "partial_cardio",
     ],
 )
 def test_estimates_from_source_names(case):
@@ -815,9 +846,19 @@ def test_estimates_from_source_names(case):
         "alternate_today",
         "replacement_today",
         "sleep_change",
+        "partial_sleep",
+        "short_track",
+        "partial_rate",
+        "partial_cardio",
     ):
         assert value is None
         assert result["writer_match_ambiguous"]
+        if case in ("partial_sleep", "short_track"):
+            assert result["habits"]["sleep_hours"] is None
+            assert result["habits"]["resting_heart_rate"] == 64
+        if case in ("partial_rate", "partial_cardio"):
+            assert result["habits"]["resting_heart_rate"] is None
+            assert result["habits"]["cardio_minutes"] is None
         if case == "sleep_change":
             assert result["habits"]["resting_heart_rate"] == 65.5
         if case in ("same_night", "rest_days", "alternate_rest"):

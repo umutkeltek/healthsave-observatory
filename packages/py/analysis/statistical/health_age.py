@@ -181,29 +181,33 @@ def _primary_writer(
     return min(writers, key=lambda w: (_rank(w, today, sleep), w.source_id), default=None)
 
 
-def _sleep_tracks(intervals: Sequence[tuple[datetime, datetime]]) -> tuple[float, float]:
-    """Keep a continuous sleep block together and its overlapping stages together.
-
-    For separate stretches of overlap the track labels can swap. Sum the shorter
-    and longer tracks separately to bound both interpretations of the night.
-    """
-    totals = [0.0, 0.0]
-    tracks: list[list[tuple[datetime, datetime]]] = [[], []]
-    for start, end in sorted(set(intervals)):
-        if tracks[0] and start >= max(track[-1][1] for track in tracks if track):
-            hours = sorted(_sleep_hours(track) for track in tracks if track)
-            totals[0] += hours[0]
-            totals[1] += hours[-1]
-            tracks = [[], []]
-        for track in tracks:
-            if not track or start >= track[-1][1]:
-                track.append((start, end))
-                break
-        else:
-            # More than two simultaneous intervals cannot be assigned safely.
-            return 0.0, _sleep_hours(intervals)
-    hours = sorted(_sleep_hours(track) for track in tracks if track)
-    return totals[0] + hours[0], totals[1] + hours[-1]
+def _sleep_tracks(intervals: Sequence[tuple[datetime, datetime]]) -> tuple[float, float] | None:
+    """Bound each watch's sleep when a block and its stages could be two watches."""
+    # With an enclosing block, even slightly overlapping stages on the other
+    # track belong together. A later, isolated stretch need not belong to both.
+    ordered = sorted(set(intervals), key=lambda span: (span[0], span[0] - span[1]))
+    groups: list[list[tuple[datetime, datetime]]] = []
+    latest = datetime.min.replace(tzinfo=UTC)
+    for start, end in ordered:
+        if not groups or start >= latest:
+            groups.append([])
+        groups[-1].append((start, end))
+        latest = max(latest, end)
+    if all(len(group) == 1 for group in groups):
+        return None
+    shortest = longest = 0.0
+    for group in groups:
+        if len(group) == 1:
+            longest += _sleep_hours(group)
+            continue
+        tracks = [[group[0]], [group[1]]]
+        for interval in group[2:]:
+            earlier = min(tracks, key=lambda track: track[-1][1])
+            earlier.append(interval)
+        low, high = sorted(_sleep_hours(track) for track in tracks)
+        shortest += low
+        longest += high
+    return shortest, longest
 
 
 def _resolve_writers(
@@ -275,17 +279,29 @@ def _possible_writers(
         ):
             yield other
 
+    # A second source may have started recently. Do not pad its history
+    # with days on which only the first source recorded a reading.
+    for writer in writers:
+        if not writer.named_days or _rank(writer, today, sleep) != _rank(best, today, sleep):
+            continue
+        for index in (0, 1):
+            separate = {
+                day: pair[index]
+                for day, pair in writer.split_values.items()
+                if day in writer.named_days
+            }
+            if not separate:
+                continue
+            combined = {**writer.values, **separate}
+            if combined != writer.values:
+                yield replace(writer, values=combined)
+            if len(separate) < len(writer.values):
+                second = replace(writer, values=separate)
+                if _rank(second, today, sleep) == _rank(best, today, sleep):
+                    yield second
+
     if not best.named_days:
         return
-    for index in (0, 1):
-        changed = {
-            day: pair[index]
-            for day, pair in best.split_values.items()
-            if day in best.named_days and pair[index] != best.values[day]
-        }
-        if changed:
-            yield replace(best, values={**best.values, **changed})
-
     dates = sorted(_complete_days(best.values, today))
     # Two patterned histories can share a name without ever overlapping.
     # Only consider a split with distinct ranges, never split known IDs,
@@ -419,10 +435,11 @@ def read_synced_health_age(
                         nights,
                         named_days=frozenset(inferred.get(("sleep.stage", writer), ())),
                         split_values={
-                            day: _sleep_tracks(days[day])
+                            day: tracks
                             for day in nights
                             if day in inferred.get(("sleep.stage", writer), ())
                             and len(days[day]) > 1
+                            and (tracks := _sleep_tracks(days[day])) is not None
                         },
                     )
                 )

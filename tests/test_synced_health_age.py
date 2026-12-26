@@ -284,3 +284,20 @@ def test_large_sleep_overlap_is_independent_of_an_identified_resting_source():
     assert result.reading.score.missing == ("sleep_hours",)
     assert result.reading.habits.resting_heart_rate == 64
     assert result.reading.habits.cardio_minutes == 420
+
+
+def test_slightly_overlapping_stages_under_a_sleep_block_do_not_erase_the_night():
+    now, rows = _name_history()
+    extra = []
+    for row in rows:
+        if row.metric == "sleep.stage":
+            extra.extend(
+                [
+                    replace(row, code="asleep"),
+                    replace(row, code="deep", end=row.start + timedelta(hours=2, seconds=1)),
+                    replace(row, code="rem", start=row.start + timedelta(hours=2)),
+                ]
+            )
+    result = read_synced_health_age([*rows, *extra], now=now, age=42)
+    assert result.reading.habits.sleep_hours == 7
+    assert result.reading.score.health_age is not None
