@@ -47,6 +47,10 @@ sys.path.insert(0, str(REPO_ROOT / "packages" / "py"))
 
 from fastapi import HTTPException  # noqa: E402
 from fastapi.encoders import jsonable_encoder  # noqa: E402
+from storage.timescale.activity_days import (  # noqa: E402
+    ACTIVITY_COUNT_AND_DAYS,
+    LAST_ACTIVITY_DAY,
+)
 
 REQUEST_FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures" / "apple_healthsave"
 OUT_DIR = REPO_ROOT / "tests" / "fixtures" / "apple_healthsave_responses"
@@ -146,6 +150,12 @@ class CorpusSession:
 
     async def execute(self, statement, params=None):
         sql = " ".join(str(statement).split())
+        # The questions for the days of daily_activity come first: they read
+        # canonical_observations as well, and would be taken for the coverage read below.
+        if sql.startswith(ACTIVITY_COUNT_AND_DAYS):
+            return _FakeResult(row=(0, None, None))
+        if sql.startswith(LAST_ACTIVITY_DAY):
+            return _FakeResult(row=((self.coverage_latest or {}).get("daily_activity"),))
         # /api/apple/coverage scenario (only when configured, so every other fixture
         # is untouched): canonical per-metric coverage rows, then max(<time>) per
         # legacy table.
