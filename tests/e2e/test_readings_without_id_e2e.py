@@ -46,10 +46,12 @@ class _Phone:
         assert answer.status_code == 200, answer.text[:500]
 
     async def send_without_ids(
-        self, beats=BEATS, late=timedelta(), source=WATCH, metric="heart_rate"
+        self, beats=BEATS, late=timedelta(), source=WATCH, metric="heart_rate", lasts=None
     ) -> None:
+        """``lasts``: the app also told when each reading ended."""
         samples = [
             {"date": (START + late + STEP * n).isoformat(), "qty": bpm, "source": source}
+            | ({} if lasts is None else {"endDate": (START + late + STEP * n + lasts).isoformat()})
             for n, bpm in enumerate(beats)
         ]
         await self._post(
@@ -57,24 +59,33 @@ class _Phone:
             {"metric": metric, "batch_index": 0, "total_batches": 1, "samples": samples},
         )
 
-    async def send(self, beats=BEATS, one_id=None, deletions=()) -> list[str]:
+    async def send(
+        self,
+        beats=BEATS,
+        one_id=None,
+        deletions=(),
+        lasts=timedelta(),
+        metric="heart_rate",
+        writer=None,
+    ) -> list[str]:
         """``one_id``: every reading comes out of one packed sample and has its id."""
         samples = [
             {
                 "uuid": str(one_id or uuid4()).upper(),
                 "startDate": (START + STEP * n).isoformat(),
-                "endDate": (START + STEP * n).isoformat(),
+                "endDate": (START + STEP * n + lasts).isoformat(),
                 "qty": bpm,
                 "unit": "count/min",
                 "source": WATCH,
             }
+            | ({"writerBundleId": writer} if writer else {})
             for n, bpm in enumerate(beats)
         ]
         await self._post(
             "/api/v2/apple/batch",
             {
                 "schema_version": 2,
-                "metric": "heart_rate",
+                "metric": metric,
                 "batch_index": 0,
                 "total_batches": 1,
                 "samples": samples,
@@ -95,6 +106,19 @@ class _Phone:
             self.owner,
         )
         return tuple(row)
+
+    async def ends_without_id(self) -> list[int]:
+        """The seconds each reading without an id lasts, of those that count."""
+        rows = await self.db.fetch(
+            """
+            SELECT extract(epoch FROM interval_end - interval_start)::int AS lasts
+              FROM canonical_observations
+             WHERE owner_id = $1 AND status = 'active' AND source_record_uid IS NULL
+             ORDER BY 1
+            """,
+            self.owner,
+        )
+        return [row["lasts"] for row in rows]
 
 
 @pytest.fixture
@@ -172,3 +196,57 @@ async def test_half_the_readings_sent_again(phone):
     await phone.send_without_ids()
     await phone.send(beats=BEATS[:100])
     assert await phone.counted() == (100, 140, 100)
+
+
+def _seconds(*many) -> list[timedelta]:
+    return [timedelta(seconds=seconds) for seconds in many]
+
+
+async def test_two_readings_that_only_end_at_different_times(phone):
+    five, ten = _seconds(5, 10)
+    await phone.send_without_ids(beats=[120], lasts=five)
+    await phone.send_without_ids(beats=[120], lasts=ten)
+    one = uuid4()
+    for _ in range(3):
+        ids = await phone.send(beats=[120], one_id=one, lasts=five)
+        assert await phone.counted() == (1, 1, 1)
+        assert await phone.ends_without_id() == [10]
+    await phone.send(beats=[], deletions=ids)
+    assert await phone.counted() == (0, 1, 2)
+    assert await phone.ends_without_id() == [10]
+
+
+async def test_a_reading_of_another_app_stays(phone):
+    resting = {"beats": [52], "metric": "resting_heart_rate"}
+    await phone.send_without_ids(**resting)
+    await phone.db.execute(
+        "UPDATE canonical_observations SET provenance = "
+        'provenance || \'{"writer_bundle_id": "com.example.other"}\' WHERE owner_id = $1',
+        phone.owner,
+    )
+    await phone.send(**resting)
+    await phone.send(**resting, writer="com.example.watch")
+    assert await phone.counted() == (2, 1, 0)
+    await phone.send(**resting, writer="com.example.other")
+    assert await phone.counted() == (3, 0, 1)
+
+
+async def test_an_old_reading_did_not_tell_its_end(phone):
+    await phone.send_without_ids()
+    await phone.send(lasts=timedelta(seconds=5))
+    assert await phone.counted() == (240, 0, 240)
+
+
+@pytest.mark.parametrize("stored", [(10,), (0, 10)], ids=["another end", "two that fit"])
+async def test_nobody_knows_which_old_reading_it_is(phone, stored):
+    for lasts in _seconds(*stored):
+        await phone.send_without_ids(beats=[120], lasts=lasts)
+    await phone.send(beats=[120], lasts=timedelta(seconds=5))
+    assert await phone.ends_without_id() == list(stored)
+
+
+async def test_only_the_readings_that_came_in_replace_an_old_one(phone):
+    await phone.send(beats=[120])
+    await phone.send_without_ids(beats=[120])
+    await phone.send(beats=[121])
+    assert await phone.counted() == (2, 1, 0)
