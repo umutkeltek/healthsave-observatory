@@ -7,6 +7,31 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## Unreleased
+
+### Daily activity
+
+- If two Android apps count the same walk, Today, Activity, Explore sums and the
+  connector now use the phone's daily total from the export. This covers steps,
+  distance, flights climbed, active and resting calories, and exercise minutes.
+  You can still see the individual readings.
+- If you change your phone or ring, each day shows the device that counted most
+  on that day. An iPhone total across all sources takes priority on days that
+  have one. Two devices' counts for the same day are never added together.
+- The connector keeps today's unfinished phone total out of full-day averages.
+  Update both the server and the connector to get these changes.
+- A read key can now open its own person's daily charts. If that person uses the
+  server's time zone, the reply keeps the other person's time settings private.
+
+### Running Observatory at home
+
+- If you set `API_HOST_PORT`, startup, status, diagnostics and updates check that
+  port. An explicit `API_URL` still takes priority.
+- After `docker compose restart`, Observatory waits up to a minute for the
+  database to start. A wrong password still gives an error right away.
+
+Your saved readings and database tables stay as they are.
+
 ## [1.9.10] - 2026-12-26
 
 This version stops calls to the internet that nobody turned on, and it repairs the bundled
