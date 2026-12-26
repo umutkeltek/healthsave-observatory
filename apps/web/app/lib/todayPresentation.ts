@@ -253,6 +253,17 @@ export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASI
   );
 }
 
+export function stepTotalSource(
+  series: MetricSeries | null,
+  latest: SeriesPoint | undefined,
+  device: string | null | undefined,
+  tr = english,
+): string | null {
+  if (!series?.day_totals || series.metric.id !== "activity.steps" || !latest) return null;
+  if (latest.aggregation_scope === "owner_all_source_day_total") return tr("Apple Health");
+  return device?.trim() || null;
+}
+
 export function dailyMedians(
   readings: Reading[],
   basis: AnalyticalTimeBasis,

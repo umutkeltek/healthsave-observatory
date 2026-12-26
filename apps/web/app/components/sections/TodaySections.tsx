@@ -36,7 +36,7 @@ import { friendlyName } from "../../lib/provenance";
 import { hasDailyTotalSemantics, hasOwnerDailyTotalSemantics } from "../../lib/series";
 import { TodayFindings } from "../TodayFindings";
 import { TodayMetricCard } from "../TodayMetricCard";
-import { DEFAULT_TODAY_METRICS, presentTodayDefs, recoveryRecency, findingEvidenceHref, dailyReadings, sleepDurationFromStages, todayKey, todayReadings, type TodayTrendOption } from "../../lib/todayPresentation";
+import { DEFAULT_TODAY_METRICS, presentTodayDefs, recoveryRecency, findingEvidenceHref, dailyReadings, sleepDurationFromStages, todayKey, todayReadings, stepTotalSource, type TodayTrendOption } from "../../lib/todayPresentation";
 import { ExperimentsCard } from "../ExperimentsCard";
 import { FocusGoalPicker } from "../FocusGoalPicker";
 import { GoalRibbon } from "../GoalRibbon";
@@ -366,13 +366,14 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
     const mixedDevices = data?.day_totals && new Set(readings.map(p => p.stream_id ?? p.source_id)).size > 1;
     const reconciled = latest?.source_id === "reconciled-sleep";
     const stream = streams?.find((item) => item.id === latest?.stream_id);
+    const source = stepTotalSource(data, latest, stream?.device_label, tr);
     return {
       id, title, unit: id === "activity.steps" ? "steps" : data?.metric.canonical_unit ?? null,
       days: dailyReadings(readings, basis), latestAt: latest?.t ?? null,
       today: data?.phone_today ?? todayKey(dailyTotal ? "day-total" : "readings", basis, now),
       dayLabel: timeBasisLabel(dailyTotal ? { ...basis, day_boundary_minutes: 0 } : basis, tr),
       kind: dailyTotal ? "daily-total" : reconciled ? "nightly" : "daily-median",
-      source: mixedDevices ? tr("Daily totals") : hasOwnerDailyTotalSemantics(readings) ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
+      source: source ? tr("Latest · {0}", source) : mixedDevices ? tr("Daily totals") : hasOwnerDailyTotalSemantics(readings) ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
         stream ? stream.device_label ?? friendlyName(stream.source_plugin_id) : latest ? tr("One source selected · see full history for provenance") : tr("No source readings available"),
     };
   });

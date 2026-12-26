@@ -89,6 +89,8 @@ export type MetricDaily = {
   start: string;
   end: string;
   view: "daily";
+  day_totals?: MetricSeries["day_totals"];
+  phone_today?: string;
   time_zone: string | null;
   row_limit: number;
   reading_count: number;
@@ -370,8 +372,9 @@ export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSerie
   return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`, seriesTimeout(range));
 }
 
-export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily> {
-  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}`, DAILY_TIMEOUT_MS);
+export function fetchDaily(metricId: string, range = "30d", activityTotals = false): Promise<MetricDaily> {
+  const totals = activityTotals ? "&activity_totals=true" : "";
+  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}${totals}`, DAILY_TIMEOUT_MS);
 }
 
 // Batch read: the dashboard grid's one-request replacement for per-metric

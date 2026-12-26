@@ -4,10 +4,12 @@ import { getPageText } from "../lib/i18n.server";
 // metric. Used by Today's saved-panels section (app/page.tsx).
 
 import { BaselineRibbon } from "./BaselineRibbon";
-import { deserializeExploreState, fetchRange, filterWindow } from "../lib/explore";
-import { exploreLineReadings } from "../lib/exploreReadings";
+import { deserializeExploreState } from "../lib/explore";
+import { exploreLinePoints, usesActivityDays } from "../lib/exploreReadings";
+import { readingDate } from "../lib/todayPresentation";
 import { readingDateLabel } from "../lib/analyticalTime";
-import { safeSeriesMany, safeTimeBasis } from "../lib/load";
+import { loadExplore } from "../lib/loadExplore";
+import { safeTimeBasis } from "../lib/load";
 import { removeSavedPanelAction } from "../lib/actions";
 import { type Dictionary, fillTemplate } from "../lib/i18n";
 
@@ -27,11 +29,9 @@ async function removePanel(id: string) {
 export async function ExplorePanelCard({ id, label, encodedState, dict }: Props) {
   const tr = await getPageText();
   const state = deserializeExploreState(encodedState);
-  // Collect all unique metrics across all panels
-  const metricIds = state ? [...new Set(state.panels.flatMap((p) => p.metrics))] : [];
   // A view with nothing to draw still shows, so it can be removed: rendering
   // nothing left an invisible card holding one of Today's slots.
-  if (!state || metricIds.length === 0) {
+  if (!state?.panels.some((panel) => panel.metrics.length)) {
     return (
       <article className="card explore-panel-card">
         <div className="card-title">
@@ -43,7 +43,8 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
     );
   }
 
-  const [seriesMap, basis] = await Promise.all([safeSeriesMany(metricIds, fetchRange(state)), safeTimeBasis()]);
+  const basis = await safeTimeBasis();
+  const reads = await loadExplore(state, basis);
 
   return (
     <article className="card explore-panel-card">
@@ -55,20 +56,20 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
       <div className="explore-panel-metrics">
         {state.panels.map((panel, pi) =>
           panel.metrics.map((metricId) => {
-            const series = seriesMap.get(metricId);
-            const points = panel.chart === "line"
-              ? exploreLineReadings(series, state, basis)
-              : filterWindow(series?.points ?? [], state.from, state.to);
-            const values = points.filter((p): p is typeof p & { value: number } => p.value !== null);
+            const { name, points, error } = reads.get(metricId, panel.chart);
+            const days = panel.chart === "line" && usesActivityDays(metricId, panel.chart, state);
+            const values = days ? exploreLinePoints(points, state, basis) : points.filter(
+              (p): p is typeof p & { value: number } => p.value !== null,
+            );
             const numeric = values.map((p) => p.value);
-            const hoverLabels = values.map((p) => readingDateLabel(p, basis, tr));
+            const hoverLabels = values.map((p) => days ? readingDate(p.t, tr) : readingDateLabel(p, basis, tr));
 
             return (
               <div key={`${pi}-${metricId}`} className="explore-panel-metric">
                 <span className="explore-panel-metric-name mono">
-                  {series?.metric?.display_name ?? metricId}
+                  {tr.label(name ?? metricId)}
                 </span>
-                {numeric.length >= 3 ? (
+                {error ? <p className="empty">{tr.label(error)}</p> : numeric.length >= (days ? 2 : 3) ? (
                   <BaselineRibbon tr={tr}
                     values={numeric}
                     height={64}

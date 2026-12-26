@@ -930,7 +930,13 @@ or the server's if none was saved. It changes at midnight even when other
 days start later. Leave this unfinished date out of full-day averages.
 Observing when it changes can reveal the UTC offset.
 
-Without settled Android totals in the range, both fields are absent.
+Without settled Android totals in the range, both fields are absent from
+the series routes. For activity metrics that add up over a day, Explore
+requests `/daily?activity_totals=true`. This groups readings from local
+midnight and returns `day_totals` and `phone_today`, even for an iPhone
+alone. Each finished date with data counts once toward an average.
+Without this option the device buckets keep their usual day boundary.
+
 The raw `points` are unchanged and can include the same walk from more
 than one app. For a breakdown by device, use `/daily`. A bucket with
 `rollup: "phone_day_total"` has the settled total in `value` and the sum

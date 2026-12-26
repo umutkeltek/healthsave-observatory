@@ -10431,6 +10431,16 @@
             }
           },
           {
+            "in": "query",
+            "name": "activity_totals",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Activity Totals",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
             "in": "query",
             "name": "owner",
