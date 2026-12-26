@@ -137,7 +137,7 @@ export function HealthAgeForm({ action, savedZone }: { action: HealthAgeAction; 
                       max={maximum}
                       step={step}
                       defaultValue={inputs[key]}
-                      placeholder={String(summary.habits[key] ?? "")}
+                      placeholder={summary.habits[key] === null ? "" : String(Number(summary.habits[key].toFixed(2)))}
                     />
                   </label>
                 ))}
