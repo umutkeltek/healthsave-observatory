@@ -58,7 +58,7 @@ env_file_value() {
 api_setting() {
     [ -f "$ENV_FILE" ] || return 0
     awk -v key="$1" '
-        $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+        $0 ~ "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*=" {
             sub(/^[^=]*=[[:space:]]*/, "")
             sub(/[[:space:]]+#.*/, "")
             sub(/[[:space:]]+$/, "")
