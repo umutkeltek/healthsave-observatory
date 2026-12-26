@@ -21,6 +21,9 @@ baseline, and where did it come from?
   evidence-linked findings instead of raw rows.
 - **Source coverage and provenance.** Sources shows where readings came from,
   which hardware produced them, and how fresh each stream is.
+- **Health Age.** Four of your averages from Apple Health on an age scale: resting
+  heart rate, daily steps, sleep and weekly cardio. You type your age, and it is not
+  saved. It is not a medical test.
 - **Messages.** Settings shows the weekly note as it would go out today, and
   sends it to the service you choose. See [Messages](../messages.md).
 - **Privacy and egress.** Privacy and Intelligence expose the trust boundary:
@@ -31,7 +34,7 @@ Pages today, in the sidebar's three groups:
 
 - **Essentials:** Today, Sleep, Activity, Labs, Findings, Data, Sources, Privacy.
 - **Analyze:** Explore, Genetics, Library, Compare, Relationships, Experiments,
-  Timeline, Year in Health.
+  Timeline, Year in Health, Health Age.
 - **Manage:** Integrations, Intelligence, Settings.
 
 A Demo page shows a seeded Today before any data has synced. Empty, no-data, and

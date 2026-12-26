@@ -361,6 +361,50 @@ async def test_phone_today_follows_midnight_even_with_a_four_am_boundary(
     assert zone not in str(item)
 
 
+@pytest.mark.parametrize("scope", ["interval_component", "owner_all_source_day_total"])
+@pytest.mark.asyncio
+async def test_single_walks_get_one_total_per_date_from_midnight(monkeypatch, scope) -> None:
+    """Two walks of 3,001 steps are 6,002 steps on that day, not two days of 3,001."""
+    now = datetime(2026, 3, 1, 20, tzinfo=UTC)
+    asked = []
+
+    async def settings(session, *, owner_id):
+        return AnalyticalTime("UTC", 240)
+
+    async def no_phone(session, **kwargs):
+        return {}
+
+    async def buckets(session, *, metric_id, day_boundary_minutes, **kwargs):
+        asked.append((metric_id, day_boundary_minutes))
+        return [_bucket(stream_id=_WATCH, count=2, total=6002)]
+
+    monkeypatch.setattr(v2_metrics._SETTINGS, "get", settings)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_phone_days", no_phone)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_daily_buckets", buckets)
+    series = [
+        {
+            "metric": {"id": metric_id},
+            "points": [
+                {"t": f"2026-03-01T{hour}:00:00Z", "value": 3001, "aggregation_scope": scope}
+                for hour in (10, 12)
+            ],
+        }
+        for metric_id in ("activity.steps", "vital.heart_rate")
+    ]
+    start = now - timedelta(days=7)
+    await v2_metrics._add_day_totals(None, series, UUID(_SOURCE), start, now, None)
+    steps, heart = series
+    assert "day_totals" not in heart
+    if scope == "owner_all_source_day_total":
+        assert "day_totals" not in steps and asked == []
+        return
+    assert asked == [("activity.steps", 0)]
+    assert {day: total["value"] for day, total in steps["day_totals"].items()} == {
+        _DAY.isoformat(): 6002
+    }
+    assert steps["phone_today"] == "2026-03-01"
+
+
 def test_snapshot_beats_its_own_components_and_apple_wins_a_tie():
     phone = replace(_bucket(stream_id=_RING), phone_total=6500)
     apple = _bucket(stream_id=_WATCH, scope="owner_all_source_day_total", latest=6500)

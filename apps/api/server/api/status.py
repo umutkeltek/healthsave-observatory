@@ -24,6 +24,7 @@ import logging
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from storage.timescale.activity_days import ACTIVITY_COUNT_AND_DAYS
 
 from ..ingestion.owner import OWNER_HEADER, participant_owner_id, resolve_owner_id
 from .deps import get_session, verify_api_key
@@ -75,7 +76,7 @@ async def apple_status(
         "blood_oxygen": (
             "SELECT count(*), min(time), max(time) FROM blood_oxygen WHERE status = 'active'"
         ),
-        "daily_activity": "SELECT count(*), min(date)::text, max(date)::text FROM daily_activity",
+        "daily_activity": ACTIVITY_COUNT_AND_DAYS,
         "sleep_sessions": (
             "SELECT count(*), min(start_time), max(start_time) FROM sleep_sessions "
             "WHERE status = 'active'"

@@ -13,7 +13,7 @@ import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import { findingGroups, type FindingGroup } from "./findingGroups";
 import { groupFindingsForDisplay } from "./findingPresentation";
 import { formatAgo } from "./format";
-import { hasDailyTotalSemantics, hasOwnerDailyTotalSemantics } from "./series";
+import { hasDailyTotalSemantics, hasOwnerDailyTotalSemantics, withoutParts } from "./series";
 import { deriveNight, groupSleepNights } from "./sleep";
 
 type Reading = SeriesPoint & { value: number };
@@ -237,11 +237,7 @@ export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASI
   if (!series) return [];
   if (series.day_totals) return phoneReadings(series, basis);
   const readings = validReadings(series);
-  if (hasOwnerDailyTotalSemantics(readings)) {
-    return readings.filter(
-      (point) => point.aggregation_scope === "owner_all_source_day_total",
-    );
-  }
+  if (hasOwnerDailyTotalSemantics(readings)) return withoutParts(readings);
   const primary = readings.filter((point) => point.is_primary);
   const candidates = primary.length > 0 ? primary : readings;
   const latest = candidates.at(-1);

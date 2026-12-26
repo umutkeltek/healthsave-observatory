@@ -580,10 +580,13 @@ Example response:
   "ingest_endpoint": "/api/apple/batch",
   "latest_sync_endpoint": "/api/v2/sync/runs/latest",
   "coverage_endpoint": "/api/v2/sync/coverage",
+  "packed_readings": true,
   "grafana_required": false,
   "wrong_port_hint": "If you see Grafana auth JSON or Homepage HTML 404, the app is pointed at the wrong port. Use the Data Hub API base URL, not Grafana/Homepage."
 }
 ```
+
+`packed_readings` is `false` when the storage backend keeps no upload log.
 
 ### HealthSave sync receipt headers
 
@@ -895,9 +898,11 @@ the UTC offset from the day boundaries. In that case `time_zone` is null,
 `start` and each bucket's `t` are calendar dates (`YYYY-MM-DD`), and
 `first_at` and `last_at` are UTC instants.
 
-A single or batch series with settled Android activity can include
-`day_totals` beside `points`. It gives one answer per local date for the
-requested person, metric and optional device stream. For example, a day
+A single or batch series of an activity metric that adds up over a day can
+include `day_totals` beside `points`: for settled Android activity, and for
+a person whose devices sent only parts of a day, such as single walks, and
+no iPhone day total. It gives one answer per local date for the requested
+person, metric and optional device stream. For example, a day
 in a step series might look like this.
 
 ```json
@@ -932,8 +937,9 @@ or the server's if none was saved. It changes at midnight even when other
 days start later. Leave this unfinished date out of full-day averages.
 Observing when it changes can reveal the UTC offset.
 
-Without settled Android totals in the range, both fields are absent from
-the series routes. For activity metrics that add up over a day, Explore
+When the points of the range hold an iPhone's own day totals and there are
+no settled Android totals, both fields are absent from the series routes:
+the day's number is already among the points. For activity metrics that add up over a day, Explore
 requests `/daily?activity_totals=true`. This groups readings from local
 midnight and returns `day_totals` and `phone_today`, even for an iPhone
 alone. Each finished date with data counts once toward an average.

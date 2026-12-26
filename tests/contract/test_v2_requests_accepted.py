@@ -303,7 +303,9 @@ def _v2_fake_session():
             if "timescaledb_information.chunks" in sql:
                 return FakeResult(rows=[week])
             if sql.startswith("SELECT existing.tableoid"):
-                return FakeResult(rows=[("_timescaledb_internal._hyper_1_1_chunk", week[0])])
+                return FakeResult(
+                    rows=[("_timescaledb_internal._hyper_1_1_chunk", week[0], week[0])]
+                )
             return await super().execute(statement, params)
 
     return _Session()

@@ -475,6 +475,40 @@ async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
     return bool(row.single_owner) if row is not None else True
 
 
+# What ``hr_hourly`` holds, counted again without the readings that are switched off (deleted
+# or replaced on the phone). The aggregate itself counts them: to leave them out it would have
+# to be built again from every reading. As there, the running hour is not in it.
+_HOURS_WITHOUT_REPLACED = """(
+                SELECT time_bucket('1 hour', time) AS bucket, avg(bpm)::int AS avg_bpm,
+                       count(*) AS samples
+                FROM heart_rate
+                WHERE owner_id = CAST(:owner_id AS UUID) AND status = 'active'
+                  AND time >= :start AND time < CAST(:end AS timestamptz) + interval '1 hour'
+                  AND time < date_trunc('hour', now())
+                GROUP BY time_bucket('1 hour', time), device_id
+            ) AS active_hours"""
+
+
+async def _hours_of(session, owner_id: UUID, start: datetime, end: datetime) -> str | None:
+    """Where one person's heart rate by the hour is read, or None when only raw rows can say."""
+    if not await _heart_rate_is_single_owner(session, owner_id):
+        return None
+    result = await session.execute(
+        text(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM heart_rate
+                WHERE status <> 'active'
+                  AND time >= :start AND time < CAST(:end AS timestamptz) + interval '1 hour'
+            ) AS replaced
+            """
+        ),
+        {"start": start, "end": end},
+    )
+    row = result.fetchone()
+    return _HOURS_WITHOUT_REPLACED if row is not None and row.replaced else "hr_hourly"
+
+
 async def fetch_hr_observations(
     session,
     start: datetime,
@@ -489,18 +523,20 @@ async def fetch_hr_observations(
     With more than one owner the hourly aggregate would mix people, so the
     owner-filtered raw buckets are the only source.
     """
-    if await _heart_rate_is_single_owner(session, owner_id):
+    hours = await _hours_of(session, owner_id, start, end)
+    if hours is not None:
         result = await session.execute(
             text(
-                """
+                f"""
                 SELECT bucket, avg_bpm::float AS value
-                FROM hr_hourly
+                FROM {hours}
                 WHERE bucket >= :start AND bucket < :end
                   AND avg_bpm IS NOT NULL
                 ORDER BY bucket ASC
                 """
             ),
-            {"start": start, "end": end},
+            {"start": start, "end": end}
+            | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
         )
         rows = _fetchall(result)
         if rows:
@@ -654,16 +690,17 @@ async def fetch_heart_rate_daily_from_hourly(
     on an empty answer, so returning nothing is how a multi-owner install
     reaches the owner-filtered path.
     """
-    if not await _heart_rate_is_single_owner(session, owner_id):
+    hours = await _hours_of(session, owner_id, start, end)
+    if hours is None:
         return []
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT ((bucket AT TIME ZONE :time_zone)
                     - make_interval(mins => :day_boundary_minutes))::date AS day,
                    avg(avg_bpm)::float AS value,
                    sum(samples) AS sample_count
-            FROM hr_hourly
+            FROM {hours}
             WHERE bucket >= :start AND bucket < :end
               AND avg_bpm IS NOT NULL
             GROUP BY day
@@ -675,7 +712,8 @@ async def fetch_heart_rate_daily_from_hourly(
             "end": end,
             "time_zone": time_zone,
             "day_boundary_minutes": day_boundary_minutes,
-        },
+        }
+        | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
     )
     return _fetchall(result)
 
@@ -927,6 +965,7 @@ async def fetch_canonical_coverage(
     workspace_id: UUID = DEFAULT_WORKSPACE_ID,
     time_zone: str = "UTC",
     day_boundary_minutes: int = 0,
+    with_parts: bool = False,
 ) -> list[dict[str, Any]]:
     """Per-metric coverage over the whole canonical store, one row per metric_id.
 
@@ -936,10 +975,13 @@ async def fetch_canonical_coverage(
     into "analyzable now / needs N more days" via the sufficiency gates. Owner /
     workspace default to the v1 single-tenant sentinel.
 
+    ``with_parts`` also names the metrics whose day total no device sent, only
+    parts of a day (single walks). They carry ``only_parts``: a person has these
+    readings, the analysis does not read them.
+
     Read half a year at a time: see ``storage.timescale.history``.
     """
-    read = text(
-        """
+    columns = """
             SELECT metric_id,
                    count(*) AS observation_count,
                    array_agg(DISTINCT
@@ -959,6 +1001,10 @@ async def fetch_canonical_coverage(
               AND workspace_id = :workspace_id
               AND status = 'active'
               AND interval_start BETWEEN :span_start AND :span_end
+    """
+    read = text(
+        columns
+        + """
               AND aggregation_scope = CASE
                     WHEN metric_id = ANY(:daily_total_metric_ids)
                         THEN :day_total_scope
@@ -981,8 +1027,24 @@ async def fetch_canonical_coverage(
         "time_zone": time_zone,
         "day_boundary_minutes": day_boundary_minutes,
     }
-    totals: dict[str, dict[str, Any]] = {}
     spans = await whole_history(session, "canonical_observations")
+    found = await _coverage_rows(session, read, params, spans)
+    if with_parts:
+        params["daily_total_metric_ids"] = sorted(
+            daily_total_metric_ids() - {row["metric_id"] for row in found}
+        )
+        parts = text(columns + "AND metric_id = ANY(:daily_total_metric_ids) GROUP BY metric_id")
+        params.pop("day_total_scope")
+        params.pop("component_scope")
+        found += [
+            {**row, "only_parts": True}
+            for row in await _coverage_rows(session, parts, params, spans)
+        ]
+    return sorted(found, key=lambda row: row["metric_id"])
+
+
+async def _coverage_rows(session, read, params: dict[str, Any], spans) -> list[dict[str, Any]]:
+    totals: dict[str, dict[str, Any]] = {}
     async for rows in rows_by_span(session, read, params, spans):
         for row in rows:
             total = totals.setdefault(
@@ -1003,7 +1065,7 @@ async def fetch_canonical_coverage(
             "last_observation_at": max(total["last"]),
             "last_ingested_at": max(total["ingested"]),
         }
-        for metric_id, total in sorted(totals.items())
+        for metric_id, total in totals.items()
     ]
 
 
@@ -1090,6 +1152,7 @@ class TimescaleReadinessRepository:
         *,
         owner_id: UUID = DEFAULT_OWNER_ID,
         workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+        with_parts: bool = False,
     ) -> list[dict[str, Any]]:
         time_basis = await saved_analytical_time(session, owner_id=owner_id)
         return await fetch_canonical_coverage(
@@ -1098,6 +1161,7 @@ class TimescaleReadinessRepository:
             workspace_id=workspace_id,
             time_zone=time_basis.time_zone,
             day_boundary_minutes=time_basis.day_boundary_minutes,
+            with_parts=with_parts,
         )
 
     async def fetch_canonical_sources(

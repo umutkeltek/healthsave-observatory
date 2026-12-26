@@ -212,22 +212,29 @@ async def _add_day_totals(
     end: datetime,
     stream_id: UUID | None,
 ) -> None:
-    """Only Android activity needs a separate answer across devices."""
+    """Give one total per date where the readings do not hold it already.
+
+    Two kinds of home need it: one with an Android phone, and one that sent only
+    parts of a day (single walks). An iPhone's own day totals stand in ``points``.
+    """
     wanted = {item["metric"]["id"] for item in series if "metric" in item}
     if not wanted:
         return
     days = await _DAILY.query_phone_days(
         session, owner_id=owner_id, metric_ids=wanted, start=start, end=end
     )
-    if not days:
+    parts = {item["metric"]["id"] for item in series if "metric" in item and _only_parts(item)}
+    if not days and not parts:
         return
     config = await _owner_analytical_time(session, owner_id)
     today = end.astimezone(config.zone).date()
     first = today - (end - start)
     for item in series:
         metric_id = item.get("metric", {}).get("id")
-        phones = days.get(metric_id)
-        if not phones or (stream_id is not None and str(stream_id) not in phones):
+        phones = days.get(metric_id) or {}
+        if stream_id is not None and str(stream_id) not in phones:
+            phones = {}
+        if not phones and metric_id not in parts:
             continue
         window = dict(
             owner_id=owner_id,
@@ -251,9 +258,8 @@ async def _add_day_totals(
                     for day, value in values.items()
                 }
         if not totals:
-            buckets = await _DAILY.query_daily_buckets(
-                session, **window, day_boundary_minutes=config.day_boundary_minutes
-            )
+            # A day's total counts from midnight, as in ``/daily?activity_totals=true``.
+            buckets = await _DAILY.query_daily_buckets(session, **window, day_boundary_minutes=0)
             totals = _day_totals([b for b in buckets if first <= b.day <= today], stream_id)
         if totals:
             item.update({"day_totals": totals, "phone_today": today.isoformat()})
@@ -391,6 +397,24 @@ async def metric_series_batch(
     }
 
 
+def _has_day_total(metric: MetricDefinition) -> bool:
+    return metric.category == "activity" and metric.aggregation.default_rollup == "sum"
+
+
+def _only_parts(item: dict) -> bool:
+    """Readings of an added-up activity metric, and no iPhone day total among them."""
+    metric = get_metric(item["metric"]["id"])
+    return (
+        metric is not None
+        and _has_day_total(metric)
+        and bool(item["points"])
+        and all(
+            point["aggregation_scope"] != AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL
+            for point in item["points"]
+        )
+    )
+
+
 async def _owner_analytical_time(session: AsyncSession, owner_id: UUID) -> AnalyticalTime:
     """The owner's own setting, else the primary person's, else the default."""
     for candidate in dict.fromkeys((owner_id, DEFAULT_OWNER_ID)):
@@ -474,7 +498,7 @@ async def metric_daily(
     else:
         config = await _owner_analytical_time(session, owner_id)
     rollup = metric.aggregation.default_rollup
-    include_totals = activity_totals and metric.category == "activity" and rollup == "sum"
+    include_totals = activity_totals and _has_day_total(metric)
     if include_totals:
         config = AnalyticalTime(config.time_zone, 0)
     end = datetime.now(UTC)

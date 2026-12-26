@@ -189,7 +189,10 @@ export async function ExplorerSection({ filters }: { filters: DataFilters }) {
   const cards = sortCards(
     visible.map((metric, i) => {
       const series = seriesList[i];
-      const filtered = series && filtering ? { ...series, points: series.points.filter(keep) } : series;
+      // A day's total may come from another device, so a filtered card shows readings only.
+      const filtered = series && filtering
+        ? { ...series, points: series.points.filter(keep), day_totals: undefined }
+        : series;
       return { metric, series: filtered };
     }),
     sortSel,

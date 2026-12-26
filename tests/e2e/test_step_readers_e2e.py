@@ -8,10 +8,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from contracts._base import DEFAULT_WORKSPACE_ID
 from healthsave_mcp import tools
 from healthsave_mcp.client import Config, ObservatoryClient, ObservatoryError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
+from storage.timescale.observations import default_repository
 
 from tests.e2e import test_android_numbers_e2e as android
 from tests.e2e.test_android_numbers_e2e import SAMSUNG, _Person, _reading
@@ -312,3 +314,42 @@ async def test_iphone_daily_totals_replace_walks_only_on_covered_dates(person: _
         ]
     finally:
         await client.aclose()
+
+
+async def test_a_day_total_without_readings_needs_the_full_read(person: _Person):
+    """One phone made every reading, so its totals stand, unless a day has no readings."""
+    await person.save_zone("UTC")
+    noon = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
+    first, second = noon - timedelta(days=3), noon - timedelta(days=2)
+    await person.android("step_count", [_reading(first, 500, "a"), _reading(second, 700, "b")])
+    window = dict(
+        owner_id=person.owner,
+        workspace_id=DEFAULT_WORKSPACE_ID,
+        metric_id="activity.steps",
+        start=first.replace(hour=0),
+        end=noon,
+        time_zone="UTC",
+    )
+    engine = create_async_engine(android.DATABASE_URL.replace("postgresql:", "postgresql+asyncpg:"))
+    try:
+        async with async_sessionmaker(engine)() as session:
+            phones = await default_repository.query_phone_days(
+                session,
+                owner_id=person.owner,
+                metric_ids={"activity.steps"},
+                start=window["start"],
+                end=noon,
+            )
+            [(stream, days)] = phones["activity.steps"].items()
+            assert days == {first.date(): 500, second.date(): 700}
+
+            async def source(wanted: set):
+                return await default_repository.sole_phone_source(
+                    session, **window, stream_id=stream, days=wanted
+                )
+
+            assert await source(set(days)) is not None
+            assert await source({*days, (noon - timedelta(days=1)).date()}) is None
+            assert await source({first.date()}) is None
+    finally:
+        await engine.dispose()
