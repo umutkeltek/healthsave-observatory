@@ -570,3 +570,58 @@ async def test_what_a_migration_reports_is_logged(tmp_path: Path, caplog) -> Non
     assert "3 days moved" in caplog.messages
     assert "table exists, skipping" not in caplog.messages
     assert conn.listeners == []
+
+
+async def test_restart_waits_once_for_database_startup(tmp_path, caplog):
+    import asyncpg
+
+    conn = RecordingConnection()
+    errors = [ConnectionRefusedError(), asyncpg.CannotConnectNowError("starting up")]
+
+    async def connect(_url):
+        if errors:
+            raise errors.pop(0)
+        return conn
+
+    with caplog.at_level(logging.INFO):
+        await apply_migrations("postgresql://db/test", tmp_path, connect=connect)
+    assert caplog.text.count("Waiting for the database") == 1
+    assert len(executed(conn, "pg_advisory_lock")) == 1
+    assert conn.closed
+
+
+async def test_restart_does_not_retry_a_wrong_password(monkeypatch, capsys, caplog):
+    import asyncpg
+    import db.migrate as runner
+
+    from scripts import migrate as cli
+
+    attempts = 0
+
+    async def connect(_url):
+        nonlocal attempts
+        attempts += 1
+        raise asyncpg.InvalidPasswordError("wrong password")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db/test")
+    monkeypatch.setattr(runner, "_default_connect", connect)
+    with caplog.at_level(logging.INFO):
+        assert await asyncio.wait_for(cli._run(), timeout=1) == 2
+    assert attempts == 1
+    assert "wrong password" in capsys.readouterr().err
+    assert "Waiting for the database" not in caplog.text
+
+
+async def test_restart_bounds_the_wait_including_a_stalled_connection(monkeypatch, capsys):
+    import db.migrate as runner
+
+    from scripts import migrate as cli
+
+    async def connect(_url):
+        await asyncio.Event().wait()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db/test")
+    monkeypatch.setattr(runner, "_default_connect", connect)
+    monkeypatch.setattr(runner, "_STARTUP_TIMEOUT", 0.02, raising=False)
+    assert await asyncio.wait_for(cli._run(), timeout=1) == 2
+    assert "database" in capsys.readouterr().err
