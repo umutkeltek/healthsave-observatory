@@ -23,6 +23,7 @@ from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
 WEEKS = 40
 AUDIO = "environmental_audio_exposure"
+STORED_HEART_RATE = "vital.heart_rate"
 DEDICATED = {
     "heart_rate": 61,
     "heart_rate_variability": 40,
@@ -478,11 +479,15 @@ def test_a_reading_sent_again_finds_its_old_row_in_a_large_compressed_week(setti
 
 
 async def _two_full_weeks(session, owner, newest) -> None:
-    """Many readings with ids, and a year before them a week with fewer."""
+    """Many heart rate readings with ids, and a year before them a week with fewer.
+
+    TimescaleDB leaves a pack closed when its smallest and largest metric tell that it holds
+    no heart rate. Under the name the server stores, no pack of these readings stays closed.
+    """
     for back, many in ((0, 9000), (52, 2000)):
         start = newest - timedelta(weeks=back, minutes=-2)
         full = [_sample(start + timedelta(weeks=1) * 0.95 * n / many, 63) for n in range(many)]
-        await _canonical(session, owner, "heart_rate", full)
+        await _canonical(session, owner, STORED_HEART_RATE, full)
 
 
 @pytest.mark.parametrize(
@@ -503,7 +508,7 @@ def test_the_rest_of_an_upload_still_writes_after_many_rows_were_unpacked(settin
         await _write_named(session, owner, upload, named)
         week, before = await _compress_second_table(session, owner, newest, [0, 52], settings)
         await _send_again_with_ids(session, owner, upload, old)
-        assert await _loose_rows(session, week) > 9000
+        assert await _loose_rows(session, week) >= 9000 + 2 * len(old)
         assert await _loose_rows(session, before) == 0
 
         await _write_named(session, owner, upload, named)
@@ -596,7 +601,7 @@ def test_readings_sent_again_leave_the_compressed_weeks_between_them_packed():
         for back in weeks_back:
             start = newest - timedelta(weeks=back)
             full = [_sample(start + timedelta(minutes=3 * n), 63) for n in range(3000)]
-            await _canonical(session, owner, "heart_rate", full)
+            await _canonical(session, owner, STORED_HEART_RATE, full)
         times = [newest - timedelta(weeks=back) + timedelta(hours=74) for back in with_a_reading]
         old, upload = await _old_readings(session, owner, [at.replace(second=1) for at in times])
         weeks = await _compress_second_table(session, owner, newest, weeks_back)
