@@ -475,6 +475,40 @@ async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
     return bool(row.single_owner) if row is not None else True
 
 
+# What ``hr_hourly`` holds, counted again without the readings that are switched off (deleted
+# or replaced on the phone). The aggregate itself counts them: to leave them out it would have
+# to be built again from every reading. As there, the running hour is not in it.
+_HOURS_WITHOUT_REPLACED = """(
+                SELECT time_bucket('1 hour', time) AS bucket, avg(bpm)::int AS avg_bpm,
+                       count(*) AS samples
+                FROM heart_rate
+                WHERE owner_id = CAST(:owner_id AS UUID) AND status = 'active'
+                  AND time >= :start AND time < CAST(:end AS timestamptz) + interval '1 hour'
+                  AND time < date_trunc('hour', now())
+                GROUP BY time_bucket('1 hour', time), device_id
+            ) AS active_hours"""
+
+
+async def _hours_of(session, owner_id: UUID, start: datetime, end: datetime) -> str | None:
+    """Where one person's heart rate by the hour is read, or None when only raw rows can say."""
+    if not await _heart_rate_is_single_owner(session, owner_id):
+        return None
+    result = await session.execute(
+        text(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM heart_rate
+                WHERE status <> 'active'
+                  AND time >= :start AND time < CAST(:end AS timestamptz) + interval '1 hour'
+            ) AS replaced
+            """
+        ),
+        {"start": start, "end": end},
+    )
+    row = result.fetchone()
+    return _HOURS_WITHOUT_REPLACED if row is not None and row.replaced else "hr_hourly"
+
+
 async def fetch_hr_observations(
     session,
     start: datetime,
@@ -489,18 +523,20 @@ async def fetch_hr_observations(
     With more than one owner the hourly aggregate would mix people, so the
     owner-filtered raw buckets are the only source.
     """
-    if await _heart_rate_is_single_owner(session, owner_id):
+    hours = await _hours_of(session, owner_id, start, end)
+    if hours is not None:
         result = await session.execute(
             text(
-                """
+                f"""
                 SELECT bucket, avg_bpm::float AS value
-                FROM hr_hourly
+                FROM {hours}
                 WHERE bucket >= :start AND bucket < :end
                   AND avg_bpm IS NOT NULL
                 ORDER BY bucket ASC
                 """
             ),
-            {"start": start, "end": end},
+            {"start": start, "end": end}
+            | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
         )
         rows = _fetchall(result)
         if rows:
@@ -654,16 +690,17 @@ async def fetch_heart_rate_daily_from_hourly(
     on an empty answer, so returning nothing is how a multi-owner install
     reaches the owner-filtered path.
     """
-    if not await _heart_rate_is_single_owner(session, owner_id):
+    hours = await _hours_of(session, owner_id, start, end)
+    if hours is None:
         return []
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT ((bucket AT TIME ZONE :time_zone)
                     - make_interval(mins => :day_boundary_minutes))::date AS day,
                    avg(avg_bpm)::float AS value,
                    sum(samples) AS sample_count
-            FROM hr_hourly
+            FROM {hours}
             WHERE bucket >= :start AND bucket < :end
               AND avg_bpm IS NOT NULL
             GROUP BY day
@@ -675,7 +712,8 @@ async def fetch_heart_rate_daily_from_hourly(
             "end": end,
             "time_zone": time_zone,
             "day_boundary_minutes": day_boundary_minutes,
-        },
+        }
+        | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
     )
     return _fetchall(result)
 
