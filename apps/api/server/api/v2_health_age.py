@@ -90,11 +90,15 @@ async def health_age(
     if plan is not None:
         cardio_inputs = {"activity_summaries", "heart_rate", "workouts"}
         coverage = "included" if cardio_inputs.issubset(plan) else "omitted"
+    # Without a sync plan, no exercise at all can mean that it was never sent: not 0 minutes.
+    exercise_unknown = coverage == "unverified" and not any(
+        row["metric"] == "activity.exercise_minutes" for row in rows
+    )
     synced = read_synced_health_age(
         [HealthAgeSample(**row) for row in rows],
         now=now,
         age=inputs.age,
-        cardio_omitted=coverage == "omitted",
+        cardio_omitted=coverage == "omitted" or exercise_unknown,
     )
     reading = synced.reading
     future_age = None

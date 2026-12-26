@@ -159,6 +159,161 @@ def _post_sync_plan(client, batches, key, *, metrics=None):
     assert response.status_code == 200, response.text[:500]
 
 
+def _post_android(client, metric, samples, key):
+    phone = {
+        "source": "Pixel Test Phone",
+        "source_bundle_id": "com.google.android.apps.fitness",
+        "device_manufacturer": "Google",
+        "device_model": "Pixel Test Phone",
+        "source_revision_operating_system": "Android 16",
+    }
+    response = client.post(
+        "/api/apple/batch",
+        headers={"X-API-Key": key},
+        json={
+            "metric": metric,
+            "batch_index": 0,
+            "total_batches": 1,
+            "client_schema_version": 1,
+            "client_platform": "android-health-connect",
+            "bridge_install_id": key[:16],
+            "samples": [
+                {**phone, **sample, "provider_object_id": f"{metric}-{n}"}
+                for n, sample in enumerate(samples)
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text[:500]
+
+
+@pytest.mark.parametrize("android_days", [range(1, 17), range(17, 60)])
+def test_an_android_phone_in_the_same_home_does_not_change_the_estimate(android_days):
+    (_, owner), _ = asyncio.run(_participants())
+    batches = _batches()
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    nights = [today - timedelta(days=n) for n in android_days]
+    with httpx.Client(base_url=BASE_URL, timeout=30) as client:
+
+        def estimate():
+            read = client.post(
+                "/api/v2/health-age", headers={"X-API-Key": owner["read"]}, json={"age": 29}
+            )
+            assert read.status_code == 200, read.text[:500]
+            return read.json()
+
+        _post_batches(client, batches, owner["ingest"], send_writers=True)
+        iphone_only = estimate()
+        assert iphone_only["health_age"] is not None
+
+        _post_android(
+            client,
+            "resting_heart_rate",
+            [
+                {"date": _wire_date(day + timedelta(hours=7)), "qty": 90, "unit": "count/min"}
+                for day in nights
+            ],
+            owner["ingest"],
+        )
+        _post_android(
+            client,
+            "sleep_analysis",
+            [
+                {
+                    "startDate": _wire_date(day + timedelta(minutes=30)),
+                    "endDate": _wire_date(day + timedelta(hours=5)),
+                    "value": "Deep",
+                }
+                for day in nights
+            ],
+            owner["ingest"],
+        )
+        assert estimate() == iphone_only
+
+
+def test_a_reading_that_an_android_phone_sends_again_still_counts():
+    (person, owner), _ = asyncio.run(_participants())
+    batches = _batches()
+    by_the_iphone = [
+        {
+            "date": sample["startDate"],
+            "qty": sample["qty"],
+            "unit": sample["unit"],
+            "source": sample["source"],
+        }
+        for sample in batches.pop("resting_heart_rate")
+        if sample["qty"] == 61
+    ]
+    with httpx.Client(base_url=BASE_URL, timeout=30) as client:
+
+        def resting():
+            read = client.post(
+                "/api/v2/health-age", headers={"X-API-Key": owner["read"]}, json={"age": 29}
+            )
+            assert read.status_code == 200, read.text[:500]
+            return read.json()["habits"]["resting_heart_rate"], read.json()["days"]
+
+        response = client.post(
+            "/api/apple/batch",
+            headers={"X-API-Key": owner["ingest"]},
+            json={
+                "metric": "resting_heart_rate",
+                "batch_index": 0,
+                "total_batches": 1,
+                "samples": by_the_iphone,
+            },
+        )
+        assert response.status_code == 200, response.text[:500]
+        _post_batches(client, batches, owner["ingest"], send_writers=True)
+        before = resting()
+        assert before[0] == 61
+        _post_android(client, "resting_heart_rate", by_the_iphone, owner["ingest"])
+
+        async def taken_over():
+            connection = await asyncpg.connect(DATABASE_URL)
+            try:
+                return await connection.fetchval(
+                    "SELECT count(*) FROM canonical_observations WHERE owner_id = $1 "
+                    "AND metric_id = 'vital.resting_heart_rate' "
+                    "AND provenance ? 'phone_record_id'",
+                    person,
+                )
+            finally:
+                await connection.close()
+
+        assert asyncio.run(taken_over()) == len(by_the_iphone)
+        assert resting() == before
+
+
+def test_exercise_that_was_never_sent_is_not_zero_minutes():
+    (_, never_said), (_, said_none) = asyncio.run(_participants())
+    batches = _batches()
+    del batches["apple_exercise_time"]
+    with httpx.Client(base_url=BASE_URL, timeout=30) as client:
+
+        def estimate(owner):
+            read = client.post(
+                "/api/v2/health-age", headers={"X-API-Key": owner["read"]}, json={"age": 29}
+            )
+            assert read.status_code == 200, read.text[:500]
+            return read.json()
+
+        _post_batches(client, batches, never_said["ingest"], send_writers=True)
+        unknown = estimate(never_said)
+        assert unknown["cardio_sync_coverage"] == "unverified"
+        assert unknown["habits"]["cardio_minutes"] is None
+        assert unknown["missing"] == ["cardio_minutes"]
+        assert unknown["health_age"] is None
+
+        _post_batches(client, batches, said_none["ingest"], send_writers=True)
+        _post_sync_plan(
+            client, batches, said_none["ingest"], metrics=[*batches, "activity_summaries"]
+        )
+        told = estimate(said_none)
+        assert told["cardio_sync_coverage"] == "included"
+        assert told["habits"]["cardio_minutes"] == 0
+        assert told["health_age"] is not None
+
+
 def test_unrecognized_writer_never_rejects_a_batch_or_identifies_a_source():
     (_, owner), _ = asyncio.run(_participants())
     batches = _batches()

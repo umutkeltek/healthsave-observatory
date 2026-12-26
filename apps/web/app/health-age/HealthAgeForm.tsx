@@ -16,7 +16,7 @@ const habits = [
 
 const projections = [
   ["steps", "Daily steps", 100_000, 1],
-  ["sleep_hours", "Sleep per night in hours", 24, 0.25],
+  ["sleep_hours", "Sleep per night in hours", 24, 0.05],
   ["cardio_minutes", "Weekly cardio in minutes", 10_080, 1],
 ] as const;
 

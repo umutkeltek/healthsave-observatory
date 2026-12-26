@@ -9,14 +9,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 _HEALTH_AGE_SAMPLES = text(
     """
     WITH apple AS NOT MATERIALIZED (
-        SELECT metric_id, interval_start, interval_end, numeric_value, code, provenance,
-               aggregation_scope, recorded_at, status, stream_id, source_record_uid
-        FROM canonical_observations
-        WHERE owner_id = :owner_id
-          AND workspace_id = :workspace_id
-          AND normalizer_id = 'apple_health'
-          AND interval_start >= :start_at
-          AND interval_start < :now
+        -- An Android phone's readings carry its record id and do not count here. One that the
+        -- iPhone had sent as well, without an id, still does, under the iPhone's own name.
+        SELECT o.metric_id, o.interval_start, o.interval_end, o.numeric_value, o.code,
+               COALESCE(shared.sender->'provenance', o.provenance) AS provenance,
+               o.aggregation_scope, o.recorded_at, o.status, o.source_record_uid,
+               COALESCE(CAST(shared.sender->>'stream_id' AS uuid), o.stream_id) AS stream_id
+        FROM canonical_observations o
+        LEFT JOIN phone_shared_values shared
+          ON o.provenance ? 'phone_record_id'
+         AND shared.owner_id = o.owner_id
+         AND shared.dedup_key = o.dedup_key
+         AND shared.interval_start = o.interval_start
+        WHERE o.owner_id = :owner_id
+          AND o.workspace_id = :workspace_id
+          AND o.normalizer_id = 'apple_health'
+          AND o.interval_start >= :start_at
+          AND o.interval_start < :now
+          AND ((o.provenance ? 'phone_record_id') IS NOT TRUE OR shared.sender IS NOT NULL)
     ), cardio AS NOT MATERIALIZED (
         SELECT a.*
         FROM apple a

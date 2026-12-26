@@ -28,10 +28,11 @@ Plugins carry their own versions.
   steps, sleep and weekly cardio. You type your age, choose Calculate and see one
   number with the averages behind it. Your age is not saved.
 - It needs Apple Health readings from an iPhone, with at least 14 days of each average
-  in the last 90 days. The readings you have already sent are enough. Android readings
-  alone cannot give a number.
-- If two of your watches share a name, the page may not be able to tell them apart. If
-  that could change the result by more than half a year, it shows no number and says why.
+  in the last 90 days. In most homes the readings you have already sent are enough. If
+  not, the page says what is missing. Readings from an Android phone do not count.
+- If two of your watches share a name, the page may not be able to tell them apart. When
+  it sees that this could change the result by more than half a year, it shows no number
+  and says why. It cannot see every case.
 - "Try your own" shows the result for other steps, sleep or cardio.
 - The formula comes from a 2026 study that has not been peer reviewed yet. The page links
   to it. Health Age is not a medical test, and the study does not say how far off the
