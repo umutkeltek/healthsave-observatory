@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import yaml
+from storage.timescale.activity_days import activity_by_day
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARDS = ROOT / "deploy" / "grafana" / "dashboards"
@@ -59,9 +60,30 @@ PERSONAL_TABLE = re.compile(
 )
 PRIMARY_PERSON = "00000000-0000-0000-0000-000000000001"
 
+# The rows of ``daily_activity`` for one person, each under the day it belongs to.
+BY_DAY = (
+    activity_by_day().removesuffix(" AS by_day").replace("CAST(:owner_id AS uuid)", "'$person'")
+)
+
+
+def test_every_board_takes_the_day_of_an_activity_from_the_rule_of_the_export():
+    today = {"Avg Daily Steps (30d)", "Avg Active Minutes (30d)", "Steps Today"}
+    boards = [
+        (panel["title"], target["rawSql"])
+        for path in sorted(DASHBOARDS.glob("*.json"))
+        for panel in _dashboard(path.name)["panels"]
+        for target in panel.get("targets", [])
+        if "FROM daily_activity" in target.get("rawSql", "")
+    ]
+    raw = {title for title, sql in boards if "FROM daily_activity" in sql.replace(BY_DAY, "")}
+
+    assert len(boards) == 14
+    assert raw == today | {"Records Ingested"}
+
 
 def test_every_bundled_query_reads_one_person():
     for file_name, sql in _raw_sql():
+        sql = sql.replace(BY_DAY, "daily_activity")
         if file_name == PUBLIC_OVERVIEW.name:
             continue
         filters = re.findall(r"(?:WHERE|AND) (?:\w+\.)?owner_id = '\$person'", sql)
@@ -220,7 +242,9 @@ def test_a_day_with_two_rows_is_one_day_on_every_board():
     apart = "JOIN devices d ON d.id = da.device_id"
     offenders = [
         (file_name, sql)
-        for file_name, sql in _raw_sql()
+        for file_name, sql in (
+            (name, sql.replace(BY_DAY, "daily_activity")) for name, sql in _raw_sql()
+        )
         if "FROM daily_activity" in sql
         and apart not in sql
         and re.search(rf"\b(?:{columns})\b", sql)
