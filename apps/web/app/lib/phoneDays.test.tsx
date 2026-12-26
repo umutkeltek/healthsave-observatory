@@ -290,3 +290,14 @@ test("every small card draws a day's total, never one of its walks", async () =>
   const readiness = { metrics: [{ metric_id: "activity.steps", observation_count: 4 }] };
   expect(await inRequest("", () => loadReadinessSparklines(readiness as never))).toEqual({ "activity.steps": [4000, 6002] });
 });
+
+test("a small card leaves out the walks that an iPhone's day total already holds", () => {
+  const iphone = (value: number, date: string) => ({ ...point(`${date}T00:00:00Z`, value, "all"), aggregation_scope: "owner_all_source_day_total" });
+  const totals = [iphone(4000, before), iphone(6002, day)];
+  const walked = [before, day].flatMap((date) => ["10", "14"].map((hour) => point(`${date}T${hour}:00:00Z`, 2701)));
+  const draw = (points: SeriesPoint[]) => renderToStaticMarkup(
+    <MetricCard series={{ ...walks, day_totals: undefined, points }} fallbackTitle="Steps" />);
+  const mixed = [...totals, ...walked].sort((a, b) => a.t.localeCompare(b.t));
+  expect(draw(mixed)).toBe(draw(totals));
+  expect(draw(mixed)).toContain("Higher by 1,001");
+});

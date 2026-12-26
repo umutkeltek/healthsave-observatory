@@ -16,12 +16,19 @@ export function hasDailyTotalSemantics(points: SeriesPoint[]): boolean {
   return hasOwnerDailyTotalSemantics(points) || points.some((point) => point.aggregation_scope === "phone_day_total");
 }
 
-// The numbers a small card draws. Where the server settled each day, a day's total is
-// the reading, not a single walk.
+// An iPhone's day totals already hold the single walks that stand beside them.
+export function withoutParts<P extends SeriesPoint>(points: P[]): P[] {
+  return hasOwnerDailyTotalSemantics(points)
+    ? points.filter((point) => point.aggregation_scope === OWNER_DAILY_TOTAL_SCOPE)
+    : points;
+}
+
+// The numbers a small card draws. Where a day has a total, the total is the reading,
+// not a single walk.
 export function cardValues(series: Pick<MetricSeries, "points" | "day_totals">): number[] {
   const readings = series.day_totals
     ? Object.entries(series.day_totals).sort(([a], [b]) => a.localeCompare(b)).map(([, total]) => total)
-    : series.points;
+    : withoutParts(series.points);
   return readings.map((reading) => reading.value).filter((value): value is number => value !== null);
 }
 
