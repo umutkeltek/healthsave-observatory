@@ -7,7 +7,20 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## Unreleased
+## [1.9.11] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.11`. On TrueNAS, update the app when the
+  catalogue offers 1.9.11.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.10 at any time: `git checkout v1.9.10`, then `healthsave up`. Nothing
+  that is stored changes. If two apps on one Android phone counted the same walk, charts and
+  the connector then show the old, wrong numbers for those days again.
 
 ### Daily activity
 
