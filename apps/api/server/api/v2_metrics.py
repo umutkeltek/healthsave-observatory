@@ -142,11 +142,69 @@ async def metric_series(
         "end": end.isoformat(),
         "points": _point_dicts(points),
     }
-    await _add_phone_days(session, [item], owner_id, start, end, stream_id)
+    await _add_day_totals(session, [item], owner_id, start, end, stream_id)
     return item
 
 
-async def _add_phone_days(
+def _day_entry(value: float, stream: str | None, source: str, scope: str) -> dict:
+    return {
+        "value": value,
+        "stream_id": stream,
+        "source_id": source,
+        "aggregation_scope": (
+            AggregationScope.DEVICE_DAY_TOTAL
+            if scope == AggregationScope.INTERVAL_COMPONENT
+            else scope
+        ),
+    }
+
+
+def _choose_total(rows: list[tuple[DailyBucket, float]]) -> dict:
+    """Choose a single device for this date, independently of other dates."""
+    apple = AggregationScope.OWNER_ALL_SOURCE_DAY_TOTAL
+    if any(b.aggregation_scope == apple for b, _ in rows):
+        # The iPhone includes its apps and rings, but not an Android phone.
+        rows = [
+            (b, v) for b, v in rows if b.aggregation_scope == apple or b.phone_total is not None
+        ]
+    else:
+        # A device's own snapshot replaces its components, even if smaller.
+        snapshots = {
+            b.stream_id or b.source_id
+            for b, _ in rows
+            if b.aggregation_scope != AggregationScope.INTERVAL_COMPONENT
+            or b.phone_total is not None
+        }
+        rows = [
+            (b, v)
+            for b, v in rows
+            if b.aggregation_scope != AggregationScope.INTERVAL_COMPONENT
+            or b.phone_total is not None
+            or (b.stream_id or b.source_id) not in snapshots
+        ]
+    chosen, value = max(
+        rows,
+        key=lambda pair: (
+            pair[1],
+            pair[0].aggregation_scope == apple,
+            pair[0].stream_id or pair[0].source_id,
+        ),
+    )
+    return _day_entry(value, chosen.stream_id, chosen.source_id, chosen.aggregation_scope)
+
+
+def _day_totals(buckets: list[DailyBucket], stream_id: UUID | None) -> dict:
+    by_day = {}
+    for bucket in buckets:
+        if stream_id is not None and bucket.stream_id != str(stream_id):
+            continue
+        _, value = daily_value(bucket, "sum")
+        if value is not None:
+            by_day.setdefault(bucket.day, []).append((bucket, value))
+    return {day.isoformat(): _choose_total(rows) for day, rows in sorted(by_day.items())}
+
+
+async def _add_day_totals(
     session: AsyncSession,
     series: list[dict],
     owner_id: UUID,
@@ -154,15 +212,8 @@ async def _add_phone_days(
     end: datetime,
     stream_id: UUID | None,
 ) -> None:
-    """Keep raw readings intact and add the settled days in one read for the whole batch."""
-    wanted = {
-        item["metric"]["id"]
-        for item in series
-        if "metric" in item
-        and any(
-            p["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT for p in item["points"]
-        )
-    }
+    """Only Android activity needs a separate answer across devices."""
+    wanted = {item["metric"]["id"] for item in series if "metric" in item}
     if not wanted:
         return
     days = await _DAILY.query_phone_days(
@@ -170,21 +221,42 @@ async def _add_phone_days(
     )
     if not days:
         return
-    zone = (await _owner_analytical_time(session, owner_id)).zone
+    config = await _owner_analytical_time(session, owner_id)
+    today = end.astimezone(config.zone).date()
+    first = today - (end - start)
     for item in series:
-        totals = days.get(item.get("metric", {}).get("id"), {})
-        if stream_id is not None:
-            totals = {key: values for key, values in totals.items() if key == str(stream_id)}
-        if totals:
-            item.update(
-                {"phone_days": totals, "phone_today": end.astimezone(zone).date().isoformat()}
+        metric_id = item.get("metric", {}).get("id")
+        phones = days.get(metric_id)
+        if not phones or (stream_id is not None and str(stream_id) not in phones):
+            continue
+        window = dict(
+            owner_id=owner_id,
+            workspace_id=DEFAULT_WORKSPACE_ID,
+            metric_id=metric_id,
+            start=datetime.combine(first, time(), config.zone),
+            end=end,
+            time_zone=config.time_zone,
+        )
+        totals = {}
+        if len(phones) == 1:
+            stream, values = next(iter(phones.items()))
+            source = await _DAILY.sole_phone_source(
+                session, **window, stream_id=stream, days=set(values)
             )
-            for point in item["points"]:
-                counted = totals.get(str(point["stream_id"]))
-                if counted and point["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT:
-                    day = datetime.fromisoformat(point["t"]).astimezone(zone).date()
-                    if day in counted:
-                        point.update({"phone_day": day.isoformat()})
+            if source is not None:
+                totals = {
+                    day.isoformat(): _day_entry(
+                        value, stream, source, AggregationScope.DEVICE_DAY_TOTAL
+                    )
+                    for day, value in values.items()
+                }
+        if not totals:
+            buckets = await _DAILY.query_daily_buckets(
+                session, **window, day_boundary_minutes=config.day_boundary_minutes
+            )
+            totals = _day_totals([b for b in buckets if first <= b.day <= today], stream_id)
+        if totals:
+            item.update({"day_totals": totals, "phone_today": today.isoformat()})
 
 
 def _point_dicts(points) -> list[dict]:
@@ -310,7 +382,7 @@ async def metric_series_batch(
                 owner_id=owner_id,
             )
             series.append({"metric": _metric_summary(metric), "points": _point_dicts(points)})
-    await _add_phone_days(session, series, owner_id, start, end, stream_id)
+    await _add_day_totals(session, series, owner_id, start, end, stream_id)
     return {
         "range": range,
         "start": start.isoformat(),

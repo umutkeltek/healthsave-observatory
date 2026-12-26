@@ -893,26 +893,48 @@ the UTC offset from the day boundaries. In that case `time_zone` is null,
 `start` and each bucket's `t` are calendar dates (`YYYY-MM-DD`), and
 `first_at` and `last_at` are UTC instants.
 
-For Android activity, a single or batch series can include `phone_days` beside
-`points`. It maps each device stream ID to its local calendar dates and totals
-in the metric's canonical unit. A component marked with `phone_day` belongs
-to that date's total. The optional `phone_today` is the current calendar
-date in the person's saved time zone, or the server's if none was saved.
-It changes at midnight even when other days start later. A reader can leave
-the unfinished day out of averages without reading time settings. Observing
-when `phone_today` changes can also reveal the UTC offset.
-Unmarked readings can predate a switch of phones.
-A date uses the largest sum from one app on that phone. For a single
-answer across devices when `phone_days` is present, compare the iPhone's
-`owner_all_source_day_total` with the largest Android total in `phone_days`
-for that date. Use the larger total. The iPhone total already covers its
-apps and rings, so ignore their individual readings. On dates without an
-iPhone total, use the largest device total. Never add devices together.
-The raw points remain available for detail
-and can include the same walk from more than one app. The daily view labels
-this choice `rollup: "phone_day_total"`. Its `value` is the settled total and
-its `sum` is the sum of the raw readings. If the field is absent, the server
-has no separate phone totals for this series.
+A single or batch series with settled Android activity can include
+`day_totals` beside `points`. It gives one answer per local date for the
+requested person, metric and optional device stream. For example, a day
+in a step series might look like this.
+
+```json
+{
+  "day_totals": {
+    "2026-12-25": {
+      "value": 8000,
+      "stream_id": "22222222-2222-2222-2222-222222222222",
+      "source_id": "11111111-1111-1111-1111-111111111111",
+      "aggregation_scope": "device_day_total"
+    }
+  },
+  "phone_today": "2026-12-26"
+}
+```
+
+The dates cover the full range from the first local midnight, even when
+only the newest 5,000 samples fit in `points`. A 30-day request covers the
+previous 30 calendar dates and today so far. Dates without data are absent.
+`value` uses the metric's canonical unit. The other fields identify the
+chosen source and what its total covers.
+
+- On one Android phone the largest sum from a single app counts.
+- An iPhone's `owner_all_source_day_total` already covers its apps and
+  rings. Only a larger settled Android total can replace it.
+- Without an iPhone total, the largest device total for that date counts.
+  A device's daily snapshot replaces its individual readings. Devices are
+  never added together.
+
+`phone_today` is the current calendar date in the person's saved time zone,
+or the server's if none was saved. It changes at midnight even when other
+days start later. Leave this unfinished date out of full-day averages.
+Observing when it changes can reveal the UTC offset.
+
+Without settled Android totals in the range, both fields are absent.
+The raw `points` are unchanged and can include the same walk from more
+than one app. For a breakdown by device, use `/daily`. A bucket with
+`rollup: "phone_day_total"` has the settled total in `value` and the sum
+of raw readings in `sum`.
 
 ## Compatibility Notes
 

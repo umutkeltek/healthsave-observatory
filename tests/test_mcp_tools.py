@@ -1088,20 +1088,27 @@ async def test_nights_before_a_cut_are_not_counted(monkeypatch) -> None:
     assert result["summary"]["shortest"]["night_of"] >= kept_from
 
 
-async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
+def _server_days(days):
+    return {
+        day: {
+            "value": value,
+            "stream_id": PHONE,
+            "source_id": "health",
+            "aggregation_scope": "device_day_total",
+        }
+        for day, value in days.items()
+    }
+
+
+async def test_day_totals_reach_past_the_raw_reading_limit(monkeypatch) -> None:
     class Phone(FakeObservatory):
         def handler(self, request):
             if request.url.path == "/api/v2/metrics/activity.steps/series":
                 return httpx.Response(
                     200,
                     json={
-                        "points": [
-                            {
-                                **_point_dicts([_sp(NOW, 400, stream=PHONE)])[0],
-                                "phone_day": "2026-11-07",
-                            }
-                        ],
-                        "phone_days": {PHONE: {"2026-11-03": 1200, "2026-11-07": 400}},
+                        "points": _point_dicts([_sp(NOW, 400, stream=PHONE)]),
+                        "day_totals": _server_days({"2026-11-03": 1200, "2026-11-07": 400}),
                     },
                 )
             return super().handler(request)
@@ -1111,7 +1118,7 @@ async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
         Phone().client(), "activity.steps", "last_7_days", clock=CLOCK
     )
     assert [row["total"] for row in result["days"]] == [1200, 400]
-    assert "window_cut" in [lim["code"] for lim in result["limitations"]]
+    assert "window_cut" not in [lim["code"] for lim in result["limitations"]]
 
 
 @pytest.mark.parametrize(("hour", "offset"), [(2, -1), (23, 1)])
@@ -1123,8 +1130,8 @@ async def test_read_key_keeps_the_unfinished_phone_day_out_of_averages(hour, off
     point = _point_dicts([_sp(now, 4000, stream=PHONE)])[0]
     steps = {
         "metric": {"id": "activity.steps"},
-        "points": [{**point, "phone_day": local.isoformat()}],
-        "phone_days": {PHONE: days},
+        "points": [point],
+        "day_totals": _server_days(days),
         "phone_today": local.isoformat(),
     }
 
@@ -1157,34 +1164,63 @@ async def test_read_key_keeps_the_unfinished_phone_day_out_of_averages(hour, off
 HOMES = json.loads((Path(__file__).parent / "fixtures" / "phone_days.json").read_text())
 
 
-@pytest.mark.parametrize("home", HOMES, ids=lambda case: case["home"])
-async def test_device_changes_keep_the_same_days_as_the_web(home):
+@pytest.mark.parametrize(
+    "home,dense",
+    [
+        pytest.param(home, dense, id=home["home"] + (" capped" if dense else ""))
+        for home in HOMES
+        for dense in (False, True)
+        if not dense or any(device[0] not in ("all", "raw") for device in home["devices"])
+    ],
+)
+async def test_device_changes_keep_the_same_days_as_the_web(home, dense):
     now = datetime(2026, 12, 26, 8, tzinfo=UTC)
 
     def dates(first, last):
         return [(now.date() - timedelta(days=n)).isoformat() for n in range(first, last - 1, -1)]
 
-    points = []
-    phones = {}
+    from dataclasses import replace
+
+    from server.api.v2_metrics import _day_totals
+
+    from tests.test_v2_metrics_daily_route import _bucket
+
+    points, buckets = [], []
     for stream, first, last, value in home["devices"]:
         for day in dates(first, last):
             total = stream == "all"
-            point = {
-                "t": f"{day}T{'00' if total else '10'}:00:00+03:00",
-                "stream_id": stream,
-                "value": value,
-                "aggregation_scope": "owner_all_source_day_total"
-                if total
-                else "interval_component",
-            }
+            scope = "owner_all_source_day_total" if total else "interval_component"
+            bucket = _bucket(
+                stream_id=stream,
+                day=date.fromisoformat(day),
+                scope=scope,
+                latest=value,
+                total=value,
+            )
             if stream not in ("all", "raw"):
-                phones.setdefault(stream, {})[day] = value
-                point["phone_day"] = day
-            points.append(point)
+                bucket = replace(bucket, phone_total=value)
+            buckets.append(bucket)
+            points.append(
+                {
+                    "t": f"{day}T{'00' if total else '10'}:00:00+03:00",
+                    "stream_id": stream,
+                    "value": value,
+                    "aggregation_scope": scope,
+                }
+            )
+    phones = any(b.phone_total is not None for b in buckets)
     steps = {"metric": {"id": "activity.steps"}, "points": points}
     if phones:
-        steps["phone_days"] = phones
+        steps["day_totals"] = _day_totals(buckets, None)
         steps["phone_today"] = now.date().isoformat()
+        if dense:
+            # The visible points can all be from a watch. None need be daily totals.
+            steps["points"] = _point_dicts(
+                [
+                    _sp(now - timedelta(seconds=i * 216), 15, stream="watch")
+                    for i in reversed(range(5000))
+                ]
+            )
 
     class Home(FakeObservatory):
         def handler(self, request):

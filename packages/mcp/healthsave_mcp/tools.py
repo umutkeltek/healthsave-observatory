@@ -204,7 +204,7 @@ class Reader:
     def activity_calendar(self, basis: TimeBasis, *items: dict) -> tuple[date, str]:
         """A read key can know which phone day is unfinished without reading the zone."""
         for item in items:
-            if item.get("phone_days") and item.get("phone_today"):
+            if item.get("day_totals") and item.get("phone_today"):
                 return date.fromisoformat(item["phone_today"]), (
                     f"phone totals use local calendar dates; other readings use {basis.describe()}"
                 )
@@ -240,22 +240,17 @@ def _cut(
     what: str,
     basis: TimeBasis,
     window_start: date,
-    phone_days: dict | None = None,
+    day_totals: dict | None = None,
 ) -> date | None:
     """The first whole day kept when the server cut the window, else None."""
 
+    if day_totals:
+        return None
     earliest = derive.truncated(points)
     if earliest is None:
         return None
     day = derive.analytical_day(earliest, basis) + timedelta(days=1)
     if day <= window_start:
-        return None
-    if phone_days and all(p.get("phone_day") for p in points):
-        reader.note(
-            "window_cut",
-            f"{what}: the phone totals cover full days, but older readings from other "
-            "sources may be missing because the raw series reached its limit.",
-        )
         return None
     reader.note(
         "window_cut",
@@ -512,8 +507,8 @@ async def activity_summary(
     for metric_id, key, unit, divisor, digits in ACTIVITY:
         item = by_id.get(metric_id) or {}
         points = item.get("points") or []
-        cut = _cut(reader, points, metric_id, basis, start, item.get("phone_days"))
-        daily = derive.daily_totals(points, basis, item.get("phone_days"))
+        cut = _cut(reader, points, metric_id, basis, start, item.get("day_totals"))
+        daily = derive.daily_totals(points, basis, item.get("day_totals"))
         values = {d: v / divisor for d, v in daily.values.items() if cut is None or d >= cut}
         _note_uncovered(reader, metric_id, daily)
         _note_daily_sources(reader, metric_id, daily, max(start, cut or start), end)
@@ -723,7 +718,7 @@ async def today_vs_usual(
     )
     for metric_id, _key, unit, divisor, digits in ACTIVITY[:3]:
         item = by_id.get(metric_id, {})
-        daily = derive.daily_totals(item.get("points") or [], basis, item.get("phone_days"))
+        daily = derive.daily_totals(item.get("points") or [], basis, item.get("day_totals"))
         _note_daily_sources(reader, metric_id, daily, cal - timedelta(days=28), cal)
         values = {d: v / divisor for d, v in daily.values.items()}
         before = [
@@ -802,7 +797,7 @@ async def today_vs_usual(
         usual_means=(
             "median and 10th-90th percentile over the previous 28 days, "
             "per source for readings and per day for activity totals"
-            if any(item.get("phone_days") for item in by_id.values())
+            if any(item.get("day_totals") for item in by_id.values())
             else "median and 10th-90th percentile of the same source over the previous 28 days"
         ),
         readings=readings,
@@ -851,7 +846,7 @@ async def metric_trend(
     basis = await reader.basis()
     body = await reader.get(f"/api/v2/metrics/{metric_id}/series", {"range": range_})
     points = body.get("points") or []
-    is_total = bool(body.get("phone_days")) or any(
+    is_total = bool(body.get("day_totals")) or any(
         p.get("aggregation_scope") in derive.DAY_TOTAL_SCOPES for p in points
     )
     # Totals are calendar days; readings use the person's analytical day.
@@ -860,7 +855,7 @@ async def metric_trend(
     else:
         today, time_basis = reader.today(basis), basis.describe()
     start, end = _window(today, days)
-    cut = _cut(reader, points, metric_id, basis, start, body.get("phone_days"))
+    cut = _cut(reader, points, metric_id, basis, start, body.get("day_totals"))
     first = max(start, cut or start)
     unit = UNIT_LABELS.get(str(meta.get("canonical_unit")), meta.get("canonical_unit"))
     window = {
@@ -873,7 +868,7 @@ async def metric_trend(
 
     rows: list[dict[str, Any]] = []
     if is_total:
-        daily = derive.daily_totals(points, basis, body.get("phone_days"))
+        daily = derive.daily_totals(points, basis, body.get("day_totals"))
         values = {d: v for d, v in daily.values.items() if first <= d <= end}
         _note_uncovered(reader, metric_id, daily)
         how = "one total per day" + (

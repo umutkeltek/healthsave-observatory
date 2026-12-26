@@ -14,7 +14,7 @@ storage-port discipline.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from contracts.analytical_time import day_boundary_for
@@ -718,10 +718,67 @@ class CanonicalObservationRepository:
             session,
             owner_id=owner_id,
             metric_ids=metric_ids,
-            first=start.astimezone(zone).date(),
+            first=end.astimezone(zone).date() - (end - start),
             after_last=end.astimezone(zone).date() + timedelta(days=1),
             zone=zone,
         )
+
+    async def sole_phone_source(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        workspace_id: UUID,
+        metric_id: str,
+        stream_id: str,
+        start: datetime,
+        end: datetime,
+        time_zone: str,
+        days: set[date],
+    ) -> str | None:
+        """Skip a second fusion sort only when one phone covers the entire series.
+
+        Check every active row, including the lead-in for displaced midnight
+        totals. A missing date, a second source or a shared reading sends the
+        caller through the full daily query.
+        """
+        rows = await session.execute(
+            text(
+                """
+                SELECT (interval_start AT TIME ZONE :zone)::date AS day, source_id,
+                       bool_and((stream_id IS NOT DISTINCT FROM CAST(:stream AS uuid)
+                                AND aggregation_scope = 'interval_component'
+                                AND provenance ? 'phone_record_id') IS TRUE) AS covered
+                FROM canonical_observations
+                WHERE owner_id = :owner AND workspace_id = :workspace
+                  AND metric_id = :metric AND status = 'active'
+                  AND interval_start >= :since AND interval_start < :end
+                  AND NOT EXISTS (
+                    SELECT 1 FROM phone_same_readings
+                    WHERE owner_id = :owner AND metric_id = :metric
+                      AND interval_start >= :since AND interval_start < :end
+                  )
+                GROUP BY 1, 2
+                """
+            ),
+            {
+                "owner": str(owner_id),
+                "workspace": str(workspace_id),
+                "stream": stream_id,
+                "metric": metric_id,
+                "zone": time_zone,
+                "since": start.astimezone(UTC) - timedelta(hours=12),
+                "end": end,
+            },
+        )
+        sources, found = set(), set()
+        for day, source, covered in rows:
+            if not covered:
+                return None
+            if day >= start.date():
+                sources.add(str(source))
+                found.add(day)
+        return sources.pop() if len(sources) == 1 and found == days else None
 
     async def query_daily_buckets(
         self,

@@ -113,12 +113,10 @@ async function StrainCards() {
 async function StepsTimeline() {
   const tr = await getPageText();
   const [series, basis] = await Promise.all([safeSeries("activity.steps", "30d"), safeTimeBasis()]);
-  if (!series || series.points.length < 3) return null;
-  // One value per day, chosen the way Today chooses it: the all-source day
-  // total when the server has one, otherwise one stream. Never a blend.
+  if (!series || (!series.day_totals && series.points.length < 3)) return null;
   const readings = todayReadings(series, basis);
   const totals = hasDailyTotalSemantics(readings);
-  const today = todayKey(totals ? "day-total" : "readings", basis, new Date().toISOString());
+  const today = series.phone_today ?? todayKey(totals ? "day-total" : "readings", basis, new Date().toISOString());
   const days = trendWindow(dailyReadings(readings, basis), 30, today);
   if (days.length < 2) return null;
   const steps = buildScrubSeries({

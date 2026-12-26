@@ -89,9 +89,12 @@ async def test_shared_steps_on_two_phones_today(person: _Person):
         assert snapshot.steps_today == 8000
         series = await client.get("/api/v2/metrics/activity.steps/series")
         assert len(series["points"]) == 3
-        totals = series["phone_days"]
-        assert sorted(days[at.date().isoformat()] for days in totals.values()) == [7600, 8000]
-        for stream in totals:
+        day = at.date().isoformat()
+        assert series["day_totals"][day]["value"] == 8000
+        streams = {point["stream_id"] for point in series["points"]}
+        assert len(streams) == 2
+        values = []
+        for stream in streams:
             single = await client.get(
                 "/api/v2/metrics/activity.steps/series", {"stream_id": stream}
             )
@@ -99,7 +102,9 @@ async def test_shared_steps_on_two_phones_today(person: _Person):
             assert [p["value"] for p in single["points"]] == [
                 p["value"] for p in series["points"] if p["stream_id"] == stream
             ]
-            assert single["phone_days"] == {stream: totals[stream]}
+            assert single["day_totals"][day]["stream_id"] == stream
+            values.append(single["day_totals"][day]["value"])
+        assert sorted(values) == [7600, 8000]
         _, _, [summary] = await _ask(
             client.config.api_key, [("activity_summary", {"period": "today"})]
         )
@@ -122,13 +127,14 @@ async def test_read_key_sees_only_its_own_day_and_no_time_settings(person: _Pers
         path = "/api/v2/metrics/activity.steps/series"
         series = await client.get(path)
         batch = await client.get("/api/v2/series", {"ids": "activity.steps,body.weight"})
-        assert list(series["phone_days"].values()) == [{at.date().isoformat(): 4400}]
-        assert batch["series"][0]["phone_days"] == series["phone_days"]
+        assert list(series["day_totals"]) == [at.date().isoformat()]
+        assert series["day_totals"][at.date().isoformat()]["value"] == 4400
+        assert batch["series"][0]["day_totals"] == series["day_totals"]
         local = datetime.fromisoformat(series["end"]).astimezone(ZoneInfo("Europe/Istanbul"))
         assert series["phone_today"] == local.date().isoformat()
         assert batch["series"][0]["phone_today"] == series["phone_today"]
         assert "phone_today" not in batch["series"][1]
-        assert "phone_days" not in batch["series"][1]
+        assert "day_totals" not in batch["series"][1]
         assert "Europe/Istanbul" not in json.dumps([series, batch])
         with pytest.raises(ObservatoryError, match="403"):
             await client.get(path, {"owner": str(other.owner)})
@@ -177,5 +183,80 @@ async def test_one_ring_keeps_its_days_before_switching_phones(person: _Person):
             {"date": early.date().isoformat(), "total": 4400},
             {"date": (late.date() + timedelta(days=1)).isoformat(), "total": 5200},
         ]
+    finally:
+        await client.aclose()
+
+
+async def test_full_phone_days_survive_the_raw_series_limit(person: _Person):
+    await person.save_zone("UTC")
+    now = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    days = [now - timedelta(days=n) for n in range(30, 0, -1)]
+    await person.iphone(
+        "step_count",
+        [{"date": day.isoformat(), "qty": 6100} for day in days],
+        source="HealthKit Statistics",
+    )
+    await person.iphone(
+        "step_count",
+        [
+            {"date": (day + timedelta(minutes=480 + i)).isoformat(), "qty": 15}
+            for day in days
+            for i in range(400)
+        ],
+        source="Watch",
+    )
+    await person.android(
+        "step_count",
+        [_reading(day.replace(hour=16), 320, day.date().isoformat()) for day in days],
+    )
+    client = await _reader(person)
+    try:
+        path = "/api/v2/metrics/activity.steps/series"
+        single = await client.get(path, {"range": "30d"})
+        assert len(single["points"]) == 5000
+        assert single["points"][0]["t"] > days[0].isoformat()
+        today = await tools.today_vs_usual(client)
+        assert today["totals"][0]["usual_full_day"]["median"] == 6100
+        trend = await tools.metric_trend(client, "activity.steps", "last_30_days")
+        assert trend["days"] == [{"date": day.date().isoformat(), "total": 6100} for day in days]
+        batch = await client.get("/api/v2/series", {"ids": "activity.steps", "range": "30d"})
+        assert batch["series"][0]["day_totals"] == single["day_totals"]
+        assert list(single["day_totals"]) == [day.date().isoformat() for day in days]
+        assert {d["value"] for d in single["day_totals"].values()} == {6100}
+    finally:
+        await client.aclose()
+
+
+async def test_new_phone_fills_the_raw_window_without_erasing_the_old_one(person: _Person):
+    await person.save_zone("UTC")
+    now = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    days = [now - timedelta(days=n) for n in range(45, 0, -1)]
+    await person.iphone(
+        "step_count",
+        [{"date": day.isoformat(), "qty": 6500} for day in days[:20]],
+        source="HealthKit Statistics",
+    )
+    client = await _reader(person)
+    try:
+        path = "/api/v2/metrics/activity.steps/series"
+        before = await client.get(path, {"range": "90d"})
+        assert "day_totals" not in before and "phone_today" not in before
+        for start in range(20, 45, 5):
+            await person.android(
+                "step_count",
+                [
+                    _reading(day + timedelta(minutes=480 + i), 20, f"{day.date()}-{i}")
+                    for day in days[start : start + 5]
+                    for i in range(400)
+                ],
+            )
+        series = await client.get(path, {"range": "90d"})
+        assert len(series["points"]) == 5000
+        assert {p["value"] for p in series["points"]} == {20}
+        totals = series["day_totals"]
+        expected = [6500] * 20 + [8000] * 25
+        assert [totals[day.date().isoformat()]["value"] for day in days] == expected
+        trend = await tools.metric_trend(client, "activity.steps", "last_90_days")
+        assert [row["total"] for row in trend["days"]] == expected
     finally:
         await client.aclose()

@@ -363,13 +363,13 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
     const readings = todayReadings(data, basis);
     const latest = readings.at(-1);
     const dailyTotal = hasDailyTotalSemantics(readings);
-    const mixedDevices = data?.phone_days && new Set(readings.map(p => p.stream_id ?? p.source_id)).size > 1;
+    const mixedDevices = data?.day_totals && new Set(readings.map(p => p.stream_id ?? p.source_id)).size > 1;
     const reconciled = latest?.source_id === "reconciled-sleep";
     const stream = streams?.find((item) => item.id === latest?.stream_id);
     return {
       id, title, unit: id === "activity.steps" ? "steps" : data?.metric.canonical_unit ?? null,
       days: dailyReadings(readings, basis), latestAt: latest?.t ?? null,
-      today: todayKey(dailyTotal ? "day-total" : "readings", basis, now),
+      today: data?.phone_today ?? todayKey(dailyTotal ? "day-total" : "readings", basis, now),
       dayLabel: timeBasisLabel(dailyTotal ? { ...basis, day_boundary_minutes: 0 } : basis, tr),
       kind: dailyTotal ? "daily-total" : reconciled ? "nightly" : "daily-median",
       source: mixedDevices ? tr("Daily totals") : hasOwnerDailyTotalSemantics(readings) ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :

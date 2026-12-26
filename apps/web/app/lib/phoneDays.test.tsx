@@ -24,7 +24,14 @@ const before = ago(3);
 function point(t: string, value: number, stream_id = "phone"): SeriesPoint {
   return {
     t, value, stream_id, source_id: "health", aggregation_scope: "interval_component",
-    code: null, unit: "count", confidence: null, phone_day: day,
+    code: null, unit: "count", confidence: null,
+  };
+}
+
+function total(value: number, stream_id = "phone") {
+  return {
+    value, stream_id, source_id: "health",
+    aggregation_scope: stream_id === "all" ? "owner_all_source_day_total" : "device_day_total",
   };
 }
 
@@ -36,13 +43,13 @@ const walks: MetricSeries = {
     point(`${day}T10:00:00Z`, 7600),
     point(`${day}T11:00:00Z`, 5000),
   ],
-  phone_days: { phone: { [day]: 8000 } },
+  day_totals: { [day]: total(8000) },
 };
 
 const series = {
   ...walks,
-  points: [{ ...point(`${before}T10:00:00Z`, 7200), phone_day: before }, ...walks.points],
-  phone_days: { phone: { [before]: 7200, [day]: 8000 } },
+  points: [point(`${before}T10:00:00Z`, 7200), ...walks.points],
+  day_totals: { [before]: total(7200), [day]: total(8000) },
 };
 
 const realFetch = globalThis.fetch;
@@ -54,7 +61,7 @@ beforeEach(() => {
     if (path.endsWith("/metrics")) return Response.json([series.metric]);
     if (path.endsWith("/v2/series")) return Response.json({ ...series, series: [series] });
     if (path.endsWith("/activity.steps/series")) return Response.json(series);
-    return Response.json({ ...series, points: [], phone_days: undefined });
+    return Response.json({ ...series, points: [], day_totals: undefined });
   }) as typeof fetch;
 });
 
@@ -97,22 +104,15 @@ test("Explore daily sums draw the same two local dates as the export", async () 
   expect(walks.points.map(p => p.value)).toEqual([3000, 7600, 5000]);
 });
 
-test("a second phone stays separate and older days of the same ring stay visible", () => {
-  const old = { ...point(`${ago(14)}T12:00:00Z`, 4100), phone_day: undefined };
-  const series = {
+test("a busy watch cannot hide older iPhone totals beyond the 5,000 samples", () => {
+  const capped = {
     ...walks,
-    points: [old, ...walks.points, point(`${day}T15:00:00Z`, 5000, "second")],
-    phone_days: { ...walks.phone_days, second: { [day]: 5000 } },
+    points: Array.from({ length: 5000 }, () => point(`${day}T10:00:00Z`, 15, "watch")),
+    day_totals: { [day]: total(6100, "all"), [ago(29)]: total(6100, "all") },
   };
-  expect(dailyReadings(todayReadings(series, basis), basis)).toEqual([
-    { date: ago(14), value: 4100 }, { date: day, value: 8000 },
+  expect(dailyReadings(todayReadings(capped, basis), basis)).toEqual([
+    { date: ago(29), value: 6100 }, { date: day, value: 6100 },
   ]);
-});
-
-test("a phone's all-source total still comes first", () => {
-  const total = { ...point(`${before}T21:00:00Z`, 8500), aggregation_scope: "owner_all_source_day_total" };
-  const series = { ...walks, points: [total, ...walks.points] };
-  expect(todayReadings(series, basis)).toEqual([total]);
 });
 
 test("raw, hourly and average views keep the samples from both apps", () => {
@@ -124,13 +124,6 @@ test("raw, hourly and average views keep the samples from both apps", () => {
   expect(exploreLineReadings(series, { ...state, from: day, panels: [] }, basis).map(p => p.value)).toEqual([8000]);
 });
 
-test("a device's earlier daily snapshots replace their components", () => {
-  const earlier = { ...point(`${before}T10:00:00Z`, 3000), phone_day: undefined };
-  const snapshot = { ...earlier, t: `${ago(4)}T21:00:00Z`, aggregation_scope: "device_day_total", value: 4200 };
-  const days = todayReadings({ ...walks, points: [earlier, snapshot, ...walks.points] }, basis);
-  expect(days.map(p => p.value)).toEqual([4200, 8000]);
-});
-
 const morning = "2026-12-26T08:00:00Z";
 function dates(firstAgo: number, lastAgo: number) {
   return Array.from({ length: firstAgo - lastAgo + 1 }, (_, i) =>
@@ -139,22 +132,37 @@ function dates(firstAgo: number, lastAgo: number) {
 
 for (const { home, devices, expected } of homes) {
   const points: SeriesPoint[] = [];
-  const phones: Record<string, Record<string, number>> = {};
+  const hasPhone = devices.some(([stream]) => stream !== "all" && stream !== "raw");
   for (const [stream, first, last, value] of devices as [string, number, number, number][]) {
     for (const date of dates(first, last)) {
       const all = stream === "all";
-      const phone = !all && stream !== "raw";
-      if (phone) (phones[stream] ??= {})[date] = value;
       points.push({
         ...point(`${date}T${all ? "00" : "10"}:00:00+03:00`, value, stream),
-        phone_day: phone ? date : undefined,
         aggregation_scope: all ? "owner_all_source_day_total" : "interval_component",
       });
     }
   }
-  const input = { ...walks, points, phone_days: Object.keys(phones).length ? phones : undefined };
   const days = expected.flatMap(([first, last, value]) =>
     dates(first, last).map(date => ({ date, value })));
+  const day_totals = hasPhone ? Object.fromEntries(days.map(({ date, value }) =>
+    [date, total(value, points.find(p => p.t.startsWith(date) && p.value === value)?.stream_id ?? "phone")]
+  )) : undefined;
+  const input = { ...walks, points, day_totals, phone_today: hasPhone ? morning.slice(0, 10) : undefined };
+
+  if (hasPhone) {
+    test(`5,000 recent samples leave the whole month intact — ${home}`, () => {
+      const capped = {
+        ...input,
+        points: Array.from({ length: 5000 }, (_, i) =>
+          point(new Date(Date.parse(morning) - (5000 - i) * 216_000).toISOString(), 15, "watch")),
+      };
+      expect(dailyReadings(todayReadings(capped, basis), basis)).toEqual(days);
+      const selected = exploreLineReadings(capped, {
+        range: "30d", panels: [], grain: "day", stat: "sum",
+      }, basis);
+      expect(bucketBy(selected, "day", "sum", basis).map(({ t, value }) => ({ date: t, value }))).toEqual(days);
+    });
+  }
 
   test(`Today and Activity keep each day — ${home}`, () => {
     const readings = todayReadings(input, basis);
@@ -163,7 +171,7 @@ for (const { home, devices, expected } of homes) {
     expect(week.latest?.value).toBe(days.at(-1)!.value);
     const finished = days.filter(d => dates(7, 1).includes(d.date));
     expect(week.average).toBeCloseTo(finished.reduce((sum, d) => sum + d.value, 0) / 7);
-    if (!input.phone_days) expect(readings).toEqual(points);
+    if (!hasPhone) expect(readings).toEqual(points);
   });
 
   test(`Explore sums keep each day and week — ${home}`, () => {

@@ -328,31 +328,3 @@ def test_the_package_runs_on_python_310() -> None:
     for source in root.glob("*.py"):
         text = source.read_text()
         assert "import UTC" not in text and "datetime.UTC" not in text, source.name
-
-
-def test_only_devices_never_selected_count_as_other_streams():
-    first = date(2026, 12, 20)
-    second = first + timedelta(days=1)
-    points = [_total(first, 6500, "owner_all_source_day_total", "iphone")]
-    phones = {
-        "phone": {first.isoformat(): 6000, second.isoformat(): 5000},
-        "tablet": {second.isoformat(): 2000},
-    }
-    daily = derive.daily_totals(points, derive.UTC_BASIS, phones)
-    assert daily.values == {first: 6500, second: 5000}
-    assert daily.chosen_streams == {first: "iphone", second: "phone"}
-    assert daily.streams == 3
-    assert daily.other_streams == 1
-    assert daily.uncovered_days == 0
-
-
-def test_iphone_left_at_home_counts_as_an_unused_source():
-    day = date(2026, 12, 25)
-    points = [_total(day, 40, "owner_all_source_day_total", "iphone")]
-    phones = {"android": {day.isoformat(): 8000}}
-    daily = derive.daily_totals(points, derive.UTC_BASIS, phones)
-    assert daily.values == {day: 8000}
-    assert daily.chosen_streams == {day: "android"}
-    assert daily.streams == 2
-    assert daily.other_streams == 1
-    assert daily.uncovered_days == 0

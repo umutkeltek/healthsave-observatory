@@ -9,6 +9,7 @@ the SQL against TimescaleDB.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -308,10 +309,11 @@ def test_the_web_switches_to_the_daily_view_at_the_server_row_limit() -> None:
     assert f"export const SERIES_ROW_LIMIT = {SERIES_ROW_LIMIT};" in api_ts.read_text()
 
 
+@pytest.mark.parametrize("sole_phone", [True, False])
 @pytest.mark.parametrize("saved", [True, False])
 @pytest.mark.parametrize("zone,hour", [("Europe/Istanbul", 2), ("America/Los_Angeles", 18)])
 async def test_phone_today_follows_midnight_even_with_a_four_am_boundary(
-    monkeypatch, saved, zone, hour
+    monkeypatch, saved, zone, hour, sole_phone
 ):
     owner = UUID(_SOURCE)
     now = datetime(2026, 3, 1, hour, tzinfo=ZoneInfo(zone)).astimezone(UTC)
@@ -328,9 +330,44 @@ async def test_phone_today_follows_midnight_even_with_a_four_am_boundary(
         return {"activity.steps": {_WATCH: {_DAY: 4000}}}
 
     monkeypatch.setattr(v2_metrics._SETTINGS, "get", settings)
+
+    async def buckets(session, *, owner_id, start, **kwargs):
+        assert not sole_phone
+        assert owner_id == owner
+        assert start == datetime(2026, 2, 22, tzinfo=ZoneInfo(zone))
+        return [replace(_bucket(stream_id=_WATCH), phone_total=4000)]
+
+    async def only_source(session, *, owner_id, stream_id, days, **kwargs):
+        assert (owner_id, stream_id, days) == (owner, _WATCH, {_DAY})
+        return _SOURCE if sole_phone else None
+
     monkeypatch.setattr(v2_metrics._DAILY, "query_phone_days", phone_days)
+    monkeypatch.setattr(v2_metrics._DAILY, "sole_phone_source", only_source)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_daily_buckets", buckets)
     point = {"t": now.isoformat(), "aggregation_scope": "interval_component", "stream_id": _WATCH}
     item = {"metric": {"id": "activity.steps"}, "points": [point]}
-    await v2_metrics._add_phone_days(None, [item], owner, now - timedelta(days=7), now, None)
-    assert item["phone_today"] == point["phone_day"] == _DAY.isoformat()
+    await v2_metrics._add_day_totals(None, [item], owner, now - timedelta(days=7), now, None)
+    assert item["phone_today"] == _DAY.isoformat()
+    assert item["day_totals"] == {
+        _DAY.isoformat(): {
+            "value": 4000,
+            "stream_id": _WATCH,
+            "source_id": _SOURCE,
+            "aggregation_scope": "device_day_total",
+        }
+    }
+    assert "phone_day" not in point
     assert zone not in str(item)
+
+
+def test_snapshot_beats_its_own_components_and_apple_wins_a_tie():
+    phone = replace(_bucket(stream_id=_RING), phone_total=6500)
+    apple = _bucket(stream_id=_WATCH, scope="owner_all_source_day_total", latest=6500)
+    snapshot = _bucket(stream_id=_WATCH, scope="device_day_total", latest=4200)
+    components = _bucket(stream_id=_WATCH, total=9000)
+    day = _DAY.isoformat()
+    totals = v2_metrics._day_totals([components, snapshot, phone], None)
+    assert totals[day]["value"] == 6500
+    assert v2_metrics._day_totals([components, snapshot], None)[day]["value"] == 4200
+    for pair in ([apple, phone], [phone, apple]):
+        assert v2_metrics._day_totals(pair, None)[day]["stream_id"] == _WATCH

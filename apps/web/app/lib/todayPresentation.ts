@@ -4,7 +4,6 @@ import {
   type AnalyticalTimeBasis,
   calendarDayKey,
   dayTotalKey,
-  isDayTotal,
   localMidnightMs,
   metricBasis,
   UTC_TIME_BASIS,
@@ -161,7 +160,7 @@ export function weekSummary(
   const basis = series ? metricBasis(series.metric.id, saved) : saved;
   const readings = todayReadings(series, basis);
   const totals = hasDailyTotalSemantics(readings);
-  const today = todayKey(totals ? "day-total" : "readings", basis, now);
+  const today = series?.phone_today ?? todayKey(totals ? "day-total" : "readings", basis, now);
   const recent = readings.flatMap((point) => {
     const date = readingDayKey(point, basis);
     return date && trendWindow([{ date, value: point.value }], totals ? 8 : 7, today).length ? [{ ...point, date }] : [];
@@ -218,60 +217,17 @@ function validReadings(series: MetricSeries): Reading[] {
     .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
 }
 
-// The iPhone total covers its own apps and rings. Only a larger Android
-// phone total can replace it. Without it, choose the largest device total.
+// The server chooses from the whole day, including readings outside the raw limit.
 export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis): Reading[] {
-  const owner = new Map<string, Reading>();
-  const totals = new Map<string, Map<string, number>>();
-  const streams = new Map<string, Map<string, number>>();
-  const sources = new Map<string, string>();
-  for (const [stream, days] of Object.entries(series.phone_days ?? {})) {
-    totals.set(stream, new Map(Object.entries(days)));
-  }
-  for (const point of validReadings(series)) {
-    if (point.aggregation_scope === "owner_all_source_day_total") {
-      const date = readingDayKey(point, basis);
-      if (date && point.value > (owner.get(date)?.value ?? -Infinity)) owner.set(date, point);
-      continue;
-    }
-    const stream = point.stream_id ?? point.source_id;
-    sources.set(stream, point.source_id);
-    if (point.phone_day && totals.get(stream)?.has(point.phone_day)) continue;
-    const date = readingDayKey(point, basis);
-    if (!date) continue;
-    const snapshot = isDayTotal(point);
-    const target = snapshot ? totals : streams;
-    const days = target.get(stream) ?? new Map<string, number>();
-    target.set(stream, days);
-    const prior = days.get(date) ?? 0;
-    days.set(date, snapshot ? Math.max(prior, point.value) : prior + point.value);
-  }
-  for (const [stream, days] of totals) {
-    const merged = streams.get(stream) ?? new Map<string, number>();
-    for (const [date, value] of days) merged.set(date, value);
-    streams.set(stream, merged);
-  }
-  const chosen = new Map<string, { stream: string; value: number }>();
-  for (const [stream, days] of streams) {
-    for (const [date, deviceTotal] of days) {
-      const apple = owner.get(date);
-      const value = apple ? series.phone_days?.[stream]?.[date] : deviceTotal;
-      if (value === undefined || (apple && value <= apple.value)) continue;
-      const prior = chosen.get(date);
-      if (!prior || value > prior.value || (value === prior.value && stream > prior.stream)) {
-        chosen.set(date, { stream, value });
-      }
-    }
-  }
-  for (const [date, { stream, value }] of chosen) {
-    owner.set(date, {
+  return Object.entries(series.day_totals ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, total]) => ({
+      ...total,
       t: new Date(localMidnightMs(date, basis)).toISOString(),
-      value, unit: series.metric.canonical_unit, code: null, confidence: null,
-      stream_id: stream, source_id: sources.get(stream) ?? stream,
-      aggregation_scope: "phone_day_total",
-    });
-  }
-  return [...owner].sort(([a], [b]) => a.localeCompare(b)).map(([, point]) => point);
+      unit: series.metric.canonical_unit, code: null, confidence: null,
+      aggregation_scope: total.aggregation_scope === "owner_all_source_day_total"
+        ? total.aggregation_scope : "phone_day_total",
+    }));
 }
 
 // A glance must never turn disagreement between devices into an average.
@@ -279,7 +235,7 @@ export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis):
 // latest stream. The full source comparison remains available in the detail.
 export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASIS): Reading[] {
   if (!series) return [];
-  if (series.phone_days) return phoneReadings(series, basis);
+  if (series.day_totals) return phoneReadings(series, basis);
   const readings = validReadings(series);
   if (hasOwnerDailyTotalSemantics(readings)) {
     return readings.filter(

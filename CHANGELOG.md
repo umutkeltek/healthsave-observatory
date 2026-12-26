@@ -19,6 +19,8 @@ Plugins carry their own versions.
   phone now shows up. The iPhone total already includes its apps and rings.
   On days without an iPhone total, you see the device that counted most that
   day. Observatory never adds two devices' counts together.
+- If you use both phones and your watch sends thousands of readings, older
+  days now keep their full counts in charts and in the connector's averages.
 - The connector keeps today's unfinished phone total out of full-day averages.
   Update both the server and the connector to get these changes.
 - A read key can now open its own person's daily charts. If that person uses

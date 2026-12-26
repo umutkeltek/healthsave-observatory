@@ -9,7 +9,7 @@ export function exploreLineReadings(
   basis: AnalyticalTimeBasis,
 ): SeriesPoint[] {
   const { grain, stat, from, to } = state;
-  if (!series?.phone_days || stat !== "sum" || (grain !== "day" && grain !== "week")) {
+  if (!series?.day_totals || stat !== "sum" || (grain !== "day" && grain !== "week")) {
     return filterWindow(series?.points ?? [], from, to);
   }
   return phoneReadings(series, basis).filter((point) => {
