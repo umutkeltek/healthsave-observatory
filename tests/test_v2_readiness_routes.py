@@ -167,6 +167,31 @@ async def test_readiness_grades_each_metric_against_the_sufficiency_gates(monkey
 
 
 @pytest.mark.asyncio
+async def test_single_walks_are_data_that_the_analysis_does_not_read(monkeypatch):
+    asked = []
+
+    class Repo(_FakeReadinessRepo):
+        async def fetch_canonical_coverage(self, session, **kwargs):
+            asked.append(kwargs.get("with_parts"))
+            return self._coverage
+
+    walks = {**_coverage_dict("activity.steps", count=600, days=30), "only_parts": True}
+    monkeypatch.setattr(v2_readiness, "_READINESS_REPO", Repo(coverage=[walks]))
+
+    result = await readiness()
+
+    assert asked == [True]
+    assert result["summary"]["metrics_with_data"] == 1
+    [steps] = result["metrics"]
+    assert (steps["observation_count"], steps["days_with_data"]) == (600, 30)
+    for gate in steps["analyzable"].values():
+        assert gate["is_sufficient"] is False
+        assert "no day totals" in gate["missing"]
+        # Another day of walks would not make it ready.
+        assert gate["days_until_sufficient"] is None
+
+
+@pytest.mark.asyncio
 async def test_readiness_repo_queries_canonical_store_scoped_to_active_rows():
     """SQL shape of the real repo functions.
 

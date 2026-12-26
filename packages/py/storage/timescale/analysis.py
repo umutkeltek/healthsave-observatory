@@ -927,6 +927,7 @@ async def fetch_canonical_coverage(
     workspace_id: UUID = DEFAULT_WORKSPACE_ID,
     time_zone: str = "UTC",
     day_boundary_minutes: int = 0,
+    with_parts: bool = False,
 ) -> list[dict[str, Any]]:
     """Per-metric coverage over the whole canonical store, one row per metric_id.
 
@@ -936,10 +937,13 @@ async def fetch_canonical_coverage(
     into "analyzable now / needs N more days" via the sufficiency gates. Owner /
     workspace default to the v1 single-tenant sentinel.
 
+    ``with_parts`` also names the metrics whose day total no device sent, only
+    parts of a day (single walks). They carry ``only_parts``: a person has these
+    readings, the analysis does not read them.
+
     Read half a year at a time: see ``storage.timescale.history``.
     """
-    read = text(
-        """
+    columns = """
             SELECT metric_id,
                    count(*) AS observation_count,
                    array_agg(DISTINCT
@@ -959,6 +963,10 @@ async def fetch_canonical_coverage(
               AND workspace_id = :workspace_id
               AND status = 'active'
               AND interval_start BETWEEN :span_start AND :span_end
+    """
+    read = text(
+        columns
+        + """
               AND aggregation_scope = CASE
                     WHEN metric_id = ANY(:daily_total_metric_ids)
                         THEN :day_total_scope
@@ -981,8 +989,24 @@ async def fetch_canonical_coverage(
         "time_zone": time_zone,
         "day_boundary_minutes": day_boundary_minutes,
     }
-    totals: dict[str, dict[str, Any]] = {}
     spans = await whole_history(session, "canonical_observations")
+    found = await _coverage_rows(session, read, params, spans)
+    if with_parts:
+        params["daily_total_metric_ids"] = sorted(
+            daily_total_metric_ids() - {row["metric_id"] for row in found}
+        )
+        parts = text(columns + "AND metric_id = ANY(:daily_total_metric_ids) GROUP BY metric_id")
+        params.pop("day_total_scope")
+        params.pop("component_scope")
+        found += [
+            {**row, "only_parts": True}
+            for row in await _coverage_rows(session, parts, params, spans)
+        ]
+    return sorted(found, key=lambda row: row["metric_id"])
+
+
+async def _coverage_rows(session, read, params: dict[str, Any], spans) -> list[dict[str, Any]]:
+    totals: dict[str, dict[str, Any]] = {}
     async for rows in rows_by_span(session, read, params, spans):
         for row in rows:
             total = totals.setdefault(
@@ -1003,7 +1027,7 @@ async def fetch_canonical_coverage(
             "last_observation_at": max(total["last"]),
             "last_ingested_at": max(total["ingested"]),
         }
-        for metric_id, total in sorted(totals.items())
+        for metric_id, total in totals.items()
     ]
 
 
@@ -1090,6 +1114,7 @@ class TimescaleReadinessRepository:
         *,
         owner_id: UUID = DEFAULT_OWNER_ID,
         workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+        with_parts: bool = False,
     ) -> list[dict[str, Any]]:
         time_basis = await saved_analytical_time(session, owner_id=owner_id)
         return await fetch_canonical_coverage(
@@ -1098,6 +1123,7 @@ class TimescaleReadinessRepository:
             workspace_id=workspace_id,
             time_zone=time_basis.time_zone,
             day_boundary_minutes=time_basis.day_boundary_minutes,
+            with_parts=with_parts,
         )
 
     async def fetch_canonical_sources(

@@ -514,6 +514,7 @@ class ReadinessRepository(Protocol):
         *,
         owner_id: UUID = ...,
         workspace_id: UUID = ...,
+        with_parts: bool = ...,
     ) -> list[dict[str, Any]]: ...
 
     async def fetch_canonical_sources(

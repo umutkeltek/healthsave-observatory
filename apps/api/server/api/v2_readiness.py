@@ -46,7 +46,7 @@ async def _load_canonical_coverage() -> list[dict[str, Any]]:
     from any particular request after that request has already returned.
     """
     async with async_session() as session:
-        return await _READINESS_REPO.fetch_canonical_coverage(session)
+        return await _READINESS_REPO.fetch_canonical_coverage(session, with_parts=True)
 
 
 async def _load_canonical_sources() -> list[dict[str, Any]]:
@@ -76,7 +76,9 @@ def _owner_loaders(owner_id: UUID):
 
     async def _coverage() -> list[dict[str, Any]]:
         async with async_session() as session:
-            return await _READINESS_REPO.fetch_canonical_coverage(session, owner_id=owner_id)
+            return await _READINESS_REPO.fetch_canonical_coverage(
+                session, owner_id=owner_id, with_parts=True
+            )
 
     async def _sources() -> list[dict[str, Any]]:
         async with async_session() as session:
@@ -121,6 +123,18 @@ def _grade(summary: DataSummary) -> dict[str, Any]:
     return graded
 
 
+def _not_read() -> dict[str, Any]:
+    """The verdict for a metric with parts of days only: the analysis reads day totals."""
+    return {
+        name: {
+            "is_sufficient": False,
+            "missing": "insufficient data: no day totals, only single readings",
+            "days_until_sufficient": None,
+        }
+        for name in _PER_METRIC_GATES
+    }
+
+
 @router.get("/readiness")
 async def readiness(owner_id: ReadOwner = DEFAULT_OWNER_ID) -> dict:
     """Per-metric coverage + analyzability, plus source attribution and freshness."""
@@ -158,7 +172,7 @@ async def readiness(owner_id: ReadOwner = DEFAULT_OWNER_ID) -> dict:
                 "days_with_data": row["days_with_data"],
                 "first_observation_at": _iso(row["first_observation_at"]),
                 "last_observation_at": _iso(row["last_observation_at"]),
-                "analyzable": _grade(summary),
+                "analyzable": _not_read() if row.get("only_parts") else _grade(summary),
             }
         )
         last_observation_at = _later(last_observation_at, row["last_observation_at"])
