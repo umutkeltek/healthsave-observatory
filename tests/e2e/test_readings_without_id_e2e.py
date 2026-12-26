@@ -145,18 +145,55 @@ async def test_a_reading_sent_again_with_its_id_counts_once(phone, one_id):
     assert (await phone.counted())[1] == 0
 
 
-async def test_a_reading_of_an_android_phone_stays(phone):
+_UPLOADS = (
+    "SELECT (provenance->>'raw_payload_ref')::bigint FROM canonical_observations "
+    "WHERE owner_id = $1"
+)
+_ANDROID_FORM = {
+    "marked": """raw_payload || '{"client_platform": "android-health-connect"}'""",
+    "the mark is gone": """raw_payload || '{"bridge_install_id": "e2e"}'""",
+    "only the record ids": """jsonb_set(raw_payload, '{samples}', (
+        SELECT jsonb_agg(sample || jsonb_build_object('provider_object_id', gen_random_uuid()))
+          FROM jsonb_array_elements(raw_payload->'samples') AS sample))""",
+}
+
+
+async def _android_history_stays(phone) -> None:
+    ids = await phone.send()
+    assert await phone.counted() == (240, 240, 0)
+    await phone.send(beats=[], deletions=ids)
+    assert await phone.counted() == (0, 240, 240)
+
+
+@pytest.mark.parametrize("form", _ANDROID_FORM.values(), ids=_ANDROID_FORM)
+async def test_a_reading_of_an_android_phone_stays(phone, form):
     """An older server kept no id for these. The kept upload shows who sent them."""
     await phone.send_without_ids()
     await phone.db.execute(
-        "UPDATE raw_ingestion_log SET raw_payload = raw_payload || "
-        '\'{"client_platform": "android-health-connect"}\' WHERE id IN ('
-        "SELECT (provenance->>'raw_payload_ref')::bigint "
-        "FROM canonical_observations WHERE owner_id = $1)",
+        f"UPDATE raw_ingestion_log SET raw_payload = {form} WHERE id IN ({_UPLOADS})",
         phone.owner,
     )
-    await phone.send()
-    assert await phone.counted() == (240, 240, 0)
+    await _android_history_stays(phone)
+
+
+async def test_a_reading_whose_upload_is_gone_stays(phone):
+    await phone.send_without_ids()
+    uploads = [row[0] for row in await phone.db.fetch(f"{_UPLOADS} GROUP BY 1", phone.owner)]
+    await phone.db.execute(
+        "DELETE FROM healthsave_sync_receipts WHERE raw_log_id = ANY($1::bigint[])", uploads
+    )
+    await phone.db.execute("DELETE FROM raw_ingestion_log WHERE id = ANY($1::bigint[])", uploads)
+    await _android_history_stays(phone)
+
+
+async def test_a_reading_that_names_no_upload_stays(phone):
+    await phone.send_without_ids()
+    await phone.db.execute(
+        "UPDATE canonical_observations SET provenance = provenance - 'raw_payload_ref' "
+        "WHERE owner_id = $1",
+        phone.owner,
+    )
+    await _android_history_stays(phone)
 
 
 async def test_a_deleted_reading_does_not_come_back_without_its_id(phone):
