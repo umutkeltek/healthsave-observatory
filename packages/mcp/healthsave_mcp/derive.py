@@ -478,6 +478,7 @@ class DailyValues:
     basis: str = "none"
     streams: int = 0
     other_streams: int = 0
+    chosen_streams: dict[date, str] = field(default_factory=dict)
     #: Days with readings but no all-source total (left out, never mixed in).
     uncovered_days: int = 0
 
@@ -495,20 +496,16 @@ def daily_totals(
 ) -> DailyValues:
     """One total per day for a daily-total metric.
 
-    Reads the all-source day total (the phone's own sum across sources) when
-    it exists; days that only have other rows are left out and counted in
-    ``uncovered_days``. Without any all-source total, the totals of ONE stream
-    are used, the stream with the most days, and the others are counted, never
-    added: two devices counting the same steps must not double them. Within
-    that stream a day total wins over its own components; the two are never
-    added either. Skip only the components covered by a settled phone day.
-    The same device can have earlier readings from a different platform.
+    With phone days, use the all-source total where available and the largest
+    device total on each remaining day. Without them keep the original choice
+    for the entire window: all-source totals or one stream with the most days.
+    A device snapshot replaces its components. Never add devices together.
     """
 
     rows = [p for p in points if _finite(p.get("value")) is not None]
     all_source = [p for p in rows if p.get("aggregation_scope") == ALL_SOURCE_DAY_TOTAL]
     out = DailyValues()
-    if all_source:
+    if all_source and not phone_days:
         other_days: set[date] = set()
         for point in rows:
             t = parse_time(point.get("t"))
@@ -529,6 +526,7 @@ def daily_totals(
         return out
 
     totals: dict[str, dict[date, float]] = defaultdict(dict)
+    owner: dict[date, tuple[float, str]] = {}
     for stream, days in (phone_days or {}).items():
         for day, value in days.items():
             total = _finite(value)
@@ -541,7 +539,10 @@ def daily_totals(
             continue
         stream = str(point.get("stream_id") or point.get("source_id") or "unknown")
         value = _finite(point.get("value")) or 0.0
-        if point.get("aggregation_scope") in DAY_TOTAL_SCOPES:
+        if point.get("aggregation_scope") == ALL_SOURCE_DAY_TOTAL:
+            day = total_day(point, t, basis)
+            owner[day] = max(owner.get(day, (value, stream)), (value, stream))
+        elif point.get("aggregation_scope") in DAY_TOTAL_SCOPES:
             day = total_day(point, t, basis)
             totals[stream][day] = max(totals[stream].get(day, value), value)
         elif point.get("phone_day") not in (phone_days or {}).get(stream, {}):
@@ -551,6 +552,22 @@ def daily_totals(
         merged = dict(parts.get(stream, {}))
         merged.update(totals.get(stream, {}))  # a day total replaces its components
         by_stream[stream] = merged
+    if phone_days:
+        chosen_days: dict[date, tuple[float, str]] = {}
+        for stream, values in by_stream.items():
+            for day, value in values.items():
+                candidate = (value, stream)
+                chosen_days[day] = max(chosen_days.get(day, candidate), candidate)
+        chosen_days.update(owner)
+        out.basis = "phone_day_total"
+        for day, (value, stream) in chosen_days.items():
+            out.values[day] = value
+            out.chosen_streams[day] = stream
+            out.counts[day] = 1
+        used = set(out.chosen_streams.values())
+        out.streams = len(set(by_stream) | used)
+        out.other_streams = out.streams - len(used)
+        return out
     if not by_stream:
         return out
     chosen = max(by_stream, key=lambda s: (len(by_stream[s]), sum(by_stream[s].values()), s))

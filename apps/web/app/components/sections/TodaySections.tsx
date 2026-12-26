@@ -363,6 +363,7 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
     const readings = todayReadings(data, basis);
     const latest = readings.at(-1);
     const dailyTotal = hasDailyTotalSemantics(readings);
+    const mixedDevices = data?.phone_days && new Set(readings.map(p => p.stream_id ?? p.source_id)).size > 1;
     const reconciled = latest?.source_id === "reconciled-sleep";
     const stream = streams?.find((item) => item.id === latest?.stream_id);
     return {
@@ -371,7 +372,7 @@ async function trendOptions(): Promise<TodayTrendOption[]> {
       today: todayKey(dailyTotal ? "day-total" : "readings", basis, now),
       dayLabel: timeBasisLabel(dailyTotal ? { ...basis, day_boundary_minutes: 0 } : basis, tr),
       kind: dailyTotal ? "daily-total" : reconciled ? "nightly" : "daily-median",
-      source: hasOwnerDailyTotalSemantics(readings) ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
+      source: mixedDevices ? tr("Daily totals") : hasOwnerDailyTotalSemantics(readings) ? tr("Daily totals across sources") : reconciled ? tr("Reconciled sleep stages") :
         stream ? stream.device_label ?? friendlyName(stream.source_plugin_id) : latest ? tr("One source selected · see full history for provenance") : tr("No source readings available"),
     };
   });

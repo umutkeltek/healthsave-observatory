@@ -265,6 +265,19 @@ def _cut(
     return day
 
 
+def _note_daily_sources(
+    reader: Reader, metric_id: str, daily: derive.DailyValues, start: date, end: date
+) -> None:
+    used = {s for day, s in daily.chosen_streams.items() if start <= day <= end}
+    if len(used) > 1:
+        reader.note(
+            "multiple_daily_sources",
+            f"{metric_id}: different devices supplied totals on different days. "
+            "Each day uses the all-source total when present, otherwise the largest "
+            "device total. Devices are never added together.",
+        )
+
+
 def _note_uncovered(reader: Reader, metric_id: str, daily: derive.DailyValues) -> None:
     if daily.uncovered_days:
         reader.note(
@@ -497,6 +510,7 @@ async def activity_summary(
         daily = derive.daily_totals(points, basis, item.get("phone_days"))
         values = {d: v / divisor for d, v in daily.values.items() if cut is None or d >= cut}
         _note_uncovered(reader, metric_id, daily)
+        _note_daily_sources(reader, metric_id, daily, max(start, cut or start), end)
         per_metric[key] = values
         units[key] = f"{unit} per day"
         if daily.basis == "one_stream_total" and daily.other_streams:
@@ -704,6 +718,7 @@ async def today_vs_usual(
     for metric_id, _key, unit, divisor, digits in ACTIVITY[:3]:
         item = by_id.get(metric_id, {})
         daily = derive.daily_totals(item.get("points") or [], basis, item.get("phone_days"))
+        _note_daily_sources(reader, metric_id, daily, cal - timedelta(days=28), cal)
         values = {d: v / divisor for d, v in daily.values.items()}
         before = [
             values[d]
@@ -856,7 +871,11 @@ async def metric_trend(
             else " (one source)"
         )
         source = "all sources" if daily.basis == "all_source_day_total" else "one source"
-        if daily.other_streams:
+        if daily.basis == "phone_day_total":
+            _note_daily_sources(reader, metric_id, daily, first, end)
+            how = "one total per day (all-source total when present, else largest device total)"
+            source = "selected per day"
+        elif daily.other_streams:
             reader.note(
                 "one_source_of_several",
                 f"{daily.other_streams} other source(s) left out, not added.",

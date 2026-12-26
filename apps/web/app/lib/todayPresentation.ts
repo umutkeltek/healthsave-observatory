@@ -278,13 +278,13 @@ export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis):
 // latest stream. The full source comparison remains available in the detail.
 export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASIS): Reading[] {
   if (!series) return [];
+  if (series.phone_days) return phoneReadings(series, basis);
   const readings = validReadings(series);
   if (hasOwnerDailyTotalSemantics(readings)) {
     return readings.filter(
       (point) => point.aggregation_scope === "owner_all_source_day_total",
     );
   }
-  if (series.phone_days) return phoneReadings(series, basis);
   const primary = readings.filter((point) => point.is_primary);
   const candidates = primary.length > 0 ? primary : readings;
   const latest = candidates.at(-1);
