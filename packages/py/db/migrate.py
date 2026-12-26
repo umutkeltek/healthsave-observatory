@@ -51,7 +51,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -210,7 +209,11 @@ async def _connect_at_startup(connect: Connector, url: str) -> _Connection:
             while True:
                 try:
                     return await connect(url)
-                except (ConnectionError, socket.gaierror, asyncpg.CannotConnectNowError) as exc:
+                except (
+                    OSError,
+                    asyncpg.CannotConnectNowError,
+                    asyncpg.ConnectionDoesNotExistError,
+                ) as exc:
                     if last_error is None:
                         log.info(
                             "Waiting for the database to start (up to %s seconds).",

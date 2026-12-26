@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import logging
 from pathlib import Path
@@ -572,11 +573,18 @@ async def test_what_a_migration_reports_is_logged(tmp_path: Path, caplog) -> Non
     assert conn.listeners == []
 
 
-async def test_restart_waits_once_for_database_startup(tmp_path, caplog):
+@pytest.mark.parametrize("failure", ["refused", "unreachable", "dual_stack", "closed"])
+async def test_restart_waits_once_for_database_startup(tmp_path, caplog, failure):
     import asyncpg
 
     conn = RecordingConnection()
-    errors = [ConnectionRefusedError(), asyncpg.CannotConnectNowError("starting up")]
+    initial = {
+        "refused": ConnectionRefusedError(),
+        "unreachable": OSError(errno.EHOSTUNREACH, "No route to host"),
+        "dual_stack": OSError("Multiple exceptions: IPv4 refused, IPv6 unreachable"),
+        "closed": asyncpg.ConnectionDoesNotExistError("closed during handshake"),
+    }
+    errors = [initial[failure], asyncpg.CannotConnectNowError("starting up")]
 
     async def connect(_url):
         if errors:
@@ -590,7 +598,8 @@ async def test_restart_waits_once_for_database_startup(tmp_path, caplog):
     assert conn.closed
 
 
-async def test_restart_does_not_retry_a_wrong_password(monkeypatch, capsys, caplog):
+@pytest.mark.parametrize("failure", ["InvalidPasswordError", "InvalidCatalogNameError"])
+async def test_restart_does_not_retry_bad_configuration(monkeypatch, capsys, caplog, failure):
     import asyncpg
     import db.migrate as runner
 
@@ -601,14 +610,14 @@ async def test_restart_does_not_retry_a_wrong_password(monkeypatch, capsys, capl
     async def connect(_url):
         nonlocal attempts
         attempts += 1
-        raise asyncpg.InvalidPasswordError("wrong password")
+        raise getattr(asyncpg, failure)("bad configuration")
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://db/test")
     monkeypatch.setattr(runner, "_default_connect", connect)
     with caplog.at_level(logging.INFO):
         assert await asyncio.wait_for(cli._run(), timeout=1) == 2
     assert attempts == 1
-    assert "wrong password" in capsys.readouterr().err
+    assert "bad configuration" in capsys.readouterr().err
     assert "Waiting for the database" not in caplog.text
 
 
