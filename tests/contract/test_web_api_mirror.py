@@ -74,6 +74,7 @@ TYPE_TO_MODULES: dict[str, list[str]] = {
     # models (contracts.findings), like FindingsList.
     "LabMarkerDetail": ["server.api.v2_labs", "contracts.findings"],
     "YearInHealth": ["server.api.v2_year"],
+    "HealthAgeSummary": ["server.api.v2_health_age"],
     "OwnersResponse": ["server.api.v2_owners"],
     "MessagesView": ["server.api.v2_messages"],
     "MessagePreview": ["server.api.v2_messages"],

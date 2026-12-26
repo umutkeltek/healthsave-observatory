@@ -220,6 +220,10 @@ async def test_full_phone_days_survive_the_raw_series_limit(person: _Person):
         trend = await tools.metric_trend(client, "activity.steps", "last_30_days")
         assert trend["days"] == [{"date": day.date().isoformat(), "total": 6100} for day in days]
         batch = await client.get("/api/v2/series", {"ids": "activity.steps", "range": "30d"})
+        daily = await client.get(
+            "/api/v2/metrics/activity.steps/daily", {"range": "30d", "activity_totals": "true"}
+        )
+        assert daily["day_totals"] == single["day_totals"]
         assert batch["series"][0]["day_totals"] == single["day_totals"]
         assert list(single["day_totals"]) == [day.date().isoformat() for day in days]
         assert {d["value"] for d in single["day_totals"].values()} == {6100}
@@ -258,5 +262,53 @@ async def test_new_phone_fills_the_raw_window_without_erasing_the_old_one(person
         assert [totals[day.date().isoformat()]["value"] for day in days] == expected
         trend = await tools.metric_trend(client, "activity.steps", "last_90_days")
         assert [row["total"] for row in trend["days"]] == expected
+    finally:
+        await client.aclose()
+
+
+async def test_iphone_daily_totals_replace_walks_only_on_covered_dates(person: _Person):
+    zone = ZoneInfo("Europe/Istanbul")
+    await person.save_zone(zone.key)
+    now = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    days = [now - timedelta(days=n) for n in range(30, 0, -1)]
+    await person.iphone(
+        "step_count",
+        [
+            {
+                "date": day.astimezone(UTC).isoformat(),
+                "localDate": day.date().isoformat(),
+                "aggregation": "day_total",
+                "qty": 6300 if day == days[0] else 6010,
+                "unit": "count",
+            }
+            for day in days
+            if day != days[1]
+        ],
+        source="HealthKit Statistics",
+    )
+    await person.iphone(
+        "step_count",
+        [
+            {"date": (day + timedelta(minutes=60 + i)).isoformat(), "qty": 25}
+            for day in days
+            for i in range(200)
+        ],
+        source="Watch",
+    )
+    client = await _reader(person)
+    try:
+        params = {"range": "30d"}
+        series = await client.get("/api/v2/metrics/activity.steps/series", params)
+        assert "day_totals" not in series
+        assert len(series["points"]) == 5000
+        daily = await client.get(
+            "/api/v2/metrics/activity.steps/daily", {**params, "activity_totals": "true"}
+        )
+        assert daily["phone_today"] == now.date().isoformat()
+        assert [daily["day_totals"][d.date().isoformat()]["value"] for d in days] == [
+            6300,
+            5000,
+            *([6010] * 28),
+        ]
     finally:
         await client.aclose()

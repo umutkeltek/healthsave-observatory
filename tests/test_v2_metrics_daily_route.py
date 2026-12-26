@@ -97,6 +97,7 @@ async def test_two_devices_stay_two_buckets_and_are_never_averaged(fake) -> None
         ]
     )
     body = await v2_metrics.metric_daily("vital.heart_rate", range="all", session=None)
+    assert "day_totals" not in body
     values = {b["stream_id"]: b["value"] for b in body["buckets"]}
     assert values == {_WATCH: 62.0, _RING: 51.0}
     assert all(b["rollup"] == "mean" for b in body["buckets"])
@@ -371,3 +372,15 @@ def test_snapshot_beats_its_own_components_and_apple_wins_a_tie():
     assert v2_metrics._day_totals([components, snapshot], None)[day]["value"] == 4200
     for pair in ([apple, phone], [phone, apple]):
         assert v2_metrics._day_totals(pair, None)[day]["stream_id"] == _WATCH
+
+
+@pytest.mark.asyncio
+async def test_only_activity_totals_request_midnight_instead_of_the_saved_boundary(fake) -> None:
+    repo = fake([], time_zone="Europe/Istanbul", boundary=240)
+    regular = await v2_metrics.metric_daily("activity.steps", session=None)
+    counted = await v2_metrics.metric_daily("activity.steps", session=None, activity_totals=True)
+    measured = await v2_metrics.metric_daily("vital.heart_rate", session=None, activity_totals=True)
+    assert [call["day_boundary_minutes"] for call in repo.calls] == [240, 0, 240]
+    assert "day_totals" not in regular and "day_totals" not in measured
+    assert counted["day_totals"] == {}
+    assert datetime.fromisoformat(counted["start"]).hour == 0

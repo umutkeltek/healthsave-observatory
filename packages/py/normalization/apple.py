@@ -9,6 +9,7 @@ source mappings, and the metric's value_type decides how each sample is shaped.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -62,6 +63,8 @@ _ACTIVITY_SUMMARY_FIELD_TO_WIRE_METRIC: dict[str, str] = {
 ANDROID_PLATFORM = "android-health-connect"
 
 _DAILY_TOTAL_OBJECT_TYPE = "apple_healthkit_daily_total"
+_APPLE_WRITER_BUNDLE_ID_PATTERN = r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$"
+_APPLE_WRITER_METRICS = frozenset({"vital.resting_heart_rate", "sleep.stage"})
 
 _TIME_KEYS = ("date", "startDate", "start", "start_date")
 _END_KEYS = ("endDate", "end", "end_date")
@@ -294,6 +297,7 @@ def _normalize_sample(
     workspace_id: UUID,
     device_id: UUID | None,
     raw_payload_id: UUID | None,
+    writer_bundle_id: str | None = None,
 ) -> Observation | Rejection:
     start = _parse_ts(_first(sample, *_TIME_KEYS))
     if start is None:
@@ -322,11 +326,12 @@ def _normalize_sample(
     # non-HR families).
     sample_tz = sample.get("tzOffsetMinutes")
     sample_motion = sample.get("motionContext")
-    if sample_tz is not None or sample_motion is not None:
+    if sample_tz is not None or sample_motion is not None or writer_bundle_id is not None:
         provenance = provenance.model_copy(
             update={
                 "tz_offset_minutes": sample_tz if isinstance(sample_tz, int) else None,
                 "motion_context": sample_motion if isinstance(sample_motion, str) else None,
+                "writer_bundle_id": writer_bundle_id,
             }
         )
 
@@ -536,6 +541,16 @@ def normalize_apple_batch(
         if not isinstance(sample, dict):
             result.rejections.append(Rejection("sample_not_object", {"raw": sample}))
             continue
+        writer_bundle_id = None
+        raw_writer = sample.get("writerBundleId")
+        if (
+            payload.get("schema_version") == 2
+            and metric.id in _APPLE_WRITER_METRICS
+            and isinstance(raw_writer, str)
+            and 0 < len(raw_writer) <= 255
+            and re.fullmatch(_APPLE_WRITER_BUNDLE_ID_PATTERN, raw_writer)
+        ):
+            writer_bundle_id = raw_writer
         outcome = _normalize_sample(
             sample,
             metric,
@@ -545,6 +560,7 @@ def normalize_apple_batch(
             workspace_id=workspace_id,
             device_id=device_id,
             raw_payload_id=raw_payload_id,
+            writer_bundle_id=writer_bundle_id,
         )
         if isinstance(outcome, Rejection):
             result.rejections.append(outcome)

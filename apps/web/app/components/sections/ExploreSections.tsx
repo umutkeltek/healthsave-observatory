@@ -14,18 +14,16 @@ import {
   timeBasisLabel,
   UTC_TIME_BASIS,
 } from "../../lib/analyticalTime";
-import { bucketBy, dayOfWeekPivot, hrZoneHistogram, weekHourPivot, type Stat } from "../../lib/analytics";
-import type { SeriesPoint } from "../../lib/api";
+import { hrZoneHistogram, weekHourPivot } from "../../lib/analytics";
 import {
   fetchRange,
-  filterWindow,
   normalize,
   type ExplorePanel,
   type ExploreState,
-  type GrainOpt,
 } from "../../lib/explore";
-import { exploreLineReadings } from "../../lib/exploreReadings";
-import { safeMetrics, safeSeries, safeTimeBasis } from "../../lib/load";
+import { exploreLinePoints, exploreWeekdays, usesActivityDays, type ExploreRead } from "../../lib/exploreReadings";
+import { loadExplore } from "../../lib/loadExplore";
+import { safeMetrics, safeTimeBasis } from "../../lib/load";
 import { DayOfWeekChart } from "../DayOfWeekChart";
 import { ExploreControls, PanelToolbar, type MetricOpt } from "../ExploreControls";
 import { HeatmapChart } from "../HeatmapChart";
@@ -44,23 +42,30 @@ type Density = {
   latest: string | null;
 };
 
-function computeDensity(
-  pointArrays: { t: string; value: number | null }[][],
-): Density | null {
+function computeDensity(reads: ExploreRead[]): Density | null {
   let total = 0;
   let metricsWithData = 0;
   let earliest: string | null = null;
   let latest: string | null = null;
-  for (const points of pointArrays) {
-    const valued = points.filter((p): p is { t: string; value: number } => p.value !== null);
+  for (const { points, buckets } of reads) {
+    if (buckets) {
+      if (buckets.length) metricsWithData += 1;
+      for (const b of buckets) {
+        total += b.numeric_count;
+        if (!earliest || Date.parse(b.first_at) < Date.parse(earliest)) earliest = b.first_at;
+        if (!latest || Date.parse(b.last_at) > Date.parse(latest)) latest = b.last_at;
+      }
+      continue;
+    }
+    const valued = points.filter((p) => p.value !== null);
     if (valued.length > 0) metricsWithData += 1;
     total += valued.length;
     for (const p of valued) {
-      if (!earliest || p.t < earliest) earliest = p.t;
-      if (!latest || p.t > latest) latest = p.t;
+      if (!earliest || Date.parse(p.t) < Date.parse(earliest)) earliest = p.t;
+      if (!latest || Date.parse(p.t) > Date.parse(latest)) latest = p.t;
     }
   }
-  const metricsTotal = pointArrays.length;
+  const metricsTotal = reads.length;
   if (total === 0) return null;
   return { totalPoints: total, metricsWithData, metricsTotal, earliest, latest };
 }
@@ -81,43 +86,29 @@ function DataDensityHint({ tr = english, density, range, timeBasis }: { density:
   );
 }
 
-// Timestamped values under the current grain/stat. Keeping the timestamp with
-// every value prevents irregular samples from being drawn at equal spacing.
-function metricPoints(
-  points: SeriesPoint[],
-  grain: GrainOpt,
-  stat: Stat,
-  timeBasis: AnalyticalTimeBasis,
-): { t: string; value: number }[] {
-  if (grain === "raw") {
-    return points
-      .filter((point): point is SeriesPoint & { value: number } => point.value !== null)
-      .map((point) => ({ t: point.t, value: point.value }));
-  }
-  return bucketBy(points, grain, stat, timeBasis).map((bucket) => ({ t: bucket.t, value: bucket.value }));
-}
-
 function PanelChart({ tr = english,
   panel,
   state,
-  pointsById,
+  reads,
   nameById,
   unitById,
   timeBasis,
 }: {
   panel: ExplorePanel;
   state: ExploreState;
-  pointsById: Map<string, SeriesPoint[]>;
+  reads: Awaited<ReturnType<typeof loadExplore>>;
   nameById: Map<string, string>;
   unitById: Map<string, string>;
   timeBasis: AnalyticalTimeBasis;
 } & { tr?: typeof english }) {
   const { grain, stat } = state;
+  const error = panel.metrics.map((id) => reads.get(id, panel.chart).error).find(Boolean);
+  if (error) return <p className="empty">{tr.label(error)}</p>;
 
   if (panel.chart === "line") {
     const overlay = panel.metrics.length > 1;
     const series: ChartSeries[] = panel.metrics.map((id) => {
-      const points = metricPoints(pointsById.get(id) ?? [], grain, stat, metricBasis(id, timeBasis));
+      const points = exploreLinePoints(reads.get(id, panel.chart), state, metricBasis(id, timeBasis));
       // Overlaid metrics are normalized so different units share one axis
       // honestly (each on its own scale); timestamps remain unchanged.
       const values = points.map((point) => point.value);
@@ -137,11 +128,12 @@ function PanelChart({ tr = english,
   }
 
   const primary = panel.metrics[0];
-  const pts = pointsById.get(primary) ?? [];
+  const read = reads.get(primary, panel.chart);
+  const pts = read.points;
   const unit = unitById.get(primary) ?? "";
   const basis = metricBasis(primary, timeBasis);
   if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><HeatmapChart tr={tr} cells={weekHourPivot(pts, stat, basis)} unit={unit} /></>;
-  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><DayOfWeekChart tr={tr} cells={dayOfWeekPivot(pts, stat, basis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(basis)} /></>;
+  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><DayOfWeekChart tr={tr} cells={exploreWeekdays(read, stat, basis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(basis)} /></>;
   return <ZoneBar tr={tr} zones={hrZoneHistogram(pts)} />;
 }
 
@@ -158,28 +150,16 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
   const unitById = new Map(metrics.map((m) => [m.id, m.canonical_unit ?? ""] as const));
 
   const range = fetchRange(state);
-  const neededIds = [...new Set(state.panels.flatMap((p) => p.metrics))];
-  const seriesEntries = await Promise.all(
-    neededIds.map(async (id) => {
-      const series = await safeSeries(id, range);
-      const pts = series?.points ?? [];
-      return [id, { points: filterWindow(pts, state.from, state.to), series }] as const;
-    }),
-  );
-  const pointsById = new Map(seriesEntries.map(([id, data]) => [id, data.points]));
-
-  const lines = new Map(seriesEntries.map(([id, data]) => [id, exploreLineReadings(data.series, state, timeBasis)]));
-
-  // Honest data-density hint: counts the non-null samples across every panel
-  // and reports the actual span of the data we have. "All time" hides the
-  // calendar interval; "30d" shows it. Helps users see why a sparse-looking
-  // chart is actually their full history.
-  const density = computeDensity([...pointsById.values()]);
+  const reads = await loadExplore(state, timeBasis);
+  const density = computeDensity(reads.all);
+  const finishedDays = state.stat === "mean" && state.panels.some(({ chart, metrics }) =>
+    metrics.some((id) => usesActivityDays(id, chart, state)));
 
   return (
     <>
       <ExploreControls state={state} metrics={metricOpts} />
       {density && <DataDensityHint tr={tr} density={density} range={range} timeBasis={timeBasis} />}
+      {finishedDays && <p className="panel-note">{tr("Activity averages use finished days only.")}</p>}
       {state.panels.length === 0 ? (
         <p className="empty">{tr("No panels yet — add a signal above to start building your view.")}</p>
       ) : (
@@ -190,7 +170,7 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
               <PanelChart tr={tr}
                 panel={panel}
                 state={state}
-                pointsById={panel.chart === "line" ? lines : pointsById}
+                reads={reads}
                 nameById={nameById}
                 unitById={unitById}
                 timeBasis={timeBasis}

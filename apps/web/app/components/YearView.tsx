@@ -212,6 +212,7 @@ function Intro({ tr = english, year, thisYear }: { year: number; thisYear: numbe
       <p>
         {tr("Which days hold data, from which devices, and where the gaps are. Each source keeps its own numbers; nothing is averaged across devices. This is a record, not a diagnosis.")}
       </p>
+      <a href="/health-age">{tr("Health Age")}</a>
     </div>
   );
 }

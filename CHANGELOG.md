@@ -7,6 +7,52 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.12] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.12`. On TrueNAS, update the app when the
+  catalogue offers 1.9.12.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.11 at any time: `git checkout v1.9.11`, then `healthsave up`. The
+  Health Age page is then gone and charts show the numbers of 1.9.11 again. Nothing that is
+  stored changes.
+
+### Health Age, a new page
+
+- Health Age puts four of your averages on an age scale: resting heart rate, daily
+  steps, sleep and weekly cardio. You type your age, choose Calculate and see one
+  number with the averages behind it. Your age is not saved.
+- It needs Apple Health readings from an iPhone, with at least 14 days of each average
+  in the last 90 days. In most homes the readings you have already sent are enough. If
+  not, the page says what is missing. Readings from an Android phone do not count.
+- If two of your watches share a name, the page may not be able to tell them apart. When
+  it sees that this could change the result by more than half a year, it shows no number
+  and says why. It cannot see every case.
+- "Try your own" shows the result for other steps, sleep or cardio.
+- The formula comes from a 2026 study that has not been peer reviewed yet. The page links
+  to it. Health Age is not a medical test, and the study does not say how far off the
+  number can be for one person.
+
+### Explore
+
+- A busy watch no longer cuts a month of heart rate short. Daily, weekly
+  and weekday charts and their saved views use the full range, even with
+  more than 5,000 readings. Each reading counts once toward the average.
+- Explore now counts each walk once. If your iPhone sends a daily total,
+  Explore uses it instead of adding the walks again. On days without a
+  total, it adds up the readings. Older days stay in the chart even when
+  you have more than 5,000 readings.
+- Daily and weekly activity averages use finished days with data. Today
+  still counts toward sums. Views you pinned to Today follow the same rules.
+- Today names the source of the step count when devices overlap.
+
+Your saved readings and database tables stay as they are.
+
 ## [1.9.11] - 2026-12-26
 
 ### Upgrade

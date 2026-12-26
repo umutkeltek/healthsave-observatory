@@ -439,6 +439,7 @@ async def metric_daily(
     session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
     request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
+    activity_totals: bool = False,
 ) -> dict:
     """One metric over a whole range: one bucket per local day and per device.
 
@@ -472,6 +473,10 @@ async def metric_daily(
         )
     else:
         config = await _owner_analytical_time(session, owner_id)
+    rollup = metric.aggregation.default_rollup
+    include_totals = activity_totals and metric.category == "activity" and rollup == "sum"
+    if include_totals:
+        config = AnalyticalTime(config.time_zone, 0)
     end = datetime.now(UTC)
     start = daily_window_start(end, window, config)
     buckets = await _DAILY.query_daily_buckets(
@@ -484,7 +489,6 @@ async def metric_daily(
         time_zone=config.time_zone,
         day_boundary_minutes=config.day_boundary_minutes,
     )
-    rollup = metric.aggregation.default_rollup
 
     # Inherited days still follow the household clock. Even without the zone
     # name, frequent readings can reveal the UTC offset at day boundaries.
@@ -517,7 +521,16 @@ async def metric_daily(
                 "last_at": instant(bucket.last_at),
             }
         )
+    activity = {}
+    if include_totals:
+        today = end.astimezone(config.zone).date()
+        first = today - window
+        activity = {
+            "day_totals": _day_totals([b for b in buckets if first <= b.day <= today], None),
+            "phone_today": today.isoformat(),
+        }
     return {
+        **activity,
         "metric": _metric_summary(metric),
         "range": range,
         "start": start.date().isoformat() if inherited else start.isoformat(),

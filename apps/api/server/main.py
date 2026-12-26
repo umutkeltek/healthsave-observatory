@@ -53,6 +53,7 @@ from .api import (
     v2_export,
     v2_genetics,
     v2_habit_tests,
+    v2_health_age,
     v2_health_auto_export,
     v2_identity,
     v2_insights,
@@ -209,7 +210,7 @@ async def lifespan(a: FastAPI):
 # newer FastAPI versions refuse it unless told otherwise.
 app = FastAPI(
     title="HealthSave Observatory",
-    version="1.9.11",
+    version="1.9.12",
     lifespan=lifespan,
     strict_content_type=False,
 )
@@ -265,6 +266,7 @@ app.include_router(v2_lab_imports.router)
 app.include_router(v2_genetics.router)
 app.include_router(v2_health_auto_export.router)
 app.include_router(v2_messages.router)
+app.include_router(v2_health_age.router)
 app.include_router(v2_meta.router)
 app.include_router(v2_metrics.router)
 app.include_router(v2_moments.router)

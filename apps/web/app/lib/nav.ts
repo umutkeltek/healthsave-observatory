@@ -13,6 +13,7 @@ export type NavKey =
   | "labs"
   | "genetics"
   | "year"
+  | "healthAge"
   | "findings"
   | "data"
   | "sources"
@@ -45,6 +46,7 @@ export const NAV: readonly NavItem[] = [
   { href: "/experiments", labelKey: "experiments", icon: "experiments", group: "explore" },
   { href: "/timeline", labelKey: "timeline", icon: "findings", group: "explore" },
   { href: "/year", labelKey: "year", icon: "year", group: "explore" },
+  { href: "/health-age", labelKey: "healthAge", icon: "activity", group: "explore" },
   { href: "/integrations", labelKey: "integrations", icon: "integrations", group: "manage" },
   { href: "/intelligence", labelKey: "intelligence", icon: "intelligence", group: "manage" },
   { href: "/settings", labelKey: "settings", icon: "settings", group: "manage" },

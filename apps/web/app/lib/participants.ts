@@ -29,6 +29,7 @@ const SCOPED: readonly RegExp[] = [
   new RegExp(String.raw`^/api/v2/streams/[^/?]+${END}`),
   new RegExp(String.raw`^/api/v2/readiness${END}`),
   new RegExp(String.raw`^/api/v2/year/[^/?]+${END}`),
+  new RegExp(String.raw`^/api/v2/health-age(?:/time-zone)?${END}`),
 ];
 const NEUTRAL: readonly RegExp[] = [
   new RegExp(String.raw`^/api/v2/metrics${END}`),

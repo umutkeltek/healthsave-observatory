@@ -412,9 +412,10 @@ export async function safeSeriesForRange(id: string, range: string): Promise<Ran
   return { kind: "empty", olderData: "none" };
 }
 
-export async function safeDaily(id: string, range: string): Promise<MetricDaily | null> {
+export async function safeDaily(id: string, range: string, activityTotals = false): Promise<MetricDaily | null> {
   try {
-    return await ownerSwr(`daily:${id}:${range}`, 30_000, () => fetchDaily(id, range));
+    const key = `daily:${id}:${range}${activityTotals ? ":activity" : ""}`;
+    return await ownerSwr(key, 30_000, () => fetchDaily(id, range, activityTotals));
   } catch (error) {
     return swallow("loader", error);
   }

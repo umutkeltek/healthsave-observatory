@@ -89,6 +89,8 @@ export type MetricDaily = {
   start: string;
   end: string;
   view: "daily";
+  day_totals?: MetricSeries["day_totals"];
+  phone_today?: string;
   time_zone: string | null;
   row_limit: number;
   reading_count: number;
@@ -370,8 +372,9 @@ export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSerie
   return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`, seriesTimeout(range));
 }
 
-export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily> {
-  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}`, DAILY_TIMEOUT_MS);
+export function fetchDaily(metricId: string, range = "30d", activityTotals = false): Promise<MetricDaily> {
+  const totals = activityTotals ? "&activity_totals=true" : "";
+  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}${totals}`, DAILY_TIMEOUT_MS);
 }
 
 // Batch read: the dashboard grid's one-request replacement for per-metric
@@ -1446,6 +1449,46 @@ const YEAR_TIMEOUT_MS = Number(process.env.API_YEAR_TIMEOUT_MS ?? 30000);
 
 export function fetchYear(year: number): Promise<YearInHealth> {
   return getJson<YearInHealth>(`/api/v2/year/${year}`, YEAR_TIMEOUT_MS);
+}
+
+export type HealthAgeHabits = {
+  resting_heart_rate: number | null;
+  steps: number | null;
+  sleep_hours: number | null;
+  cardio_minutes: number | null;
+};
+
+export type HealthAgeSummary = {
+  health_age: number | null;
+  future_age: number | null;
+  habits: HealthAgeHabits;
+  days: Record<string, number>;
+  parts: Record<string, number>;
+  missing: string[];
+  used_source_names: boolean;
+  writer_backfill_needed: boolean;
+  writer_match_ambiguous: boolean;
+  daily_totals_need_backfill: string[];
+  cardio_sync_coverage: "included" | "omitted" | "unverified";
+  time_zone: string;
+};
+
+export type HealthAgeInputs = {
+  age: number;
+  time_zone?: string;
+  steps?: number;
+  sleep_hours?: number;
+  cardio_minutes?: number;
+};
+
+export function fetchHealthAgeTimeZone(): Promise<{ time_zone: string }> {
+  return getJson("/api/v2/health-age/time-zone");
+}
+
+export async function fetchHealthAge(inputs: HealthAgeInputs): Promise<HealthAgeSummary> {
+  const path = scopePath("/api/v2/health-age", await currentOwner());
+  if (path === null) throw new Error("Health Age is unavailable for this person.");
+  return postJson<HealthAgeSummary>(path, inputs, [], YEAR_TIMEOUT_MS);
 }
 
 // People this Observatory holds data for (participant keys, migration 029).

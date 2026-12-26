@@ -7,6 +7,10 @@ import ActivityPage from "../activity/page";
 import { I18nProvider } from "../components/I18nProvider";
 import { MultiSeriesChart } from "../components/MultiSeriesChart";
 import { TodayMetricCard } from "../components/TodayMetricCard";
+import { BaselineRibbon } from "../components/BaselineRibbon";
+import { ExplorePanelCard } from "../components/ExplorePanelCard";
+import { getDictionary } from "./i18n";
+import { loadExplore } from "./loadExplore";
 import { ExploreSections } from "../components/sections/ExploreSections";
 import { UTC_TIME_BASIS } from "./analyticalTime";
 import { exploreLineReadings } from "./exploreReadings";
@@ -60,6 +64,9 @@ beforeEach(() => {
     if (path.endsWith("/analytical-time")) return Response.json(basis);
     if (path.endsWith("/metrics")) return Response.json([series.metric]);
     if (path.endsWith("/v2/series")) return Response.json({ ...series, series: [series] });
+    if (path.endsWith("/activity.steps/daily") && new URL(String(input)).searchParams.get("activity_totals") === "true") {
+      return Response.json({ metric: series.metric, day_totals: series.day_totals, phone_today: ago(0) });
+    }
     if (path.endsWith("/activity.steps/series")) return Response.json(series);
     return Response.json({ ...series, points: [], day_totals: undefined });
   }) as typeof fetch;
@@ -115,12 +122,12 @@ test("a busy watch cannot hide older iPhone totals beyond the 5,000 samples", ()
   ]);
 });
 
-test("raw, hourly and average views keep the samples from both apps", () => {
+test("raw and hourly views keep samples while averages count each finished day once", () => {
   const state = { range: "30d", stat: "sum", grain: "day" } as const;
   for (const grain of ["raw", "hour"] as const) {
     expect(exploreLineReadings(series, { ...state, grain, panels: [] }, basis)).toEqual(series.points);
   }
-  expect(exploreLineReadings(series, { ...state, stat: "mean", panels: [] }, basis)).toEqual(series.points);
+  expect(exploreLineReadings(series, { ...state, stat: "mean", panels: [] }, basis).map(p => p.value)).toEqual([7200, 8000]);
   expect(exploreLineReadings(series, { ...state, from: day, panels: [] }, basis).map(p => p.value)).toEqual([8000]);
 });
 
@@ -187,3 +194,76 @@ for (const { home, devices, expected } of homes) {
     }
   });
 }
+
+test("Today names the selected step source even when one device wins every day", () => {
+  const card = (input: MetricSeries) => renderToStaticMarkup(
+    <TodayMetricCard series={input} basis={basis} id="activity.steps" title="Steps"
+      sourceLabels={{ phone: "Pixel", all: "HealthKit Statistics" }} />,
+  );
+  expect(card(series)).toContain("Daily total · Pixel");
+  const apple = { ...series, day_totals: { [day]: total(6010, "all") } };
+  expect(card(apple)).toContain("Daily total · Apple Health");
+  expect(card(apple)).not.toContain("Pixel");
+  expect(card({ ...series, day_totals: undefined })).not.toContain("Daily total ·");
+});
+
+test("weekly activity averages count zero days, skip gaps and leave out today in the home zone", () => {
+  const state = { range: "7d", grain: "week", stat: "mean", panels: [] } as const;
+  for (const id of ["activity.steps", "activity.active_energy", "activity.basal_energy",
+    "activity.distance_walking_running", "activity.distance_cycling", "activity.flights_climbed", "activity.exercise_minutes"]) {
+    const data = {
+      ...series, metric: { ...series.metric, id }, phone_today: "2026-12-26", end: "2026-12-25T22:00:00Z",
+      day_totals: {
+        "2026-12-20": total(6300), "2026-12-21": total(6010, "all"), "2026-12-24": total(0),
+        "2026-12-25": total(8000), "2026-12-26": total(1200),
+      },
+    };
+    const points = exploreLineReadings(data, { ...state, panels: [] }, basis);
+    expect(bucketBy(points, "week", "mean", basis)).toEqual([
+      { t: "2026-12-14", value: 6300, n: 1 }, { t: "2026-12-21", value: 4670, n: 3 },
+    ]);
+    const summed = exploreLineReadings(data, { ...state, panels: [], stat: "sum", from: "2026-12-25" }, basis);
+    expect(bucketBy(summed, "week", "sum", basis)[0].value).toBe(9200);
+  }
+  const heart = { ...series, metric: { ...series.metric, id: "vital.heart_rate" } };
+  expect(exploreLineReadings(heart, { ...state, panels: [] }, basis)).toEqual(heart.points);
+});
+
+test("a saved weekly line draws the same averages as Explore, without a partial week of just today", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes("/analytical-time")) return Response.json(basis);
+    return Response.json({
+      metric: series.metric, phone_today: "2026-12-28",
+      day_totals: {
+        "2026-12-20": total(6300), "2026-12-21": total(6000, "all"),
+        "2026-12-25": total(8000), "2026-12-28": total(1200),
+      },
+    });
+  }) as typeof fetch;
+  const card = await inRequest("", () => ExplorePanelCard({
+    id: "walk", label: "Steps", dict: getDictionary("en"),
+    encodedState: "range=30d&grain=week&stat=mean&panels=line:activity.steps",
+  }));
+  const expected = renderToStaticMarkup(
+    <BaselineRibbon values={[6300, 7000]} height={64} hoverLabels={["Dec 14", "Dec 21"]}
+      ariaLabel="activity.steps — Steps" />,
+  );
+  expect(renderToStaticMarkup(card)).toContain(expected);
+});
+
+test("missing daily answers and capped raw views never show partial numbers", async () => {
+  globalThis.fetch = (async () => Response.json({
+    metric: series.metric, points: Array(5000).fill(series.points[0]),
+  })) as typeof fetch;
+  const state = {
+    range: "1y", grain: "day" as const, stat: "sum" as const,
+    panels: [
+      { chart: "line" as const, metrics: ["activity.steps"] },
+      { chart: "heatmap" as const, metrics: ["activity.steps"] },
+    ],
+  };
+  const reads = await inRequest("", () => loadExplore(state, basis));
+  expect(reads.get("activity.steps", "line").error).toContain("Daily totals");
+  expect(reads.get("activity.steps", "heatmap").error).toContain("5,000");
+  expect(reads.all.every((read) => !read.points.length)).toBe(true);
+});

@@ -759,6 +759,7 @@ async def v2_apple_batch(
             samples=samples,
             owner_id=owner_id,
             raw_log_id=raw_log_id,
+            schema_version=parsed.schema_version,
         )
 
         # Apply deletions atomically with the canonical write.
