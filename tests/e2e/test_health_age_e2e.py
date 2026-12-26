@@ -721,14 +721,25 @@ def _watch_history(case, now):
                 parts = [(0, 7, "Asleep"), (0, 2, "Core"), (2, 5, "Deep"), (5, 7, "REM")]
             if case == "short_track":
                 parts = [(0, 4, "Deep"), (4.25, 8, "Core")]
-            if case == "short_track" or (
-                case in ("partial_sleep", "skipped_sleep", "handover") and ago <= 30
-            ):
+            second_nights = 25 if case == "missed_week" else 30
+            has_second = case in (
+                "partial_sleep",
+                "skipped_sleep",
+                "handover",
+                "missed_start",
+                "missed_week",
+            )
+            if case == "short_track" or (has_second and ago <= second_nights):
                 stop = start + timedelta(hours=3.9 if case == "short_track" else 4.5)
                 batches["sleep_analysis"].append(
                     _interval(start, stop, writer="com.example.0", source=name, value="Deep")
                 )
-            if (case == "skipped_sleep" and ago == 10) or (case == "handover" and ago <= 10):
+            if (
+                (case == "skipped_sleep" and ago == 10)
+                or (case == "handover" and ago <= 10)
+                or (case == "missed_start" and ago == 30)
+                or (case == "missed_week" and 20 <= ago <= 25)
+            ):
                 continue
             for begin, end, stage in parts:
                 batches["sleep_analysis"].append(
@@ -798,6 +809,8 @@ def _phone_upload(case, batches):
         "skipped_sleep",
         "handover",
         "skipped_rate",
+        "missed_start",
+        "missed_week",
     ],
 )
 def test_estimates_from_source_names(case):
@@ -861,10 +874,19 @@ def test_estimates_from_source_names(case):
         "skipped_sleep",
         "handover",
         "skipped_rate",
+        "missed_start",
+        "missed_week",
     ):
         assert value is None
         assert result["writer_match_ambiguous"]
-        if case in ("partial_sleep", "short_track", "skipped_sleep", "handover"):
+        if case in (
+            "partial_sleep",
+            "short_track",
+            "skipped_sleep",
+            "handover",
+            "missed_start",
+            "missed_week",
+        ):
             assert result["habits"]["sleep_hours"] is None
             assert result["habits"]["resting_heart_rate"] == 64
         if case in ("partial_rate", "partial_cardio", "skipped_rate"):

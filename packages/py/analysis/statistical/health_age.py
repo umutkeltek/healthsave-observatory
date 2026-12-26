@@ -273,17 +273,21 @@ def _overlap_winners(
         return
     first, last = min(shared), max(shared)
     single = writer.values.keys() - shared.keys()
-    # A second watch may have recorded only on shared dates, taken over
-    # from the first, or skipped dates while both were in use.
+    # A handover can start before the first shared day or finish after
+    # the last. Try each chronological cut in both directions. Also check
+    # an intermittent second watch and gaps between its shared dates.
     histories: set[frozenset[date]] = {frozenset()}
     if first < last:
-        histories.update(
-            (
-                frozenset(day for day in single if first <= day <= last),
-                frozenset(day for day in single if day >= first),
-                frozenset(day for day in single if day <= last),
-            )
-        )
+        dates = sorted(single)
+        histories.update(frozenset(dates[:i]) for i in range(1, len(dates)))
+        histories.add(frozenset(day for day in single if first <= day <= last))
+        # When both watches skip dates, the non-overlapping values can
+        # still fall into the two distinct ranges seen on shared dates.
+        low = max(pair[0] for pair in shared.values())
+        high = min(pair[1] for pair in shared.values())
+        if low < high:
+            histories.add(frozenset(day for day in single if writer.values[day] <= low))
+            histories.add(frozenset(day for day in single if writer.values[day] >= high))
     known = single - writer.named_days
     for extra in histories:
         if known & extra and known - extra:
