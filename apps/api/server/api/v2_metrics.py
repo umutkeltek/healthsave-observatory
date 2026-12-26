@@ -414,7 +414,8 @@ async def metric_daily(
     )
     rollup = metric.aggregation.default_rollup
 
-    # Keep the local grouping, but never expose another person's midnight or offset.
+    # Inherited days still follow the household clock. Even without the zone
+    # name, frequent readings can reveal the UTC offset at day boundaries.
     def instant(value: datetime) -> str:
         return (value.astimezone(UTC) if inherited else value).isoformat()
 

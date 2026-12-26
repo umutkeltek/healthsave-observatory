@@ -21,8 +21,10 @@ Plugins carry their own versions.
   day. Observatory never adds two devices' counts together.
 - The connector keeps today's unfinished phone total out of full-day averages.
   Update both the server and the connector to get these changes.
-- A read key can now open its own person's daily charts. If that person uses the
-  server's time zone, the reply keeps the other person's time settings private.
+- A read key can now open its own person's daily charts. If that person uses
+  the household's time zone, the reply leaves its name out. The days still
+  follow that time zone, so someone can work out the UTC offset from their
+  readings.
 
 ### Running Observatory at home
 

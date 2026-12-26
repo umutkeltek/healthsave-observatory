@@ -887,18 +887,20 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/sources/whoop/webhook` | POST | HMAC | Whoop push webhook; authenticity via `X-WHOOP-Signature` |
 
 A participant read key can read its own daily buckets. If that person has
-no saved time zone, the server groups the readings by the same local days
-as the dashboard but keeps the household setting private. In that case
-`time_zone` is null, `start` and each bucket's `t` are calendar dates
-(`YYYY-MM-DD`), and `first_at` and `last_at` are UTC instants.
+no saved time zone, the reply does not name the household's time zone.
+The days still follow it, so someone with frequent readings can work out
+the UTC offset from the day boundaries. In that case `time_zone` is null,
+`start` and each bucket's `t` are calendar dates (`YYYY-MM-DD`), and
+`first_at` and `last_at` are UTC instants.
 
 For Android activity, a single or batch series can include `phone_days` beside
 `points`. It maps each device stream ID to its local calendar dates and totals
 in the metric's canonical unit. A component marked with `phone_day` belongs
 to that date's total. The optional `phone_today` is the current calendar
 date in the person's saved time zone, or the server's if none was saved.
-It runs from midnight even when other days start later. A reader can leave
-the unfinished day out of averages without reading time settings.
+It changes at midnight even when other days start later. A reader can leave
+the unfinished day out of averages without reading time settings. Observing
+when `phone_today` changes can also reveal the UTC offset.
 Unmarked readings can predate a switch of phones.
 A date uses the largest sum from one app on that phone. For a single
 answer across devices when `phone_days` is present, compare the iPhone's
