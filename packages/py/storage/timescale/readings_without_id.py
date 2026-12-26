@@ -32,8 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage.timescale.android_uploads import readings_from_old_iphone_app
-from storage.timescale.day_totals import supersede
-from storage.timescale.history import rows_by_span, spans_of
+from storage.timescale.history import parts_holding, rows_by_span, spans_of
 
 
 def _single_reading(row: str) -> str:
@@ -64,7 +63,7 @@ _OLDER_ROWS = text(
     SELECT named.dedup_key, named.interval_end AS reading_end,
            named.provenance->>'writer_bundle_id' AS reading_writer,
            without_id.id::text, without_id.interval_start, without_id.interval_end,
-           without_id.counts, without_id.writer, without_id.upload
+           without_id.stream_id::text, without_id.counts, without_id.writer, without_id.upload
       FROM without_id
       JOIN canonical_observations AS named
         ON named.stream_id = without_id.stream_id
@@ -118,6 +117,52 @@ async def _older_rows(
     return list(found.values())
 
 
+async def _switch_off(session: AsyncSession, rows: list[Any]) -> None:
+    """These rows stop counting, if they are still what was read.
+
+    Without an id a row belongs to the watch that sent it last. Another upload can give it
+    to another watch after it was read here; then it is no longer this reading.
+    """
+    starts = [row.interval_start for row in rows]
+    named = {
+        "ids": [row.id for row in rows],
+        "starts": starts,
+        "streams": [row.stream_id for row in rows],
+        "uploads": [row.upload for row in rows],
+    }
+    as_read = """existing.id = ANY(CAST(:ids AS uuid[]))
+       AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
+       AND EXISTS (
+        SELECT 1
+          FROM unnest(CAST(:ids AS uuid[]), CAST(:starts AS timestamptz[]),
+                      CAST(:streams AS uuid[]), CAST(:uploads AS text[]))
+               AS older(id, start, stream, upload)
+         WHERE existing.id = older.id
+           AND existing.interval_start = older.start
+           AND existing.stream_id = older.stream
+           AND existing.provenance->>'raw_payload_ref' = older.upload)"""
+    for part in await parts_holding(
+        session,
+        "canonical_observations",
+        as_read,
+        named,
+        spans_of(starts),
+        time_column="interval_start",
+    ):
+        await session.execute(
+            text(
+                f"""
+                UPDATE {part} AS existing SET status = 'superseded'
+                 WHERE {as_read}
+                   AND existing.status = 'active'
+                   AND existing.source_record_uid IS NULL
+                   AND existing.interval_start BETWEEN :low AND :high
+                """
+            ),
+            {**named, "low": min(starts), "high": max(starts)},
+        )
+
+
 async def count_each_reading_once(
     session: AsyncSession, observations: Iterable[Observation]
 ) -> None:
@@ -136,6 +181,6 @@ async def count_each_reading_once(
     for (owner_id, workspace_id), readings in sent.items():
         older = await _older_rows(session, owner_id, workspace_id, readings)
         iphone = await readings_from_old_iphone_app(session, (row.upload for row in older))
-        replaced = [(row.id, row.interval_start) for row in older if row.upload in iphone]
+        replaced = [row for row in older if row.upload in iphone]
         if replaced:
-            await supersede(session, replaced)
+            await _switch_off(session, replaced)
