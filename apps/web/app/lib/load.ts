@@ -74,6 +74,7 @@ import { formatAgo } from "./format";
 import { isNarratorQuiet } from "./narrator";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
+import { cardValues } from "./series";
 import { forgetSwrValue, swrCache } from "./ttlCache";
 
 // The one logged choke point for swallowed fetch failures: a card rendering
@@ -522,10 +523,7 @@ export async function loadReadinessSparklines(
   );
   const entries = top.map((metric) => {
     const series = map.get(metric.metric_id);
-    const values = series
-      ? series.points.map((p) => p.value).filter((v): v is number => v !== null)
-      : [];
-    return [metric.metric_id, values] as const;
+    return [metric.metric_id, series ? cardValues(series) : []] as const;
   });
   return Object.fromEntries(entries);
 }

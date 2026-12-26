@@ -6,6 +6,7 @@ import { english } from "../lib/pageText";
 
 import type { MetricSeries } from "../lib/api";
 import type { FocusGoal } from "../lib/prefs";
+import { cardValues } from "../lib/series";
 
 const DIRECTION_LABEL: Record<FocusGoal["direction"], string> = {
   increase: "raising",
@@ -14,7 +15,7 @@ const DIRECTION_LABEL: Record<FocusGoal["direction"], string> = {
 };
 
 function Spark({ series }: { series: MetricSeries | null }) {
-  const values = (series?.points ?? []).map((p) => p.value).filter((v): v is number => v !== null);
+  const values = series ? cardValues(series) : [];
   if (values.length < 2) return <span className="goal-spark empty-spark" aria-hidden />;
   const min = Math.min(...values);
   const span = Math.max(...values) - min || 1;
