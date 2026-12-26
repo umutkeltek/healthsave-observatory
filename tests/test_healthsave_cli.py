@@ -705,6 +705,7 @@ def test_healthsave_unknown_command_exits_with_help() -> None:
         ("API_HOST_PORT=0.0.0.0:8000\n", {}, "http://localhost:8000"),
         ("API_HOST_PORT=[::]:8123\n", {}, "http://localhost:8123"),
         ("API_HOST_PORT=[::1]:8000\n", {}, "http://[::1]:8000"),
+        ("API_HOST_PORT='[::1]:8123' # local\n", {}, "http://[::1]:8123"),
         ("API_HOST_PORT=:8123\n", {}, "http://localhost:8123"),
         ("API_HOST_PORT=8000 # note\n", {}, "http://localhost:8000"),
         (' API_HOST_PORT = "8123"  # note\r\n', {}, "http://localhost:8123"),
@@ -757,7 +758,8 @@ def test_pairing_address_uses_the_lan_ip_and_only_the_published_port(tmp_path):
         [
             "bash",
             "-c",
-            "HEALTHSAVE_SETUP_TEST=1 source ./setup.sh; detect_lan_ip() { echo 192.0.2.10; }; default_server_url",
+            "HEALTHSAVE_SETUP_TEST=1 source ./setup.sh; "
+            "detect_lan_ip() { echo 192.0.2.10; }; default_server_url",
         ],
         cwd=tmp_path,
         env={k: v for k, v in os.environ.items() if k != "API_HOST_PORT"},
