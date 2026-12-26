@@ -2,11 +2,13 @@
 
 A phone that names no day (HealthSave up to 1.7.2) is filed under the UTC date of its
 midnight, one day early for a home east of UTC. The day total the row was projected from
-still carries that midnight, so the readers take the day from there, by the rule of the
-daily answer: twelve hours after midnight, in the zone of the home. A row without such a
-total (rings of a day without steps, or a day the updated app has sent again) moves with the
-row before it. The stored rows stay as they are. A total that names its day, and a source
-that sends plain dates, are filed right already.
+still carries that midnight, so the readers take the day from there. A midnight at noon UTC
+or later is one east of London: its day is the next date. Before noon it is the date itself,
+except in New Zealand in summer and on some islands: when it is midnight in the saved zone of
+the home, the date there counts. A row without such a total (rings of a day without steps, or
+a day the updated app has sent again) moves with the row before it. The stored rows stay as
+they are. A total that names its day, and a source that sends plain dates, are filed right
+already.
 """
 
 from __future__ import annotations
@@ -25,6 +27,13 @@ _ZONE = (
     "COALESCE((SELECT time_zone FROM observatory_settings "
     f"WHERE owner_id IN ({_OWNER}, '{DEFAULT_OWNER_ID}') "
     f"ORDER BY owner_id = {_OWNER} DESC LIMIT 1), 'UTC')"
+)
+
+# The UTC date of a midnight, and the day that begins with it where the phone was.
+_UTC_DATE = "(interval_start AT TIME ZONE 'UTC')::date"
+_DAY_OF_THE_PHONE = (
+    f"{_UTC_DATE} + ((interval_start AT TIME ZONE 'UTC')::time >= '12:00' "
+    f"OR (interval_start AT TIME ZONE {_ZONE}) = {_UTC_DATE} + 1)::int"
 )
 
 # Every day total of an iPhone comes in under this one stream. Its index leads to the few
@@ -73,8 +82,7 @@ def _rows(first: str = "", last: str = "") -> str:
         "FROM daily_activity AS stored LEFT JOIN ("
         "SELECT filed, (array_agg(day ORDER BY rank, day DESC))[1] AS day FROM ("
         "SELECT day_total_date(interval_start, provenance) AS named, "
-        "(interval_start AT TIME ZONE 'UTC')::date AS utc, "
-        f"((interval_start + interval '12 hours') AT TIME ZONE {_ZONE})::date AS local "
+        f"{_UTC_DATE} AS utc, {_DAY_OF_THE_PHONE} AS local "
         "FROM canonical_observations "
         f"WHERE owner_id = {_OWNER} AND workspace_id = '{DEFAULT_WORKSPACE_ID}' "
         f"AND stream_id = {_STREAM} AND status = 'active' AND metric_id LIKE 'activity.%' "

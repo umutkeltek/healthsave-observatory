@@ -19,6 +19,9 @@ from tests.e2e.test_day_totals_by_local_date_e2e import FIRST, ISTANBUL, NEW_YOR
 pytestmark = totals.pytestmark
 phones = totals.phones
 
+AUCKLAND = "Pacific/Auckland"
+LOS_ANGELES = "America/Los_Angeles"
+
 WALKED = {0: 4000, 1: 5000, 2: 6000}
 MOVED = {0: 400, 1: 500, 2: 600}
 BOARDS = [
@@ -63,11 +66,14 @@ async def _board(phone, name: str, title: str, column: str) -> dict[int, float]:
     return _by_day([{"date": row["time"], column: row[column]} for row in rows], column)
 
 
-async def _check(phone, steps: dict[int, float], rings: dict[int, float]) -> None:
+async def _check(
+    phone, steps: dict[int, float], rings: dict[int, float], *, daily_answer: bool = True
+) -> None:
     before = await phone.everything()
     first, last = _day(min(steps)).isoformat(), _day(max(steps)).isoformat()
+    if daily_answer:
+        assert await phone.shown() == steps
     for title, value in {
-        "daily answer": await phone.shown(),
         "export": await _exported(phone, "steps"),
         "board": await _board(phone, *BOARDS[0]),
         "board by device": await _board(phone, *BOARDS[1]),
@@ -86,16 +92,59 @@ async def _check(phone, steps: dict[int, float], rings: dict[int, float]) -> Non
     assert await phone.everything() == before
 
 
-@pytest.mark.parametrize("zone", [ISTANBUL, TOKYO, "UTC", NEW_YORK, "America/Los_Angeles"])
+@pytest.mark.parametrize("zone", [ISTANBUL, TOKYO, "UTC", NEW_YORK, LOS_ANGELES, AUCKLAND])
 async def test_a_day_is_shown_under_the_day_of_the_phone(phones, zone) -> None:
     phone = await phones()
     await phone.zone(zone)
     await phone.steps(zone, WALKED, named=False)
     await phone.rings(zone, MOVED, named=False)
-    filed = {n - (zone in (ISTANBUL, TOKYO)): qty for n, qty in WALKED.items()}
+    filed = {n - (zone in (ISTANBUL, TOKYO, AUCKLAND)): qty for n, qty in WALKED.items()}
     assert await phone.stored("steps", totals.STEPS) == filed
 
     await _check(phone, WALKED, MOVED)
+
+
+@pytest.mark.parametrize(
+    ("home", "zone"),
+    [
+        (TOKYO, NEW_YORK),
+        (NEW_YORK, TOKYO),
+        (AUCKLAND, LOS_ANGELES),
+        (LOS_ANGELES, AUCKLAND),
+        (ISTANBUL, LOS_ANGELES),
+        (None, TOKYO),
+        (None, NEW_YORK),
+    ],
+)
+async def test_a_day_far_from_home_is_the_day_of_the_phone(phones, home, zone) -> None:
+    phone = await phones()
+    if home:
+        await phone.zone(home)
+    await phone.steps(zone, WALKED, named=False)
+    await phone.rings(zone, MOVED, named=False)
+
+    # The daily answer goes by the zone of the home, so it can be a day off here.
+    await _check(phone, WALKED, MOVED, daily_answer=False)
+
+
+@pytest.mark.parametrize(
+    ("home", "zone"),
+    [
+        (AUCKLAND, AUCKLAND),
+        (AUCKLAND, LOS_ANGELES),
+        ("Pacific/Honolulu", "Pacific/Honolulu"),
+        (TOKYO, NEW_YORK),
+    ],
+)
+async def test_a_day_in_the_summer_of_new_zealand(phones, home, zone) -> None:
+    phone = await phones()
+    await phone.zone(home)
+    january = {n - 110: qty for n, qty in WALKED.items()}
+    await phone.steps(zone, january, named=False)
+    await phone.rings(zone, {n - 110: qty for n, qty in MOVED.items()}, named=False)
+
+    assert await _exported(phone, "steps") == january
+    assert await _board(phone, *BOARDS[0]) == january
 
 
 @pytest.mark.parametrize(
