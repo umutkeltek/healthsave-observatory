@@ -586,6 +586,8 @@ Example response:
 }
 ```
 
+`packed_readings` is `false` when the storage backend keeps no upload log.
+
 ### HealthSave sync receipt headers
 
 The released iOS app already sends these optional headers on batch sync:
