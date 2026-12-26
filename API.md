@@ -901,9 +901,11 @@ It runs from midnight even when other days start later. A reader can leave
 the unfinished day out of averages without reading time settings.
 Unmarked readings can predate a switch of phones.
 A date uses the largest sum from one app on that phone. For a single
-answer across devices when `phone_days` is present, use the iPhone's
-`owner_all_source_day_total` on dates that have one. Otherwise use the
-largest device total on each date. Never add devices together.
+answer across devices when `phone_days` is present, compare the iPhone's
+`owner_all_source_day_total` with the largest Android total in `phone_days`
+for that date. Use the larger total. The iPhone total already covers its
+apps and rings, so ignore their individual readings. On dates without an
+iPhone total, use the largest device total. Never add devices together.
 The raw points remain available for detail
 and can include the same walk from more than one app. The daily view labels
 this choice `rollup: "phone_day_total"`. Its `value` is the settled total and

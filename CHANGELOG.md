@@ -15,9 +15,10 @@ Plugins carry their own versions.
   connector now use the phone's daily total from the export. This covers steps,
   distance, flights climbed, active and resting calories, and exercise minutes.
   You can still see the individual readings.
-- If you change your phone or ring, each day shows the device that counted most
-  on that day. An iPhone total across all sources takes priority on days that
-  have one. Two devices' counts for the same day are never added together.
+- If you leave your old iPhone at home, a larger daily count from your Android
+  phone now shows up. The iPhone total already includes its apps and rings.
+  On days without an iPhone total, you see the device that counted most that
+  day. Observatory never adds two devices' counts together.
 - The connector keeps today's unfinished phone total out of full-day averages.
   Update both the server and the connector to get these changes.
 - A read key can now open its own person's daily charts. If that person uses the

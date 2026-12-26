@@ -496,9 +496,10 @@ def daily_totals(
 ) -> DailyValues:
     """One total per day for a daily-total metric.
 
-    With phone days, use the all-source total where available and the largest
-    device total on each remaining day. Without them keep the original choice
-    for the entire window: all-source totals or one stream with the most days.
+    With phone days, only a larger Android phone total can replace the iPhone
+    total, which covers its own apps and rings. On other dates use the largest
+    device total. Without phone days keep the original choice for the entire
+    window: all-source totals or one stream with the most days.
     A device snapshot replaces its components. Never add devices together.
     """
 
@@ -553,19 +554,23 @@ def daily_totals(
         merged.update(totals.get(stream, {}))  # a day total replaces its components
         by_stream[stream] = merged
     if phone_days:
-        chosen_days: dict[date, tuple[float, str]] = {}
+        chosen_days = owner.copy()
         for stream, values in by_stream.items():
             for day, value in values.items():
+                if day in owner:
+                    settled = _finite(phone_days.get(stream, {}).get(day.isoformat()))
+                    if settled is None or settled <= owner[day][0]:
+                        continue
+                    value = settled
                 candidate = (value, stream)
                 chosen_days[day] = max(chosen_days.get(day, candidate), candidate)
-        chosen_days.update(owner)
         out.basis = "phone_day_total"
         for day, (value, stream) in chosen_days.items():
             out.values[day] = value
             out.chosen_streams[day] = stream
             out.counts[day] = 1
         used = set(out.chosen_streams.values())
-        out.streams = len(set(by_stream) | used)
+        out.streams = len(set(by_stream) | {stream for _, stream in owner.values()})
         out.other_streams = out.streams - len(used)
         return out
     if not by_stream:

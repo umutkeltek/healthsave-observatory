@@ -30,9 +30,24 @@
     "expected": [[25, 1, 8000], [0, 0, 2000]]
   },
   {
-    "home": "iPhone totals take priority even over a larger device total",
+    "home": "Android counts more than the iPhone",
     "devices": [["all", 25, 1, 6500], ["android", 25, 1, 8000]],
-    "expected": [[25, 1, 6500]]
+    "expected": [[25, 1, 8000]]
+  },
+  {
+    "home": "the old iPhone stays at home",
+    "devices": [["all", 25, 1, 40], ["android", 5, 1, 8000]],
+    "expected": [[25, 6, 40], [5, 1, 8000]]
+  },
+  {
+    "home": "iPhone total covers its raw readings before a switch",
+    "devices": [["all", 25, 6, 6500], ["raw", 25, 6, 9000], ["android", 5, 1, 5000]],
+    "expected": [[25, 6, 6500], [5, 1, 5000]]
+  },
+  {
+    "home": "a raw ring total cannot hide either phone on overlapping days",
+    "devices": [["all", 25, 1, 6500], ["raw", 25, 1, 9000], ["android", 5, 1, 8000]],
+    "expected": [[25, 6, 6500], [5, 1, 8000]]
   },
   {
     "home": "iPhone only",

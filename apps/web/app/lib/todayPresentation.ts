@@ -218,9 +218,8 @@ function validReadings(series: MetricSeries): Reading[] {
     .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
 }
 
-// Use the all-source total on dates where it exists. Otherwise choose
-// the largest device total on that date, never the sum of devices.
-// A ring may have earlier days with no phone total after a change of phone.
+// The iPhone total covers its own apps and rings. Only a larger Android
+// phone total can replace it. Without it, choose the largest device total.
 export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis): Reading[] {
   const owner = new Map<string, Reading>();
   const totals = new Map<string, Map<string, number>>();
@@ -254,7 +253,10 @@ export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis):
   }
   const chosen = new Map<string, { stream: string; value: number }>();
   for (const [stream, days] of streams) {
-    for (const [date, value] of days) {
+    for (const [date, deviceTotal] of days) {
+      const apple = owner.get(date);
+      const value = apple ? series.phone_days?.[stream]?.[date] : deviceTotal;
+      if (value === undefined || (apple && value <= apple.value)) continue;
       const prior = chosen.get(date);
       if (!prior || value > prior.value || (value === prior.value && stream > prior.stream)) {
         chosen.set(date, { stream, value });
@@ -262,7 +264,6 @@ export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis):
     }
   }
   for (const [date, { stream, value }] of chosen) {
-    if (owner.has(date)) continue;
     owner.set(date, {
       t: new Date(localMidnightMs(date, basis)).toISOString(),
       value, unit: series.metric.canonical_unit, code: null, confidence: null,

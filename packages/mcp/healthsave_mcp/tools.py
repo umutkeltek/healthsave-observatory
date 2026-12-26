@@ -266,6 +266,12 @@ def _cut(
     return day
 
 
+_PHONE_DAY_RULE = (
+    "An iPhone total includes its apps and rings. Only a larger Android phone total "
+    "can replace it. On days without an iPhone total, the largest device total wins."
+)
+
+
 def _note_daily_sources(
     reader: Reader, metric_id: str, daily: derive.DailyValues, start: date, end: date
 ) -> None:
@@ -274,8 +280,7 @@ def _note_daily_sources(
         reader.note(
             "multiple_daily_sources",
             f"{metric_id}: different devices supplied totals on different days. "
-            "Each day uses the all-source total when present, otherwise the largest "
-            "device total. Devices are never added together.",
+            f"{_PHONE_DAY_RULE} Devices are never added together.",
         )
 
 
@@ -879,7 +884,7 @@ async def metric_trend(
         source = "all sources" if daily.basis == "all_source_day_total" else "one source"
         if daily.basis == "phone_day_total":
             _note_daily_sources(reader, metric_id, daily, first, end)
-            how = "one total per day (all-source total when present, else largest device total)"
+            how = f"One total per day. {_PHONE_DAY_RULE}"
             source = "selected per day"
         elif daily.other_streams:
             reader.note(
