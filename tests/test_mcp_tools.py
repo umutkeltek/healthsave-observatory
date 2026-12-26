@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import random
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -1151,3 +1152,66 @@ async def test_read_key_keeps_the_unfinished_phone_day_out_of_averages(hour, off
     assert trend["days"][-1] == {"date": local.isoformat(), "total": 4000}
     assert "today_in_progress" in [lim["code"] for lim in trend["limitations"]]
     assert "phone" in trend["window"]["time_basis"]
+
+
+HOMES = json.loads((Path(__file__).parent / "fixtures" / "phone_days.json").read_text())
+
+
+@pytest.mark.parametrize("home", HOMES, ids=lambda case: case["home"])
+async def test_device_changes_keep_the_same_days_as_the_web(home):
+    now = datetime(2026, 12, 26, 8, tzinfo=UTC)
+
+    def dates(first, last):
+        return [(now.date() - timedelta(days=n)).isoformat() for n in range(first, last - 1, -1)]
+
+    points = []
+    phones = {}
+    for stream, first, last, value in home["devices"]:
+        for day in dates(first, last):
+            total = stream == "all"
+            point = {
+                "t": f"{day}T{'00' if total else '10'}:00:00+03:00",
+                "stream_id": stream,
+                "value": value,
+                "aggregation_scope": "owner_all_source_day_total"
+                if total
+                else "interval_component",
+            }
+            if stream not in ("all", "raw"):
+                phones.setdefault(stream, {})[day] = value
+                point["phone_day"] = day
+            points.append(point)
+    steps = {"metric": {"id": "activity.steps"}, "points": points}
+    if phones:
+        steps["phone_days"] = phones
+        steps["phone_today"] = now.date().isoformat()
+
+    class Home(FakeObservatory):
+        def handler(self, request):
+            if request.url.path == "/api/v2/metrics/activity.steps/series":
+                return httpx.Response(200, json=steps)
+            if request.url.path == "/api/v2/series":
+                return httpx.Response(200, json={"series": [steps]})
+            return super().handler(request)
+
+    settings = {"time_zone": "Europe/Istanbul", "day_boundary_minutes": 240}
+    client = Home(settings=settings, synced_at=None).client()
+    try:
+        trend = await tools.metric_trend(
+            client, "activity.steps", "last_30_days", clock=lambda: now
+        )
+        summary = await tools.activity_summary(client, "last_7_days", clock=lambda: now)
+        today = await tools.today_vs_usual(client, clock=lambda: now)
+    finally:
+        await client.aclose()
+    expected = {day: value for first, last, value in home["expected"] for day in dates(first, last)}
+    assert {r["date"]: r.get("total", r.get("median")) for r in trend["days"]} == expected
+    assert today["totals"][0]["yesterday"] == expected[dates(1, 1)[0]]
+    assert today["totals"][0]["today_so_far"] == expected.get(now.date().isoformat())
+    week = sum(expected[d] for d in dates(7, 1))
+    assert summary["totals"]["steps"]["per_day"]["mean"] == round(week / 7)
+    for result, from_days in [(trend, 30), (today, 28), (summary, 7)]:
+        segments = [last for _, last, _ in home["expected"] if last <= from_days]
+        codes = {note["code"] for note in result["limitations"]}
+        assert ("multiple_daily_sources" in codes) == (len(segments) > 1)
+        assert "days_without_all_source_total" not in codes

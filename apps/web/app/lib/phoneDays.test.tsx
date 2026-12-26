@@ -1,3 +1,5 @@
+import homes from "../../../../tests/fixtures/phone_days.json";
+import { bucketBy } from "./analytics";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
@@ -128,3 +130,52 @@ test("a device's earlier daily snapshots replace their components", () => {
   const days = todayReadings({ ...walks, points: [earlier, snapshot, ...walks.points] }, basis);
   expect(days.map(p => p.value)).toEqual([4200, 8000]);
 });
+
+const morning = "2026-12-26T08:00:00Z";
+function dates(firstAgo: number, lastAgo: number) {
+  return Array.from({ length: firstAgo - lastAgo + 1 }, (_, i) =>
+    new Date(Date.parse(morning) - (firstAgo - i) * 86_400_000).toISOString().slice(0, 10));
+}
+
+for (const { home, devices, expected } of homes) {
+  const points: SeriesPoint[] = [];
+  const phones: Record<string, Record<string, number>> = {};
+  for (const [stream, first, last, value] of devices as [string, number, number, number][]) {
+    for (const date of dates(first, last)) {
+      const all = stream === "all";
+      const phone = !all && stream !== "raw";
+      if (phone) (phones[stream] ??= {})[date] = value;
+      points.push({
+        ...point(`${date}T${all ? "00" : "10"}:00:00+03:00`, value, stream),
+        phone_day: phone ? date : undefined,
+        aggregation_scope: all ? "owner_all_source_day_total" : "interval_component",
+      });
+    }
+  }
+  const input = { ...walks, points, phone_days: Object.keys(phones).length ? phones : undefined };
+  const days = expected.flatMap(([first, last, value]) =>
+    dates(first, last).map(date => ({ date, value })));
+
+  test(`Today and Activity keep each day — ${home}`, () => {
+    const readings = todayReadings(input, basis);
+    expect(dailyReadings(readings, basis)).toEqual(days);
+    const week = weekSummary(input, basis, morning);
+    expect(week.latest?.value).toBe(days.at(-1)!.value);
+    const finished = days.filter(d => dates(7, 1).includes(d.date));
+    expect(week.average).toBeCloseTo(finished.reduce((sum, d) => sum + d.value, 0) / 7);
+    if (!input.phone_days) expect(readings).toEqual(points);
+  });
+
+  test(`Explore sums keep each day and week — ${home}`, () => {
+    for (const grain of ["day", "week"] as const) {
+      const selected = exploreLineReadings(input, { range: "30d", panels: [], grain, stat: "sum" }, basis);
+      const buckets = bucketBy(selected, grain, "sum", basis);
+      if (grain === "day") {
+        expect(buckets.map(({ t, value }) => ({ date: t, value }))).toEqual(days);
+      } else {
+        expect(buckets.at(-1)?.value).toBe(days.filter(d => d.date >= "2026-12-21")
+          .reduce((sum, d) => sum + d.value, 0));
+      }
+    }
+  });
+}

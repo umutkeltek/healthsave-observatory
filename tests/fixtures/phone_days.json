@@ -1,0 +1,47 @@
+[
+  {
+    "home": "new phone five days ago",
+    "devices": [["old", 25, 6, 4000], ["new", 5, 1, 8000]],
+    "expected": [[25, 6, 4000], [5, 1, 8000]]
+  },
+  {
+    "home": "new phone two weeks ago",
+    "devices": [["old", 30, 15, 4000], ["new", 14, 1, 8000]],
+    "expected": [[30, 15, 4000], [14, 1, 8000]]
+  },
+  {
+    "home": "new ring beside a phone",
+    "devices": [["phone", 25, 1, 3000], ["ring", 5, 1, 9000]],
+    "expected": [[25, 6, 3000], [5, 1, 9000]]
+  },
+  {
+    "home": "iPhone with totals then Android",
+    "devices": [["all", 25, 6, 6500], ["android", 5, 1, 5000]],
+    "expected": [[25, 6, 6500], [5, 1, 5000]]
+  },
+  {
+    "home": "iPhone without totals then Android",
+    "devices": [["raw", 25, 6, 6500], ["android", 5, 1, 5000]],
+    "expected": [[25, 6, 6500], [5, 1, 5000]]
+  },
+  {
+    "home": "tablet sends first this morning",
+    "devices": [["phone", 25, 1, 8000], ["tablet", 0, 0, 2000]],
+    "expected": [[25, 1, 8000], [0, 0, 2000]]
+  },
+  {
+    "home": "iPhone totals take priority even over a larger device total",
+    "devices": [["all", 25, 1, 6500], ["android", 25, 1, 8000]],
+    "expected": [[25, 1, 6500]]
+  },
+  {
+    "home": "iPhone only",
+    "devices": [["all", 25, 1, 6500]],
+    "expected": [[25, 1, 6500]]
+  },
+  {
+    "home": "iPhone only without totals",
+    "devices": [["raw", 25, 1, 6500]],
+    "expected": [[25, 1, 6500]]
+  }
+]
