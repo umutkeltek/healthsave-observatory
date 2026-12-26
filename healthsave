@@ -2436,18 +2436,6 @@ write_backup() {
     printf '%s' "$file"
 }
 
-env_file_value() {
-    # env_file_value <KEY> - the whole value from .env ('=' kept), quotes removed.
-    local value
-    [ -f "$ENV_FILE" ] || return 0
-    value="$(grep -E "^$1=" "$ENV_FILE" 2>/dev/null | head -n 1 | cut -d= -f2- || true)"
-    case "$value" in
-        \"*\") value="${value#\"}"; value="${value%\"}" ;;
-        \'*\') value="${value#\'}"; value="${value%\'}" ;;
-    esac
-    printf '%s' "$value"
-}
-
 backup_passphrase() {
     # BACKUP_PASSPHRASE from the environment (e.g. restoring on a new machine), else .env.
     if [ -n "${BACKUP_PASSPHRASE:-}" ]; then
