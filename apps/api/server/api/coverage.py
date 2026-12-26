@@ -41,6 +41,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.defaults import readiness_repository
 from storage.ports import ReadinessRepository
+from storage.timescale.activity_days import LAST_ACTIVITY_DAY
 
 from ..ingestion.owner import OWNER_HEADER, participant_owner_id, resolve_owner_id
 from .deps import get_session, verify_api_key
@@ -61,7 +62,7 @@ _LATEST_QUERIES = {
     "heart_rate": "SELECT max(time) FROM heart_rate WHERE status = 'active'",
     "hrv": "SELECT max(time) FROM hrv WHERE status = 'active'",
     "blood_oxygen": "SELECT max(time) FROM blood_oxygen WHERE status = 'active'",
-    "daily_activity": "SELECT max(date)::text FROM daily_activity",
+    "daily_activity": LAST_ACTIVITY_DAY,
     "sleep_sessions": "SELECT max(start_time) FROM sleep_sessions WHERE status = 'active'",
     "workouts": "SELECT max(start_time) FROM workouts",
     "quantity_samples": "SELECT max(time) FROM quantity_samples",

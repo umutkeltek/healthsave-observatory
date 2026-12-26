@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from contracts._base import DEFAULT_OWNER_ID
 from sqlalchemy import text
 
+from storage.timescale.activity_days import activity_by_day
 from storage.timescale.measurements import SOURCE_UUID_TABLES
 
 if TYPE_CHECKING:
@@ -273,6 +274,13 @@ def _fetchone(result) -> Any | None:
     return rows[0] if rows else None
 
 
+def _source(spec: MetricExportSpec, *, since: str = "", until: str = "") -> str:
+    """The table, or for daily activity the same rows under the day they belong to."""
+    if spec.table == "daily_activity":
+        return activity_by_day(since=since, until=until)
+    return spec.table
+
+
 def _bound_start(spec: MetricExportSpec, value: date) -> date | datetime:
     if spec.time_col == "date":
         return value
@@ -317,11 +325,14 @@ class TimescaleExportRepository:
             params["date_to"] = _bound_end(spec, date_to)
 
         params["limit"] = _coerce_limit(limit)
+        source = _source(
+            spec, since="date_from" if date_from else "", until="date_to" if date_to else ""
+        )
         columns = ", ".join(_READ_AS.get(column, column) for column in spec.columns)
         statement = text(
             f"""
             SELECT {columns}
-            FROM {spec.table}
+            FROM {source}
             WHERE {" AND ".join(where_parts)}
             ORDER BY {spec.time_col} DESC
             LIMIT :limit
@@ -396,7 +407,7 @@ class TimescaleExportRepository:
             statement = text(
                 f"""
                 SELECT count(*) AS c, min({spec.time_col}) AS lo, max({spec.time_col}) AS hi
-                FROM {spec.table}
+                FROM {_source(spec)}
                 WHERE {" AND ".join(where_parts)}
                 """
             )
