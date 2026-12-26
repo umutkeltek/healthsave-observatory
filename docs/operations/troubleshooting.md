@@ -49,7 +49,7 @@ Most first-time failures are Docker memory limits or missing config. If config i
 
 Backfill Past Data on the iPhone may not bring back all missing readings. For one kind of data, workouts for example, it can end at an entry that was deleted in Apple Health and still say that it finished. What was saved in Apple Health after that entry is not sent for that kind of data, and a second Backfill ends at the same place. We saw this in our tests on a simulator, not yet on a real iPhone. The readings stay in Apple Health on your iPhone. A repair is being tested for a coming version of the iPhone app.
 
-If a newer version still says it, write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env` and run `./healthsave up`. Do not edit `docker-compose.yml`: `healthsave update` stops at an edited file. If your own `docker-compose.override.yml` sets a `command:` for `db`, that one is used instead; add `-c max_locks_per_transaction=1024` to it.
+If a newer version still says it, write `DB_MAX_LOCKS_PER_TRANSACTION=2048` in `.env` and run `./healthsave up`. Do not edit `docker-compose.yml`: `healthsave update` stops at an edited file. If your own `docker-compose.override.yml` sets a `command:` for `db`, that one is used instead; add `-c max_locks_per_transaction=1024 -c timescaledb.telemetry_level=off` to it.
 
 For your own PostgreSQL server or the one on TrueNAS, run the SQL line below as the database's superuser and restart the database. On TrueNAS: open **Apps**, choose HealthSave Observatory, open the shell of the `postgres` container under **Workloads**, type `psql -U healthsave`, paste the line, and then stop and start the app.
 

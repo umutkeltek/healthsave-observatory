@@ -117,7 +117,7 @@ SELECT metric_name, count(*) FROM quantity_samples GROUP BY 1 ORDER BY 2 DESC
 
 If you wear a watch and a ring, both measure the same night and the same heart, so show them apart as above and do not mix them. `device_id` points to the name in `devices`. In `sleep_sessions`, `source_id` is already the name. Where a table has `status`, `status = 'active'` leaves out readings that were deleted or replaced. `total_duration_ms` is time asleep, without the time awake. `daily_activity` can hold more than one row for a day, which is why the steps query takes the highest and not the sum.
 
-**Known limits in v1.9.9.** In the table `sleep_sessions`, a night that reached the server in two parts is two rows; the dashboards that come with Observatory show it as one night. A night or workout you edited or deleted in Apple Health can stay in its table in its old form. A step total is stored under the day your phone gave it. A total from before v1.9.5 can still stand one day early if you live east of UTC and the server could not prove its day.
+**Known limits in v1.9.10.** In the table `sleep_sessions`, a night that reached the server in two parts is two rows; the dashboards that come with Observatory show it as one night. A night or workout you edited or deleted in Apple Health can stay in its table in its old form. A step total is stored under the day your phone gave it. A total from before v1.9.5 can still stand one day early if you live east of UTC and the server could not prove its day.
 
 ## InfluxDB
 

@@ -12,6 +12,9 @@ PASSWD="$RUNTIME_DIR/mosquitto.passwd"
 cp "$CONF" "$RUNTIME_CONF"
 
 if [ -n "${MOSQUITTO_USERNAME:-}" ] && [ -n "${MOSQUITTO_PASSWORD:-}" ]; then
+    # After a restart the file of the last start is still here and belongs to
+    # mosquitto; Linux refuses even root to write into it in /tmp.
+    rm -f "$PASSWD"
     : >"$PASSWD"
     chmod 0700 "$PASSWD"
     mosquitto_passwd -b "$PASSWD" "$MOSQUITTO_USERNAME" "$MOSQUITTO_PASSWORD"

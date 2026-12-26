@@ -271,7 +271,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.9.9 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.9.10 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:
@@ -342,7 +342,7 @@ To reach the dashboard away from home without opening a port on your router, use
 
 ### Remove it
 
-`./healthsave down` only stops Observatory and keeps your data. To remove everything:
+`./healthsave down` only stops Observatory, with the optional services, and keeps your data. To remove everything:
 
 ```bash
 cd ~/healthsave-observatory

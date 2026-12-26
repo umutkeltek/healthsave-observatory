@@ -7,6 +7,61 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.10] - 2026-12-26
+
+This version stops calls to the internet that nobody turned on, and it repairs the bundled
+message broker for Home Assistant. No reading and no table changes.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.10`. On TrueNAS, update the app when the
+  catalogue offers 1.9.10.
+- The update restarts the database container once.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.9 at any time: `git checkout v1.9.9`, then `healthsave up`. The
+  numbers stay as they are there.
+
+### Fixed: calls to the internet
+
+- **The database no longer sends usage reports to its maker.** Observatory stores your data in
+  TimescaleDB. Up to 1.9.9 it sent reports to `telemetry.timescale.com`: every hour in the first
+  12 hours, then once a day, for our database and for the server's own database `postgres`. We had
+  not switched that off, and our privacy pages said that no such call was made. That was wrong.
+  - In the report: a random number for the database, the versions of the database and of the
+    operating system, the type of processor, when the database was made, how big it is, how many
+    tables and rows it has, which built-in functions were used, how often its own background
+    jobs ran, and the error codes they ended with. As with every connection, the receiver sees the internet address it comes from.
+  - Not in the report: readings, dates of readings, names, passwords or keys.
+  - It stops with this update. Each start and update of Observatory also turns it off in a
+    restored or new database, and on a database server of your own.
+  - If you cannot update now, run this once in the server's folder:
+
+    ```bash
+    docker compose exec db psql -U healthsave -d healthsave -c "ALTER SYSTEM SET timescaledb.telemetry_level = 'off'" -c "SELECT pg_reload_conf()"
+    ```
+
+- **The bundled Grafana no longer calls out by itself.** It fetched plugin keys from
+  `grafana.com`, asked `gravatar.com` for a profile picture, and its front page loaded the blog
+  of its maker in your browser. All three are off, and Grafana now opens on the Overview
+  dashboard.
+
+### Fixed: Home Assistant and the bundled broker
+
+- **The bundled broker comes back after a restart or a power cut.** With a login set, it stopped
+  with "Permission denied" at its second start, and Home Assistant got nothing more.
+- `HA_MQTT_BROKER=... healthsave up --home-assistant` keeps the address for the next start.
+- `healthsave down` also stops the optional services, such as the broker and the bridge. Your
+  data stays. A plain `healthsave up` does not start them again, so `down` prints the line that
+  does, for example `healthsave up --mqtt --home-assistant`.
+- The log of the bridge says "publishing" only when it is connected to the broker.
+
+### Known limits
+
+- A new installation on TrueNAS can still send two of these reports in its first seconds. There
+  the database starts before Observatory can switch them off. It is empty at that time.
+- The other limits of 1.9.9 and 1.9.8 below still hold.
+
 ## [1.9.9] - 2026-12-25
 
 This version is for people who send from HealthSave for Android, above all from two or more

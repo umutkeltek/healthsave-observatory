@@ -24,8 +24,9 @@ the record:
 - **Longitudinal.** The value is in the history. Today only means something
   against your own months of baseline.
 - **Private and owned.** The entire stack runs in a container on your hardware.
-  Nothing phones home. Raw data does not leave your host unless you explicitly
-  send it somewhere.
+  From 1.9.10 on, no part of it reports to its maker
+  ([what each part does](../operations/security.md#outbound-calls-the-stack-makes-by-itself)).
+  Raw data does not leave your host unless you explicitly send it somewhere.
 
 ## The loop
 

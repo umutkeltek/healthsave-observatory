@@ -9,6 +9,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "healthsave"
 
@@ -566,6 +568,69 @@ def test_healthsave_home_assistant_external_broker_skips_bundled_mosquitto(
     assert "--profile home-assistant" in args
     assert "--profile mosquitto" not in args
     assert "Including bundled MQTT broker" not in proc.stdout
+    env = (checkout / ".env").read_text(encoding="utf-8").splitlines()
+    assert "HA_MQTT_BROKER=mqtt.home.arpa" in env
+    assert "HA_MQTT_BROKER=mqtt" not in env
+
+    # The next start without the address in front keeps it, and stays off the bundled broker.
+    calls.unlink()
+    later_env = {k: v for k, v in os.environ.items() if k != "HA_MQTT_BROKER"}
+    later_env["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+    subprocess.run(
+        [str(checkout / "healthsave"), "up", "--home-assistant"],
+        cwd="/tmp",
+        env=later_env,
+        text=True,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    assert "--profile mosquitto" not in calls.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("running", "start_lines"),
+    [
+        ("db api web", []),
+        ("db api mqtt homeassistant-mqtt", ["healthsave up --mqtt --home-assistant"]),
+        ("db api homeassistant-mqtt", ["healthsave up --home-assistant"]),
+        ("api ollama agents", ["healthsave up --ai --agents"]),
+        ("api tailscale", ["docker compose --profile tailscale up -d tailscale"]),
+    ],
+)
+def test_down_stops_the_optional_services_and_says_how_to_start_them_again(
+    tmp_path: Path, running: str, start_lines: list[str]
+) -> None:
+    checkout = tmp_path / "checkout"
+    bin_dir = tmp_path / "bin"
+    calls = tmp_path / "docker-args.txt"
+    checkout.mkdir()
+    bin_dir.mkdir()
+    for name in ("healthsave", "setup.sh"):
+        shutil.copy(ROOT / name, checkout / name)
+    docker = bin_dir / "docker"
+    docker.write_text(
+        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {calls}\n"
+        f"case \"$*\" in *'ps --services') printf '%s\\n' {running} ;; esac\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+
+    proc = subprocess.run(
+        [str(checkout / "healthsave"), "down"],
+        cwd="/tmp",
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+        text=True,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+
+    down = [line for line in calls.read_text(encoding="utf-8").splitlines() if " down" in line]
+    assert down == ["compose --profile * down"]
+    said = [line for line in (proc.stdout + proc.stderr).splitlines() if "running too" in line]
+    assert len(said) == len(start_lines)
+    assert all(line.endswith(start) for line, start in zip(said, start_lines, strict=True))
 
 
 def _names_after_home_assistant_up(tmp_path: Path, env_text: str) -> str:

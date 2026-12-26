@@ -31,6 +31,8 @@ Grafana binds `127.0.0.1` by default. To reach it from another LAN device, delib
 GRAFANA_BIND=0.0.0.0
 ```
 
+Grafana opens on the Overview dashboard. Its own front page would load its maker's blog.
+
 Do not expose Grafana directly to the internet over plain HTTP.
 
 ## Supported Dashboards
