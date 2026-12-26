@@ -6842,6 +6842,7 @@ export interface operations {
         parameters: {
             query?: {
                 range?: string;
+                activity_totals?: boolean;
                 /** @description Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own. */
                 owner?: string | null;
             };
