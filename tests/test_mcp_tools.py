@@ -1208,6 +1208,7 @@ async def test_device_changes_keep_the_same_days_as_the_web(home):
     assert {r["date"]: r.get("total", r.get("median")) for r in trend["days"]} == expected
     assert today["totals"][0]["yesterday"] == expected[dates(1, 1)[0]]
     assert today["totals"][0]["today_so_far"] == expected.get(now.date().isoformat())
+    assert ("per day for activity totals" in today["usual_means"]) == bool(phones)
     week = sum(expected[d] for d in dates(7, 1))
     assert summary["totals"]["steps"]["per_day"]["mean"] == round(week / 7)
     for result, from_days in [(trend, 30), (today, 28), (summary, 7)]:

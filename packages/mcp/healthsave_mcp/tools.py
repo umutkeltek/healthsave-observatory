@@ -794,7 +794,12 @@ async def today_vs_usual(
         today=today.isoformat(),
         **({"activity_today": cal.isoformat()} if totals and cal != today else {}),
         time_basis=time_basis,
-        usual_means="median and 10th-90th percentile of the same source over the previous 28 days",
+        usual_means=(
+            "median and 10th-90th percentile over the previous 28 days, "
+            "per source for readings and per day for activity totals"
+            if any(item.get("phone_days") for item in by_id.values())
+            else "median and 10th-90th percentile of the same source over the previous 28 days"
+        ),
         readings=readings,
         totals=totals,
         last_night=last_night,

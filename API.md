@@ -900,8 +900,11 @@ date in the person's saved time zone, or the server's if none was saved.
 It runs from midnight even when other days start later. A reader can leave
 the unfinished day out of averages without reading time settings.
 Unmarked readings can predate a switch of phones.
-A date uses the largest sum from one app on
-that phone. Read the total once. The raw points remain available for detail
+A date uses the largest sum from one app on that phone. For a single
+answer across devices when `phone_days` is present, use the iPhone's
+`owner_all_source_day_total` on dates that have one. Otherwise use the
+largest device total on each date. Never add devices together.
+The raw points remain available for detail
 and can include the same walk from more than one app. The daily view labels
 this choice `rollup: "phone_day_total"`. Its `value` is the settled total and
 its `sum` is the sum of the raw readings. If the field is absent, the server
