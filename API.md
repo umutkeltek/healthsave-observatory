@@ -886,6 +886,12 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/owners` | GET | admin key | people this Observatory holds data for: the default owner plus one entry per participant key (label, live scopes, last ingest); drives the web participant switcher |
 | `/api/v2/sources/whoop/webhook` | POST | HMAC | Whoop push webhook; authenticity via `X-WHOOP-Signature` |
 
+A participant read key can read its own daily buckets. If that person has
+no saved time zone, the server groups the readings by the same local days
+as the dashboard but keeps the household setting private. In that case
+`time_zone` is null, `start` and each bucket's `t` are calendar dates
+(`YYYY-MM-DD`), and `first_at` and `last_at` are UTC instants.
+
 For Android activity, a single or batch series can include `phone_days` beside
 `points`. It maps each device stream ID to its local calendar dates and totals
 in the metric's canonical unit. A component marked with `phone_day` belongs

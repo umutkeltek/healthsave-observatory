@@ -16,7 +16,7 @@ from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
 from contracts.aggregation import AggregationScope
 from contracts.analytical_time import AnalyticalTime, analytical_day_bounds
 from contracts.ontology import MetricDefinition, all_metrics, get_metric
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from storage.defaults import (
     daily_bucket_query,
@@ -30,7 +30,7 @@ from storage.ports import (
     TimeSeriesQueryService,
 )
 
-from .access import ReadOwner
+from .access import ReadOwner, principal_of
 from .deps import get_session, verify_api_key
 
 if TYPE_CHECKING:
@@ -366,6 +366,7 @@ async def metric_daily(
     range: str = "30d",
     session: AsyncSession = Depends(get_session, scope="function"),
     owner_id: ReadOwner = DEFAULT_OWNER_ID,
+    request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
 ) -> dict:
     """One metric over a whole range: one bucket per local day and per device.
 
@@ -387,7 +388,18 @@ async def metric_daily(
             detail=f"unknown range '{range}'; expected one of {sorted(RANGE_WINDOWS)}",
         )
 
-    config = await _owner_analytical_time(session, owner_id)
+    principal = principal_of(request)
+    inherited = False
+    if principal and principal.bound and owner_id != DEFAULT_OWNER_ID:
+        own = await _SETTINGS.get(session, owner_id=owner_id)
+        inherited = own is None
+        config = (
+            AnalyticalTime(own.time_zone, own.day_boundary_minutes)
+            if own is not None
+            else await _owner_analytical_time(session, DEFAULT_OWNER_ID)
+        )
+    else:
+        config = await _owner_analytical_time(session, owner_id)
     end = datetime.now(UTC)
     start = daily_window_start(end, window, config)
     buckets = await _DAILY.query_daily_buckets(
@@ -401,13 +413,20 @@ async def metric_daily(
         day_boundary_minutes=config.day_boundary_minutes,
     )
     rollup = metric.aggregation.default_rollup
+
+    # Keep the local grouping, but never expose another person's midnight or offset.
+    def instant(value: datetime) -> str:
+        return (value.astimezone(UTC) if inherited else value).isoformat()
+
     items = []
     for bucket in buckets:
         name, value = daily_value(bucket, rollup)
         items.append(
             {
                 "day": bucket.day.isoformat(),
-                "t": datetime.combine(bucket.day, time(0), tzinfo=config.zone).isoformat(),
+                "t": bucket.day.isoformat()
+                if inherited
+                else datetime.combine(bucket.day, time(0), tzinfo=config.zone).isoformat(),
                 "source_id": bucket.source_id,
                 "stream_id": bucket.stream_id,
                 "aggregation_scope": bucket.aggregation_scope,
@@ -421,17 +440,17 @@ async def metric_daily(
                 "max": bucket.max,
                 "sum": bucket.sum,
                 "latest": bucket.latest,
-                "first_at": bucket.first_at.isoformat(),
-                "last_at": bucket.last_at.isoformat(),
+                "first_at": instant(bucket.first_at),
+                "last_at": instant(bucket.last_at),
             }
         )
     return {
         "metric": _metric_summary(metric),
         "range": range,
-        "start": start.isoformat(),
+        "start": start.date().isoformat() if inherited else start.isoformat(),
         "end": end.isoformat(),
         "view": "daily",
-        "time_zone": config.time_zone,
+        "time_zone": None if inherited else config.time_zone,
         "row_limit": SERIES_ROW_LIMIT,
         "reading_count": sum(bucket.count for bucket in buckets),
         "buckets": items,

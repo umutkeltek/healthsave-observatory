@@ -84,7 +84,7 @@ export type MetricDaily = {
   start: string;
   end: string;
   view: "daily";
-  time_zone: string;
+  time_zone: string | null;
   row_limit: number;
   reading_count: number;
   buckets: DailyBucket[];

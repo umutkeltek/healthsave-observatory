@@ -171,3 +171,27 @@ async def test_participant_key_end_to_end(participant) -> None:
         assert resp.json()["detail"] == "api_key_revoked"
         owners = (await client.get("/api/v2/owners", headers=_admin())).json()["owners"]
         assert next(o for o in owners if o["id"] == str(owner))["active"] is False
+
+
+async def test_daily_read_key_gets_only_its_own_readings():
+    from tests.e2e.test_android_numbers_e2e import NOON, _Person, _reading
+    from tests.e2e.test_mcp_e2e import _mint
+
+    first, second = _Person(), _Person()
+    for person in (first, second):
+        await person.add()
+    try:
+        await first.android("step_count", [_reading(NOON, 1600, "one")])
+        await second.android("step_count", [_reading(NOON, 9900, "two")])
+        key = await _mint(f"daily-{first.owner.hex[:8]}", "read", first.owner)
+        path = "/api/v2/metrics/activity.steps/daily?range=all"
+        async with httpx.AsyncClient(base_url=BASE_URL, headers={"X-API-Key": key}) as client:
+            response = await client.get(path)
+            assert response.status_code == 200
+            assert not response.json().get("time_zone")
+            assert [b["value"] for b in response.json()["buckets"]] == [1600]
+            assert (await client.get(f"{path}&owner={second.owner}")).status_code == 403
+            assert (await client.get(path, headers={"X-API-Key": first.key})).status_code == 403
+    finally:
+        await first.leave()
+        await second.leave()

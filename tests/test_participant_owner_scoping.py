@@ -370,3 +370,53 @@ def test_owners_lists_people_for_the_admin(session, monkeypatch) -> None:
 @pytest.mark.parametrize("key", ["alice-ingest", "alice-read"])
 def test_owners_is_admin_only(session, key) -> None:
     assert _client(key).get("/api/v2/owners").status_code == 403
+
+
+def test_daily_read_keys_keep_inherited_time_settings_private(session, monkeypatch):
+    from dataclasses import replace
+    from zoneinfo import ZoneInfo
+
+    from contracts.analytical_time import AnalyticalTime
+    from server.api import v2_metrics
+
+    from tests.test_v2_metrics_daily_route import _bucket
+
+    monkeypatch.setitem(KEYS, "primary-read", ("read", DEFAULT_OWNER_ID))
+    settings = {DEFAULT_OWNER_ID: AnalyticalTime("Asia/Kathmandu", 240)}
+    seen = []
+
+    async def get(session, *, owner_id):
+        return settings.get(owner_id)
+
+    async def buckets(session, *, owner_id, **kwargs):
+        seen.append(owner_id)
+        at = datetime(2026, 3, 1, 8, tzinfo=ZoneInfo(kwargs["time_zone"]))
+        return [replace(_bucket(stream_id=None), first_at=at, last_at=at)]
+
+    monkeypatch.setattr(v2_metrics._SETTINGS, "get", get)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_daily_buckets", buckets)
+    path = "/api/v2/metrics/vital.heart_rate/daily"
+    reader = _client("alice-read")
+    for suffix in ("", f"?owner={ALICE}"):
+        response = reader.get(path + suffix)
+        assert response.status_code == 200
+        body = response.json()
+        assert not body.get("time_zone")
+        assert "Asia/Kathmandu" not in response.text and "+05:45" not in response.text
+        assert len(body["start"]) == 10
+        [bucket] = body["buckets"]
+        assert bucket["t"] == bucket["day"] == "2026-03-01"
+        assert bucket["first_at"] == bucket["last_at"] == "2026-03-01T02:15:00+00:00"
+    assert reader.get(f"{path}?owner={BOB}").status_code == 403
+    assert _client("alice-ingest").get(path).status_code == 403
+    assert seen == [ALICE, ALICE]
+
+    for key, suffix in ((LEGACY, f"?owner={ALICE}"), ("primary-read", "")):
+        body = _client(key).get(path + suffix).json()
+        assert body["time_zone"] == "Asia/Kathmandu"
+        assert body["start"].endswith("+05:45")
+        assert body["buckets"][0]["t"].endswith("+05:45")
+    settings[ALICE] = AnalyticalTime("America/St_Johns", 0)
+    own = reader.get(path).json()
+    assert own["time_zone"] == "America/St_Johns"
+    assert own["buckets"][0]["t"].endswith("-03:30")

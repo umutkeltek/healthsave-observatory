@@ -44,6 +44,7 @@ PHONE_ROUTES: frozenset[tuple[str, str]] = frozenset(
 OWNER_READ_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/v2/metrics/{metric_id}/series"),
+        ("GET", "/api/v2/metrics/{metric_id}/daily"),
         ("GET", "/api/v2/series"),
         ("GET", "/api/v2/export/metrics"),
         ("GET", "/api/v2/export"),
