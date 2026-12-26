@@ -580,6 +580,7 @@ Example response:
   "ingest_endpoint": "/api/apple/batch",
   "latest_sync_endpoint": "/api/v2/sync/runs/latest",
   "coverage_endpoint": "/api/v2/sync/coverage",
+  "packed_readings": true,
   "grafana_required": false,
   "wrong_port_hint": "If you see Grafana auth JSON or Homepage HTML 404, the app is pointed at the wrong port. Use the Data Hub API base URL, not Grafana/Homepage."
 }

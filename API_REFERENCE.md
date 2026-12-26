@@ -500,7 +500,7 @@ Self-describing setup helper (endpoint map + whether auth is required). Used by 
   "health_endpoint": "/api/health", "status_endpoint": "/api/apple/status",
   "ingest_endpoint": "/api/apple/batch", "v2_ingest_endpoint": "/api/v2/apple/batch",
   "coverage_endpoint": "/api/v2/sync/coverage", "anomalies_endpoint": "/api/v2/sync/anomalies",
-  "grafana_required": false, "wrong_port_hint": "..." }
+  "packed_readings": true, "grafana_required": false, "wrong_port_hint": "..." }
 ```
 
 ### `GET /api/v2/export` · `GET /api/v2/export/metrics` — keyed

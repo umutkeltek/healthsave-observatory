@@ -45,6 +45,9 @@ async def setup_diagnostics() -> dict:
         "run_summary_endpoint": "/api/v2/sync/runs/{sync_run_id}/summary",
         "coverage_endpoint": "/api/v2/sync/coverage",
         "anomalies_endpoint": "/api/v2/sync/anomalies",
+        # A reading sent again with its id replaces the copy stored without one, so
+        # HealthSave may send the single readings of old workouts in a Backfill.
+        "packed_readings": True,
         "grafana_required": False,
         "wrong_port_hint": (
             "If you see Grafana auth JSON or Homepage HTML 404, the app is pointed "

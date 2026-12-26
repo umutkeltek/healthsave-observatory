@@ -24,6 +24,7 @@ from sqlalchemy import bindparam, text
 
 from storage.ports import SERIES_ROW_LIMIT
 from storage.timescale.day_totals import keep_one_total_per_day
+from storage.timescale.readings_without_id import count_each_reading_once
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -562,6 +563,7 @@ class CanonicalObservationRepository:
         await healthsave_writes(session, observations)
         await session.execute(_INSERT_SQL, rows)
         await keep_one_total_per_day(session, observations)
+        await count_each_reading_once(session, observations)
         await healthsave_wrote(session, observations)
         writers = [
             {
