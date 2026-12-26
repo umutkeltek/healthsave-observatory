@@ -9,7 +9,7 @@ import {
   todayReadings,
   trendWindow,
 } from "../lib/todayPresentation";
-import { hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
+import { hasDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
 import { metricOneLiner } from "../lib/metricNotes";
 import { TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { Sparkline } from "./MetricCard";
@@ -29,9 +29,9 @@ export function TodayMetricCard({ tr = english,
   sourceLabels?: Record<string, string>;
 } & { tr?: typeof english }) {
   const basis = metricBasis(id, saved);
-  const readings = todayReadings(series);
+  const readings = todayReadings(series, basis);
   const latest = readings.at(-1);
-  const isDailyTotal = hasOwnerDailyTotalSemantics(readings);
+  const isDailyTotal = hasDailyTotalSemantics(readings);
   const today = todayKey(isDailyTotal ? "day-total" : "readings", basis, new Date().toISOString());
   const days = dailyReadings(readings, basis);
   const daily = trendWindow(days, 7, today);

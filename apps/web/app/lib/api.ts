@@ -38,6 +38,7 @@ export type SeriesPoint = {
   confidence: number | null;
   semantic_key?: string | null;
   aggregation_scope?: string;
+  phone_day?: string;
   is_primary?: boolean;
 };
 
@@ -47,6 +48,7 @@ export type MetricSeries = {
   start: string;
   end: string;
   points: SeriesPoint[];
+  phone_days?: Record<string, Record<string, number>>;
 };
 
 // The raw series route answers at most this many readings, newest first kept.
@@ -93,6 +95,7 @@ export type MetricDaily = {
 export type SeriesBatchItem = {
   metric?: MetricSummary;
   points?: SeriesPoint[];
+  phone_days?: MetricSeries["phone_days"];
   metric_id?: string;
   error?: string;
 };

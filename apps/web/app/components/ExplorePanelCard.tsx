@@ -5,6 +5,7 @@ import { getPageText } from "../lib/i18n.server";
 
 import { BaselineRibbon } from "./BaselineRibbon";
 import { deserializeExploreState, fetchRange, filterWindow } from "../lib/explore";
+import { exploreLineReadings } from "../lib/exploreReadings";
 import { readingDateLabel } from "../lib/analyticalTime";
 import { safeSeriesMany, safeTimeBasis } from "../lib/load";
 import { removeSavedPanelAction } from "../lib/actions";
@@ -55,7 +56,9 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
         {state.panels.map((panel, pi) =>
           panel.metrics.map((metricId) => {
             const series = seriesMap.get(metricId);
-            const points = filterWindow(series?.points ?? [], state.from, state.to);
+            const points = panel.chart === "line"
+              ? exploreLineReadings(series, state, basis)
+              : filterWindow(series?.points ?? [], state.from, state.to);
             const values = points.filter((p): p is typeof p & { value: number } => p.value !== null);
             const numeric = values.map((p) => p.value);
             const hoverLabels = values.map((p) => readingDateLabel(p, basis, tr));

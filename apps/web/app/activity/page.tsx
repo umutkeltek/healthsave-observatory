@@ -11,7 +11,7 @@ import { CardSkeleton } from "../components/Skeletons";
 import { safeSeries, safeSeriesMany, safeTimeBasis } from "../lib/load";
 import { formatValue } from "../lib/format";
 import { timeBasisLabel } from "../lib/analyticalTime";
-import { hasOwnerDailyTotalSemantics } from "../lib/series";
+import { hasDailyTotalSemantics } from "../lib/series";
 import { dailyReadings, todayKey, todayReadings, trendWindow, weekSummary } from "../lib/todayPresentation";
 
 export const revalidate = 30;
@@ -116,8 +116,8 @@ async function StepsTimeline() {
   if (!series || series.points.length < 3) return null;
   // One value per day, chosen the way Today chooses it: the all-source day
   // total when the server has one, otherwise one stream. Never a blend.
-  const readings = todayReadings(series);
-  const totals = hasOwnerDailyTotalSemantics(readings);
+  const readings = todayReadings(series, basis);
+  const totals = hasDailyTotalSemantics(readings);
   const today = todayKey(totals ? "day-total" : "readings", basis, new Date().toISOString());
   const days = trendWindow(dailyReadings(readings, basis), 30, today);
   if (days.length < 2) return null;

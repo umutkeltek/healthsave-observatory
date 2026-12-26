@@ -4,14 +4,17 @@ import {
   type AnalyticalTimeBasis,
   calendarDayKey,
   dayTotalKey,
+  isDayTotal,
+  localMidnightMs,
   metricBasis,
+  UTC_TIME_BASIS,
   readingDayKey,
 } from "./analyticalTime";
 import type { Finding, MetricSeries, SeriesPoint } from "./api";
 import { findingGroups, type FindingGroup } from "./findingGroups";
 import { groupFindingsForDisplay } from "./findingPresentation";
 import { formatAgo } from "./format";
-import { hasOwnerDailyTotalSemantics } from "./series";
+import { hasDailyTotalSemantics, hasOwnerDailyTotalSemantics } from "./series";
 import { deriveNight, groupSleepNights } from "./sleep";
 
 type Reading = SeriesPoint & { value: number };
@@ -93,7 +96,7 @@ export function dailyReadings(
   readings: Reading[],
   basis: AnalyticalTimeBasis,
 ): { date: string; value: number }[] {
-  if (!hasOwnerDailyTotalSemantics(readings)) return dailyMedians(readings, basis);
+  if (!hasDailyTotalSemantics(readings)) return dailyMedians(readings, basis);
   const days = new Map<string, { date: string; value: number }>();
   for (const point of [...readings].sort(
     (a, b) => Date.parse(a.t) - Date.parse(b.t),
@@ -156,8 +159,8 @@ export function weekSummary(
   tr = english,
 ): WeekSummary {
   const basis = series ? metricBasis(series.metric.id, saved) : saved;
-  const readings = todayReadings(series);
-  const totals = hasOwnerDailyTotalSemantics(readings);
+  const readings = todayReadings(series, basis);
+  const totals = hasDailyTotalSemantics(readings);
   const today = todayKey(totals ? "day-total" : "readings", basis, now);
   const recent = readings.flatMap((point) => {
     const date = readingDayKey(point, basis);
@@ -204,10 +207,50 @@ export function findingEvidenceHref(id: number): string {
   return `/findings?finding=${id}#selected-finding`;
 }
 
+// Prefer the same stream as the connector: most days, then largest total.
+// A ring may have earlier days with no phone total after a change of phone.
+function phoneReadings(series: MetricSeries, readings: Reading[], basis: AnalyticalTimeBasis): Reading[] {
+  const totals = new Map<string, Map<string, number>>();
+  const streams = new Map<string, Map<string, number>>();
+  const sources = new Map<string, string>();
+  for (const [stream, days] of Object.entries(series.phone_days ?? {})) {
+    totals.set(stream, new Map(Object.entries(days)));
+  }
+  for (const point of readings) {
+    const stream = point.stream_id ?? point.source_id;
+    sources.set(stream, point.source_id);
+    if (point.phone_day && totals.get(stream)?.has(point.phone_day)) continue;
+    const date = readingDayKey(point, basis);
+    if (!date) continue;
+    const snapshot = isDayTotal(point);
+    const target = snapshot ? totals : streams;
+    const days = target.get(stream) ?? new Map<string, number>();
+    target.set(stream, days);
+    const prior = days.get(date) ?? 0;
+    days.set(date, snapshot ? Math.max(prior, point.value) : prior + point.value);
+  }
+  for (const [stream, days] of totals) {
+    const merged = streams.get(stream) ?? new Map<string, number>();
+    for (const [date, value] of days) merged.set(date, value);
+    streams.set(stream, merged);
+  }
+  const ranked = [...streams].map(([stream, days]) => ({
+    stream, days, sum: [...days.values()].reduce((a, b) => a + b, 0),
+  }));
+  const chosen = ranked.sort((a, b) => b.days.size - a.days.size || b.sum - a.sum || b.stream.localeCompare(a.stream))[0];
+  if (!chosen) return [];
+  return [...chosen.days].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({
+    t: new Date(localMidnightMs(date, basis)).toISOString(),
+    value, unit: series.metric.canonical_unit, code: null, confidence: null,
+    stream_id: chosen.stream, source_id: sources.get(chosen.stream) ?? chosen.stream,
+    aggregation_scope: "phone_day_total",
+  }));
+}
+
 // A glance must never turn disagreement between devices into an average.
 // Prefer the canonical daily total or primary stream; otherwise show the
 // latest stream. The full source comparison remains available in the detail.
-export function todayReadings(series: MetricSeries | null): Reading[] {
+export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASIS): Reading[] {
   if (!series) return [];
   const readings = series.points
     .filter(
@@ -222,6 +265,7 @@ export function todayReadings(series: MetricSeries | null): Reading[] {
       (point) => point.aggregation_scope === "owner_all_source_day_total",
     );
   }
+  if (series.phone_days) return phoneReadings(series, readings, basis);
   const primary = readings.filter((point) => point.is_primary);
   const candidates = primary.length > 0 ? primary : readings;
   const latest = candidates.at(-1);
