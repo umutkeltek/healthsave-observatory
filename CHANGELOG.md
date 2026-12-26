@@ -7,6 +7,74 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.13] - 2026-12-27
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.13`. On TrueNAS, update the app when the
+  catalogue offers 1.9.13.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.12 at any time: `git checkout v1.9.12`, then `healthsave up`. The
+  pages then show the numbers of 1.9.12 again. A reading that this version switched off
+  because it was stored twice stays switched off; nothing was deleted.
+- No table changes, so the update does not work through your history.
+
+### A day of single walks
+
+- If your phone sends single walks and no daily total, Today, Activity and Explore now
+  show the same number. Before, Activity could show one walk where the whole day belongs,
+  for example 3,001 steps instead of 6,002.
+- Today no longer says "Welcome" to such a home.
+- If your iPhone sends daily totals and single walks, the small cards on Data now show the
+  day's total. Before, they showed the last walk, for example 2,705 steps instead of 6,012.
+- With an Android phone, the small charts on Data and Today and the goal line now draw
+  daily totals too.
+
+### Old versions of the iPhone app
+
+- HealthSave before 1.7.2 sent readings without Apple Health's own number. When the app
+  later sent the same reading again with that number, both counted. The older one is now
+  switched off when the new one arrives, and nothing is deleted. This happens only for a
+  reading that the old iPhone app surely sent.
+- HealthSave 1.7.2 and older did not name the day of a daily total. East of London the
+  export, the sync coverage and the Grafana activity panels showed it one day early. They
+  now show the day it was where the phone was.
+
+### Also fixed
+
+- When the database takes too long, the server now asks the phone to send the upload
+  again. Before, the phone gave that upload up. If you have set `DB_STATEMENT_TIMEOUT_MS`
+  and the same upload keeps coming back, raise that number.
+- Heart rate readings you deleted on the phone no longer count in the hourly average.
+- `healthsave` now reads a line such as `export API_HOST_PORT=8123` in `.env`.
+
+### Known limits
+
+- A reading that is already stored twice counts twice until the phone sends it again. If
+  the server no longer has the old upload, or if the upload log is off, both stay. Sleep
+  stages are not covered.
+- If your home has daily totals from an iPhone, a day without one stays empty in Activity,
+  while Explore adds up that day's walks.
+- Home Assistant and the daily table of the export have no step count for a home that
+  sends only single walks. As before, the value is missing, not wrong.
+- With an old iPhone app in New Zealand in summer, and all year in Samoa, Tonga and a few
+  other Pacific islands, days still show one day early if no time zone is saved, or another
+  one. Open the web page once: it saves your time zone. You can also set it in Settings.
+- The public Grafana board and the ready-made Home Assistant package still use the stored
+  day of an old iPhone app.
+- If the phone and the server's saved time zone are about 12 hours or more apart, Activity
+  and Explore can show a day one day off. As before. The export, the sync coverage and the
+  Grafana activity panels show the right day.
+- After an update from an iPhone app of 1.7.2 or older: if the phone sends the activity
+  rings of a day again but not its steps, the active calories and stand hours of that day
+  show one day late in the export and Grafana, and one extra day appears. This is rare. A
+  Backfill from the phone puts it right.
+- When a phone sends one part of a night again, without the rest, the export lists that part
+  as a row of its own. "Last Sleep Hours" in the ready-made Home Assistant package can then
+  show the part instead of the whole night. If it is the first part, the night looks shorter
+  in Grafana, Home Assistant and the export until the rest arrives. As before.
+
 ## [1.9.12] - 2026-12-26
 
 ### Upgrade
