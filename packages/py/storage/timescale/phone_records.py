@@ -863,6 +863,7 @@ async def phone_day_totals(
     metric_ids: Iterable[str],
     first: date,
     after_last: date,
+    zone: ZoneInfo | None = None,
 ) -> dict[str, dict[str, dict[date, float]]]:
     """Settled calendar days by metric and phone, only where the name is its own."""
     columns = {key: PHONE_DAY_COLUMNS[key] for key in metric_ids if key in PHONE_DAY_COLUMNS}
@@ -871,7 +872,8 @@ async def phone_day_totals(
     own = await own_names(session, owner_id)
     if not own.others:
         return {}
-    zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
+    if zone is None:
+        zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
     devices = {
         id_: stream_id
         for stream_id, (id_, _) in (await devices_by_stream(session, owner_id)).items()

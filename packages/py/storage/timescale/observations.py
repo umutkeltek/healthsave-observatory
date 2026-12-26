@@ -699,6 +699,30 @@ class CanonicalObservationRepository:
             grouped.setdefault(row["metric_id"], []).append(row_to_series_point(row))
         return grouped
 
+    async def query_phone_days(
+        self,
+        session: AsyncSession,
+        *,
+        owner_id: UUID,
+        metric_ids: set[str],
+        start: datetime,
+        end: datetime,
+    ) -> dict[str, dict[str, dict[date, float]]]:
+        from storage.timescale.observatory_settings import saved_analytical_time
+        from storage.timescale.phone_records import PHONE_DAY_COLUMNS, phone_day_totals
+
+        if metric_ids.isdisjoint(PHONE_DAY_COLUMNS):
+            return {}
+        zone = (await saved_analytical_time(session, owner_id=owner_id)).zone
+        return await phone_day_totals(
+            session,
+            owner_id=owner_id,
+            metric_ids=metric_ids,
+            first=start.astimezone(zone).date(),
+            after_last=end.astimezone(zone).date() + timedelta(days=1),
+            zone=zone,
+        )
+
     async def query_daily_buckets(
         self,
         session: AsyncSession,
@@ -716,7 +740,7 @@ class CanonicalObservationRepository:
         No row limit: the answer grows with the number of days, not readings.
         A reading belongs to the ``time_zone`` day it starts on; days begin
         ``day_boundary_minutes`` after midnight, at midnight itself for
-        ``CALENDAR_DAY_METRICS``. A day total (any scope but
+        ``CALENDAR_DAY_METRICS`` and Android activity days. A day total (any scope but
         ``interval_component``) is stored at its local midnight, so it is read
         at midnight + 12 h and stays on its own day, whatever the phone's UTC
         offset. ``start`` should be the start of a local day: only days from

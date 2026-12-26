@@ -29,7 +29,6 @@ from storage.ports import (
     ObservatorySettingsReader,
     TimeSeriesQueryService,
 )
-from storage.timescale.phone_records import PHONE_DAY_COLUMNS, phone_day_totals
 
 from .access import ReadOwner
 from .deps import get_session, verify_api_key
@@ -159,20 +158,15 @@ async def _add_phone_days(
     wanted = {
         item["metric"]["id"]
         for item in series
-        if item.get("metric", {}).get("id") in PHONE_DAY_COLUMNS
+        if "metric" in item
         and any(
             p["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT for p in item["points"]
         )
     }
     if not wanted:
         return
-    config = await _owner_analytical_time(session, owner_id)
-    days = await phone_day_totals(
-        session,
-        owner_id=owner_id,
-        metric_ids=wanted,
-        first=start.astimezone(config.zone).date(),
-        after_last=end.astimezone(config.zone).date() + timedelta(days=1),
+    days = await _DAILY.query_phone_days(
+        session, owner_id=owner_id, metric_ids=wanted, start=start, end=end
     )
     for item in series:
         totals = days.get(item.get("metric", {}).get("id"), {})
