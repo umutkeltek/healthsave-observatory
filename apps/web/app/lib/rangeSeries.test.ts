@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { UTC_TIME_BASIS } from "./analyticalTime";
-import type { MetricSeries } from "./api";
+import { DAILY_TIMEOUT_MS, fetchSeries, fetchSeriesBatch, type MetricSeries } from "./api";
 import { safeSeriesForRange } from "./load";
 import { rangeSeriesView } from "./ranges";
 import { clearSwrCache } from "./ttlCache";
@@ -114,4 +114,24 @@ describe("rangeSeriesView", () => {
     expect(view.series).toBeNull();
     expect(view.note).toContain("did not answer");
   });
+});
+
+test("a long range waits as long as the daily view, a short one gives up early", async () => {
+  const realTimeout = AbortSignal.timeout;
+  const waits: number[] = [];
+  AbortSignal.timeout = (ms: number) => {
+    waits.push(ms);
+    return realTimeout.call(AbortSignal, ms);
+  };
+  globalThis.fetch = (async () => Response.json({})) as unknown as typeof fetch;
+  try {
+    for (const range of ["24h", "7d", "30d", "90d", "1y", "all"]) {
+      await fetchSeries("activity.steps", range);
+      await fetchSeriesBatch(["activity.steps"], range);
+    }
+  } finally {
+    AbortSignal.timeout = realTimeout;
+  }
+  expect(waits.slice(0, 6).every((ms) => ms < DAILY_TIMEOUT_MS)).toBe(true);
+  expect(waits.slice(6)).toEqual(Array(6).fill(DAILY_TIMEOUT_MS));
 });

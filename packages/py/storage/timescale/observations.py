@@ -742,6 +742,23 @@ class CanonicalObservationRepository:
         totals. A missing date, a second source or a shared reading sends the
         caller through the full daily query.
         """
+        since = start.astimezone(UTC) - timedelta(hours=12)
+        # A question of its own: inside the one below, TimescaleDB 2.17 can pick a
+        # parallel plan it cannot run when there are many readings.
+        shared = await session.scalar(
+            text(
+                """
+                SELECT EXISTS (
+                  SELECT 1 FROM phone_same_readings
+                  WHERE owner_id = :owner AND metric_id = :metric
+                    AND interval_start >= :since AND interval_start < :end
+                )
+                """
+            ),
+            {"owner": str(owner_id), "metric": metric_id, "since": since, "end": end},
+        )
+        if shared:
+            return None
         rows = await session.execute(
             text(
                 """
@@ -753,11 +770,6 @@ class CanonicalObservationRepository:
                 WHERE owner_id = :owner AND workspace_id = :workspace
                   AND metric_id = :metric AND status = 'active'
                   AND interval_start >= :since AND interval_start < :end
-                  AND NOT EXISTS (
-                    SELECT 1 FROM phone_same_readings
-                    WHERE owner_id = :owner AND metric_id = :metric
-                      AND interval_start >= :since AND interval_start < :end
-                  )
                 GROUP BY 1, 2
                 """
             ),
@@ -767,7 +779,7 @@ class CanonicalObservationRepository:
                 "stream": stream_id,
                 "metric": metric_id,
                 "zone": time_zone,
-                "since": start.astimezone(UTC) - timedelta(hours=12),
+                "since": since,
                 "end": end,
             },
         )

@@ -21,6 +21,8 @@ Plugins carry their own versions.
   day. Observatory never adds two devices' counts together.
 - If you use both phones and your watch sends thousands of readings, older
   days now keep their full counts in charts and in the connector's averages.
+- A year of steps can take longer to load if you use two devices. The page now
+  waits up to 30 seconds for long ranges, so the chart no longer stays empty.
 - The connector keeps today's unfinished phone total out of full-day averages.
   Update both the server and the connector to get these changes.
 - A read key can now open its own person's daily charts. If that person uses
