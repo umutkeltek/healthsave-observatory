@@ -168,12 +168,21 @@ async def _add_phone_days(
     days = await _DAILY.query_phone_days(
         session, owner_id=owner_id, metric_ids=wanted, start=start, end=end
     )
+    if not days:
+        return
+    zone = (await _owner_analytical_time(session, owner_id)).zone
     for item in series:
         totals = days.get(item.get("metric", {}).get("id"), {})
         if stream_id is not None:
             totals = {key: values for key, values in totals.items() if key == str(stream_id)}
         if totals:
             item["phone_days"] = totals
+            for point in item["points"]:
+                counted = totals.get(str(point["stream_id"]))
+                if counted and point["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT:
+                    day = datetime.fromisoformat(point["t"]).astimezone(zone).date()
+                    if day in counted:
+                        point["phone_day"] = day.isoformat()
 
 
 def _point_dicts(points) -> list[dict]:

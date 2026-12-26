@@ -234,17 +234,18 @@ def _cut(
 ) -> date | None:
     """The first whole day kept when the server cut the window, else None."""
 
-    if phone_days and all(
-        p.get("stream_id") in phone_days and p.get("aggregation_scope") == "interval_component"
-        for p in points
-    ):
-        return None
-
     earliest = derive.truncated(points)
     if earliest is None:
         return None
     day = derive.analytical_day(earliest, basis) + timedelta(days=1)
     if day <= window_start:
+        return None
+    if phone_days and all(p.get("phone_day") for p in points):
+        reader.note(
+            "window_cut",
+            f"{what}: the phone totals cover full days, but older readings from other "
+            "sources may be missing because the raw series reached its limit.",
+        )
         return None
     reader.note(
         "window_cut",

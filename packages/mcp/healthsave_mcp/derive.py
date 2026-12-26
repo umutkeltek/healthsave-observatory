@@ -501,8 +501,8 @@ def daily_totals(
     are used, the stream with the most days, and the others are counted, never
     added: two devices counting the same steps must not double them. Within
     that stream a day total wins over its own components; the two are never
-    added either. When the server counted a phone's days, use that calendar
-    alone for the phone. A participant key may not know its time zone.
+    added either. Skip only the components covered by a settled phone day.
+    The same device can have earlier readings from a different platform.
     """
 
     rows = [p for p in points if _finite(p.get("value")) is not None]
@@ -544,7 +544,7 @@ def daily_totals(
         if point.get("aggregation_scope") in DAY_TOTAL_SCOPES:
             day = total_day(point, t, basis)
             totals[stream][day] = max(totals[stream].get(day, value), value)
-        elif not phone_days or stream not in phone_days:
+        elif point.get("phone_day") not in (phone_days or {}).get(stream, {}):
             parts[stream][analytical_day(t, basis)] += value
     by_stream: dict[str, dict[date, float]] = {}
     for stream in set(totals) | set(parts):

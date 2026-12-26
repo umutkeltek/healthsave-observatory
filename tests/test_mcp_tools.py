@@ -1094,7 +1094,12 @@ async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
                 return httpx.Response(
                     200,
                     json={
-                        "points": _point_dicts([_sp(NOW, 400, stream=PHONE)]),
+                        "points": [
+                            {
+                                **_point_dicts([_sp(NOW, 400, stream=PHONE)])[0],
+                                "phone_day": "2026-11-07",
+                            }
+                        ],
                         "phone_days": {PHONE: {"2026-11-03": 1200, "2026-11-07": 400}},
                     },
                 )
@@ -1105,4 +1110,4 @@ async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
         Phone().client(), "activity.steps", "last_7_days", clock=CLOCK
     )
     assert [row["total"] for row in result["days"]] == [1200, 400]
-    assert "window_cut" not in [lim["code"] for lim in result["limitations"]]
+    assert "window_cut" in [lim["code"] for lim in result["limitations"]]

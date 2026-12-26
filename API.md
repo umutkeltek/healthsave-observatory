@@ -888,7 +888,9 @@ read key may name only its own. See [Participants](docs/operations/participants.
 
 For Android activity, a single or batch series can include `phone_days` beside
 `points`. It maps each device stream ID to its local calendar dates and totals
-in the metric's canonical unit. A date uses the largest sum from one app on
+in the metric's canonical unit. A component marked with `phone_day` belongs
+to that date's total. Unmarked readings can predate a switch of phones.
+A date uses the largest sum from one app on
 that phone. Read the total once. The raw points remain available for detail
 and can include the same walk from more than one app. The daily view labels
 this choice `rollup: "phone_day_total"`. Its `value` is the settled total and

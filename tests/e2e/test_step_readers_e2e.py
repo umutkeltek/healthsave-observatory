@@ -95,8 +95,13 @@ async def test_shared_steps_on_two_phones_today(person: _Person):
             single = await client.get(
                 "/api/v2/metrics/activity.steps/series", {"stream_id": stream}
             )
+            assert [p["value"] for p in single["points"]] == [
+                p["value"] for p in series["points"] if p["stream_id"] == stream
+            ]
             if single["points"]:
                 assert single["phone_days"] == {stream: totals[stream]}
+            else:
+                assert "phone_days" not in single
         _, _, [summary] = await _ask(
             client.config.api_key, [("activity_summary", {"period": "today"})]
         )
@@ -150,5 +155,25 @@ async def test_other_activity_days(person: _Person, wire: str, metric: str, tota
         assert await person.daily(metric) == [(2, total)]
         trend = await tools.metric_trend(client, metric, "last_7_days")
         assert trend["days"] == [{"date": at.date().isoformat(), "total": total}]
+    finally:
+        await client.aclose()
+
+
+async def test_one_ring_keeps_its_days_before_switching_phones(person: _Person):
+    from tests.e2e.test_android_and_iphone_e2e import _from_healthkit
+
+    await person.save_zone("Europe/Istanbul")
+    now = datetime.now(UTC)
+    early = (now - timedelta(days=14)).replace(hour=10)
+    late = (now - timedelta(days=2)).replace(hour=22)
+    await person.iphone("step_count", _from_healthkit([_reading(early, 4400, "")], ids=True))
+    await person.android("step_count", [_reading(late, 5200, "walk")])
+    client = await _reader(person)
+    try:
+        trend = await tools.metric_trend(client, "activity.steps", "last_30_days")
+        assert trend["days"] == [
+            {"date": early.date().isoformat(), "total": 4400},
+            {"date": (late.date() + timedelta(days=1)).isoformat(), "total": 5200},
+        ]
     finally:
         await client.aclose()
