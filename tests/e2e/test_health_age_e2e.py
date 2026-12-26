@@ -672,11 +672,11 @@ def _watch_history(case, now):
                 hours = 5
             if case == "sleep_change" and device == "b":
                 hours = 4
-            if case == "partial_rate":
+            if case in ("partial_rate", "skipped_rate"):
                 rate = 80
             if case == "partial_cardio":
                 rate = 63 + ago % 3
-            if case in ("partial_rate", "partial_cardio") and ago <= 30:
+            if case in ("partial_rate", "partial_cardio", "skipped_rate") and ago <= 30:
                 later = day + timedelta(hours=20)
                 batches["resting_heart_rate"].append(
                     _interval(
@@ -684,23 +684,24 @@ def _watch_history(case, now):
                         later,
                         writer="com.example.b",
                         source=name,
-                        qty=90 if case == "partial_rate" else rate + 1,
+                        qty=rate + 1 if case == "partial_cardio" else 90,
                         unit="count/min",
                         date=_wire_date(later),
                     )
                 )
             at = day + timedelta(hours=9)
-            batches["resting_heart_rate"].append(
-                _interval(
-                    at,
-                    at,
-                    writer=writer,
-                    source=name,
-                    qty=rate,
-                    unit="count/min",
-                    date=_wire_date(at),
+            if case != "skipped_rate" or ago != 10:
+                batches["resting_heart_rate"].append(
+                    _interval(
+                        at,
+                        at,
+                        writer=writer,
+                        source=name,
+                        qty=rate,
+                        unit="count/min",
+                        date=_wire_date(at),
+                    )
                 )
-            )
             if case == "corrected" and ago == 1:
                 evening = day + timedelta(hours=20)
                 batches["resting_heart_rate"].append(
@@ -720,11 +721,15 @@ def _watch_history(case, now):
                 parts = [(0, 7, "Asleep"), (0, 2, "Core"), (2, 5, "Deep"), (5, 7, "REM")]
             if case == "short_track":
                 parts = [(0, 4, "Deep"), (4.25, 8, "Core")]
-            if case == "short_track" or (case == "partial_sleep" and ago <= 30):
+            if case == "short_track" or (
+                case in ("partial_sleep", "skipped_sleep", "handover") and ago <= 30
+            ):
                 stop = start + timedelta(hours=3.9 if case == "short_track" else 4.5)
                 batches["sleep_analysis"].append(
                     _interval(start, stop, writer="com.example.0", source=name, value="Deep")
                 )
+            if (case == "skipped_sleep" and ago == 10) or (case == "handover" and ago <= 10):
+                continue
             for begin, end, stage in parts:
                 batches["sleep_analysis"].append(
                     _interval(
@@ -790,6 +795,9 @@ def _phone_upload(case, batches):
         "short_track",
         "partial_rate",
         "partial_cardio",
+        "skipped_sleep",
+        "handover",
+        "skipped_rate",
     ],
 )
 def test_estimates_from_source_names(case):
@@ -850,13 +858,16 @@ def test_estimates_from_source_names(case):
         "short_track",
         "partial_rate",
         "partial_cardio",
+        "skipped_sleep",
+        "handover",
+        "skipped_rate",
     ):
         assert value is None
         assert result["writer_match_ambiguous"]
-        if case in ("partial_sleep", "short_track"):
+        if case in ("partial_sleep", "short_track", "skipped_sleep", "handover"):
             assert result["habits"]["sleep_hours"] is None
             assert result["habits"]["resting_heart_rate"] == 64
-        if case in ("partial_rate", "partial_cardio"):
+        if case in ("partial_rate", "partial_cardio", "skipped_rate"):
             assert result["habits"]["resting_heart_rate"] is None
             assert result["habits"]["cardio_minutes"] is None
         if case == "sleep_change":

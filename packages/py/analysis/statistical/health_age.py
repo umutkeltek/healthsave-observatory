@@ -265,6 +265,43 @@ def _resolve_writers(
     return resolved, unavailable, inferred, ambiguous
 
 
+def _overlap_winners(
+    writer: DailyWriter, peers: Sequence[DailyWriter], today: date, *, sleep: bool
+) -> Iterator[DailyWriter]:
+    shared = {day: pair for day, pair in writer.split_values.items() if day in writer.named_days}
+    if not shared:
+        return
+    first, last = min(shared), max(shared)
+    single = writer.values.keys() - shared.keys()
+    # A second watch may have recorded only on shared dates, taken over
+    # from the first, or skipped dates while both were in use.
+    histories: set[frozenset[date]] = {frozenset()}
+    if first < last:
+        histories.update(
+            (
+                frozenset(day for day in single if first <= day <= last),
+                frozenset(day for day in single if day >= first),
+                frozenset(day for day in single if day <= last),
+            )
+        )
+    known = single - writer.named_days
+    for extra in histories:
+        if known & extra and known - extra:
+            continue
+        for index in (0, 1):
+            candidates = list(peers)
+            for side, days in ((index, extra), (1 - index, single - extra)):
+                values = {day: pair[side] for day, pair in shared.items()}
+                values.update((day, writer.values[day]) for day in days)
+                candidates.append(replace(writer, values=values))
+            # Without IDs we cannot break a tie by bundle ID or assign the
+            # latest sample on a shared day. Test every possible winner.
+            winning = min(_rank(candidate, today, sleep) for candidate in candidates)
+            for candidate in candidates:
+                if _rank(candidate, today, sleep) == winning:
+                    yield candidate
+
+
 def _possible_writers(
     writers: Sequence[DailyWriter], today: date, *, sleep: bool
 ) -> Iterator[DailyWriter]:
@@ -279,26 +316,10 @@ def _possible_writers(
         ):
             yield other
 
-    # A second source may have started recently. Do not pad its history
-    # with days on which only the first source recorded a reading.
     for writer in writers:
-        if not writer.named_days or _rank(writer, today, sleep) != _rank(best, today, sleep):
-            continue
-        for index in (0, 1):
-            separate = {
-                day: pair[index]
-                for day, pair in writer.split_values.items()
-                if day in writer.named_days
-            }
-            if not separate:
-                continue
-            combined = {**writer.values, **separate}
-            if combined != writer.values:
-                yield replace(writer, values=combined)
-            if len(separate) < len(writer.values):
-                second = replace(writer, values=separate)
-                if _rank(second, today, sleep) == _rank(best, today, sleep):
-                    yield second
+        if writer.named_days and _rank(writer, today, sleep) == _rank(best, today, sleep):
+            peers = [other for other in writers if other is not writer]
+            yield from _overlap_winners(writer, peers, today, sleep=sleep)
 
     if not best.named_days:
         return
