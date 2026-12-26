@@ -5,11 +5,14 @@ Two walks of 3,001 steps on one day are 6,002 steps, on every page and in every 
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from healthsave_mcp import tools
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from storage.timescale.analysis import default_readiness_repository
 
 from tests.e2e import test_android_numbers_e2e as android
 from tests.e2e.test_android_numbers_e2e import _Person, _reading
@@ -29,6 +32,16 @@ def _walk(at: datetime, steps: float = WALK) -> dict:
         "qty": steps,
         "unit": "count",
     }
+
+
+@asynccontextmanager
+async def _in_storage():
+    engine = create_async_engine(android.DATABASE_URL.replace("postgresql:", "postgresql+asyncpg:"))
+    try:
+        async with AsyncSession(engine) as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 def _days(zone: str, count: int) -> list[datetime]:
@@ -111,3 +124,50 @@ async def test_walks_of_an_iphone_beside_an_android_phone_count_from_midnight(pe
         assert series["day_totals"] == daily["day_totals"]
     finally:
         await client.aclose()
+
+
+@pytest.mark.parametrize("phone", ["iphone", "android"])
+async def test_a_home_with_only_walks_has_data(person: _Person, phone: str):
+    """Today said "Welcome" to this home: the list of metrics with data was empty."""
+    await person.save_zone("UTC")
+    days = _days("UTC", 3)
+    if phone == "iphone":
+        await person.iphone("step_count", [_walk(day) for day in days], source="Watch")
+    else:
+        await person.android(
+            "step_count", [_reading(day, WALK, str(n)) for n, day in enumerate(days)]
+        )
+    client = await _reader(person)
+    try:
+        body = await client.get("/api/v2/readiness")
+        [steps] = body["metrics"]
+        assert (steps["metric_id"], steps["observation_count"], steps["days_with_data"]) == (
+            "activity.steps",
+            3,
+            3,
+        )
+        assert datetime.fromisoformat(body["last_observation_at"]) == days[-1]
+        # The analysis reads a day's total only, so it is not ready here.
+        assert {gate["is_sufficient"] for gate in steps["analyzable"].values()} == {False}
+    finally:
+        await client.aclose()
+
+
+async def test_the_analysis_and_the_phone_still_see_day_totals_only(person: _Person):
+    await person.save_zone("UTC")
+    [day] = _days("UTC", 1)
+    await person.iphone("step_count", [_walk(day)], source="Watch")
+    read = default_readiness_repository.fetch_canonical_coverage
+    async with _in_storage() as session:
+        assert await read(session, owner_id=person.owner) == []
+        [row] = await read(session, owner_id=person.owner, with_parts=True)
+        assert row["only_parts"] is True
+    await person.iphone(
+        "step_count",
+        [{"date": day.replace(hour=0).isoformat(), "qty": 6500}],
+        source="HealthKit Statistics",
+    )
+    async with _in_storage() as session:
+        [row] = await read(session, owner_id=person.owner, with_parts=True)
+        assert row["observation_count"] == 1 and "only_parts" not in row
+        assert await read(session, owner_id=person.owner) == [row]

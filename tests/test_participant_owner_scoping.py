@@ -310,7 +310,7 @@ async def test_readiness_caches_each_owner_under_its_own_key() -> None:
 async def test_readiness_reads_the_named_owner(monkeypatch) -> None:
     seen: list[UUID] = []
 
-    async def _coverage(session, *, owner_id):
+    async def _coverage(session, *, owner_id, with_parts):
         seen.append(owner_id)
         return []
 
