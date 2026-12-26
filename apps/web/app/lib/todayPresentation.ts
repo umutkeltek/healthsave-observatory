@@ -207,16 +207,34 @@ export function findingEvidenceHref(id: number): string {
   return `/findings?finding=${id}#selected-finding`;
 }
 
-// Choose the largest device total on each date, never the sum of devices.
+function validReadings(series: MetricSeries): Reading[] {
+  return series.points
+    .filter(
+      (point): point is Reading =>
+        point.value !== null &&
+        Number.isFinite(point.value) &&
+        Number.isFinite(Date.parse(point.t)),
+    )
+    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+}
+
+// Use the all-source total on dates where it exists. Otherwise choose
+// the largest device total on that date, never the sum of devices.
 // A ring may have earlier days with no phone total after a change of phone.
-function phoneReadings(series: MetricSeries, readings: Reading[], basis: AnalyticalTimeBasis): Reading[] {
+export function phoneReadings(series: MetricSeries, basis: AnalyticalTimeBasis): Reading[] {
+  const owner = new Map<string, Reading>();
   const totals = new Map<string, Map<string, number>>();
   const streams = new Map<string, Map<string, number>>();
   const sources = new Map<string, string>();
   for (const [stream, days] of Object.entries(series.phone_days ?? {})) {
     totals.set(stream, new Map(Object.entries(days)));
   }
-  for (const point of readings) {
+  for (const point of validReadings(series)) {
+    if (point.aggregation_scope === "owner_all_source_day_total") {
+      const date = readingDayKey(point, basis);
+      if (date && point.value > (owner.get(date)?.value ?? -Infinity)) owner.set(date, point);
+      continue;
+    }
     const stream = point.stream_id ?? point.source_id;
     sources.set(stream, point.source_id);
     if (point.phone_day && totals.get(stream)?.has(point.phone_day)) continue;
@@ -243,12 +261,16 @@ function phoneReadings(series: MetricSeries, readings: Reading[], basis: Analyti
       }
     }
   }
-  return [...chosen].sort(([a], [b]) => a.localeCompare(b)).map(([date, { stream, value }]) => ({
-    t: new Date(localMidnightMs(date, basis)).toISOString(),
-    value, unit: series.metric.canonical_unit, code: null, confidence: null,
-    stream_id: stream, source_id: sources.get(stream) ?? stream,
-    aggregation_scope: "phone_day_total",
-  }));
+  for (const [date, { stream, value }] of chosen) {
+    if (owner.has(date)) continue;
+    owner.set(date, {
+      t: new Date(localMidnightMs(date, basis)).toISOString(),
+      value, unit: series.metric.canonical_unit, code: null, confidence: null,
+      stream_id: stream, source_id: sources.get(stream) ?? stream,
+      aggregation_scope: "phone_day_total",
+    });
+  }
+  return [...owner].sort(([a], [b]) => a.localeCompare(b)).map(([, point]) => point);
 }
 
 // A glance must never turn disagreement between devices into an average.
@@ -256,20 +278,13 @@ function phoneReadings(series: MetricSeries, readings: Reading[], basis: Analyti
 // latest stream. The full source comparison remains available in the detail.
 export function todayReadings(series: MetricSeries | null, basis = UTC_TIME_BASIS): Reading[] {
   if (!series) return [];
-  const readings = series.points
-    .filter(
-      (point): point is Reading =>
-        point.value !== null &&
-        Number.isFinite(point.value) &&
-        Number.isFinite(Date.parse(point.t)),
-    )
-    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  const readings = validReadings(series);
   if (hasOwnerDailyTotalSemantics(readings)) {
     return readings.filter(
       (point) => point.aggregation_scope === "owner_all_source_day_total",
     );
   }
-  if (series.phone_days) return phoneReadings(series, readings, basis);
+  if (series.phone_days) return phoneReadings(series, basis);
   const primary = readings.filter((point) => point.is_primary);
   const candidates = primary.length > 0 ? primary : readings;
   const latest = candidates.at(-1);
