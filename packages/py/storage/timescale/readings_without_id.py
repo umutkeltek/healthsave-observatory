@@ -32,7 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage.timescale.android_uploads import readings_from_old_iphone_app
-from storage.timescale.history import parts_holding, rows_by_span, spans_of
+from storage.timescale.history import rows_by_span, spans_of, times_in_parts
 
 
 def _single_reading(row: str) -> str:
@@ -62,7 +62,8 @@ _OLDER_ROWS = text(
     )
     SELECT named.dedup_key, named.interval_end AS reading_end,
            named.provenance->>'writer_bundle_id' AS reading_writer,
-           without_id.id::text, without_id.interval_start, without_id.interval_end,
+           without_id.id::text, without_id.metric_id,
+           without_id.interval_start, without_id.interval_end,
            without_id.stream_id::text, without_id.counts, without_id.writer, without_id.upload
       FROM without_id
       JOIN canonical_observations AS named
@@ -117,60 +118,83 @@ async def _older_rows(
     return list(found.values())
 
 
-# A compressed week can hold more rows than TimescaleDB unpacks for one statement by default.
-_UNPACK_ANY_NUMBER = text(
+_UNPACK_LIMIT = text(
     """
-    SELECT set_config(name, '0', true) FROM pg_settings
+    SELECT setting FROM pg_settings
      WHERE name = 'timescaledb.max_tuples_decompressed_per_dml_transaction'
     """
 )
+_SET_UNPACK_LIMIT = text(
+    """
+    SELECT set_config('timescaledb.max_tuples_decompressed_per_dml_transaction', :rows, true)
+    """
+)
+_AS_READ = """existing.owner_id = CAST(:owner_id AS uuid)
+   AND existing.metric_id = :metric_id
+   AND existing.id = ANY(CAST(:ids AS uuid[]))
+   AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
+   AND EXISTS (
+    SELECT 1
+      FROM unnest(CAST(:ids AS uuid[]), CAST(:starts AS timestamptz[]),
+                  CAST(:streams AS uuid[]), CAST(:uploads AS text[]))
+           AS older(id, start, stream, upload)
+     WHERE existing.id = older.id
+       AND existing.interval_start = older.start
+       AND existing.stream_id = older.stream
+       AND existing.provenance->>'raw_payload_ref' = older.upload)"""
 
 
-async def _switch_off(session: AsyncSession, rows: list[Any]) -> None:
-    """These rows stop counting, if they are still what was read.
+async def _switch_off(
+    session: AsyncSession, owner_id: str, metric_id: str, rows: list[Any]
+) -> None:
+    """These rows of one metric stop counting, if they are still what was read.
 
     Without an id a row belongs to the watch that sent it last. Another upload can give it
     to another watch after it was read here; then it is no longer this reading.
     """
-    starts = [row.interval_start for row in rows]
-    named = {
-        "ids": [row.id for row in rows],
-        "starts": starts,
-        "streams": [row.stream_id for row in rows],
-        "uploads": [row.upload for row in rows],
-    }
-    as_read = """existing.id = ANY(CAST(:ids AS uuid[]))
-       AND existing.interval_start = ANY(CAST(:starts AS timestamptz[]))
-       AND EXISTS (
-        SELECT 1
-          FROM unnest(CAST(:ids AS uuid[]), CAST(:starts AS timestamptz[]),
-                      CAST(:streams AS uuid[]), CAST(:uploads AS text[]))
-               AS older(id, start, stream, upload)
-         WHERE existing.id = older.id
-           AND existing.interval_start = older.start
-           AND existing.stream_id = older.stream
-           AND existing.provenance->>'raw_payload_ref' = older.upload)"""
-    await session.execute(_UNPACK_ANY_NUMBER)
-    for part in await parts_holding(
+
+    def named(rows: list[Any]) -> dict[str, Any]:
+        return {
+            "owner_id": owner_id,
+            "metric_id": metric_id,
+            "ids": [row.id for row in rows],
+            "starts": [row.interval_start for row in rows],
+            "streams": [row.stream_id for row in rows],
+            "uploads": [row.upload for row in rows],
+        }
+
+    weeks = await times_in_parts(
         session,
         "canonical_observations",
-        as_read,
-        named,
-        spans_of(starts),
+        _AS_READ,
+        named(rows),
+        spans_of(row.interval_start for row in rows),
         time_column="interval_start",
-    ):
+    )
+    # A compressed week can hold more rows than TimescaleDB unpacks for one statement by
+    # default. The writes that follow in this upload keep that limit.
+    limit = None
+    if any(week.compressed for week in weeks):
+        limit = (await session.execute(_UNPACK_LIMIT)).scalar()
+    if limit is not None:
+        await session.execute(_SET_UNPACK_LIMIT, {"rows": "0"})
+    for week in weeks:
         await session.execute(
             text(
                 f"""
-                UPDATE {part} AS existing SET status = 'superseded'
-                 WHERE {as_read}
+                UPDATE {"canonical_observations" if week.compressed else week.name} AS existing
+                   SET status = 'superseded'
+                 WHERE {_AS_READ}
                    AND existing.status = 'active'
                    AND existing.source_record_uid IS NULL
-                   AND existing.interval_start BETWEEN :low AND :high
+                   AND existing.interval_start BETWEEN TIMESTAMPTZ '{week.first.isoformat()}'
+                                                   AND TIMESTAMPTZ '{week.last.isoformat()}'
                 """
             ),
-            {**named, "low": min(starts), "high": max(starts)},
+            named([row for row in rows if week.first <= row.interval_start <= week.last]),
         )
+    if limit is not None:
+        await session.execute(_SET_UNPACK_LIMIT, {"rows": limit})
 
 
 async def count_each_reading_once(
@@ -191,6 +215,9 @@ async def count_each_reading_once(
     for (owner_id, workspace_id), readings in sent.items():
         older = await _older_rows(session, owner_id, workspace_id, readings)
         iphone = await readings_from_old_iphone_app(session, (row.upload for row in older))
-        replaced = [row for row in older if row.upload in iphone]
-        if replaced:
-            await _switch_off(session, replaced)
+        replaced: dict[str, list[Any]] = defaultdict(list)
+        for row in older:
+            if row.upload in iphone:
+                replaced[row.metric_id].append(row)
+        for metric_id, rows in replaced.items():
+            await _switch_off(session, owner_id, metric_id, rows)
