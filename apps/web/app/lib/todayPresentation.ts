@@ -207,7 +207,7 @@ export function findingEvidenceHref(id: number): string {
   return `/findings?finding=${id}#selected-finding`;
 }
 
-// Prefer the same stream as the connector: most days, then largest total.
+// Choose the largest device total on each date, never the sum of devices.
 // A ring may have earlier days with no phone total after a change of phone.
 function phoneReadings(series: MetricSeries, readings: Reading[], basis: AnalyticalTimeBasis): Reading[] {
   const totals = new Map<string, Map<string, number>>();
@@ -234,15 +234,19 @@ function phoneReadings(series: MetricSeries, readings: Reading[], basis: Analyti
     for (const [date, value] of days) merged.set(date, value);
     streams.set(stream, merged);
   }
-  const ranked = [...streams].map(([stream, days]) => ({
-    stream, days, sum: [...days.values()].reduce((a, b) => a + b, 0),
-  }));
-  const chosen = ranked.sort((a, b) => b.days.size - a.days.size || b.sum - a.sum || b.stream.localeCompare(a.stream))[0];
-  if (!chosen) return [];
-  return [...chosen.days].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({
+  const chosen = new Map<string, { stream: string; value: number }>();
+  for (const [stream, days] of streams) {
+    for (const [date, value] of days) {
+      const prior = chosen.get(date);
+      if (!prior || value > prior.value || (value === prior.value && stream > prior.stream)) {
+        chosen.set(date, { stream, value });
+      }
+    }
+  }
+  return [...chosen].sort(([a], [b]) => a.localeCompare(b)).map(([date, { stream, value }]) => ({
     t: new Date(localMidnightMs(date, basis)).toISOString(),
     value, unit: series.metric.canonical_unit, code: null, confidence: null,
-    stream_id: chosen.stream, source_id: sources.get(chosen.stream) ?? chosen.stream,
+    stream_id: stream, source_id: sources.get(stream) ?? stream,
     aggregation_scope: "phone_day_total",
   }));
 }
