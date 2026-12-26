@@ -352,12 +352,12 @@ _TRANSIENT_DB_ERRORS = (
 
 def is_transient_db_error(exc: BaseException) -> bool:
     """True when retrying the same write could succeed (database unreachable,
-    pool exhausted, deadlock, out of room); False for deterministic failures."""
+    pool exhausted, deadlock, timeout, out of room); False for deterministic failures."""
     if isinstance(exc, _TRANSIENT_DB_ERRORS):
         return True
     if isinstance(exc, DBAPIError):
         sqlstate = getattr(exc.orig, "sqlstate", None) or ""
-        if sqlstate in {"40P01", "40001"} or sqlstate.startswith("53"):
+        if sqlstate in {"40P01", "40001", "57014"} or sqlstate.startswith("53"):
             return True
     return bool(getattr(exc, "connection_invalidated", False))
 
