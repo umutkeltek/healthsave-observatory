@@ -53,6 +53,7 @@ from .api import (
     v2_export,
     v2_genetics,
     v2_habit_tests,
+    v2_health_age,
     v2_health_auto_export,
     v2_identity,
     v2_insights,
@@ -265,6 +266,7 @@ app.include_router(v2_lab_imports.router)
 app.include_router(v2_genetics.router)
 app.include_router(v2_health_auto_export.router)
 app.include_router(v2_messages.router)
+app.include_router(v2_health_age.router)
 app.include_router(v2_meta.router)
 app.include_router(v2_metrics.router)
 app.include_router(v2_moments.router)

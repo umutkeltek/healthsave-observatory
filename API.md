@@ -830,6 +830,8 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/metrics/{metric_id}/series` | GET | key | time-series for one metric |
 | `/api/v2/metrics/{metric_id}/daily` | GET | key | the whole range as one bucket per local day, source, device stream and scope (no row limit; the series route keeps the newest 5000 rows) |
 | `/api/v2/series` | GET | key | batch time-series for many metrics (`ids=` comma list, max 24) |
+| `/api/v2/health-age/time-zone` | GET | key | selected person's saved time zone for Health Age |
+| `/api/v2/health-age` | POST | key | Health Age and an optional what-if estimate from the selected owner's Apple Health sync |
 | `/api/v2/sources` | GET | key | Source integrations (Source/Device/Stream identity; optional `limit`/`offset`) |
 | `/api/v2/devices` | GET | key | distinct device emitters (derived from streams; optional `limit`/`offset`) |
 | `/api/v2/streams` | GET | key | source-device streams with stable UUIDs (HA keys on these; optional `limit`/`offset`) |
@@ -1030,6 +1032,7 @@ legitimate shapes per batch type:
 | `unit` | UCUM (`HKUnit.unitString`) | required when `qty` + anchored, and on a declared `day_total` | Validated against the metric's `allowed_units` (HealthKit spellings included); unknown unit → `422` (deterministic, frozen-client-safe). Date-only aggregates from a client ≤ 1.7.2 send no unit and fall back to the exact canonical unit |
 | `tzOffsetMinutes` | int (-1440…+1440) | optional | Server stamps the offset on the raw payload + the canonical row's provenance |
 | `motionContext` | enum | optional (HR only) | `sedentary` / `active` / `notSet`; omitted means "not present on the sample" |
+| `writerBundleId` | string | optional (resting heart rate and sleep) | The HealthKit writer's bundle identifier for this sample |
 | `source` | string | required | |
 | `aggregation` | `component` \| `day_total` | optional (iOS 1.8.0+) | Declares what the value covers instead of leaving the server to infer it. Unknown value → `422`; it is never guessed. Absent ⇒ a client ≤ 1.7.2 and the legacy inference applies. iOS 1.8.0+ declares `component` on every raw sample of a cumulative metric it sends (per-metric *Individual Samples* toggle; hand-logged metrics such as water and nutrition are on by default, high-volume ones such as steps and energy are opt-in) and `day_total` on the statistics bucket that always ships alongside |
 | `localDate` | `YYYY-MM-DD` | required on `day_total` | The local calendar day the total covers. A day total's identity is `(metric, local day)`, not an instant — sending it means the server never re-derives "which day is this" from a timestamp plus an offset. Cross-checked against `startDate` + `tzOffsetMinutes`; a disagreement is `422` |

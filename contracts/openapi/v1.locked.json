@@ -2515,6 +2515,230 @@
         "title": "HabitTestView",
         "type": "object"
       },
+      "HealthAgeHabitsView": {
+        "additionalProperties": false,
+        "properties": {
+          "cardio_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardio Minutes"
+          },
+          "resting_heart_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resting Heart Rate"
+          },
+          "sleep_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Hours"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          }
+        },
+        "required": [
+          "resting_heart_rate",
+          "steps",
+          "sleep_hours",
+          "cardio_minutes"
+        ],
+        "title": "HealthAgeHabitsView",
+        "type": "object"
+      },
+      "HealthAgeInputs": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "maximum": 110.0,
+            "minimum": 18.0,
+            "title": "Age",
+            "type": "integer"
+          },
+          "cardio_minutes": {
+            "anyOf": [
+              {
+                "maximum": 10080.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardio Minutes"
+          },
+          "sleep_hours": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Hours"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          }
+        },
+        "required": [
+          "age"
+        ],
+        "title": "HealthAgeInputs",
+        "type": "object"
+      },
+      "HealthAgeView": {
+        "additionalProperties": false,
+        "properties": {
+          "cardio_sync_coverage": {
+            "enum": [
+              "included",
+              "omitted",
+              "unverified"
+            ],
+            "title": "Cardio Sync Coverage",
+            "type": "string"
+          },
+          "daily_totals_need_backfill": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Daily Totals Need Backfill",
+            "type": "array"
+          },
+          "days": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Days",
+            "type": "object"
+          },
+          "future_age": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Future Age"
+          },
+          "habits": {
+            "$ref": "#/components/schemas/HealthAgeHabitsView"
+          },
+          "health_age": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Age"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "used_source_names": {
+            "title": "Used Source Names",
+            "type": "boolean"
+          },
+          "writer_backfill_needed": {
+            "title": "Writer Backfill Needed",
+            "type": "boolean"
+          },
+          "writer_match_ambiguous": {
+            "title": "Writer Match Ambiguous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "health_age",
+          "future_age",
+          "habits",
+          "days",
+          "parts",
+          "missing",
+          "used_source_names",
+          "writer_backfill_needed",
+          "writer_match_ambiguous",
+          "daily_totals_need_backfill",
+          "cardio_sync_coverage",
+          "time_zone"
+        ],
+        "title": "HealthAgeView",
+        "type": "object"
+      },
       "HealthAutoExportAnswer": {
         "description": "What was kept. One record can hold several values, as blood pressure does.",
         "properties": {
@@ -8986,6 +9210,138 @@
           }
         },
         "summary": "Stop Habit Test"
+      }
+    },
+    "/api/v2/health-age": {
+      "post": {
+        "operationId": "health_age_api_v2_health_age_post",
+        "parameters": [
+          {
+            "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthAgeInputs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthAgeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Health Age"
+      }
+    },
+    "/api/v2/health-age/time-zone": {
+      "get": {
+        "operationId": "health_age_time_zone_api_v2_health_age_time_zone_get",
+        "parameters": [
+          {
+            "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own.",
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Api-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Age Time Zone Api V2 Health Age Time Zone Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Health Age Time Zone"
       }
     },
     "/api/v2/ingest/health-auto-export": {

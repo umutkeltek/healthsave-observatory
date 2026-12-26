@@ -1451,6 +1451,46 @@ export function fetchYear(year: number): Promise<YearInHealth> {
   return getJson<YearInHealth>(`/api/v2/year/${year}`, YEAR_TIMEOUT_MS);
 }
 
+export type HealthAgeHabits = {
+  resting_heart_rate: number | null;
+  steps: number | null;
+  sleep_hours: number | null;
+  cardio_minutes: number | null;
+};
+
+export type HealthAgeSummary = {
+  health_age: number | null;
+  future_age: number | null;
+  habits: HealthAgeHabits;
+  days: Record<string, number>;
+  parts: Record<string, number>;
+  missing: string[];
+  used_source_names: boolean;
+  writer_backfill_needed: boolean;
+  writer_match_ambiguous: boolean;
+  daily_totals_need_backfill: string[];
+  cardio_sync_coverage: "included" | "omitted" | "unverified";
+  time_zone: string;
+};
+
+export type HealthAgeInputs = {
+  age: number;
+  time_zone?: string;
+  steps?: number;
+  sleep_hours?: number;
+  cardio_minutes?: number;
+};
+
+export function fetchHealthAgeTimeZone(): Promise<{ time_zone: string }> {
+  return getJson("/api/v2/health-age/time-zone");
+}
+
+export async function fetchHealthAge(inputs: HealthAgeInputs): Promise<HealthAgeSummary> {
+  const path = scopePath("/api/v2/health-age", await currentOwner());
+  if (path === null) throw new Error("Health Age is unavailable for this person.");
+  return postJson<HealthAgeSummary>(path, inputs, [], YEAR_TIMEOUT_MS);
+}
+
 // People this Observatory holds data for (participant keys, migration 029).
 // Mirrors server/api/v2_owners.py. The default owner comes first with a null
 // label; a participant whose keys are all revoked stays listed (active false).

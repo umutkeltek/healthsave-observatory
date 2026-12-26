@@ -152,6 +152,7 @@ def _batch_for_normalizer(payload: dict) -> dict:
         "metric": payload.get("metric"),
         "samples": samples,
         "client_platform": payload.get("client_platform"),
+        "schema_version": payload.get("schema_version", 1),
     }
 
 

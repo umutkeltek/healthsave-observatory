@@ -625,6 +625,7 @@ async def _write_canonical_observations(
     owner_id: Any,
     raw_log_id: int | None,
     client_platform: Any = None,
+    schema_version: int = 1,
 ) -> Any:
     """Write v2 canonical observations inside the caller's ingest transaction."""
     provenance = Provenance(
@@ -634,7 +635,12 @@ async def _write_canonical_observations(
         raw_payload_ref=str(raw_log_id) if raw_log_id is not None else None,
     )
     result = normalize_apple_batch(
-        {"metric": metric, "samples": samples, "client_platform": client_platform},
+        {
+            "metric": metric,
+            "samples": samples,
+            "client_platform": client_platform,
+            "schema_version": schema_version,
+        },
         source_id=APPLE_HEALTHKIT_SOURCE_ID,
         provenance=provenance,
         owner_id=owner_id,

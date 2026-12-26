@@ -114,6 +114,7 @@ The versioned ingest route that addresses Eric Lorenzo Benjamin Jr.'s longitudin
 | `unit` | UCUM (`HKUnit.unitString`) | required | Validated against the metric's allowed-units list; unknown unit → `422` |
 | `tzOffsetMinutes` | int (-1440…+1440) | optional | Server stamps the offset on the raw payload + canonical provenance |
 | `motionContext` | enum | optional (HR only) | `sedentary` / `active` / `notSet`; omitted means "not present on the sample" |
+| `writerBundleId` | string | optional (resting heart rate and sleep) | The HealthKit writer's bundle identifier. May differ between samples from an app with the same display name. |
 | `source` | string | required | |
 
 **Top-level keys:** `schema_version` (**required**, must be `2`; absent or ≠ 2 → 422 — an unversioned body is refused, never assumed), `metric`, `batch_index` / `total_batches`, optional `source_bundle_id`, `device`, `deletions`, `phone_deletions`.
@@ -251,6 +252,16 @@ A whole range of one metric, one bucket per day and per device. The series reads
                  "mean": 63.4, "min": 48.0, "max": 131.0, "sum": 8939.4, "latest": 58.0,
                  "first_at": "2025-06-08T22:01:12+00:00", "last_at": "2025-06-09T21:58:40+00:00" } ] }
 ```
+
+### `GET /api/v2/health-age/time-zone` — keyed
+
+Returns the selected person's saved `time_zone`, falling back to the household setting and then UTC.
+
+### `POST /api/v2/health-age` — keyed
+
+Reads the selected owner's recent synced Apple Health data. Send a JSON object with `age` as an integer from 18 to 110. Use `time_zone` to supply the iPhone's IANA time zone or let the route use the owner's setting. Optional `steps`, `sleep_hours` and `cardio_minutes` change the corresponding inputs for a separate what-if calculation. Participant read keys can read their own records.
+
+The response includes `health_age`, `future_age`, the input averages and days with evidence. The server groups readings without writer IDs by source name and sets `used_source_names`. If the sources cannot be distinguished safely, the estimate is null and `writer_backfill_needed` is true. Conflicting evidence sets `writer_match_ambiguous`. `daily_totals_need_backfill` lists any affected inputs. `cardio_sync_coverage` describes the owner's latest eligible iPhone sync plan.
 
 ### `GET /api/v2/privacy` — keyed
 The egress trust-boundary posture (the moat, made inspectable).

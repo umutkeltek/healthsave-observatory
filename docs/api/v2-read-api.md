@@ -87,6 +87,16 @@ person adds them. Field detail: [API_REFERENCE.md](../../API_REFERENCE.md).
 |---|---|---|
 | `GET /api/v2/year/{year}` | key | Months, sources per month, device changes, every gap per kind of data, per-source headline numbers, limitation codes (`422` for a year that has not started) |
 
+## Health Age
+
+`POST /api/v2/health-age` reads the last 90 complete days of the selected owner's synced Apple Health data. Send `age` in the JSON body. An optional `time_zone` selects the matching iPhone calendar. `GET /api/v2/health-age/time-zone` returns the selected person's setting, then the household setting or UTC if neither is saved. Include `steps`, `sleep_hours` or `cardio_minutes` in the body for a separate what-if estimate. Participant read keys can read their own records.
+
+HealthSave can carry `writerBundleId` on v2 resting heart-rate and sleep samples. Unrecognized IDs are ignored without rejecting readings. A partial sync can produce a different estimate from the iPhone. Without a writer ID the server groups samples by normalized source name within the owner and metric and sets `used_source_names`. A single known writer can continue the same history. Overlapping sleep, conflicting daily resting values or ambiguous writer matches withhold the affected habit. The server cannot recover device identity from names alone.
+
+A tied source ranking, a sustained change to a different range of daily values or alternating watches can give another plausible history. When a name substitutes for a writer ID, the server checks those histories with the same calculation, including rest days. It withholds the estimate if a competing history lacks enough days or could shift it by more than half a year. This check cannot detect every change of watch. Conflicting resting rates also make weekly cardio unavailable because those dates count toward the weekly average.
+
+`daily_totals_need_backfill` identifies history that needs step or exercise totals aligned to the selected calendar. `cardio_sync_coverage` reports whether the latest eligible iPhone sync planned to include Activity, workouts and heart rate. An omission withholds the estimate. Coverage stays unverified when there is no eligible plan.
+
 ## Experiments and agents
 
 | Endpoint | Auth | Purpose |

@@ -233,6 +233,8 @@ async def test_admin_key_from_the_table_acts_like_the_legacy_key(keyed) -> None:
         ("GET", "/api/v2/series"),
         ("GET", "/api/v2/insights/latest"),
         ("POST", "/api/v2/moments"),
+        ("GET", "/api/v2/health-age/time-zone"),
+        ("POST", "/api/v2/health-age"),
         ("GET", "/api/v2/owners"),
         ("GET", "/api/v2/sync/coverage"),
     ],
@@ -253,6 +255,9 @@ async def test_ingest_key_reaches_every_phone_route(keyed, method, path) -> None
     ("method", "path", "allowed"),
     [
         ("GET", "/api/v2/series", True),
+        ("GET", "/api/v2/health-age/time-zone", True),
+        ("POST", "/api/v2/health-age", True),
+        ("GET", "/api/v2/health-age", False),
         ("GET", "/api/v2/export", True),
         ("GET", "/api/apple/status", True),
         ("GET", "/api/v2/sync/runs/latest", True),
@@ -318,25 +323,18 @@ async def test_primary_read_key_stops_at_reads_it_was_given(keyed, method, path)
     assert exc.value.status_code == 403
 
 
-def test_no_read_key_reaches_any_route_that_changes_something() -> None:
-    """Every non-GET route the app serves is closed to every read key.
-
-    A read key is the one an AI client holds; this is what makes "read-only"
-    a property of the server and not only of the MCP tools.
-    """
-
-    writes = sorted(
+def test_only_the_body_based_calculation_can_use_a_read_key_with_post() -> None:
+    non_get_routes = sorted(
         (method, route.path)
         for route in iter_route_contexts(app.routes)
         if isinstance(route.original_route, APIRoute)
         for method in route.methods
         if method not in ("GET", "HEAD")
     )
-    assert writes, "the app serves no write routes?"
     for owner in (DEFAULT_OWNER_ID, ALICE_OWNER):
         reader = Principal(scope="read", owner_id=owner)
-        opened = [(m, p) for m, p in writes if is_allowed(reader, m, p)]
-        assert not opened, f"read key ({owner}) may call: {opened}"
+        opened = [(m, p) for m, p in non_get_routes if is_allowed(reader, m, p)]
+        assert opened == [("POST", "/api/v2/health-age")]
 
 
 def test_primary_read_routes_are_get_only() -> None:

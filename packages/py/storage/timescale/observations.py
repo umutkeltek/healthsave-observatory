@@ -217,7 +217,16 @@ _INSERT_SQL = text(
         source_record_uid = EXCLUDED.source_record_uid,
         confidence = EXCLUDED.confidence,
         quality_flags = EXCLUDED.quality_flags,
-        provenance = EXCLUDED.provenance,
+        provenance = CASE
+            WHEN EXCLUDED.provenance->>'writer_bundle_id' IS NULL
+                 AND canonical_observations.provenance->>'writer_bundle_id' IS NOT NULL
+            THEN jsonb_set(
+                EXCLUDED.provenance,
+                '{writer_bundle_id}',
+                canonical_observations.provenance->'writer_bundle_id'
+            )
+            ELSE EXCLUDED.provenance
+        END,
         normalizer_id = EXCLUDED.normalizer_id,
         normalizer_version = EXCLUDED.normalizer_version,
         normalization_run_id = EXCLUDED.normalization_run_id,
@@ -280,6 +289,20 @@ _INSERT_SQL = text(
               THEN FALSE
             ELSE EXCLUDED.created_at >= canonical_observations.created_at
           END
+    """
+)
+
+_ENRICH_APPLE_WRITER = text(
+    """
+    UPDATE canonical_observations
+       SET provenance = jsonb_set(provenance, '{writer_bundle_id}', to_jsonb(CAST(:writer AS text)))
+     WHERE owner_id = :owner_id
+       AND workspace_id = :workspace_id
+       AND dedup_key = :dedup_key
+       AND interval_start = :interval_start
+       AND source_record_uid = :source_record_uid
+       AND normalizer_id = 'apple_health'
+       AND provenance->>'writer_bundle_id' IS NULL
     """
 )
 
@@ -540,6 +563,22 @@ class CanonicalObservationRepository:
         await session.execute(_INSERT_SQL, rows)
         await keep_one_total_per_day(session, observations)
         await healthsave_wrote(session, observations)
+        writers = [
+            {
+                "writer": obs.provenance.writer_bundle_id,
+                "owner_id": str(obs.owner_id),
+                "workspace_id": str(obs.workspace_id),
+                "dedup_key": obs.dedup_key,
+                "interval_start": obs.interval_start,
+                "source_record_uid": obs.source_record_uid,
+            }
+            for obs in reversed(observations)
+            if obs.normalizer_id == "apple_health"
+            and obs.source_record_uid is not None
+            and obs.provenance.writer_bundle_id is not None
+        ]
+        if writers:
+            await session.execute(_ENRICH_APPLE_WRITER, writers)
         return len(observations)
 
     async def supersede_source_records(

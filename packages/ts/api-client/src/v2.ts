@@ -357,6 +357,7 @@ export type RawPayloadRef = string | null;
 export type SdkVersion = string;
 export type SourcePluginId1 = string;
 export type TzOffsetMinutes = number | null;
+export type WriterBundleId = string | null;
 export type SourceId2 = string;
 export type Unit4 = string;
 export type Value3 = number;
@@ -1085,6 +1086,7 @@ export interface Provenance {
   sdk_version: SdkVersion;
   source_plugin_id: SourcePluginId1;
   tz_offset_minutes?: TzOffsetMinutes;
+  writer_bundle_id?: WriterBundleId;
 }
 /**
  * A streamable narrative — daily briefing, weekly summary, etc.

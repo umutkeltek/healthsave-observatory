@@ -54,6 +54,8 @@ OWNER_READ_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v2/streams/{stream_id}"),
         ("GET", "/api/v2/readiness"),
         ("GET", "/api/v2/year/{year}"),
+        ("GET", "/api/v2/health-age/time-zone"),
+        ("POST", "/api/v2/health-age"),
     }
 )
 
@@ -116,10 +118,11 @@ def is_allowed(principal: Principal, method: str, path: str) -> bool:
     kind = route_class(method, path)
     if principal.scope == "ingest":
         return kind == "phone"
+    if kind == "owner_read":
+        return True
     if method.upper() not in ("GET", "HEAD"):
         return False
-    # read: GETs on the phone surface and the owner-scoped reads, own owner only.
-    if kind in ("phone", "owner_read"):
+    if kind == "phone":
         return True
     # The primary person's own read key also reads what is computed for them.
     verb = "GET" if method.upper() == "HEAD" else method.upper()

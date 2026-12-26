@@ -51,6 +51,40 @@ def test_sleep_batch_normalizes_to_categorical_intervals() -> None:
     assert all(o.interval_start < o.interval_end for o in res.observations)  # ranged
 
 
+@pytest.mark.parametrize(
+    ("metric", "fields"),
+    [
+        ("resting_heart_rate", {"qty": 61, "unit": "count/min"}),
+        ("sleep_analysis", {"value": "Deep"}),
+    ],
+)
+def test_same_label_apple_writers_remain_distinct_in_sync_v2(metric, fields) -> None:
+    samples = [
+        {
+            **fields,
+            "uuid": f"badd00d0-cafe-4bad-8def-abcabcabcab{index}",
+            "startDate": "2026-05-30T06:00:00Z",
+            "endDate": "2026-05-30T07:00:00Z",
+            "source": "Shared Display Name",
+            "writerBundleId": writer,
+        }
+        for index, writer in enumerate(("com.example.writer-a", "com.example.writer-b"))
+    ]
+    payload = {"metric": metric, "samples": samples, "schema_version": 2}
+    observations = normalize_apple_batch(payload, source_id=_SOURCE, provenance=_PROV).observations
+    assert [o.provenance.writer_bundle_id for o in observations] == [
+        "com.example.writer-a",
+        "com.example.writer-b",
+    ]
+    assert len({o.stream_id for o in observations}) == 1
+    assert len({o.dedup_key for o in observations}) == 2
+
+    legacy = normalize_apple_batch(
+        {**payload, "schema_version": 1}, source_id=_SOURCE, provenance=_PROV
+    )
+    assert [o.provenance.writer_bundle_id for o in legacy.observations] == [None, None]
+
+
 def test_step_count_batch_maps_to_activity_steps() -> None:
     res = _run("quantity_step_count_batch.json")
     assert res.accepted == 1
