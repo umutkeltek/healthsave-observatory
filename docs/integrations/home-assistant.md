@@ -27,7 +27,7 @@ Use this when you already run Mosquitto, EMQX, Home Assistant's MQTT add-on, or 
 HA_MQTT_ENABLED=true HA_MQTT_BROKER=mqtt.home.arpa healthsave up --home-assistant
 ```
 
-Set `HA_MQTT_USERNAME` and `HA_MQTT_PASSWORD` in `.env` when your broker requires credentials. Avoid putting MQTT passwords directly in shell history.
+The command keeps the address in `.env` for the next start. Set `HA_MQTT_USERNAME` and `HA_MQTT_PASSWORD` there too when your broker requires credentials. Avoid putting MQTT passwords directly in shell history.
 
 Bridge service: `homeassistant-mqtt`.
 

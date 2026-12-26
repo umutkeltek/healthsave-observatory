@@ -21,8 +21,8 @@ def _fake(bin_dir: Path, name: str, body: str) -> None:
 def _run_entrypoint(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess, Path]:
     bin_dir = tmp_path / "bin"
     runtime = tmp_path / "runtime"
-    bin_dir.mkdir()
-    runtime.mkdir()
+    bin_dir.mkdir(exist_ok=True)
+    runtime.mkdir(exist_ok=True)
     _fake(bin_dir, "mosquitto_passwd", f'printf "%s\\n" "$*" > "{tmp_path}/passwd-args"')
     _fake(bin_dir, "mosquitto", f'printf "%s\\n" "$*" > "{tmp_path}/mosquitto-args"')
     _fake(bin_dir, "chown", "exit 0")
@@ -66,6 +66,27 @@ def test_entrypoint_requires_login_when_credentials_are_set(tmp_path: Path) -> N
         str(runtime / "mosquitto.conf"),
     ]
     assert "s3cret" not in proc.stdout + proc.stderr
+
+
+def test_entrypoint_makes_the_login_file_anew_after_a_restart(tmp_path: Path) -> None:
+    """A restarted container still has the file of its last start, owned by mosquitto.
+
+    Linux refuses even root to write into it there (fs.protected_regular), so the start
+    must take it away and make a new one. A read-only file stands in for it here.
+    """
+    login = {"MOSQUITTO_USERNAME": "healthsave", "MOSQUITTO_PASSWORD": "s3cret"}
+    _proc, runtime = _run_entrypoint(tmp_path, **login)
+    passwd = runtime / "mosquitto.passwd"
+    passwd.write_text("from the last start", encoding="utf-8")
+    passwd.chmod(0o400)
+    (tmp_path / "mosquitto-args").unlink()
+
+    proc, runtime = _run_entrypoint(tmp_path, **login)
+
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "mosquitto-args").exists()
+    assert "from the last start" not in passwd.read_text(encoding="utf-8")
+    assert "allow_anonymous false" in (runtime / "mosquitto.conf").read_text(encoding="utf-8")
 
 
 def test_entrypoint_stays_anonymous_and_warns_without_credentials(tmp_path: Path) -> None:

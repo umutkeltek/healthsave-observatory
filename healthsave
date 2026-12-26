@@ -80,7 +80,7 @@ Commands:
   labs import FILE.csv      Import blood test results from a CSV file
   logs [layer|service]      Show recent Docker Compose logs
   up [flags]                Start stack
-  down                      Stop stack
+  down                      Stop stack and optional services; data stays
   help                      Show help
 
 Global flags:
@@ -1433,6 +1433,9 @@ cmd_up() {
   if [ "$wants_home_assistant" = "1" ]; then
     use_current_home_assistant_names
     ensure_env_value "HA_MQTT_ENABLED" "true"
+    # Keep an address given in front of the command, or the next start loses it.
+    [ -z "${HA_MQTT_BROKER:-}" ] || ensure_env_value "HA_MQTT_BROKER" "$HA_MQTT_BROKER"
+    [ -z "${HA_MQTT_PORT:-}" ] || ensure_env_value "HA_MQTT_PORT" "$HA_MQTT_PORT"
     local broker
     broker="${HA_MQTT_BROKER:-$(read_env_value HA_MQTT_BROKER)}"
     if { [ -z "$broker" ] || [ "$broker" = "mqtt" ]; } && [ "$wants_mqtt" = "0" ]; then
@@ -3510,7 +3513,8 @@ cmd_restore_drill() {
 
 cmd_down() {
     require_docker
-    docker compose down
+    # Without the profiles, compose leaves the optional services running.
+    docker compose --profile "*" down
 }
 
 cmd_verify() {

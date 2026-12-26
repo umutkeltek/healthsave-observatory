@@ -342,7 +342,7 @@ To reach the dashboard away from home without opening a port on your router, use
 
 ### Remove it
 
-`./healthsave down` only stops Observatory and keeps your data. To remove everything:
+`./healthsave down` only stops Observatory, with the optional services, and keeps your data. To remove everything:
 
 ```bash
 cd ~/healthsave-observatory
