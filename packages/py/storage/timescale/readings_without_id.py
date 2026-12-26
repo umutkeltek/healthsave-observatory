@@ -117,6 +117,15 @@ async def _older_rows(
     return list(found.values())
 
 
+# A compressed week can hold more rows than TimescaleDB unpacks for one statement by default.
+_UNPACK_ANY_NUMBER = text(
+    """
+    SELECT set_config(name, '0', true) FROM pg_settings
+     WHERE name = 'timescaledb.max_tuples_decompressed_per_dml_transaction'
+    """
+)
+
+
 async def _switch_off(session: AsyncSession, rows: list[Any]) -> None:
     """These rows stop counting, if they are still what was read.
 
@@ -141,6 +150,7 @@ async def _switch_off(session: AsyncSession, rows: list[Any]) -> None:
            AND existing.interval_start = older.start
            AND existing.stream_id = older.stream
            AND existing.provenance->>'raw_payload_ref' = older.upload)"""
+    await session.execute(_UNPACK_ANY_NUMBER)
     for part in await parts_holding(
         session,
         "canonical_observations",

@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from server.api.ingest import _write_canonical_observations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale import measurements
@@ -339,6 +340,85 @@ def test_a_deleted_amount_unpacks_only_its_own_time_of_a_compressed_week():
         )
         await _delete_one(session, owner, AUDIO, gone["uuid"])
         assert gone["uuid"] not in await _uuids_left(session, owner, AUDIO)
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def test_a_reading_sent_again_finds_its_old_row_in_a_large_compressed_week():
+    """A compressed week can hold more rows than TimescaleDB unpacks for one statement."""
+
+    async def check(session, owner, device, history):
+        first = datetime.fromisoformat(history["heart_rate"][20]["date"])
+        monday = first - timedelta(days=first.weekday(), hours=first.hour)
+        old = [
+            {"date": (monday + timedelta(seconds=30 * n)).isoformat(), "qty": 70, "source": "W"}
+            for n in range(9000)
+        ]
+        upload = (
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO raw_ingestion_log (source_type, raw_payload)
+                    VALUES ('apple_health', CAST(:payload AS jsonb)) RETURNING id
+                    """
+                ),
+                {
+                    "payload": json.dumps(
+                        {"metric": "heart_rate", "batch_index": 0, "total_batches": 1}
+                        | {"samples": old[:1]}
+                    ),
+                },
+            )
+        ).scalar()
+        for n in range(0, len(old), 1000):
+            await _write_canonical_observations(
+                session,
+                metric="heart_rate",
+                samples=old[n : n + 1000],
+                owner_id=owner,
+                raw_log_id=upload,
+            )
+        await session.execute(
+            text(
+                """
+                ALTER TABLE canonical_observations SET (timescaledb.compress,
+                    timescaledb.compress_segmentby = 'owner_id',
+                    timescaledb.compress_orderby = 'interval_start')
+                """
+            )
+        )
+        weeks = await session.execute(
+            text(
+                "SELECT DISTINCT tableoid::regclass::text FROM canonical_observations "
+                "WHERE owner_id = :owner AND provenance->>'raw_payload_ref' = :upload"
+            ),
+            {"owner": owner, "upload": str(upload)},
+        )
+        for week in weeks.scalars().all():
+            await _compress(session, week)
+        await session.execute(
+            text("SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 3000")
+        )
+        again = [
+            sample | {"uuid": str(uuid4()), "startDate": sample["date"], "endDate": sample["date"]}
+            for sample in (old[0], old[-1])
+        ]
+        await _write_canonical_observations(
+            session,
+            metric="heart_rate",
+            samples=again,
+            owner_id=owner,
+            raw_log_id=upload,
+            schema_version=2,
+        )
+        replaced = await session.execute(
+            text(
+                "SELECT count(*) FROM canonical_observations "
+                "WHERE owner_id = :owner AND status = 'superseded'"
+            ),
+            {"owner": owner},
+        )
+        assert replaced.scalar() == len(again)
 
     asyncio.run(_in_a_long_history(check))
 
