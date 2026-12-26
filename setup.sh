@@ -54,10 +54,33 @@ env_file_value() {
     printf '%s' "$value"
 }
 
-API_PORT="${API_HOST_PORT:-$(env_file_value API_HOST_PORT)}"
+# Compose accepts an address before the published port and uses the last setting.
+api_setting() {
+    [ -f "$ENV_FILE" ] || return 0
+    awk -v key="$1" '
+        $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            sub(/[[:space:]]+#.*/, "")
+            sub(/[[:space:]]+$/, "")
+            if (/^".*"$/ || /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
+            value = $0
+        }
+        END { printf "%s", value }
+    ' "$ENV_FILE"
+}
+
+API_CHECK_BIND="${API_HOST_PORT:-$(api_setting API_HOST_PORT)}"
+API_PORT="${API_CHECK_BIND##*:}"
 API_PORT="${API_PORT:-8000}"
-API_URL_DEFAULT="${API_URL:-$(env_file_value API_URL)}"
-API_URL_DEFAULT="${API_URL_DEFAULT:-http://localhost:$API_PORT}"
+case "$API_CHECK_BIND" in
+    *:*) API_CHECK_HOST="${API_CHECK_BIND%:*}" ;;
+    *) API_CHECK_HOST="" ;;
+esac
+case "$API_CHECK_HOST" in
+    ""|0.0.0.0|"[::]") API_CHECK_HOST=localhost ;;
+esac
+API_URL_DEFAULT="${API_URL:-$(api_setting API_URL)}"
+API_URL_DEFAULT="${API_URL_DEFAULT:-http://$API_CHECK_HOST:$API_PORT}"
 API_URL_DEFAULT="${API_URL_DEFAULT%/}"
 WEB_URL_DEFAULT="http://localhost:4173"
 GRAFANA_URL_DEFAULT="http://localhost:3000"

@@ -700,6 +700,16 @@ def test_healthsave_unknown_command_exits_with_help() -> None:
 @pytest.mark.parametrize(
     ("settings", "overrides", "base"),
     [
+        ("API_HOST_PORT=127.0.0.1:8000\n", {}, "http://127.0.0.1:8000"),
+        ("API_HOST_PORT=192.168.1.20:8123\n", {}, "http://192.168.1.20:8123"),
+        ("API_HOST_PORT=0.0.0.0:8000\n", {}, "http://localhost:8000"),
+        ("API_HOST_PORT=[::]:8123\n", {}, "http://localhost:8123"),
+        ("API_HOST_PORT=[::1]:8000\n", {}, "http://[::1]:8000"),
+        ("API_HOST_PORT=:8123\n", {}, "http://localhost:8123"),
+        ("API_HOST_PORT=8000 # note\n", {}, "http://localhost:8000"),
+        (' API_HOST_PORT = "8123"  # note\r\n', {}, "http://localhost:8123"),
+        ("API_HOST_PORT=8123\r\n", {}, "http://localhost:8123"),
+        ("API_HOST_PORT=8000\nAPI_HOST_PORT=8123\n", {}, "http://localhost:8123"),
         ('API_HOST_PORT="8123"\n', {}, "http://localhost:8123"),
         ("API_HOST_PORT=8123\n", {"API_HOST_PORT": "8765"}, "http://localhost:8765"),
         ("API_HOST_PORT=8123\nAPI_URL=http://example.test:9000/\n", {}, "http://example.test:9000"),
@@ -738,3 +748,19 @@ def test_api_address_for_up_status_and_doctor(tmp_path, settings, overrides, bas
         if command != "status":
             calls = (tmp_path / "calls").read_text().splitlines()
             assert [c.split()[-1] for c in calls if "/ready" in c] == [f"{base}/ready"]
+
+
+def test_pairing_address_uses_the_lan_ip_and_only_the_published_port(tmp_path):
+    shutil.copy(ROOT / "setup.sh", tmp_path / "setup.sh")
+    (tmp_path / ".env").write_text("API_HOST_PORT=[::1]:8123\n")
+    result = subprocess.check_output(
+        [
+            "bash",
+            "-c",
+            "HEALTHSAVE_SETUP_TEST=1 source ./setup.sh; detect_lan_ip() { echo 192.0.2.10; }; default_server_url",
+        ],
+        cwd=tmp_path,
+        env={k: v for k, v in os.environ.items() if k != "API_HOST_PORT"},
+        text=True,
+    )
+    assert result == "http://192.0.2.10:8123"

@@ -29,7 +29,8 @@ Plugins carry their own versions.
 ### Running Observatory at home
 
 - If you set `API_HOST_PORT`, startup, status, diagnostics and updates check that
-  port. An explicit `API_URL` still takes priority.
+  address and port, including a binding like `127.0.0.1:8000`. An explicit
+  `API_URL` still takes priority.
 - After `docker compose restart`, Observatory waits up to a minute for the
   database to start. A wrong password still gives an error right away.
 
