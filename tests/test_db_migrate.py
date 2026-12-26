@@ -28,6 +28,8 @@ class RecordingConnection:
         *,
         applied: set[str] | dict[str, str | None] | None = None,
         fail_on_sql: str | None = None,
+        usage_reports: str | None = None,
+        others: list[str] | None = None,
     ) -> None:
         # A set means tracked rows with no recorded checksum (the pre-checksum
         # table); a dict maps each tracked filename to its stored checksum.
@@ -36,6 +38,8 @@ class RecordingConnection:
         else:
             self.applied = dict.fromkeys(applied or set())
         self.fail_on_sql = fail_on_sql
+        self.usage_reports = usage_reports
+        self.others = others or []
         self.events: list[tuple[str, Any]] = []
         self.closed = False
 
@@ -47,6 +51,10 @@ class RecordingConnection:
 
     async def fetch(self, query: str, *args: Any) -> list[dict[str, str]]:
         self.events.append(("fetch", (query, args)))
+        if "pg_extension" in query:
+            return [{"name": "h", "level": self.usage_reports}] if self.usage_reports else []
+        if "pg_database" in query:
+            return [{"other": name} for name in self.others]
         return [
             {"filename": filename, "checksum": checksum}
             for filename, checksum in sorted(self.applied.items())
@@ -405,6 +413,66 @@ async def test_cli_reports_checksum_mismatches_on_stderr_and_exits_zero(
 
     assert await cli._run() == 0
     assert "001_edited.sql" in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("level", "still_on"), [("basic", ["h"]), ("off", [])], ids=["on", "off in the start option"]
+)
+async def test_a_usage_report_that_stays_on_is_listed_and_the_run_goes_on(
+    tmp_path: Path, level: str, still_on: list[str]
+) -> None:
+    write_migration(tmp_path, "001_new.sql", "SELECT 1;")
+    conn = RecordingConnection(usage_reports=level, fail_on_sql="telemetry_level")
+
+    result = await apply_migrations("postgresql://u:p@db/h", tmp_path, connect=connector_for(conn))
+
+    assert result.applied == ["001_new.sql"]
+    assert result.usage_reports_on == still_on
+
+
+@pytest.mark.asyncio
+async def test_usage_reports_go_off_in_every_database_even_if_one_does_not_answer(
+    tmp_path: Path,
+) -> None:
+    own = RecordingConnection(usage_reports="basic", others=["gone", "it's 100%"])
+    other = RecordingConnection(usage_reports="basic")
+    urls = []
+
+    async def connect(url: str) -> RecordingConnection:
+        urls.append(url)
+        if url.endswith("/gone?ssl=require"):
+            raise OSError("no answer")
+        return own if len(urls) == 1 else other
+
+    await apply_migrations(
+        "postgresql+asyncpg://u:p%40@db:5432/h?ssl=require", tmp_path, connect=connect
+    )
+
+    assert urls[2] == "postgresql+asyncpg://u:p%40@db:5432/it%27s%20100%25?ssl=require"
+    for conn in (own, other):
+        assert len(executed(conn, "telemetry_level")) == 1
+        assert conn.closed is True
+
+
+@pytest.mark.asyncio
+async def test_cli_says_in_one_line_which_usage_reports_stay_on(monkeypatch, capsys) -> None:
+    import db.migrate as migrate_module
+    from db.migrate import MigrationResult
+
+    from scripts import migrate as cli
+
+    async def fake_apply(_url, _dir, **_kwargs):
+        return MigrationResult(usage_reports_on=["mine", "postgres"])
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db/h")
+    monkeypatch.setattr(migrate_module, "apply_migrations", fake_apply)
+
+    assert await cli._run() == 0
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert "mine, postgres" in lines[0]
+    assert "SET timescaledb.telemetry_level = 'off'" in lines[0]
 
 
 class FreshAnswerConnection(RecordingConnection):

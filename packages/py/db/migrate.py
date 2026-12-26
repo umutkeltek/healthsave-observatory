@@ -34,6 +34,10 @@ Design choices:
     failing here would take a live install down over a file that has
     already done its work. The recorded checksum is left in place so
     the alarm repeats on every run until someone acts on it.
+  * **TimescaleDB's usage reports are off after every run.** The
+    extension sends them to its maker from each database that has it.
+    The setting is stored per database and a restored backup does not
+    carry it, so this is not a numbered migration.
 
 Driver choice: asyncpg directly, not SQLAlchemy. Migrations are SQL
 files that often carry multiple statements (DO $$ ... $$ blocks,
@@ -51,6 +55,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import quote, urlsplit
 
 log = logging.getLogger("healthsave.db.migrate")
 
@@ -68,6 +73,24 @@ ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT;
 _FRESH_SQL = "SELECT to_regclass('public.devices') IS NULL AS fresh"
 _LOCK_SQL = "SELECT pg_advisory_lock(753266010001)"
 _UNLOCK_SQL = "SELECT pg_advisory_unlock(753266010001)"
+_USAGE_REPORTS_SQL = """
+SELECT current_database() AS name,
+       current_setting('timescaledb.telemetry_level', true) AS level
+FROM pg_extension WHERE extname = 'timescaledb'
+"""
+_USAGE_REPORTS_OFF_SQL = """
+DO $$ BEGIN
+    EXECUTE format('ALTER DATABASE %I SET timescaledb.telemetry_level = %L',
+                   current_database(), 'off');
+END $$
+"""
+# Template databases take no connections of their own: their reports never run.
+_OTHER_DATABASES_SQL = """
+SELECT datname AS other FROM pg_database
+WHERE datallowconn AND NOT datistemplate AND datname <> current_database()
+  AND has_database_privilege(datname, 'CONNECT')
+ORDER BY datname
+"""
 
 
 def _log_notice(_connection: Any, message: Any) -> None:
@@ -85,11 +108,14 @@ class MigrationResult:
     (and are now in ``schema_migrations``). ``skipped`` lists filenames
     that were already tracked before the call. ``checksum_mismatches``
     lists tracked filenames whose file changed after it was applied.
+    ``usage_reports_on`` lists the databases whose usage reports to the
+    maker of TimescaleDB this user may not turn off.
     """
 
     applied: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     checksum_mismatches: list[str] = field(default_factory=list)
+    usage_reports_on: list[str] = field(default_factory=list)
 
 
 class _Transaction(Protocol):
@@ -184,6 +210,48 @@ async def _execute_with_notices(conn: _Connection, sql: str) -> None:
         conn.remove_log_listener(_log_notice)  # type: ignore[attr-defined]
 
 
+async def _usage_reports_off_here(conn: _Connection) -> list[str]:
+    still_on = []
+    for row in await conn.fetch(_USAGE_REPORTS_SQL):
+        try:
+            await conn.execute(_USAGE_REPORTS_OFF_SQL)
+        except Exception as error:
+            log.info("migrations: usage reports of %s not changed: %s", row["name"], error)
+            if row["level"] not in (None, "off"):
+                still_on.append(row["name"])
+    return still_on
+
+
+def _url_of(database_url: str, database: str) -> str:
+    url = urlsplit(database_url)
+    query = f"?{url.query}" if url.query else ""
+    return f"{url.scheme}://{url.netloc}/{quote(database, safe='')}{query}"
+
+
+async def _usage_reports_off(conn: _Connection, database_url: str, connect: Connector) -> list[str]:
+    """Turn them off in every database of this server; return where that failed.
+
+    Never raises: an install must start without it too.
+    """
+    still_on: list[str] = []
+    try:
+        still_on += await _usage_reports_off_here(conn)
+        others = [row["other"] for row in await conn.fetch(_OTHER_DATABASES_SQL)]
+    except Exception as error:
+        log.warning("migrations: could not check the usage reports: %s", error)
+        return still_on
+    for name in others:
+        try:
+            other = await connect(_url_of(database_url, name))
+            try:
+                still_on += await _usage_reports_off_here(other)
+            finally:
+                await other.close()
+        except Exception as error:
+            log.info("migrations: could not check the usage reports of %s: %s", name, error)
+    return still_on
+
+
 async def apply_migrations(
     database_url: str,
     migrations_dir: Path,
@@ -214,6 +282,7 @@ async def apply_migrations(
                 log.info("migrations: empty database, applying baseline %s", baseline.name)
                 async with conn.transaction():
                     await conn.execute(baseline.read_text(encoding="utf-8"))
+        reports_on = await _usage_reports_off(conn, database_url, connector)
         await conn.execute(_BOOTSTRAP_SQL)
         rows = await conn.fetch("SELECT filename, checksum FROM schema_migrations")
         already_applied = {row["filename"]: row["checksum"] for row in rows}
@@ -269,7 +338,12 @@ async def apply_migrations(
             )
         else:
             log.info("migrations: schema already up-to-date (%d tracked)", len(skipped))
-        return MigrationResult(applied=applied, skipped=skipped, checksum_mismatches=mismatches)
+        return MigrationResult(
+            applied=applied,
+            skipped=skipped,
+            checksum_mismatches=mismatches,
+            usage_reports_on=reports_on,
+        )
     finally:
         if locked:
             await conn.execute(_UNLOCK_SQL)
