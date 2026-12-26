@@ -7,9 +7,12 @@ import ActivityPage from "../activity/page";
 import { I18nProvider } from "../components/I18nProvider";
 import { MultiSeriesChart } from "../components/MultiSeriesChart";
 import { TodayMetricCard } from "../components/TodayMetricCard";
+import { GoalRibbon } from "../components/GoalRibbon";
+import { MetricCard } from "../components/MetricCard";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { ExplorePanelCard } from "../components/ExplorePanelCard";
 import { getDictionary } from "./i18n";
+import { loadReadinessSparklines } from "./load";
 import { loadExplore } from "./loadExplore";
 import { ExploreSections } from "../components/sections/ExploreSections";
 import { UTC_TIME_BASIS } from "./analyticalTime";
@@ -266,4 +269,24 @@ test("missing daily answers and capped raw views never show partial numbers", as
   expect(reads.get("activity.steps", "line").error).toContain("Daily totals");
   expect(reads.get("activity.steps", "heatmap").error).toContain("5,000");
   expect(reads.all.every((read) => !read.points.length)).toBe(true);
+});
+
+test("every small card draws a day's total, never one of its walks", async () => {
+  const home: MetricSeries = {
+    ...walks,
+    points: [before, day].flatMap((date) => ["10", "14"].map((hour) => point(`${date}T${hour}:00:00Z`, 3001))),
+    day_totals: { [before]: total(4000), [day]: total(6002) },
+  };
+  const card = renderToStaticMarkup(<MetricCard series={home} fallbackTitle="Steps" />);
+  expect(card).toContain("5,001");
+  expect(card).toContain("Higher by 1,001");
+  expect(card).not.toContain("3,001");
+  const ribbon = (input: MetricSeries) => renderToStaticMarkup(<GoalRibbon seriesById={new Map([["activity.steps", input]])}
+    goal={{ title: "Move", direction: "increase", metricIds: ["activity.steps"] }} />);
+  const days = { ...home, day_totals: undefined, points: [point(`${before}T00:00:00Z`, 4000), point(`${day}T00:00:00Z`, 6002)] };
+  expect(ribbon(home)).toBe(ribbon(days));
+  expect(ribbon(home)).toContain("<path");
+  globalThis.fetch = (async () => Response.json({ ...home, series: [home] })) as unknown as typeof fetch;
+  const readiness = { metrics: [{ metric_id: "activity.steps", observation_count: 4 }] };
+  expect(await inRequest("", () => loadReadinessSparklines(readiness as never))).toEqual({ "activity.steps": [4000, 6002] });
 });

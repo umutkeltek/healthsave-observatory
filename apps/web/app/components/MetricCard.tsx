@@ -4,7 +4,7 @@ import { positiveIsGoodFor } from "../lib/direction";
 import { formatValue } from "../lib/format";
 import { metricOneLiner } from "../lib/metricNotes";
 import { rangeLabel } from "../lib/ranges";
-import { hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
+import { cardValues, hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
 import { usualBand } from "./chart/dayScrub";
 import { CountUp } from "./CountUp";
 
@@ -72,7 +72,7 @@ export function MetricCard({ tr = english,
     );
   }
 
-  const values = series.points.map((p) => p.value).filter((v): v is number => v !== null);
+  const values = cardValues(series);
   const last = values.at(-1);
 
   if (last === undefined) {
@@ -89,7 +89,7 @@ export function MetricCard({ tr = english,
 
   // Two devices reporting one metric are two readings: one block each, with
   // its own value, mean and line. Never one averaged series (healthOpinion.ts).
-  const groups = hasOwnerDailyTotalSemantics(series.points) ? [] : splitBySource(series.points);
+  const groups = series.day_totals || hasOwnerDailyTotalSemantics(series.points) ? [] : splitBySource(series.points);
   if (groups.length > 1) {
     const unit = series.metric.canonical_unit ?? undefined;
     const note = metricOneLiner(series.metric.id);
