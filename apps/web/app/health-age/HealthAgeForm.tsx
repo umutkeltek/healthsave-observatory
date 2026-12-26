@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 
 import { usePageText } from "../components/I18nProvider";
 import { browserTimeZones } from "../lib/zoneName";
-import { calculateHealthAge } from "./actions";
+import type { HealthAgeFormState } from "./actions";
 import styles from "./health-age.module.css";
 
 const habits = [
@@ -35,11 +35,16 @@ function Method() {
   );
 }
 
-export function HealthAgeForm({ owner, savedZone }: { owner: string | null; savedZone?: string }) {
+export type HealthAgeAction = (previous: HealthAgeFormState, form: FormData) => Promise<HealthAgeFormState>;
+
+// `action` arrives already bound to the person. Binding it here would make a new
+// one on every render, and the answer to a form sent before the scripts have
+// loaded would then never finish rendering on the server.
+export function HealthAgeForm({ action, savedZone }: { action: HealthAgeAction; savedZone?: string }) {
   const [zone, setZone] = useState(savedZone ?? "");
   const [zones, setZones] = useState<string[] | null>(null);
   const tr = usePageText();
-  const [{ inputs, summary, error }, calculate, pending] = useActionState(calculateHealthAge.bind(null, owner), {});
+  const [{ inputs, summary, error }, calculate, pending] = useActionState(action, {});
   const missing = habits.filter(([key]) => summary?.missing.includes(key)).map(([, label]) => tr.label(label).toLocaleLowerCase(tr.locale));
   return (
     <div className={styles.page}>
