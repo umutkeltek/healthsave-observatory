@@ -14,14 +14,14 @@ import {
   timeBasisLabel,
   UTC_TIME_BASIS,
 } from "../../lib/analyticalTime";
-import { dayOfWeekPivot, hrZoneHistogram, weekHourPivot } from "../../lib/analytics";
+import { hrZoneHistogram, weekHourPivot } from "../../lib/analytics";
 import {
   fetchRange,
   normalize,
   type ExplorePanel,
   type ExploreState,
 } from "../../lib/explore";
-import { exploreLinePoints, usesActivityDays } from "../../lib/exploreReadings";
+import { exploreLinePoints, exploreWeekdays, usesActivityDays, type ExploreRead } from "../../lib/exploreReadings";
 import { loadExplore } from "../../lib/loadExplore";
 import { safeMetrics, safeTimeBasis } from "../../lib/load";
 import { DayOfWeekChart } from "../DayOfWeekChart";
@@ -42,23 +42,30 @@ type Density = {
   latest: string | null;
 };
 
-function computeDensity(
-  pointArrays: { t: string; value: number | null }[][],
-): Density | null {
+function computeDensity(reads: ExploreRead[]): Density | null {
   let total = 0;
   let metricsWithData = 0;
   let earliest: string | null = null;
   let latest: string | null = null;
-  for (const points of pointArrays) {
-    const valued = points.filter((p): p is { t: string; value: number } => p.value !== null);
+  for (const { points, buckets } of reads) {
+    if (buckets) {
+      if (buckets.length) metricsWithData += 1;
+      for (const b of buckets) {
+        total += b.numeric_count;
+        if (!earliest || Date.parse(b.first_at) < Date.parse(earliest)) earliest = b.first_at;
+        if (!latest || Date.parse(b.last_at) > Date.parse(latest)) latest = b.last_at;
+      }
+      continue;
+    }
+    const valued = points.filter((p) => p.value !== null);
     if (valued.length > 0) metricsWithData += 1;
     total += valued.length;
     for (const p of valued) {
-      if (!earliest || p.t < earliest) earliest = p.t;
-      if (!latest || p.t > latest) latest = p.t;
+      if (!earliest || Date.parse(p.t) < Date.parse(earliest)) earliest = p.t;
+      if (!latest || Date.parse(p.t) > Date.parse(latest)) latest = p.t;
     }
   }
-  const metricsTotal = pointArrays.length;
+  const metricsTotal = reads.length;
   if (total === 0) return null;
   return { totalPoints: total, metricsWithData, metricsTotal, earliest, latest };
 }
@@ -101,7 +108,7 @@ function PanelChart({ tr = english,
   if (panel.chart === "line") {
     const overlay = panel.metrics.length > 1;
     const series: ChartSeries[] = panel.metrics.map((id) => {
-      const points = exploreLinePoints(reads.get(id, panel.chart).points, state, metricBasis(id, timeBasis));
+      const points = exploreLinePoints(reads.get(id, panel.chart), state, metricBasis(id, timeBasis));
       // Overlaid metrics are normalized so different units share one axis
       // honestly (each on its own scale); timestamps remain unchanged.
       const values = points.map((point) => point.value);
@@ -121,11 +128,12 @@ function PanelChart({ tr = english,
   }
 
   const primary = panel.metrics[0];
-  const pts = reads.get(primary, panel.chart).points;
+  const read = reads.get(primary, panel.chart);
+  const pts = read.points;
   const unit = unitById.get(primary) ?? "";
   const basis = metricBasis(primary, timeBasis);
   if (panel.chart === "heatmap") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><HeatmapChart tr={tr} cells={weekHourPivot(pts, stat, basis)} unit={unit} /></>;
-  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><DayOfWeekChart tr={tr} cells={dayOfWeekPivot(pts, stat, basis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(basis)} /></>;
+  if (panel.chart === "weekday") return <><p className="meta">{timeBasisLabel(basis, tr)}</p><DayOfWeekChart tr={tr} cells={exploreWeekdays(read, stat, basis)} unit={unit} todayDow={currentAnalyticalDayOfWeek(basis)} /></>;
   return <ZoneBar tr={tr} zones={hrZoneHistogram(pts)} />;
 }
 
@@ -143,7 +151,7 @@ export async function ExploreSections({ state }: { state: ExploreState }) {
 
   const range = fetchRange(state);
   const reads = await loadExplore(state, timeBasis);
-  const density = computeDensity(reads.all.map((read) => read.points));
+  const density = computeDensity(reads.all);
   const finishedDays = state.stat === "mean" && state.panels.some(({ chart, metrics }) =>
     metrics.some((id) => usesActivityDays(id, chart, state)));
 

@@ -5,9 +5,9 @@ import { getPageText } from "../lib/i18n.server";
 
 import { BaselineRibbon } from "./BaselineRibbon";
 import { deserializeExploreState } from "../lib/explore";
-import { exploreLinePoints, usesActivityDays } from "../lib/exploreReadings";
+import { exploreLinePoints, exploreWeekdays } from "../lib/exploreReadings";
 import { readingDate } from "../lib/todayPresentation";
-import { readingDateLabel } from "../lib/analyticalTime";
+import { metricBasis, readingDateLabel } from "../lib/analyticalTime";
 import { loadExplore } from "../lib/loadExplore";
 import { safeTimeBasis } from "../lib/load";
 import { removeSavedPanelAction } from "../lib/actions";
@@ -56,20 +56,26 @@ export async function ExplorePanelCard({ id, label, encodedState, dict }: Props)
       <div className="explore-panel-metrics">
         {state.panels.map((panel, pi) =>
           panel.metrics.map((metricId) => {
-            const { name, points, error } = reads.get(metricId, panel.chart);
-            const days = panel.chart === "line" && usesActivityDays(metricId, panel.chart, state);
-            const values = days ? exploreLinePoints(points, state, basis) : points.filter(
-              (p): p is typeof p & { value: number } => p.value !== null,
-            );
+            const read = reads.get(metricId, panel.chart);
+            const { name, points, error } = read;
+            const clock = metricBasis(metricId, basis);
+            const days = panel.chart === "line" && (state.grain === "day" || state.grain === "week");
+            const weekday = panel.chart === "weekday";
+            const values = weekday
+              ? exploreWeekdays(read, state.stat, clock).filter((c) => c.n).map((c) => ({ t: c.label, value: c.value }))
+              : days ? exploreLinePoints(read, state, clock) : points.filter(
+                (p): p is typeof p & { value: number } => p.value !== null,
+              );
             const numeric = values.map((p) => p.value);
-            const hoverLabels = values.map((p) => days ? readingDate(p.t, tr) : readingDateLabel(p, basis, tr));
+            const hoverLabels = values.map((p) =>
+              weekday ? tr.label(p.t) : days ? readingDate(p.t, tr) : readingDateLabel(p, clock, tr));
 
             return (
               <div key={`${pi}-${metricId}`} className="explore-panel-metric">
                 <span className="explore-panel-metric-name mono">
                   {tr.label(name ?? metricId)}
                 </span>
-                {error ? <p className="empty">{tr.label(error)}</p> : numeric.length >= (days ? 2 : 3) ? (
+                {error ? <p className="empty">{tr.label(error)}</p> : numeric.length >= (days || weekday ? 2 : 3) ? (
                   <BaselineRibbon tr={tr}
                     values={numeric}
                     height={64}

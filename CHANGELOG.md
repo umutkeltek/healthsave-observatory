@@ -24,6 +24,9 @@ Plugins carry their own versions.
 
 ### Explore
 
+- A busy watch no longer cuts a month of heart rate short. Daily, weekly
+  and weekday charts and their saved views use the full range, even with
+  more than 5,000 readings. Each reading counts once toward the average.
 - Explore now counts each walk once. If your iPhone sends a daily total,
   Explore uses it instead of adding the walks again. On days without a
   total, it adds up the readings. Older days stay in the chart even when

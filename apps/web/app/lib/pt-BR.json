@@ -647,6 +647,7 @@
   "Daily total for {0}": "Total do dia {0}",
   "Total for today so far": "Total de hoje até agora",
   "Today so far": "Hoje até agora",
+  "Could not load the full range. Try again.": "Não foi possível carregar o período completo. Tente de novo.",
   "Daily totals could not load. Try again or choose a shorter range.": "Não foi possível carregar os totais diários. Tente de novo ou escolha um período menor.",
   "This range may include more than 5,000 readings. Choose a shorter range.": "Este período pode ter mais de 5.000 leituras. Escolha um período menor.",
   "Activity averages use finished days only.": "As médias de atividade usam apenas dias completos.",

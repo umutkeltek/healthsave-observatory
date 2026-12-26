@@ -1,20 +1,33 @@
 import type { AnalyticalTimeBasis } from "./analyticalTime";
-import type { SeriesPoint } from "./api";
+import { SERIES_ROW_LIMIT, type MetricDaily } from "./api";
 import { isCutAtRowLimit } from "./dailyView";
 import { fetchRange, filterWindow, type ChartKind, type ExploreState } from "./explore";
-import { exploreLineReadings, usesActivityDays } from "./exploreReadings";
+import { exploreLineReadings, usesActivityDays, type ExploreRead } from "./exploreReadings";
 import { safeDaily, safeSeries } from "./load";
-import type { Message } from "./pageText";
 
-type Read = { name?: string; points: SeriesPoint[]; error?: Message };
+function readKind(id: string, chart: ChartKind, state: ExploreState) {
+  if (usesActivityDays(id, chart, state)) return "activity";
+  if (chart === "weekday" || (chart === "line" && (state.grain === "day" || state.grain === "week"))) {
+    return "measured";
+  }
+  return "raw";
+}
+
+// The daily request can include an earlier part of the first day than the
+// rolling series. Skip the series only when the remaining days fill it.
+function fillsSeries(daily: MetricDaily): boolean {
+  const first = daily.buckets[0]?.day;
+  return daily.buckets.reduce((n, b) => b.day === first ? n : n + b.count, 0) >= SERIES_ROW_LIMIT;
+}
 
 export async function loadExplore(state: ExploreState, basis: AnalyticalTimeBasis) {
   const range = fetchRange(state);
-  const reads = new Map<string, Promise<Read>>();
-  const key = (id: string, chart: ChartKind) => usesActivityDays(id, chart, state) ? `days:${id}` : id;
+  const reads = new Map<string, Promise<ExploreRead>>();
+  const key = (id: string, chart: ChartKind) => `${readKind(id, chart, state)}:${id}`;
 
-  async function load(id: string, chart: ChartKind): Promise<Read> {
-    if (usesActivityDays(id, chart, state)) {
+  async function load(id: string, chart: ChartKind): Promise<ExploreRead> {
+    const kind = readKind(id, chart, state);
+    if (kind === "activity") {
       const daily = await safeDaily(id, range, true);
       if (!daily?.day_totals || !daily.phone_today) {
         return { points: [], error: "Daily totals could not load. Try again or choose a shorter range." };
@@ -24,12 +37,20 @@ export async function loadExplore(state: ExploreState, basis: AnalyticalTimeBasi
         points: exploreLineReadings({ ...daily, points: [] }, state, basis, chart),
       };
     }
-    const series = await safeSeries(id, range);
-    const name = series?.metric.display_name;
-    if (isCutAtRowLimit(series)) {
-      return { name, points: [], error: "This range may include more than 5,000 readings. Choose a shorter range." };
+    const daily = kind === "measured" ? await safeDaily(id, range) : null;
+    const series = daily?.buckets && fillsSeries(daily) ? null : await safeSeries(id, range);
+    const name = series?.metric.display_name ?? daily?.metric.display_name;
+    if (series && !isCutAtRowLimit(series)) {
+      return { name, points: filterWindow(series.points, state.from, state.to) };
     }
-    return { name, points: filterWindow(series?.points ?? [], state.from, state.to) };
+    if (daily?.buckets) {
+      const buckets = daily.buckets.filter(({ day, numeric_count }) =>
+        numeric_count > 0 && (!state.from || day >= state.from) && (!state.to || day <= state.to));
+      return { name, points: [], buckets };
+    }
+    if (kind === "measured") return { name, points: [], error: "Could not load the full range. Try again." };
+    if (series) return { name, points: [], error: "This range may include more than 5,000 readings. Choose a shorter range." };
+    return { name, points: [] };
   }
 
   for (const { metrics, chart } of state.panels) {
