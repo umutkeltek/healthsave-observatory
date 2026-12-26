@@ -1085,3 +1085,24 @@ async def test_nights_before_a_cut_are_not_counted(monkeypatch) -> None:
     kept_from = cut["detail"].split(" before ")[1][:10]
     assert result["months"][0]["month"] == kept_from[:7]
     assert result["summary"]["shortest"]["night_of"] >= kept_from
+
+
+async def test_phone_days_reach_past_the_raw_reading_limit(monkeypatch) -> None:
+    class Phone(FakeObservatory):
+        def handler(self, request):
+            if request.url.path == "/api/v2/metrics/activity.steps/series":
+                return httpx.Response(
+                    200,
+                    json={
+                        "points": _point_dicts([_sp(NOW, 400, stream=PHONE)]),
+                        "phone_days": {PHONE: {"2026-11-03": 1200, "2026-11-07": 400}},
+                    },
+                )
+            return super().handler(request)
+
+    monkeypatch.setattr(tools.derive, "SERVER_POINT_CAP", 1)
+    result = await tools.metric_trend(
+        Phone().client(), "activity.steps", "last_7_days", clock=CLOCK
+    )
+    assert [row["total"] for row in result["days"]] == [1200, 400]
+    assert "window_cut" not in [lim["code"] for lim in result["limitations"]]

@@ -488,7 +488,11 @@ def _finite(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyValues:
+def daily_totals(
+    points: Iterable[dict[str, Any]],
+    basis: TimeBasis,
+    phone_days: dict[str, dict[str, float]] | None = None,
+) -> DailyValues:
     """One total per day for a daily-total metric.
 
     Reads the all-source day total (the phone's own sum across sources) when
@@ -497,7 +501,8 @@ def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyVal
     are used, the stream with the most days, and the others are counted, never
     added: two devices counting the same steps must not double them. Within
     that stream a day total wins over its own components; the two are never
-    added either.
+    added either. When the server counted a phone's days, use that calendar
+    alone for the phone. A participant key may not know its time zone.
     """
 
     rows = [p for p in points if _finite(p.get("value")) is not None]
@@ -524,6 +529,11 @@ def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyVal
         return out
 
     totals: dict[str, dict[date, float]] = defaultdict(dict)
+    for stream, days in (phone_days or {}).items():
+        for day, value in days.items():
+            total = _finite(value)
+            if total is not None:
+                totals[stream][date.fromisoformat(day)] = total
     parts: dict[str, dict[date, float]] = defaultdict(lambda: defaultdict(float))
     for point in rows:
         t = parse_time(point.get("t"))
@@ -534,7 +544,7 @@ def daily_totals(points: Iterable[dict[str, Any]], basis: TimeBasis) -> DailyVal
         if point.get("aggregation_scope") in DAY_TOTAL_SCOPES:
             day = total_day(point, t, basis)
             totals[stream][day] = max(totals[stream].get(day, value), value)
-        else:
+        elif not phone_days or stream not in phone_days:
             parts[stream][analytical_day(t, basis)] += value
     by_stream: dict[str, dict[date, float]] = {}
     for stream in set(totals) | set(parts):

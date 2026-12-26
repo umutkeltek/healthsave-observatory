@@ -886,6 +886,15 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/owners` | GET | admin key | people this Observatory holds data for: the default owner plus one entry per participant key (label, live scopes, last ingest); drives the web participant switcher |
 | `/api/v2/sources/whoop/webhook` | POST | HMAC | Whoop push webhook; authenticity via `X-WHOOP-Signature` |
 
+For Android activity, a single or batch series can include `phone_days` beside
+`points`. It maps each device stream ID to its local calendar dates and totals
+in the metric's canonical unit. A date uses the largest sum from one app on
+that phone. Read the total once. The raw points remain available for detail
+and can include the same walk from more than one app. The daily view labels
+this choice `rollup: "phone_day_total"`. Its `value` is the settled total and
+its `sum` is the sum of the raw readings. If the field is absent, the server
+has no separate phone totals for this series.
+
 ## Compatibility Notes
 
 - Timestamp values should be ISO 8601 strings. A trailing `Z` is accepted.

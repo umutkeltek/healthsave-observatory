@@ -29,6 +29,7 @@ from storage.ports import (
     ObservatorySettingsReader,
     TimeSeriesQueryService,
 )
+from storage.timescale.phone_records import PHONE_DAY_COLUMNS, phone_day_totals
 
 from .access import ReadOwner
 from .deps import get_session, verify_api_key
@@ -135,13 +136,50 @@ async def metric_series(
         stream_id=stream_id,
         owner_id=owner_id,
     )
-    return {
+    item = {
         "metric": _metric_summary(metric),
         "range": range,
         "start": start.isoformat(),
         "end": end.isoformat(),
         "points": _point_dicts(points),
     }
+    await _add_phone_days(session, [item], owner_id, start, end, stream_id)
+    return item
+
+
+async def _add_phone_days(
+    session: AsyncSession,
+    series: list[dict],
+    owner_id: UUID,
+    start: datetime,
+    end: datetime,
+    stream_id: UUID | None,
+) -> None:
+    """Keep raw readings intact and add the settled days in one read for the whole batch."""
+    wanted = {
+        item["metric"]["id"]
+        for item in series
+        if item.get("metric", {}).get("id") in PHONE_DAY_COLUMNS
+        and any(
+            p["aggregation_scope"] == AggregationScope.INTERVAL_COMPONENT for p in item["points"]
+        )
+    }
+    if not wanted:
+        return
+    config = await _owner_analytical_time(session, owner_id)
+    days = await phone_day_totals(
+        session,
+        owner_id=owner_id,
+        metric_ids=wanted,
+        first=start.astimezone(config.zone).date(),
+        after_last=end.astimezone(config.zone).date() + timedelta(days=1),
+    )
+    for item in series:
+        totals = days.get(item.get("metric", {}).get("id"), {})
+        if stream_id is not None:
+            totals = {key: values for key, values in totals.items() if key == str(stream_id)}
+        if totals:
+            item["phone_days"] = totals
 
 
 def _point_dicts(points) -> list[dict]:
@@ -267,6 +305,7 @@ async def metric_series_batch(
                 owner_id=owner_id,
             )
             series.append({"metric": _metric_summary(metric), "points": _point_dicts(points)})
+    await _add_phone_days(session, series, owner_id, start, end, stream_id)
     return {
         "range": range,
         "start": start.isoformat(),
@@ -296,8 +335,11 @@ def daily_value(bucket: DailyBucket, rollup: str) -> tuple[str, float | None]:
 
     A day total (any scope but ``interval_component``) is already the day's
     number: it is shown as sent (the newest copy), never added up. Readings
-    follow the metric's own rollup: heart rate is a mean, steps a sum.
+    follow the metric's own rollup. For an Android day the settled total
+    takes precedence over a raw sum that could include two tracking apps.
     """
+    if bucket.phone_total is not None:
+        return "phone_day_total", bucket.phone_total
     if bucket.aggregation_scope != AggregationScope.INTERVAL_COMPONENT:
         return "day_total", bucket.latest
     picks = {

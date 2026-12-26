@@ -1,0 +1,154 @@
+"""The same walks recorded by two apps on one Android phone."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from healthsave_mcp import tools
+from healthsave_mcp.client import Config, ObservatoryClient, ObservatoryError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
+
+from tests.e2e import test_android_numbers_e2e as android
+from tests.e2e.test_android_numbers_e2e import SAMSUNG, _Person, _reading
+from tests.e2e.test_android_two_phones_e2e import _delete, _second_phone
+from tests.e2e.test_mcp_e2e import _ask, _mint
+
+pytestmark = android.pytestmark
+person = android.person
+
+
+async def _reader(owner: _Person) -> ObservatoryClient:
+    key = await _mint(f"e2e-reader-{owner.owner.hex[:8]}", "read", owner.owner)
+    return ObservatoryClient(Config(android.BASE_URL, key))
+
+
+async def _board(owner: _Person):
+    path = Path(__file__).parents[2] / "deploy/grafana/dashboards/activity.json"
+    panel = next(p for p in json.loads(path.read_text())["panels"] if p["title"] == "Daily Steps")
+    sql = panel["targets"][0]["rawSql"].replace("$person", str(owner.owner))
+    sql = sql.replace("IN ($device)", "IN (SELECT id FROM devices)")
+    return await owner.rows(sql.replace("$__timeFilter(date)", "TRUE"))
+
+
+async def _check(owner: _Person, client: ObservatoryClient, day, expected: int):
+    before = await owner.everything()
+    exported = await client.get("/api/v2/export", {"metric": "daily_activity"})
+    daily = await owner.daily("activity.steps")
+    summary = await tools.activity_summary(client, "last_7_days")
+    today = await tools.today_vs_usual(client)
+    trend = await tools.metric_trend(client, "activity.steps", "last_7_days")
+    got = {
+        "export": [row["steps"] for row in exported],
+        "daily": [value for _, value in daily],
+        "board": [value for _, value in await _board(owner)],
+        "summary": [summary["totals"]["steps"]["total"]],
+        "yesterday": [t["yesterday"] for t in today["totals"] if t["metric"] == "activity.steps"],
+        "trend": [row.get("total") for row in trend["days"]],
+    }
+    assert got == dict.fromkeys(got, [expected])
+    assert [row["date"] for row in trend["days"]] == [day.isoformat()]
+    assert await owner.everything() == before
+
+
+@pytest.mark.parametrize("zone, hour", [("UTC", 12), ("UTC", 1), ("Europe/Istanbul", 1)])
+async def test_two_apps_report_the_same_walks(person: _Person, zone: str, hour: int):
+    await person.save_zone(zone)
+    day = (datetime.now(UTC) - timedelta(days=1)).replace(
+        hour=hour, minute=0, second=0, tzinfo=ZoneInfo(zone)
+    )
+    later = day.replace(hour=14)
+    await person.android("step_count", [_reading(day, 3000, "a"), _reading(later, 5000, "b")])
+    await person.android("step_count", [_reading(day.replace(hour=13), 7600, "c")], app=SAMSUNG)
+    client = await _reader(person)
+    try:
+        await _check(person, client, day.date(), 8000)
+        await person.android("step_count", [_reading(later, 4000, "b")])
+        await _check(person, client, day.date(), 7600)
+        await _delete(person, "step_count", "c", only_from=day - timedelta(days=1))
+        await _check(person, client, day.date(), 7000)
+    finally:
+        await client.aclose()
+
+
+async def test_shared_steps_on_two_phones_today(person: _Person):
+    await person.save_zone("UTC")
+    now = datetime.now(UTC)
+    at = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    await person.android("step_count", [_reading(at, 3000, "a"), _reading(now, 5000, "b")])
+    await _second_phone(person).android("step_count", [_reading(at, 3000, "c")])
+    engine = create_async_engine(android.DATABASE_URL.replace("postgresql:", "postgresql+asyncpg:"))
+    client = await _reader(person)
+    try:
+        async with async_sessionmaker(engine)() as session:
+            snapshot = await TimescaleHealthSnapshotRepository(person.owner).fetch_snapshot(session)
+        assert snapshot.steps_today == 8000
+        series = await client.get("/api/v2/metrics/activity.steps/series")
+        assert len(series["points"]) == 2
+        totals = series["phone_days"]
+        assert sorted(days[at.date().isoformat()] for days in totals.values()) == [3000, 8000]
+        for stream in totals:
+            single = await client.get(
+                "/api/v2/metrics/activity.steps/series", {"stream_id": stream}
+            )
+            if single["points"]:
+                assert single["phone_days"] == {stream: totals[stream]}
+        _, _, [summary] = await _ask(
+            client.config.api_key, [("activity_summary", {"period": "today"})]
+        )
+        assert summary["totals"]["steps"]["today_so_far"] == 8000
+        assert await _board(person) == [(at.date(), 8000)]
+    finally:
+        await client.aclose()
+        await engine.dispose()
+
+
+async def test_read_key_sees_only_its_own_day_and_no_time_settings(person: _Person):
+    other = _Person()
+    await other.add()
+    client = await _reader(person)
+    try:
+        at = (datetime.now(UTC) - timedelta(days=1)).replace(hour=12)
+        for owner, steps in ((person, 4400), (other, 9300)):
+            await owner.save_zone("Europe/Istanbul")
+            await owner.android("step_count", [_reading(at, steps, "walk")])
+        path = "/api/v2/metrics/activity.steps/series"
+        series = await client.get(path)
+        batch = await client.get("/api/v2/series", {"ids": "activity.steps,body.weight"})
+        assert list(series["phone_days"].values()) == [{at.date().isoformat(): 4400}]
+        assert batch["series"][0]["phone_days"] == series["phone_days"]
+        assert "phone_days" not in batch["series"][1]
+        assert "Europe/Istanbul" not in json.dumps([series, batch])
+        with pytest.raises(ObservatoryError, match="403"):
+            await client.get(path, {"owner": str(other.owner)})
+    finally:
+        await client.aclose()
+        await other.leave()
+
+
+@pytest.mark.parametrize(
+    ("wire", "metric", "total"),
+    [
+        ("distance_walking_running", "activity.distance_walking_running", 6000),
+        ("flights_climbed", "activity.flights_climbed", 12),
+        ("active_energy_burned", "activity.active_energy", 400),
+        ("basal_energy_burned", "activity.basal_energy", 1400),
+        ("apple_exercise_time", "activity.exercise_minutes", 60),
+    ],
+)
+async def test_other_activity_days(person: _Person, wire: str, metric: str, total: int):
+    await person.save_zone("UTC")
+    at = (datetime.now(UTC) - timedelta(days=1)).replace(hour=12)
+    await person.android(wire, [_reading(at, total, "a")])
+    await person.android(wire, [_reading(at.replace(hour=13), total - 2, "b")], app=SAMSUNG)
+    client = await _reader(person)
+    try:
+        assert await person.daily(metric) == [(2, total)]
+        trend = await tools.metric_trend(client, metric, "last_7_days")
+        assert trend["days"] == [{"date": at.date().isoformat(), "total": total}]
+    finally:
+        await client.aclose()

@@ -230,8 +230,15 @@ def _cut(
     what: str,
     basis: TimeBasis,
     window_start: date,
+    phone_days: dict | None = None,
 ) -> date | None:
     """The first whole day kept when the server cut the window, else None."""
+
+    if phone_days and all(
+        p.get("stream_id") in phone_days and p.get("aggregation_scope") == "interval_component"
+        for p in points
+    ):
+        return None
 
     earliest = derive.truncated(points)
     if earliest is None:
@@ -474,9 +481,10 @@ async def activity_summary(
     totals: dict[str, Any] = {}
     units: dict[str, str] = {}
     for metric_id, key, unit, divisor, digits in ACTIVITY:
-        points = (by_id.get(metric_id) or {}).get("points") or []
-        cut = _cut(reader, points, metric_id, basis, start)
-        daily = derive.daily_totals(points, basis)
+        item = by_id.get(metric_id) or {}
+        points = item.get("points") or []
+        cut = _cut(reader, points, metric_id, basis, start, item.get("phone_days"))
+        daily = derive.daily_totals(points, basis, item.get("phone_days"))
         values = {d: v / divisor for d, v in daily.values.items() if cut is None or d >= cut}
         _note_uncovered(reader, metric_id, daily)
         per_metric[key] = values
@@ -609,7 +617,7 @@ async def today_vs_usual(
     )
     body = await reader.get("/api/v2/series", {"ids": ",".join(ids), "range": "30d"})
     by_id = {
-        (item.get("metric") or {}).get("id"): item.get("points") or []
+        (item.get("metric") or {}).get("id"): item
         for item in body.get("series") or []
         if isinstance(item, dict) and "metric" in item
     }
@@ -617,7 +625,8 @@ async def today_vs_usual(
     labels = await reader.labels()
     readings = []
     for metric_id, name, unit, digits in TODAY_READINGS:
-        per_stream = _readings_by_stream(by_id.get(metric_id) or [], basis, metric_id)
+        points = by_id.get(metric_id, {}).get("points") or []
+        per_stream = _readings_by_stream(points, basis, metric_id)
         stream = _main_stream(per_stream, today - timedelta(days=28))
         if stream is None:
             continue
@@ -683,7 +692,8 @@ async def today_vs_usual(
         basis, cal - timedelta(days=1), cal, what="That day's totals may be partial"
     )
     for metric_id, _key, unit, divisor, digits in ACTIVITY[:3]:
-        daily = derive.daily_totals(by_id.get(metric_id) or [], basis)
+        item = by_id.get(metric_id, {})
+        daily = derive.daily_totals(item.get("points") or [], basis, item.get("phone_days"))
         values = {d: v / divisor for d, v in daily.values.items()}
         before = [
             values[d]
@@ -712,7 +722,7 @@ async def today_vs_usual(
             "Today's totals are still counting; compare them with a full day only at day's end.",
         )
 
-    nights = derive.sleep_nights(by_id.get("sleep.stage") or [], basis)
+    nights = derive.sleep_nights(by_id.get("sleep.stage", {}).get("points") or [], basis)
     last_night: dict[str, Any] | None = None
     finished = _last_night(nights, cal)
     if finished:
@@ -804,11 +814,13 @@ async def metric_trend(
     basis = await reader.basis()
     body = await reader.get(f"/api/v2/metrics/{metric_id}/series", {"range": range_})
     points = body.get("points") or []
-    is_total = any(p.get("aggregation_scope") in derive.DAY_TOTAL_SCOPES for p in points)
+    is_total = bool(body.get("phone_days")) or any(
+        p.get("aggregation_scope") in derive.DAY_TOTAL_SCOPES for p in points
+    )
     # Totals are calendar days; readings use the person's analytical day.
     today = reader.calendar_today(basis) if is_total else reader.today(basis)
     start, end = _window(today, days)
-    cut = _cut(reader, points, metric_id, basis, start)
+    cut = _cut(reader, points, metric_id, basis, start, body.get("phone_days"))
     first = max(start, cut or start)
     unit = UNIT_LABELS.get(str(meta.get("canonical_unit")), meta.get("canonical_unit"))
     window = {
@@ -821,7 +833,7 @@ async def metric_trend(
 
     rows: list[dict[str, Any]] = []
     if is_total:
-        daily = derive.daily_totals(points, basis)
+        daily = derive.daily_totals(points, basis, body.get("phone_days"))
         values = {d: v for d, v in daily.values.items() if first <= d <= end}
         _note_uncovered(reader, metric_id, daily)
         how = "one total per day" + (
