@@ -7,20 +7,20 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## [1.9.11] - 2026-12-26
+## [1.9.12] - 2026-12-26
 
 ### Upgrade
 
-- Run `healthsave update --to v1.9.11`. On TrueNAS, update the app when the
-  catalogue offers 1.9.11.
+- Run `healthsave update --to v1.9.12`. On TrueNAS, update the app when the
+  catalogue offers 1.9.12.
 - **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
   again and paste the new line into your AI client. In Claude Code, run
   `claude mcp remove healthsave` first, because it does not replace a server it already has.
 - **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
   your version.
-- You can go back to 1.9.10 at any time: `git checkout v1.9.10`, then `healthsave up`. Nothing
-  that is stored changes. If two apps on one Android phone counted the same walk, charts and
-  the connector then show the old, wrong numbers for those days again.
+- You can go back to 1.9.11 at any time: `git checkout v1.9.11`, then `healthsave up`. The
+  Health Age page is then gone and charts show the numbers of 1.9.11 again. Nothing that is
+  stored changes.
 
 ### Health Age, a new page
 
@@ -50,6 +50,23 @@ Plugins carry their own versions.
 - Daily and weekly activity averages use finished days with data. Today
   still counts toward sums. Views you pinned to Today follow the same rules.
 - Today names the source of the step count when devices overlap.
+
+Your saved readings and database tables stay as they are.
+
+## [1.9.11] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.11`. On TrueNAS, update the app when the
+  catalogue offers 1.9.11.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.10 at any time: `git checkout v1.9.10`, then `healthsave up`. Nothing
+  that is stored changes. If two apps on one Android phone counted the same walk, charts and
+  the connector then show the old, wrong numbers for those days again.
 
 ### Daily activity
 

@@ -188,7 +188,7 @@ It installs the newest release in `~/healthsave-observatory`, makes your passwor
 | Group | Screens |
 |---|---|
 | **Essentials** | Today · Sleep · Activity · Labs · Findings · Data · Sources · Privacy |
-| **Analyze** | Explore · Genetics · Library · Compare · Relationships · Experiments · Timeline · Year in Health |
+| **Analyze** | Explore · Genetics · Library · Compare · Relationships · Experiments · Timeline · Year in Health · Health Age |
 | **Manage** | Integrations · Intelligence (the optional AI brief) · Settings |
 
 Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> elsewhere) to jump to a screen or to any of about 190 signals.
@@ -271,7 +271,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.9.11 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.9.12 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:
