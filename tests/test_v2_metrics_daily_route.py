@@ -9,6 +9,7 @@ the SQL against TimescaleDB.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -96,6 +97,7 @@ async def test_two_devices_stay_two_buckets_and_are_never_averaged(fake) -> None
         ]
     )
     body = await v2_metrics.metric_daily("vital.heart_rate", range="all", session=None)
+    assert "day_totals" not in body
     values = {b["stream_id"]: b["value"] for b in body["buckets"]}
     assert values == {_WATCH: 62.0, _RING: 51.0}
     assert all(b["rollup"] == "mean" for b in body["buckets"])
@@ -306,3 +308,123 @@ def test_the_web_switches_to_the_daily_view_at_the_server_row_limit() -> None:
 
     api_ts = Path(__file__).resolve().parents[1] / "apps/web/app/lib/api.ts"
     assert f"export const SERIES_ROW_LIMIT = {SERIES_ROW_LIMIT};" in api_ts.read_text()
+
+
+@pytest.mark.parametrize("sole_phone", [True, False])
+@pytest.mark.parametrize("saved", [True, False])
+@pytest.mark.parametrize("zone,hour", [("Europe/Istanbul", 2), ("America/Los_Angeles", 18)])
+async def test_phone_today_follows_midnight_even_with_a_four_am_boundary(
+    monkeypatch, saved, zone, hour, sole_phone
+):
+    owner = UUID(_SOURCE)
+    now = datetime(2026, 3, 1, hour, tzinfo=ZoneInfo(zone)).astimezone(UTC)
+    assert now.date() != _DAY
+
+    async def settings(session, *, owner_id):
+        if owner_id == owner:
+            return AnalyticalTime(zone, 240) if saved else None
+        assert owner_id == v2_metrics.DEFAULT_OWNER_ID
+        return AnalyticalTime("UTC" if saved else zone, 240)
+
+    async def phone_days(session, *, owner_id, **kwargs):
+        assert owner_id == owner
+        return {"activity.steps": {_WATCH: {_DAY: 4000}}}
+
+    monkeypatch.setattr(v2_metrics._SETTINGS, "get", settings)
+
+    async def buckets(session, *, owner_id, start, **kwargs):
+        assert not sole_phone
+        assert owner_id == owner
+        assert start == datetime(2026, 2, 22, tzinfo=ZoneInfo(zone))
+        return [replace(_bucket(stream_id=_WATCH), phone_total=4000)]
+
+    async def only_source(session, *, owner_id, stream_id, days, **kwargs):
+        assert (owner_id, stream_id, days) == (owner, _WATCH, {_DAY})
+        return _SOURCE if sole_phone else None
+
+    monkeypatch.setattr(v2_metrics._DAILY, "query_phone_days", phone_days)
+    monkeypatch.setattr(v2_metrics._DAILY, "sole_phone_source", only_source)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_daily_buckets", buckets)
+    point = {"t": now.isoformat(), "aggregation_scope": "interval_component", "stream_id": _WATCH}
+    item = {"metric": {"id": "activity.steps"}, "points": [point]}
+    await v2_metrics._add_day_totals(None, [item], owner, now - timedelta(days=7), now, None)
+    assert item["phone_today"] == _DAY.isoformat()
+    assert item["day_totals"] == {
+        _DAY.isoformat(): {
+            "value": 4000,
+            "stream_id": _WATCH,
+            "source_id": _SOURCE,
+            "aggregation_scope": "device_day_total",
+        }
+    }
+    assert "phone_day" not in point
+    assert zone not in str(item)
+
+
+@pytest.mark.parametrize("scope", ["interval_component", "owner_all_source_day_total"])
+@pytest.mark.asyncio
+async def test_single_walks_get_one_total_per_date_from_midnight(monkeypatch, scope) -> None:
+    """Two walks of 3,001 steps are 6,002 steps on that day, not two days of 3,001."""
+    now = datetime(2026, 3, 1, 20, tzinfo=UTC)
+    asked = []
+
+    async def settings(session, *, owner_id):
+        return AnalyticalTime("UTC", 240)
+
+    async def no_phone(session, **kwargs):
+        return {}
+
+    async def buckets(session, *, metric_id, day_boundary_minutes, **kwargs):
+        asked.append((metric_id, day_boundary_minutes))
+        return [_bucket(stream_id=_WATCH, count=2, total=6002)]
+
+    monkeypatch.setattr(v2_metrics._SETTINGS, "get", settings)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_phone_days", no_phone)
+    monkeypatch.setattr(v2_metrics._DAILY, "query_daily_buckets", buckets)
+    series = [
+        {
+            "metric": {"id": metric_id},
+            "points": [
+                {"t": f"2026-03-01T{hour}:00:00Z", "value": 3001, "aggregation_scope": scope}
+                for hour in (10, 12)
+            ],
+        }
+        for metric_id in ("activity.steps", "vital.heart_rate")
+    ]
+    start = now - timedelta(days=7)
+    await v2_metrics._add_day_totals(None, series, UUID(_SOURCE), start, now, None)
+    steps, heart = series
+    assert "day_totals" not in heart
+    if scope == "owner_all_source_day_total":
+        assert "day_totals" not in steps and asked == []
+        return
+    assert asked == [("activity.steps", 0)]
+    assert {day: total["value"] for day, total in steps["day_totals"].items()} == {
+        _DAY.isoformat(): 6002
+    }
+    assert steps["phone_today"] == "2026-03-01"
+
+
+def test_snapshot_beats_its_own_components_and_apple_wins_a_tie():
+    phone = replace(_bucket(stream_id=_RING), phone_total=6500)
+    apple = _bucket(stream_id=_WATCH, scope="owner_all_source_day_total", latest=6500)
+    snapshot = _bucket(stream_id=_WATCH, scope="device_day_total", latest=4200)
+    components = _bucket(stream_id=_WATCH, total=9000)
+    day = _DAY.isoformat()
+    totals = v2_metrics._day_totals([components, snapshot, phone], None)
+    assert totals[day]["value"] == 6500
+    assert v2_metrics._day_totals([components, snapshot], None)[day]["value"] == 4200
+    for pair in ([apple, phone], [phone, apple]):
+        assert v2_metrics._day_totals(pair, None)[day]["stream_id"] == _WATCH
+
+
+@pytest.mark.asyncio
+async def test_only_activity_totals_request_midnight_instead_of_the_saved_boundary(fake) -> None:
+    repo = fake([], time_zone="Europe/Istanbul", boundary=240)
+    regular = await v2_metrics.metric_daily("activity.steps", session=None)
+    counted = await v2_metrics.metric_daily("activity.steps", session=None, activity_totals=True)
+    measured = await v2_metrics.metric_daily("vital.heart_rate", session=None, activity_totals=True)
+    assert [call["day_boundary_minutes"] for call in repo.calls] == [240, 0, 240]
+    assert "day_totals" not in regular and "day_totals" not in measured
+    assert counted["day_totals"] == {}
+    assert datetime.fromisoformat(counted["start"]).hour == 0

@@ -7,6 +7,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -1931,8 +1932,20 @@ async def test_setup_diagnostics_identifies_datahub_without_grafana_dependency()
     assert result["health_endpoint"] == "/api/health"
     assert result["latest_sync_endpoint"] == "/api/v2/sync/runs/latest"
     assert result["anomalies_endpoint"] == "/api/v2/sync/anomalies"
+    assert result["packed_readings"] is True
     assert result["grafana_required"] is False
     assert "Grafana" in result["wrong_port_hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("audit_log", [object(), None], ids=["upload log", "no upload log"])
+async def test_setup_diagnostics_takes_single_readings_only_with_an_upload_log(audit_log):
+    from server.api.sync import setup_diagnostics
+
+    state = SimpleNamespace(audit_log=audit_log)
+    result = await setup_diagnostics(SimpleNamespace(app=SimpleNamespace(state=state)))
+
+    assert result["packed_readings"] is (audit_log is not None)
 
 
 class OverlappingSyncRunsSession(FakeSession):

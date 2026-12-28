@@ -91,7 +91,7 @@ def _reader(rows: list[tuple[int, dict, UUID | None]]):
     return read
 
 
-async def _run(rows, *, fallback=DEFAULT_OWNER_ID, after_id=0, limit=500):
+async def _run(rows, *, fallback=DEFAULT_OWNER_ID, after_id=0, limit=500, metric_id=_RMSSD):
     repo, superseder = _FakeRepo(), _FakeSuperseder()
     report = await backfill_metric_from_raw(
         None,
@@ -100,12 +100,20 @@ async def _run(rows, *, fallback=DEFAULT_OWNER_ID, after_id=0, limit=500):
         superseder=superseder,
         run_id=_RUN_ID,
         source_id=_SOURCE_ID,
-        metric_id=_RMSSD,
+        metric_id=metric_id,
         fallback_owner_id=fallback,
         after_id=after_id,
         limit=limit,
     )
     return report, repo, superseder
+
+
+@pytest.mark.asyncio
+async def test_v2_resting_rate_replay_keeps_writer_identity():
+    batch = _v2("resting_heart_rate", [RM_A], 61)
+    batch["samples"][0].update(unit="count/min", writerBundleId="com.example.one")
+    _, repo, _ = await _run([(11, batch, _PARTICIPANT)], metric_id="vital.resting_heart_rate")
+    assert [reading.provenance.writer_bundle_id for reading in repo.written] == ["com.example.one"]
 
 
 @pytest.mark.asyncio

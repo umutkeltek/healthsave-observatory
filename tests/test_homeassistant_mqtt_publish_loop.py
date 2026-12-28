@@ -697,3 +697,30 @@ async def test_clearing_an_aged_out_source_retries_after_an_outage():
     await cycle([], reconnected)
     assert ("observatory/source/apple_watch/state", "", True) in reconnected.published
     assert retained == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("connected", [True, False])
+async def test_the_bridge_says_publishing_only_when_it_is_connected(
+    connected: bool, monkeypatch, caplog
+) -> None:
+    from homeassistant_mqtt import main
+
+    async def done(*_args, **_kwargs) -> None:
+        return None
+
+    monkeypatch.setenv("HA_MQTT_ENABLED", "true")
+    monkeypatch.setenv("HA_MQTT_BROKER", "broker.home.arpa")
+    monkeypatch.setattr(main, "TimescaleHealthSnapshotRepository", MagicMock())
+    monkeypatch.setattr(main, "engine", MagicMock(dispose=done))
+    monkeypatch.setattr(main, "_run_loop", done)
+    publisher = MagicMock()
+    publisher.wait_until_connected.return_value = connected
+    monkeypatch.setattr(main, "PahoMQTTPublisher", lambda *_args, **_kwargs: publisher)
+
+    with caplog.at_level(logging.INFO):
+        await main.run()
+
+    said = [r.getMessage() for r in caplog.records if "bridge publishing" in r.getMessage()]
+    assert len(said) == (1 if connected else 0)
+    assert ("nothing is published" in caplog.text) is not connected

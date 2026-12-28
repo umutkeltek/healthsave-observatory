@@ -69,6 +69,14 @@ async def _run() -> int:
             "(checksum mismatch); restore it and add a new migration instead",
             file=sys.stderr,
         )
+    if result.usage_reports_on:
+        print(
+            "WARNING: the usage reports TimescaleDB sends to its maker are still on in: "
+            f"{', '.join(result.usage_reports_on)}. This database user may not turn them off; "
+            "as the owner of each database run: "
+            "ALTER DATABASE <name> SET timescaledb.telemetry_level = 'off';",
+            file=sys.stderr,
+        )
     return 0
 
 

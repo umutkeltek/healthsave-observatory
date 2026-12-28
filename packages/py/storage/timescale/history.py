@@ -6,7 +6,7 @@ ends. An UPDATE, a DELETE or a SELECT FOR UPDATE on the whole table touches ever
 part, whatever times it names: with ten years of history one such statement holds
 2,600 locks, and a small server has room for about 8,000 in all.
 
-So such a change is made in two steps: ``parts_holding`` finds the parts with the
+So such a change is made in two steps: ``times_in_parts`` finds the parts with the
 rows and gives its own locks back, and the caller then names each part itself.
 
 Looking for the parts reads far back, which is slow while the disk is cold. The phone
@@ -21,6 +21,7 @@ import time
 from collections.abc import AsyncIterator, Iterable
 from contextvars import ContextVar
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import TextClause, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,14 +82,15 @@ _PART_RANGES = text(
 )
 
 
-_COMPRESSED_PART = text(
+_COMPRESSED_PARTS = text(
     """
-    SELECT EXISTS (
-        SELECT 1 FROM timescaledb_information.chunks
-         WHERE hypertable_schema = 'public' AND hypertable_name = :table_name AND is_compressed
-           AND to_regclass(format('%I.%I', chunk_schema, chunk_name))
-               = ANY(CAST(CAST(:parts AS text[]) AS regclass[]))
-    )
+    SELECT named.part
+      FROM unnest(CAST(:parts AS text[])) AS named(part)
+      JOIN timescaledb_information.chunks AS chunk
+        ON to_regclass(format('%I.%I', chunk.chunk_schema, chunk.chunk_name))
+           = CAST(named.part AS regclass)
+     WHERE chunk.hypertable_schema = 'public' AND chunk.hypertable_name = :table_name
+       AND chunk.is_compressed
     """
 )
 
@@ -141,6 +143,62 @@ async def rows_by_span(
         yield rows
 
 
+class Part(NamedTuple):
+    """One week of a table, and the times of the first and the last row looked for in it."""
+
+    name: str
+    first: datetime
+    last: datetime
+    compressed: bool
+
+
+async def times_in_parts(
+    session: AsyncSession,
+    table: str,
+    condition: str,
+    params: dict,
+    spans: list[Span],
+    *,
+    time_column: str = "time",
+) -> list[Part]:
+    """The parts with a row that meets ``condition``, oldest first.
+
+    ``condition`` is SQL about the row, called ``existing``. A part has the columns and
+    indexes of ``table``.
+
+    A change by the name of a compressed part finds no row and reports no error. It has to
+    name the whole table. Then TimescaleDB unpacks every part in the time it names, so write
+    ``first`` and ``last`` of this one part into the statement.
+    """
+    search = text(
+        f"""
+        SELECT existing.tableoid::regclass::text,
+               min(existing.{time_column}), max(existing.{time_column})
+          FROM {table} AS existing
+         WHERE existing.{time_column} BETWEEN :span_start AND :span_end
+           AND ({condition})
+         GROUP BY 1
+        """
+    )
+    found: dict[str, Span] = {}
+    with searches:
+        async for rows in rows_by_span(session, search, params, spans):
+            for name, first, last in rows:
+                before = found.get(name, (first, last))
+                found[name] = (min(first, before[0]), max(last, before[1]))
+    if not found:
+        return []
+    # Waits for a compression that is under way, and keeps a new one from starting.
+    everyone = ", ".join(sorted(found))
+    await session.execute(text(f"LOCK TABLE {everyone} IN ROW EXCLUSIVE MODE"))
+    named = {"table_name": table, "parts": list(found)}
+    compressed = set((await session.execute(_COMPRESSED_PARTS, named)).scalars().all())
+    return sorted(
+        (Part(name, *times, name in compressed) for name, times in found.items()),
+        key=lambda part: part.first,
+    )
+
+
 async def parts_holding(
     session: AsyncSession,
     table: str,
@@ -150,33 +208,12 @@ async def parts_holding(
     *,
     time_column: str = "time",
 ) -> list[str]:
-    """Names of the parts with a row that meets ``condition``, oldest first.
+    """Names to use in the UPDATE of the rows that meet ``condition``, oldest first.
 
-    ``condition`` is SQL about the row, called ``existing``. A part is the table
-    to name in the UPDATE that follows; it has the columns and indexes of ``table``.
-
-    A part the owner has compressed is the exception: a change by its own name finds
-    no row and reports no error. The answer is then the whole table.
+    That is each part with such a row, or the whole table when one of them is compressed:
+    see ``times_in_parts``.
     """
-    search = text(
-        f"""
-        SELECT existing.tableoid::regclass::text, min(existing.{time_column})
-          FROM {table} AS existing
-         WHERE existing.{time_column} BETWEEN :span_start AND :span_end
-           AND ({condition})
-         GROUP BY 1
-        """
-    )
-    found: dict[str, datetime] = {}
-    with searches:
-        async for rows in rows_by_span(session, search, params, spans):
-            for name, first in rows:
-                found[name] = min(first, found.get(name, first))
-    if found:
-        # Waits for a compression that is under way, and keeps a new one from starting.
-        everyone = ", ".join(sorted(found))
-        await session.execute(text(f"LOCK TABLE {everyone} IN ROW EXCLUSIVE MODE"))
-        named = {"table_name": table, "parts": list(found)}
-        if (await session.execute(_COMPRESSED_PART, named)).scalar():
-            return [table]
-    return sorted(found, key=lambda name: found[name])
+    parts = await times_in_parts(session, table, condition, params, spans, time_column=time_column)
+    if any(part.compressed for part in parts):
+        return [table]
+    return [part.name for part in parts]

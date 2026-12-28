@@ -74,6 +74,7 @@ import { formatAgo } from "./format";
 import { isNarratorQuiet } from "./narrator";
 import { hasUsablePoints, type RangeSeries } from "./ranges";
 import { ownerCacheKey, PRIMARY_ONLY } from "./participants";
+import { cardValues } from "./series";
 import { forgetSwrValue, swrCache } from "./ttlCache";
 
 // The one logged choke point for swallowed fetch failures: a card rendering
@@ -211,6 +212,7 @@ const batchSeriesCached = cache(
             start: batch.start,
             end: batch.end,
             points: item.points,
+            ...(item.day_totals && { day_totals: item.day_totals, phone_today: item.phone_today }),
           });
         } else if (item.error) {
           // A typo'd pinned/grid id should be visible, not a forever-empty card.
@@ -411,9 +413,10 @@ export async function safeSeriesForRange(id: string, range: string): Promise<Ran
   return { kind: "empty", olderData: "none" };
 }
 
-export async function safeDaily(id: string, range: string): Promise<MetricDaily | null> {
+export async function safeDaily(id: string, range: string, activityTotals = false): Promise<MetricDaily | null> {
   try {
-    return await ownerSwr(`daily:${id}:${range}`, 30_000, () => fetchDaily(id, range));
+    const key = `daily:${id}:${range}${activityTotals ? ":activity" : ""}`;
+    return await ownerSwr(key, 30_000, () => fetchDaily(id, range, activityTotals));
   } catch (error) {
     return swallow("loader", error);
   }
@@ -520,10 +523,7 @@ export async function loadReadinessSparklines(
   );
   const entries = top.map((metric) => {
     const series = map.get(metric.metric_id);
-    const values = series
-      ? series.points.map((p) => p.value).filter((v): v is number => v !== null)
-      : [];
-    return [metric.metric_id, values] as const;
+    return [metric.metric_id, series ? cardValues(series) : []] as const;
   });
   return Object.fromEntries(entries);
 }

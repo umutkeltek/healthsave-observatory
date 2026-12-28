@@ -1,0 +1,74 @@
+.page {
+  display: grid;
+  gap: 16px;
+  max-width: 880px;
+  line-height: 1.5;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.page > * {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: var(--radius-lg);
+}
+.page p { margin: 10px 0 0; }
+.page a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+}
+.fields label {
+  display: grid;
+  flex: 1 1 190px;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+}
+.fields input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--bg);
+}
+.page button { min-height: 44px; justify-content: center; font-size: 16px; }
+.page form[aria-labelledby] .fields { margin: 16px 0; }
+.score { font-size: 2.25rem; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+.method { max-width: 68ch; }
+.habits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+  gap: 14px;
+  margin: 20px 0 12px;
+  border-block: 1px solid var(--line);
+  padding: 16px 0;
+}
+.habits dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.habits small { display: block; font-weight: 400; }
+@media (max-width: 540px) {
+  .fields { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .page > form:first-child .fields { grid-template-columns: minmax(0, 1fr) auto; }
+  .habits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page button { width: 100%; }
+}
+
+.intro { margin-bottom: 14px; }
+.zone { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin-top: 8px; font-size: 15px; }
+.zone select { max-width: 100%; min-height: 44px; font: inherit; background: var(--bg); color: inherit; }
+.page .zone button {
+  width: auto;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

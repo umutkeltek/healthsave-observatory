@@ -15,6 +15,7 @@ const TITLE_KEYS = {
   "/labs": ["labs", "labsSub"],
   "/genetics": ["genetics", "geneticsSub"],
   "/year": ["year", "yearSub"],
+  "/health-age": ["healthAge", "healthAgeSub"],
   "/demo": ["today", "demoSub"],
   "/experiments": ["experiments", "experimentsSub"],
   "/timeline": ["timeline", "timelineSub"],

@@ -1,5 +1,5 @@
 import { english } from "./pageText";
-import type { SeriesPoint } from "./api";
+import type { MetricSeries, SeriesPoint } from "./api";
 
 export type NumericSeriesSummary = {
   latest: (SeriesPoint & { value: number }) | null;
@@ -10,6 +10,26 @@ const OWNER_DAILY_TOTAL_SCOPE = "owner_all_source_day_total";
 
 export function hasOwnerDailyTotalSemantics(points: SeriesPoint[]): boolean {
   return points.some((point) => point.aggregation_scope === OWNER_DAILY_TOTAL_SCOPE);
+}
+
+export function hasDailyTotalSemantics(points: SeriesPoint[]): boolean {
+  return hasOwnerDailyTotalSemantics(points) || points.some((point) => point.aggregation_scope === "phone_day_total");
+}
+
+// An iPhone's day totals already hold the single walks that stand beside them.
+export function withoutParts<P extends SeriesPoint>(points: P[]): P[] {
+  return hasOwnerDailyTotalSemantics(points)
+    ? points.filter((point) => point.aggregation_scope === OWNER_DAILY_TOTAL_SCOPE)
+    : points;
+}
+
+// The numbers a small card draws. Where a day has a total, the total is the reading,
+// not a single walk.
+export function cardValues(series: Pick<MetricSeries, "points" | "day_totals">): number[] {
+  const readings = series.day_totals
+    ? Object.entries(series.day_totals).sort(([a], [b]) => a.localeCompare(b)).map(([, total]) => total)
+    : withoutParts(series.points);
+  return readings.map((reading) => reading.value).filter((value): value is number => value !== null);
 }
 
 // Series endpoints currently return ascending timestamps, but UI correctness

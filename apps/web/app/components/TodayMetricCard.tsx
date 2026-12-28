@@ -5,11 +5,12 @@ import { formatAgo, formatValue } from "../lib/format";
 import {
   dailyReadings,
   readingDate,
+  stepTotalSource,
   todayKey,
   todayReadings,
   trendWindow,
 } from "../lib/todayPresentation";
-import { hasOwnerDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
+import { hasDailyTotalSemantics, sourceGroupLabel, splitBySource } from "../lib/series";
 import { metricOneLiner } from "../lib/metricNotes";
 import { TodayReadingTile, TodayTileAffordance } from "./TodayExploration";
 import { Sparkline } from "./MetricCard";
@@ -29,10 +30,11 @@ export function TodayMetricCard({ tr = english,
   sourceLabels?: Record<string, string>;
 } & { tr?: typeof english }) {
   const basis = metricBasis(id, saved);
-  const readings = todayReadings(series);
+  const readings = todayReadings(series, basis);
   const latest = readings.at(-1);
-  const isDailyTotal = hasOwnerDailyTotalSemantics(readings);
-  const today = todayKey(isDailyTotal ? "day-total" : "readings", basis, new Date().toISOString());
+  const source = stepTotalSource(series, latest, latest?.stream_id ? sourceLabels[latest.stream_id] : null, tr);
+  const isDailyTotal = hasDailyTotalSemantics(readings);
+  const today = series?.phone_today ?? todayKey(isDailyTotal ? "day-total" : "readings", basis, new Date().toISOString());
   const days = dailyReadings(readings, basis);
   const daily = trendWindow(days, 7, today);
   const latestDay = days.at(-1)?.date ?? today;
@@ -76,6 +78,9 @@ export function TodayMetricCard({ tr = english,
         .filter(({ index }) => index !== shownIndex)
         .map(({ group, index }) => `${sourceGroupLabel(group, sourceLabels, index, tr)} ${formatValue(group.latest.value, undefined, undefined, tr)} ${displayUnit ?? ""}`.trim())
     : [];
+  const when = !isDailyTotal
+    ? tr("Latest reading {0}", formatAgo(latest?.t, tr))
+    : latestDay === today ? tr("Total for today so far") : tr("Daily total for {0}", readingDate(latestDay, tr));
   const contents = (
     <>
       <div className="today-metric-heading">
@@ -118,7 +123,7 @@ export function TodayMetricCard({ tr = english,
       <div className="today-metric-footer">
         {latest && isDailyTotal ? (
           <>
-            <span>{tr("Daily total")}</span>
+            <span>{source ? tr("Daily total · {0}", source) : tr("Daily total")}</span>
             <time dateTime={latestDay}>
               {latestDay === today ? tr("Today so far") : readingDate(latestDay, tr)}
             </time>
@@ -145,7 +150,7 @@ export function TodayMetricCard({ tr = english,
       className={className}
       readingLabel={
         latest
-          ? `${value} ${displayUnit ?? ""}. ${!isDailyTotal ? tr("Latest reading {0}", formatAgo(latest.t, tr)) : latestDay === today ? tr("Total for today so far") : tr("Daily total for {0}", readingDate(latestDay, tr))}`
+          ? `${value} ${displayUnit ?? ""}. ${source ? `${source}. ` : ""}${when}`
           : tr("No recent readings")
       }
     >

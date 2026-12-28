@@ -255,18 +255,20 @@ async def run() -> None:
         on_connect_messages=lambda: build_session_messages(publish_configs),
     )
     publisher.connect()
-    if not publisher.wait_until_connected(timeout=10.0):
+    if publisher.wait_until_connected(timeout=10.0):
+        log.info(
+            "Home Assistant MQTT bridge publishing to broker=%s port=%s prefixes=%s",
+            bridge_config.mqtt.broker,
+            bridge_config.mqtt.port,
+            ",".join(config.state_topic_prefix for config in publish_configs),
+        )
+    else:
         log.warning(
-            "MQTT broker %s:%s not reachable yet; bridge will keep retrying in the background",
+            "No connection to MQTT broker %s:%s yet: nothing is published until there is one. "
+            "The bridge keeps trying.",
             bridge_config.mqtt.broker,
             bridge_config.mqtt.port,
         )
-    log.info(
-        "Home Assistant MQTT bridge publishing to broker=%s port=%s prefixes=%s",
-        bridge_config.mqtt.broker,
-        bridge_config.mqtt.port,
-        ",".join(config.state_topic_prefix for config in publish_configs),
-    )
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()

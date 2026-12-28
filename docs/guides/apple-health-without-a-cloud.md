@@ -28,7 +28,9 @@ You can then look at it in the [web dashboard](../surfaces/observatory-web.md), 
 
 ## What the server contacts by itself
 
-Nothing. With the settings of a new install it opens no connection to the internet: no usage reports, no update check, no licence check. It uses the internet only when you ask it to:
+From version 1.9.10 on, nothing. With the settings of a new install it opens no connection to the internet: no usage reports, no update check, no licence check. Servers up to 1.9.9 sent technical usage reports to the maker of the database, without any readings; the [changelog](../../CHANGELOG.md) says what was in them. [Security](../operations/security.md#outbound-calls-the-stack-makes-by-itself) lists each part and names one exception, for a new TrueNAS installation.
+
+The server uses the internet only when you ask it to:
 
 | When you | It contacts |
 |---|---|
@@ -37,6 +39,7 @@ Nothing. With the settings of a new install it opens no connection to the intern
 | add genetic data | the public ClinVar files. Your data is not sent |
 | choose a cloud AI for the written brief | that AI provider, with findings only, never raw readings. Off until you agree |
 | switch on [messages](../messages.md) | the service you chose for them, such as ntfy or your mail account. No health numbers unless you ask for them |
+| open the plugin pages in Grafana | grafana.com, for the list of plugins |
 | set up Tailscale, off-site backups or another route | the service you chose |
 
 You can check this yourself: after the install, block the computer's internet access in your router. The dashboard, the findings and the sending from your phone at home keep working.

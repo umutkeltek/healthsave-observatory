@@ -8,8 +8,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from contracts._base import Provenance
+from contracts.observation import Observation
+from normalization import normalize_apple_batch
+from server.api.ingest import APPLE_HEALTHKIT_SOURCE_ID, _write_canonical_observations
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from storage.defaults import observation_repository
 from storage.timescale import measurements
 from storage.timescale.analysis import fetch_canonical_coverage, fetch_canonical_sources
 from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
@@ -17,6 +23,7 @@ from storage.timescale.homeassistant import TimescaleHealthSnapshotRepository
 DATABASE_URL = os.getenv("E2E_DATABASE_URL")
 WEEKS = 40
 AUDIO = "environmental_audio_exposure"
+STORED_HEART_RATE = "vital.heart_rate"
 DEDICATED = {
     "heart_rate": 61,
     "heart_rate_variability": 40,
@@ -339,6 +346,272 @@ def test_a_deleted_amount_unpacks_only_its_own_time_of_a_compressed_week():
         )
         await _delete_one(session, owner, AUDIO, gone["uuid"])
         assert gone["uuid"] not in await _uuids_left(session, owner, AUDIO)
+
+    asyncio.run(_in_a_long_history(check))
+
+
+async def _old_readings(session, owner, times, metric="heart_rate") -> tuple[list[dict], int]:
+    """Readings sent without ids by an old iPhone app, and the number of its kept upload."""
+    old = [{"date": at.isoformat(), "qty": 70, "source": "W"} for at in times]
+    kept = {"metric": metric, "batch_index": 0, "total_batches": 1, "samples": old[:1]}
+    upload = await session.execute(
+        text(
+            """
+            INSERT INTO raw_ingestion_log (source_type, raw_payload)
+            VALUES ('apple_health', CAST(:payload AS jsonb)) RETURNING id
+            """
+        ),
+        {"payload": json.dumps(kept)},
+    )
+    upload = upload.scalar()
+    for n in range(0, len(old), 1000):
+        await _write_canonical_observations(
+            session,
+            metric=metric,
+            samples=old[n : n + 1000],
+            owner_id=owner,
+            raw_log_id=upload,
+        )
+    return old, upload
+
+
+async def _write_named(session, owner, upload, readings):
+    await _write_canonical_observations(
+        session,
+        metric="heart_rate",
+        samples=readings,
+        owner_id=owner,
+        raw_log_id=upload,
+        schema_version=2,
+    )
+
+
+async def _send_again_with_ids(session, owner, upload, readings):
+    named = [
+        reading | {"uuid": str(uuid4()), "startDate": reading["date"], "endDate": reading["date"]}
+        for reading in readings
+    ]
+    await _write_named(session, owner, upload, named)
+
+
+_BY_PERSON = """timescaledb.compress, timescaledb.compress_segmentby = 'owner_id',
+                timescaledb.compress_orderby = 'interval_start'"""
+_AS_TIMESCALE_CHOOSES = "timescaledb.compress"
+
+
+async def _compress_second_table(
+    session, owner, newest, weeks_back, settings=_BY_PERSON
+) -> list[str]:
+    """Compresses these weeks of the second table and gives their names."""
+    await session.execute(text(f"ALTER TABLE canonical_observations SET ({settings})"))
+    names = []
+    for back in weeks_back:
+        name = await session.execute(
+            text(
+                """
+                SELECT DISTINCT tableoid::regclass::text FROM canonical_observations
+                 WHERE owner_id = :owner AND interval_start >= :start
+                   AND interval_start < CAST(:start AS timestamptz) + interval '7 days'
+                """
+            ),
+            {"owner": owner, "start": newest - timedelta(weeks=back)},
+        )
+        names.append(name.scalar_one())
+        await _compress(session, names[-1])
+    await session.execute(text(f"SET LOCAL {_UNPACK_LIMIT} = 3000"))
+    return names
+
+
+_UNPACK_LIMIT = "timescaledb.max_tuples_decompressed_per_dml_transaction"
+
+
+async def _switched_off(session, owner) -> int:
+    counted = await session.execute(
+        text(
+            "SELECT count(*) FROM canonical_observations "
+            "WHERE owner_id = :owner AND status = 'superseded'"
+        ),
+        {"owner": owner},
+    )
+    return counted.scalar()
+
+
+async def _start_of_week(session, history) -> datetime:
+    """When a week of the second table begins that already holds readings."""
+    start = await session.execute(
+        text(
+            """
+            SELECT range_start FROM timescaledb_information.chunks
+             WHERE hypertable_name = 'canonical_observations'
+               AND range_start <= :at AND range_end > :at
+            """
+        ),
+        {"at": datetime.fromisoformat(history["heart_rate"][20]["date"])},
+    )
+    return start.scalar_one()
+
+
+async def _unpack_limit(session) -> str:
+    return (await session.execute(text(f"SHOW {_UNPACK_LIMIT}"))).scalar()
+
+
+async def _loose_rows(session, week) -> int:
+    """ONLY reads the rows of a week that are not packed."""
+    return (await session.execute(text(f"SELECT count(*) FROM ONLY {week}"))).scalar()
+
+
+@pytest.mark.parametrize(
+    "settings", [_BY_PERSON, _AS_TIMESCALE_CHOOSES], ids=["by person", "default settings"]
+)
+def test_a_reading_sent_again_finds_its_old_row_in_a_large_compressed_week(settings):
+    """A compressed week can hold more rows than TimescaleDB unpacks for one statement."""
+
+    async def check(session, owner, device, history):
+        newest = await _start_of_week(session, history)
+        times = [newest + timedelta(seconds=30 * n) for n in range(9000)]
+        old, upload = await _old_readings(session, owner, times)
+        await _compress_second_table(session, owner, newest, [0], settings)
+        await _send_again_with_ids(session, owner, upload, [old[0], old[-1]])
+        assert await _switched_off(session, owner) == 2
+        assert await _unpack_limit(session) == "3000"
+
+    asyncio.run(_in_a_long_history(check))
+
+
+async def _two_full_weeks(session, owner, newest) -> None:
+    """Many heart rate readings with ids, and a year before them a week with fewer.
+
+    TimescaleDB leaves a pack closed when its smallest and largest metric tell that it holds
+    no heart rate. Under the name the server stores, no pack of these readings stays closed.
+    """
+    for back, many in ((0, 9000), (52, 2000)):
+        start = newest - timedelta(weeks=back, minutes=-2)
+        full = [_sample(start + timedelta(weeks=1) * 0.95 * n / many, 63) for n in range(many)]
+        await _canonical(session, owner, STORED_HEART_RATE, full)
+
+
+@pytest.mark.parametrize(
+    "settings", [_BY_PERSON, _AS_TIMESCALE_CHOOSES], ids=["by person", "default settings"]
+)
+def test_the_rest_of_an_upload_still_writes_after_many_rows_were_unpacked(settings):
+    """TimescaleDB counts the unpacked rows of each statement, not of the whole upload."""
+
+    async def check(session, owner, device, history):
+        newest = await _start_of_week(session, history)
+        await _two_full_weeks(session, owner, newest)
+        times = [newest + timedelta(hours=6 * n, seconds=1) for n in range(28)]
+        old, upload = await _old_readings(session, owner, times)
+        last_year = [at - timedelta(weeks=52) for at in times[:2]]
+        named = [_sample(at, 70) | {"writerBundleId": "com.example.watch"} for at in last_year]
+        for sample in named:
+            sample["unit"] = "count/min"
+        await _write_named(session, owner, upload, named)
+        week, before = await _compress_second_table(session, owner, newest, [0, 52], settings)
+        await _send_again_with_ids(session, owner, upload, old)
+        assert await _loose_rows(session, week) >= 9000 + 2 * len(old)
+        assert await _loose_rows(session, before) == 0
+
+        await _write_named(session, owner, upload, named)
+        assert await _loose_rows(session, before) > 0
+        deleted = await measurements.mark_canonical_observations_superseded(
+            session, owner_id=owner, uuids=[named[0]["uuid"]]
+        )
+        assert deleted == 1
+        assert await _switched_off(session, owner) == 28 + 1
+
+    asyncio.run(_in_a_long_history(check))
+
+
+def _readings(owner, upload, metric, unit, times, value) -> list[Observation]:
+    """What an upload of this metric with ids brings to the second table."""
+    samples = [_sample(at, value) | {"unit": unit, "source": "W"} for at in times]
+    return normalize_apple_batch(
+        {"metric": metric, "samples": samples, "schema_version": 2},
+        source_id=APPLE_HEALTHKIT_SOURCE_ID,
+        provenance=Provenance(
+            source_plugin_id="apple_healthkit",
+            sdk_version="1.0.0",
+            captured_at=datetime.now(UTC),
+            raw_payload_ref=str(upload),
+        ),
+        owner_id=owner,
+    ).observations
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["all goes well", "one change fails"])
+def test_two_metrics_are_repaired_together_or_not_at_all(fails):
+    async def check(session, owner, device, history):
+        newest = await _start_of_week(session, history)
+        await _two_full_weeks(session, owner, newest)
+        times = [
+            newest - timedelta(weeks=back) + timedelta(hours=74, seconds=1) for back in (52, 0)
+        ]
+        _, upload = await _old_readings(session, owner, times)
+        await _old_readings(session, owner, times, "resting_heart_rate")
+        weeks = await _compress_second_table(session, owner, newest, [52, 0])
+        if fails:
+            await _refuse_the_last_change(session, owner)
+        both = [
+            reading
+            for metric in ("heart_rate", "resting_heart_rate")
+            for reading in _readings(owner, upload, metric, "count/min", times, 70)
+        ]
+        attempt = await session.begin_nested()
+        if fails:
+            with pytest.raises(DBAPIError, match="refused by the test"):
+                await observation_repository().insert_many(session, both)
+            await attempt.rollback()
+        else:
+            await observation_repository().insert_many(session, both)
+        assert await _switched_off(session, owner) == (0 if fails else 4)
+        assert await _unpack_limit(session) == "3000"
+        loose = [await _loose_rows(session, week) for week in weeks]
+        assert loose == [0, 0] if fails else all(loose)
+
+    asyncio.run(_in_a_long_history(check))
+
+
+async def _refuse_the_last_change(session, owner) -> None:
+    """The database refuses the fourth of four switched off rows."""
+    for statement in (
+        "CREATE SEQUENCE refused_change",
+        """
+        CREATE FUNCTION refuse_the_last_change() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF nextval('refused_change') = 4 THEN RAISE EXCEPTION 'refused by the test'; END IF;
+            RETURN NEW;
+        END $$
+        """,
+        """
+        CREATE TRIGGER refuse_the_last_change BEFORE UPDATE ON canonical_observations
+           FOR EACH ROW WHEN (NEW.status = 'superseded')
+           EXECUTE FUNCTION refuse_the_last_change()
+        """,
+    ):
+        await session.execute(text(statement))
+
+
+def test_readings_sent_again_leave_the_compressed_weeks_between_them_packed():
+    """An upload of a rare metric spans years: only the time of its readings is unpacked."""
+
+    async def check(session, owner, device, history):
+        newest = await _start_of_week(session, history)
+        with_a_reading, between = [0, 52, 104], 26
+        weeks_back = [*with_a_reading, between]
+        for back in weeks_back:
+            start = newest - timedelta(weeks=back)
+            full = [_sample(start + timedelta(minutes=3 * n), 63) for n in range(3000)]
+            await _canonical(session, owner, STORED_HEART_RATE, full)
+        times = [newest - timedelta(weeks=back) + timedelta(hours=74) for back in with_a_reading]
+        old, upload = await _old_readings(session, owner, [at.replace(second=1) for at in times])
+        weeks = await _compress_second_table(session, owner, newest, weeks_back)
+        await _send_again_with_ids(session, owner, upload, old)
+        assert await _switched_off(session, owner) == 3
+        unpacked = []
+        for week in weeks:
+            unpacked.append(await _loose_rows(session, week))
+        assert unpacked[-1] == 0
+        assert all(0 < rows <= 1001 for rows in unpacked[:-1]), unpacked
 
     asyncio.run(_in_a_long_history(check))
 

@@ -28,7 +28,16 @@ pytestmark = [
 APPLE_SOURCE = UUID("a9b1e7e0-0000-4000-8000-000000000001")
 
 
-def _heart_rate(owner: UUID, uid: str, at: datetime, *, bpm: float, raw_ref: int):
+def _heart_rate(
+    owner: UUID,
+    uid: str,
+    at: datetime,
+    *,
+    bpm: float,
+    raw_ref: int,
+    metric_id="vital.heart_rate",
+    writer=None,
+):
     from contracts._base import Provenance
     from contracts.observation import Observation, build_dedup_key
     from contracts.values import QuantityValue
@@ -38,7 +47,7 @@ def _heart_rate(owner: UUID, uid: str, at: datetime, *, bpm: float, raw_ref: int
     return Observation(
         owner_id=owner,
         workspace_id=DEFAULT_WORKSPACE_ID,
-        metric_id="vital.heart_rate",
+        metric_id=metric_id,
         value=QuantityValue(
             type="quantity",
             value=bpm,
@@ -55,6 +64,7 @@ def _heart_rate(owner: UUID, uid: str, at: datetime, *, bpm: float, raw_ref: int
             sdk_version="1",
             captured_at=datetime.now(UTC),
             raw_payload_ref=str(raw_ref),
+            writer_bundle_id=writer,
         ),
         normalizer_id="apple_health",
         normalizer_version="1",
@@ -62,7 +72,7 @@ def _heart_rate(owner: UUID, uid: str, at: datetime, *, bpm: float, raw_ref: int
             owner_id=owner,
             workspace_id=DEFAULT_WORKSPACE_ID,
             source_id=APPLE_SOURCE,
-            metric_id="vital.heart_rate",
+            metric_id=metric_id,
             interval_start=at,
             interval_end=at,
             source_record_uid=uid,
@@ -101,6 +111,42 @@ async def _rows(session, owner: UUID) -> list[tuple[str, float]]:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("order", ["chronological", "older_replayed_later", "one_batch"])
+async def test_older_writer_enriches_newer_reading_without_changing_lifecycle(db, order):
+    from sqlalchemy import text
+    from storage.timescale.measurements import mark_canonical_observations_superseded
+    from storage.timescale.observations import default_repository
+
+    factory, owner = db
+    uid = str(uuid4()).upper()
+    at = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
+    metric = "vital.resting_heart_rate"
+    older = _heart_rate(
+        owner, uid, at, bpm=61, raw_ref=1, metric_id=metric, writer="com.example.one"
+    )
+    newer = _heart_rate(owner, uid, at, bpm=64, raw_ref=2, metric_id=metric)
+    async with factory() as session:
+        if order == "older_replayed_later":
+            await default_repository.insert_many(session, [newer])
+            await mark_canonical_observations_superseded(session, owner_id=owner, uuids=[uid])
+            await default_repository.insert_many(session, [older])
+        elif order == "one_batch":
+            await default_repository.insert_many(session, [older, newer])
+        else:
+            await default_repository.insert_many(session, [older])
+            await default_repository.insert_many(session, [newer])
+        result = await session.execute(
+            text(
+                "SELECT status, numeric_value, provenance->>'writer_bundle_id' "
+                "FROM canonical_observations WHERE owner_id = :owner"
+            ),
+            {"owner": owner},
+        )
+        status = "superseded" if order == "older_replayed_later" else "active"
+        assert result.all() == [(status, 64, "com.example.one")]
+
+
+@pytest.mark.asyncio
 async def test_a_sample_re_added_after_its_deletion_is_active_again(db) -> None:
     from storage.timescale.measurements import mark_canonical_observations_superseded
     from storage.timescale.observations import default_repository
@@ -123,6 +169,65 @@ async def test_a_sample_re_added_after_its_deletion_is_active_again(db) -> None:
         )
         await session.commit()
         assert await _rows(session, owner) == [("active", 62)]
+
+
+@pytest.mark.asyncio
+async def test_replaying_a_prior_deletion_twice_preserves_newer_restoration(db):
+    from replay.orchestrator import backfill_metric_from_raw
+    from sqlalchemy import text
+    from storage.timescale.ingest import supersede_metric_records
+    from storage.timescale.observations import default_repository
+
+    factory, owner = db
+    uid = str(uuid4()).upper()
+    at = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
+    metric = "vital.resting_heart_rate"
+    writer = "com.example.watch"
+
+    def batch(qty):
+        return {
+            "metric": "resting_heart_rate",
+            "schema_version": 2,
+            "samples": [
+                {
+                    "uuid": uid,
+                    "date": at.isoformat(),
+                    "qty": qty,
+                    "unit": "count/min",
+                    "writerBundleId": writer,
+                }
+            ],
+        }
+
+    async def raw_reader(session, **kwargs):
+        return [
+            (10, batch(60), owner),
+            (11, {"metric": "resting_heart_rate", "deletions": [{"uuid": uid}]}, owner),
+            (12, batch(61), owner),
+        ]
+
+    async with factory() as session:
+        restored = _heart_rate(owner, uid, at, bpm=61, raw_ref=12, metric_id=metric, writer=writer)
+        await default_repository.insert_many(session, [restored])
+        for _ in range(2):
+            await backfill_metric_from_raw(
+                session,
+                raw_reader=raw_reader,
+                repo=default_repository,
+                superseder=supersede_metric_records,
+                run_id=uuid4(),
+                source_id=APPLE_SOURCE,
+                metric_id=metric,
+                fallback_owner_id=None,
+            )
+            result = await session.execute(
+                text(
+                    "SELECT status, numeric_value, provenance->>'writer_bundle_id' "
+                    "FROM canonical_observations WHERE owner_id = :owner"
+                ),
+                {"owner": owner},
+            )
+            assert result.all() == [("active", 61, writer)]
 
 
 @pytest.mark.asyncio

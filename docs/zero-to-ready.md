@@ -185,6 +185,9 @@ cd healthsave-observatory
 ./healthsave down
 ```
 
+`down` stops everything and keeps your data. `./healthsave up` starts the core again. If optional
+services were running, such as Home Assistant, `down` prints the line that starts them too.
+
 If anything fails, start with:
 
 ```bash

@@ -185,6 +185,18 @@
           ],
           "default": null,
           "title": "Tz Offset Minutes"
+        },
+        "writer_bundle_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Writer Bundle Id"
         }
       },
       "required": [

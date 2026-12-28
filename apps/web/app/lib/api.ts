@@ -47,6 +47,13 @@ export type MetricSeries = {
   start: string;
   end: string;
   points: SeriesPoint[];
+  day_totals?: Record<string, {
+    value: number;
+    stream_id: string | null;
+    source_id: string;
+    aggregation_scope: string;
+  }>;
+  phone_today?: string;
 };
 
 // The raw series route answers at most this many readings, newest first kept.
@@ -82,7 +89,9 @@ export type MetricDaily = {
   start: string;
   end: string;
   view: "daily";
-  time_zone: string;
+  day_totals?: MetricSeries["day_totals"];
+  phone_today?: string;
+  time_zone: string | null;
   row_limit: number;
   reading_count: number;
   buckets: DailyBucket[];
@@ -93,6 +102,8 @@ export type MetricDaily = {
 export type SeriesBatchItem = {
   metric?: MetricSummary;
   points?: SeriesPoint[];
+  day_totals?: MetricSeries["day_totals"];
+  phone_today?: string;
   metric_id?: string;
   error?: string;
 };
@@ -345,25 +356,32 @@ export function fetchMetrics(): Promise<MetricSummary[]> {
   return getJson<MetricSummary[]>("/api/v2/metrics");
 }
 
-export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSeries> {
-  return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`);
-}
-
 // The whole range as one bucket per day and per device stream. Used when the
 // raw series would be cut at SERIES_ROW_LIMIT. It reads every reading in the
 // range (about 2.4 s for a million on a laptop), so it gets a longer timeout
 // than a page read: a home server may be several times slower.
 export const DAILY_TIMEOUT_MS = 30_000;
 
-export function fetchDaily(metricId: string, range = "30d"): Promise<MetricDaily> {
-  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}`, DAILY_TIMEOUT_MS);
+// A year of steps in a home with two devices reads every reading too. Short
+// ranges keep the page's timeout, so a hung server still shows quickly.
+function seriesTimeout(range: string): number {
+  return ["90d", "1y", "all"].includes(range) ? DAILY_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+}
+
+export function fetchSeries(metricId: string, range = "7d"): Promise<MetricSeries> {
+  return getJson<MetricSeries>(`/api/v2/metrics/${metricId}/series?range=${range}`, seriesTimeout(range));
+}
+
+export function fetchDaily(metricId: string, range = "30d", activityTotals = false): Promise<MetricDaily> {
+  const totals = activityTotals ? "&activity_totals=true" : "";
+  return getJson<MetricDaily>(`/api/v2/metrics/${metricId}/daily?range=${range}${totals}`, DAILY_TIMEOUT_MS);
 }
 
 // Batch read: the dashboard grid's one-request replacement for per-metric
 // fan-out. Max 24 ids per request (server-enforced).
 export function fetchSeriesBatch(metricIds: string[], range = "7d"): Promise<SeriesBatch> {
   const ids = encodeURIComponent(metricIds.join(","));
-  return getJson<SeriesBatch>(`/api/v2/series?ids=${ids}&range=${range}`);
+  return getJson<SeriesBatch>(`/api/v2/series?ids=${ids}&range=${range}`, seriesTimeout(range));
 }
 
 // Receipts - the Local Vault's real chain-of-custody data. Mirrors
@@ -1431,6 +1449,46 @@ const YEAR_TIMEOUT_MS = Number(process.env.API_YEAR_TIMEOUT_MS ?? 30000);
 
 export function fetchYear(year: number): Promise<YearInHealth> {
   return getJson<YearInHealth>(`/api/v2/year/${year}`, YEAR_TIMEOUT_MS);
+}
+
+export type HealthAgeHabits = {
+  resting_heart_rate: number | null;
+  steps: number | null;
+  sleep_hours: number | null;
+  cardio_minutes: number | null;
+};
+
+export type HealthAgeSummary = {
+  health_age: number | null;
+  future_age: number | null;
+  habits: HealthAgeHabits;
+  days: Record<string, number>;
+  parts: Record<string, number>;
+  missing: string[];
+  used_source_names: boolean;
+  writer_backfill_needed: boolean;
+  writer_match_ambiguous: boolean;
+  daily_totals_need_backfill: string[];
+  cardio_sync_coverage: "included" | "omitted" | "unverified";
+  time_zone: string;
+};
+
+export type HealthAgeInputs = {
+  age: number;
+  time_zone?: string;
+  steps?: number;
+  sleep_hours?: number;
+  cardio_minutes?: number;
+};
+
+export function fetchHealthAgeTimeZone(): Promise<{ time_zone: string }> {
+  return getJson("/api/v2/health-age/time-zone");
+}
+
+export async function fetchHealthAge(inputs: HealthAgeInputs): Promise<HealthAgeSummary> {
+  const path = scopePath("/api/v2/health-age", await currentOwner());
+  if (path === null) throw new Error("Health Age is unavailable for this person.");
+  return postJson<HealthAgeSummary>(path, inputs, [], YEAR_TIMEOUT_MS);
 }
 
 // People this Observatory holds data for (participant keys, migration 029).

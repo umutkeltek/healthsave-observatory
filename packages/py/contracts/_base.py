@@ -102,3 +102,4 @@ class Provenance(V2Model):
     local_date: date | None = None
     phone_record_id: str | None = None
     phone_app_id: str | None = None
+    writer_bundle_id: str | None = None

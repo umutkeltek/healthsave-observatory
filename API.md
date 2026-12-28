@@ -580,10 +580,13 @@ Example response:
   "ingest_endpoint": "/api/apple/batch",
   "latest_sync_endpoint": "/api/v2/sync/runs/latest",
   "coverage_endpoint": "/api/v2/sync/coverage",
+  "packed_readings": true,
   "grafana_required": false,
   "wrong_port_hint": "If you see Grafana auth JSON or Homepage HTML 404, the app is pointed at the wrong port. Use the Data Hub API base URL, not Grafana/Homepage."
 }
 ```
+
+`packed_readings` is `false` when the storage backend keeps no upload log.
 
 ### HealthSave sync receipt headers
 
@@ -830,6 +833,8 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/metrics/{metric_id}/series` | GET | key | time-series for one metric |
 | `/api/v2/metrics/{metric_id}/daily` | GET | key | the whole range as one bucket per local day, source, device stream and scope (no row limit; the series route keeps the newest 5000 rows) |
 | `/api/v2/series` | GET | key | batch time-series for many metrics (`ids=` comma list, max 24) |
+| `/api/v2/health-age/time-zone` | GET | key | selected person's saved time zone for Health Age |
+| `/api/v2/health-age` | POST | key | Health Age and an optional what-if estimate from the selected owner's Apple Health sync |
 | `/api/v2/sources` | GET | key | Source integrations (Source/Device/Stream identity; optional `limit`/`offset`) |
 | `/api/v2/devices` | GET | key | distinct device emitters (derived from streams; optional `limit`/`offset`) |
 | `/api/v2/streams` | GET | key | source-device streams with stable UUIDs (HA keys on these; optional `limit`/`offset`) |
@@ -885,6 +890,65 @@ read key may name only its own. See [Participants](docs/operations/participants.
 | `/api/v2/export` | GET | key | export one metric (or `all`) as JSON or CSV |
 | `/api/v2/owners` | GET | admin key | people this Observatory holds data for: the default owner plus one entry per participant key (label, live scopes, last ingest); drives the web participant switcher |
 | `/api/v2/sources/whoop/webhook` | POST | HMAC | Whoop push webhook; authenticity via `X-WHOOP-Signature` |
+
+A participant read key can read its own daily buckets. If that person has
+no saved time zone, the reply does not name the household's time zone.
+The days still follow it, so someone with frequent readings can work out
+the UTC offset from the day boundaries. In that case `time_zone` is null,
+`start` and each bucket's `t` are calendar dates (`YYYY-MM-DD`), and
+`first_at` and `last_at` are UTC instants.
+
+A single or batch series of an activity metric that adds up over a day can
+include `day_totals` beside `points`: for settled Android activity, and for
+a person whose devices sent only parts of a day, such as single walks, and
+no iPhone day total. It gives one answer per local date for the requested
+person, metric and optional device stream. For example, a day
+in a step series might look like this.
+
+```json
+{
+  "day_totals": {
+    "2026-12-25": {
+      "value": 8000,
+      "stream_id": "22222222-2222-2222-2222-222222222222",
+      "source_id": "11111111-1111-1111-1111-111111111111",
+      "aggregation_scope": "device_day_total"
+    }
+  },
+  "phone_today": "2026-12-26"
+}
+```
+
+The dates cover the full range from the first local midnight, even when
+only the newest 5,000 samples fit in `points`. A 30-day request covers the
+previous 30 calendar dates and today so far. Dates without data are absent.
+`value` uses the metric's canonical unit. The other fields identify the
+chosen source and what its total covers.
+
+- On one Android phone the largest sum from a single app counts.
+- An iPhone's `owner_all_source_day_total` already covers its apps and
+  rings. Only a larger settled Android total can replace it.
+- Without an iPhone total, the largest device total for that date counts.
+  A device's daily snapshot replaces its individual readings. Devices are
+  never added together.
+
+`phone_today` is the current calendar date in the person's saved time zone,
+or the server's if none was saved. It changes at midnight even when other
+days start later. Leave this unfinished date out of full-day averages.
+Observing when it changes can reveal the UTC offset.
+
+When the points of the range hold an iPhone's own day totals and there are
+no settled Android totals, both fields are absent from the series routes:
+the day's number is already among the points. For activity metrics that add up over a day, Explore
+requests `/daily?activity_totals=true`. This groups readings from local
+midnight and returns `day_totals` and `phone_today`, even for an iPhone
+alone. Each finished date with data counts once toward an average.
+Without this option the device buckets keep their usual day boundary.
+
+The raw `points` are unchanged and can include the same walk from more
+than one app. For a breakdown by device, use `/daily`. A bucket with
+`rollup: "phone_day_total"` has the settled total in `value` and the sum
+of raw readings in `sum`.
 
 ## Compatibility Notes
 
@@ -974,6 +1038,7 @@ legitimate shapes per batch type:
 | `unit` | UCUM (`HKUnit.unitString`) | required when `qty` + anchored, and on a declared `day_total` | Validated against the metric's `allowed_units` (HealthKit spellings included); unknown unit → `422` (deterministic, frozen-client-safe). Date-only aggregates from a client ≤ 1.7.2 send no unit and fall back to the exact canonical unit |
 | `tzOffsetMinutes` | int (-1440…+1440) | optional | Server stamps the offset on the raw payload + the canonical row's provenance |
 | `motionContext` | enum | optional (HR only) | `sedentary` / `active` / `notSet`; omitted means "not present on the sample" |
+| `writerBundleId` | string | optional (resting heart rate and sleep) | The HealthKit writer's bundle identifier for this sample |
 | `source` | string | required | |
 | `aggregation` | `component` \| `day_total` | optional (iOS 1.8.0+) | Declares what the value covers instead of leaving the server to infer it. Unknown value → `422`; it is never guessed. Absent ⇒ a client ≤ 1.7.2 and the legacy inference applies. iOS 1.8.0+ declares `component` on every raw sample of a cumulative metric it sends (per-metric *Individual Samples* toggle; hand-logged metrics such as water and nutrition are on by default, high-volume ones such as steps and energy are opt-in) and `day_total` on the statistics bucket that always ships alongside |
 | `localDate` | `YYYY-MM-DD` | required on `day_total` | The local calendar day the total covers. A day total's identity is `(metric, local day)`, not an instant — sending it means the server never re-derives "which day is this" from a timestamp plus an offset. Cross-checked against `startDate` + `tzOffsetMinutes`; a disagreement is `422` |

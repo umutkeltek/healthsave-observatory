@@ -762,6 +762,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/health-age": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Health Age */
+        post: operations["health_age_api_v2_health_age_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/health-age/time-zone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health Age Time Zone */
+        get: operations["health_age_time_zone_api_v2_health_age_time_zone_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/ingest/health-auto-export": {
         parameters: {
             query?: never;
@@ -2750,6 +2784,63 @@ export interface components {
             today: components["schemas"]["HabitTestTodayView"] | null;
             /** Total Days */
             total_days: number;
+        };
+        /** HealthAgeHabitsView */
+        HealthAgeHabitsView: {
+            /** Cardio Minutes */
+            cardio_minutes: number | null;
+            /** Resting Heart Rate */
+            resting_heart_rate: number | null;
+            /** Sleep Hours */
+            sleep_hours: number | null;
+            /** Steps */
+            steps: number | null;
+        };
+        /** HealthAgeInputs */
+        HealthAgeInputs: {
+            /** Age */
+            age: number;
+            /** Cardio Minutes */
+            cardio_minutes?: number | null;
+            /** Sleep Hours */
+            sleep_hours?: number | null;
+            /** Steps */
+            steps?: number | null;
+            /** Time Zone */
+            time_zone?: string | null;
+        };
+        /** HealthAgeView */
+        HealthAgeView: {
+            /**
+             * Cardio Sync Coverage
+             * @enum {string}
+             */
+            cardio_sync_coverage: "included" | "omitted" | "unverified";
+            /** Daily Totals Need Backfill */
+            daily_totals_need_backfill: string[];
+            /** Days */
+            days: {
+                [key: string]: number;
+            };
+            /** Future Age */
+            future_age: number | null;
+            habits: components["schemas"]["HealthAgeHabitsView"];
+            /** Health Age */
+            health_age: number | null;
+            /** Missing */
+            missing: string[];
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+            /** Time Zone */
+            time_zone: string;
+            /** Used Source Names */
+            used_source_names: boolean;
+            /** Writer Backfill Needed */
+            writer_backfill_needed: boolean;
+            /** Writer Match Ambiguous */
+            writer_match_ambiguous: boolean;
         };
         /**
          * HealthAutoExportAnswer
@@ -5714,6 +5805,80 @@ export interface operations {
             };
         };
     };
+    health_age_api_v2_health_age_post: {
+        parameters: {
+            query?: {
+                /** @description Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own. */
+                owner?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthAgeInputs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAgeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    health_age_time_zone_api_v2_health_age_time_zone_get: {
+        parameters: {
+            query?: {
+                /** @description Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own. */
+                owner?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_health_auto_export_api_v2_ingest_health_auto_export_post: {
         parameters: {
             query?: never;
@@ -6677,6 +6842,7 @@ export interface operations {
         parameters: {
             query?: {
                 range?: string;
+                activity_totals?: boolean;
                 /** @description Owner whose data to read. Admin keys may name any owner (default: the default owner); a participant read key may only name its own. */
                 owner?: string | null;
             };

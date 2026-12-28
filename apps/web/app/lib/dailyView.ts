@@ -87,6 +87,7 @@ const ROLLUP_WORDS: Record<string, string> = {
   mean: "the day's average",
   sum: "the day's sum",
   day_total: "the day total the phone sent",
+  phone_day_total: "the day's total on this phone",
   latest: "the day's last reading",
   min: "the day's lowest reading",
   max: "the day's highest reading",

@@ -11,6 +11,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 GRAFANA_PW = "grafana-secret-0123456789abcdef"
 
@@ -31,6 +33,11 @@ def test_the_database_has_room_for_long_histories_without_a_file_edit() -> None:
     assert "max_locks_per_transaction=${DB_MAX_LOCKS_PER_TRANSACTION:-1024}" in db
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert "\nDB_MAX_LOCKS_PER_TRANSACTION=\n" in example
+
+
+def test_the_database_starts_with_its_usage_reports_off() -> None:
+    db = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["db"]
+    assert db["command"][-2:] == ["-c", "timescaledb.telemetry_level=off"]
 
 
 def _first_start_memory(tmp_path: Path, files: dict[str, str], preset: str = "") -> str:

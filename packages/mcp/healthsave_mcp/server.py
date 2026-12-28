@@ -100,9 +100,9 @@ def build_server(
         description="Today's readings (resting heart rate, HRV as SDNN and, when recorded, "
         "RMSSD as a separate value, respiratory rate, blood oxygen, "
         "wrist temperature, weight), today's activity so far and last night's sleep, each "
-        "against the same source's previous 28 days; when two devices report one reading, each "
-        "device's value is listed apart, never averaged. Includes the engine's recovery score when "
-        "the key may read findings.",
+        "against the previous 28 days. Readings stay separate by device. Activity uses one "
+        "total per day, which can come from different devices on different days. Includes "
+        "the engine's recovery score when the key may read findings.",
         annotations=READ_ONLY,
     )
     async def today_vs_usual() -> dict[str, Any]:
@@ -147,7 +147,8 @@ def build_server(
     @server.tool(
         title="One metric over time",
         description="One kind of data over a period, one value per day (or per month for long "
-        "periods), from one source; other sources are named, never mixed in. metric_id is a "
+        "periods). Readings use one source. Activity totals can change source by day. "
+        "metric_id is a "
         "canonical id such as vital.resting_heart_rate, vital.hrv_sdnn, vital.hrv_rmssd "
         "(a second HRV measure, never mixed with SDNN), body.weight or "
         "activity.steps (observatory_overview lists what this record holds).",

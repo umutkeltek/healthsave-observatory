@@ -19,13 +19,16 @@ from storage.ports import SyncReceiptRepository
 from ..ingestion.owner import OWNER_HEADER, participant_owner_id, resolve_owner_id
 from . import deps
 from .deps import get_session, verify_api_key
+from .ingest import _resolve_audit_log
 
 router = APIRouter()
 _SYNC_RECEIPTS: SyncReceiptRepository = sync_receipt_repository()
 
 
 @router.get("/api/v2/setup/diagnostics")
-async def setup_diagnostics() -> dict:
+async def setup_diagnostics(
+    request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
+) -> dict:
     """Return a no-secret setup fingerprint for humans and clients.
 
     This is intentionally unauthenticated: it exposes no health data and helps
@@ -45,6 +48,10 @@ async def setup_diagnostics() -> dict:
         "run_summary_endpoint": "/api/v2/sync/runs/{sync_run_id}/summary",
         "coverage_endpoint": "/api/v2/sync/coverage",
         "anomalies_endpoint": "/api/v2/sync/anomalies",
+        # A reading sent again with its id replaces the copy stored without one, so
+        # HealthSave may send the single readings of old workouts in a Backfill. The kept
+        # upload tells which copy came from an iPhone, so without an upload log it may not.
+        "packed_readings": _resolve_audit_log(request) is not None,
         "grafana_required": False,
         "wrong_port_hint": (
             "If you see Grafana auth JSON or Homepage HTML 404, the app is pointed "

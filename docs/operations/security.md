@@ -121,12 +121,37 @@ documented in [Privacy & the egress boundary](../concepts/privacy-and-egress.md)
 
 ### Outbound calls the stack makes by itself
 
-None that you did not turn on. Bundled Grafana has usage reporting, update
-checks and the news feed switched off. The AI narrator loads LiteLLM in its offline
-mode (`LITELLM_OFFLINE_MODE`), with its bundled lists and telemetry off, so it does
-not fetch from GitHub on import. The connectors you enable
-(Whoop, Amazfit and others) call their vendors, a cloud AI model you configure
-receives the redacted prompt, and messages go to the service you set up. Ollama runs with `OLLAMA_NO_CLOUD=1`.
+From 1.9.10 on, none that you did not turn on. A new installation on TrueNAS has one
+exception, see below. Before 1.9.10 we recorded every name and address the containers asked
+for during a first install, an hour of normal use and a restart. One small thing can
+still leave the stack: when it restarts, Docker can ask the DNS server your machine uses for
+`db`, the internal name of the database. No connection is opened and no data goes with it.
+
+**Servers up to 1.9.9 did send something:** the database sent usage reports to its maker,
+every hour in the first 12 hours, then once a day. The [changelog of 1.9.10](../../CHANGELOG.md) says what they held.
+
+| Part | What it would do by itself | What Observatory does |
+|---|---|---|
+| Database (TimescaleDB) | Send usage reports to `telemetry.timescale.com` | Starts it with the reports off. Each start and update of Observatory also turns them off in every database on that server that it may change |
+| Grafana | Send usage reports, look for updates, fetch plugin keys from `grafana.com`, fetch your profile picture from `gravatar.com`, show its maker's blog on its front page | All of these are off. It opens on the Overview dashboard instead of its own front page |
+| AI narrator (LiteLLM) | Fetch model lists from GitHub | Runs in its offline mode (`LITELLM_OFFLINE_MODE`), telemetry off |
+| Local AI (Ollama), if you add it | Offer its maker's cloud models | Runs with `OLLAMA_NO_CLOUD=1` |
+
+What you turn on does make calls. The connectors you enable (Whoop, Amazfit and others) call
+their vendors, a cloud AI model you configure receives the redacted prompt, and messages go to
+the service you set up. When you open the plugin pages in Grafana, it asks `grafana.com` for the list.
+
+**On TrueNAS, or with your own database server,** Observatory does not start the database
+itself:
+
+- It turns the reports off when it first connects. A new TrueNAS installation can send two
+  reports in the seconds before that, while the database is still empty.
+- When its database user may not turn them off, the log of the `migrate` step names the
+  databases. As their owner, run for each one:
+
+  ```sql
+  ALTER DATABASE healthsave SET timescaledb.telemetry_level = 'off';
+  ```
 
 ## Backup security
 
@@ -146,10 +171,11 @@ the same way:
 
 Be honest about what is and isn't there today:
 
-- **Single shared API key.** There is one `API_KEY` for the PHI surface today —
-  every client that holds it has the same access. **Scoped read tokens are
-  planned** so you can hand a narrow, revocable token to a script, dashboard, or
-  agent without sharing the full key.
+- **The API key in `.env` opens everything.** Every client that holds `API_KEY` has the
+  same full access. For a script or an agent, make a key that can only read:
+  `healthsave mcp key` for your own data, `healthsave participants add NAME --read` for a
+  participant's. A read key reads one person's data and changes nothing. What each key can
+  call is under [Participants](participants.md#what-a-participant-key-can-do).
 - **No built-in TLS.** The API speaks plain HTTP; HTTPS is your reverse proxy's
   job. Don't skip it for anything beyond the LAN.
 - **Trust within the LAN is assumed.** The default posture trusts the local

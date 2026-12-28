@@ -7,6 +7,221 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.13] - 2026-12-27
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.13`. On TrueNAS, update the app when the
+  catalogue offers 1.9.13.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.12 at any time: `git checkout v1.9.12`, then `healthsave up`. The
+  pages then show the numbers of 1.9.12 again. A reading that this version switched off
+  because it was stored twice stays switched off; nothing was deleted.
+- No table changes, so the update does not work through your history.
+
+### A day of single walks
+
+- If your phone sends single walks and no daily total, Today, Activity and Explore now
+  show the same number. Before, Activity could show one walk where the whole day belongs,
+  for example 3,001 steps instead of 6,002.
+- Today no longer says "Welcome" to such a home.
+- If your iPhone sends daily totals and single walks, the small cards on Data now show the
+  day's total. Before, they showed the last walk, for example 2,705 steps instead of 6,012.
+- With an Android phone, the small charts on Data and Today and the goal line now draw
+  daily totals too.
+
+### Old versions of the iPhone app
+
+- HealthSave before 1.7.2 sent readings without Apple Health's own number. When the app
+  later sent the same reading again with that number, both counted. The older one is now
+  switched off when the new one arrives, and nothing is deleted. This happens only for a
+  reading that the old iPhone app surely sent.
+- HealthSave 1.7.2 and older did not name the day of a daily total. East of London the
+  export, the sync coverage and the Grafana activity panels showed it one day early. They
+  now show the day it was where the phone was.
+
+### Also fixed
+
+- When the database takes too long, the server now asks the phone to send the upload
+  again. Before, the phone gave that upload up. If you have set `DB_STATEMENT_TIMEOUT_MS`
+  and the same upload keeps coming back, raise that number.
+- Heart rate readings you deleted on the phone no longer count in the hourly average.
+- `healthsave` now reads a line such as `export API_HOST_PORT=8123` in `.env`.
+
+### Known limits
+
+- A reading that is already stored twice counts twice until the phone sends it again. If
+  the server no longer has the old upload, or if the upload log is off, both stay. Sleep
+  stages are not covered.
+- If your home has daily totals from an iPhone, a day without one stays empty in Activity,
+  while Explore adds up that day's walks.
+- Home Assistant and the daily table of the export have no step count for a home that
+  sends only single walks. As before, the value is missing, not wrong.
+- With an old iPhone app in New Zealand in summer, and all year in Samoa, Tonga and a few
+  other Pacific islands, days still show one day early if no time zone is saved, or another
+  one. Open the web page once: it saves your time zone. You can also set it in Settings.
+- The public Grafana board and the ready-made Home Assistant package still use the stored
+  day of an old iPhone app.
+- If the phone and the server's saved time zone are about 12 hours or more apart, Activity
+  and Explore can show a day one day off. As before. The export, the sync coverage and the
+  Grafana activity panels show the right day.
+- After an update from an iPhone app of 1.7.2 or older: if the phone sends the activity
+  rings of a day again but not its steps, the active calories and stand hours of that day
+  show one day late in the export and Grafana, and one extra day appears. This is rare. A
+  Backfill from the phone puts it right.
+- When a phone sends one part of a night again, without the rest, the export lists that part
+  as a row of its own. "Last Sleep Hours" in the ready-made Home Assistant package can then
+  show the part instead of the whole night. If it is the first part, the night looks shorter
+  in Grafana, Home Assistant and the export until the rest arrives. As before.
+
+## [1.9.12] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.12`. On TrueNAS, update the app when the
+  catalogue offers 1.9.12.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.11 at any time: `git checkout v1.9.11`, then `healthsave up`. The
+  Health Age page is then gone and charts show the numbers of 1.9.11 again. Nothing that is
+  stored changes.
+
+### Health Age, a new page
+
+- Health Age puts four of your averages on an age scale: resting heart rate, daily
+  steps, sleep and weekly cardio. You type your age, choose Calculate and see one
+  number with the averages behind it. Your age is not saved.
+- It needs Apple Health readings from an iPhone, with at least 14 days of each average
+  in the last 90 days. In most homes the readings you have already sent are enough. If
+  not, the page says what is missing. Readings from an Android phone do not count.
+- If two of your watches share a name, the page may not be able to tell them apart. When
+  it sees that this could change the result by more than half a year, it shows no number
+  and says why. It cannot see every case.
+- "Try your own" shows the result for other steps, sleep or cardio.
+- The formula comes from a 2026 study that has not been peer reviewed yet. The page links
+  to it. Health Age is not a medical test, and the study does not say how far off the
+  number can be for one person.
+
+### Explore
+
+- A busy watch no longer cuts a month of heart rate short. Daily, weekly
+  and weekday charts and their saved views use the full range, even with
+  more than 5,000 readings. Each reading counts once toward the average.
+- Explore now counts each walk once. If your iPhone sends a daily total,
+  Explore uses it instead of adding the walks again. On days without a
+  total, it adds up the readings. Older days stay in the chart even when
+  you have more than 5,000 readings.
+- Daily and weekly activity averages use finished days with data. Today
+  still counts toward sums. Views you pinned to Today follow the same rules.
+- Today names the source of the step count when devices overlap.
+
+Your saved readings and database tables stay as they are.
+
+## [1.9.11] - 2026-12-26
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.11`. On TrueNAS, update the app when the
+  catalogue offers 1.9.11.
+- **Do you use the AI connector? Update it too.** After the server, run `healthsave mcp` on it
+  again and paste the new line into your AI client. In Claude Code, run
+  `claude mcp remove healthsave` first, because it does not replace a server it already has.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.10 at any time: `git checkout v1.9.10`, then `healthsave up`. Nothing
+  that is stored changes. If two apps on one Android phone counted the same walk, charts and
+  the connector then show the old, wrong numbers for those days again.
+
+### Daily activity
+
+- If two Android apps count the same walk, Today, Activity, Explore sums and the
+  connector now use the phone's daily total from the export. This covers steps,
+  distance, flights climbed, active and resting calories, and exercise minutes.
+  You can still see the individual readings.
+- If you leave your old iPhone at home, a larger daily count from your Android
+  phone now shows up. The iPhone total already includes its apps and rings.
+  On days without an iPhone total, you see the device that counted most that
+  day. Observatory never adds two devices' counts together.
+- If you use both phones and your watch sends thousands of readings, older
+  days now keep their full counts in charts and in the connector's averages.
+- A year of steps can take longer to load if you use two devices. The page now
+  waits up to 30 seconds for long ranges, so the chart no longer stays empty.
+- The connector keeps today's unfinished phone total out of full-day averages.
+  Update both the server and the connector to get these changes.
+- A read key can now open its own person's daily charts. If that person uses
+  the household's time zone, the reply leaves its name out. The days still
+  follow that time zone, so someone can work out the UTC offset from their
+  readings.
+
+### Running Observatory at home
+
+- If you set `API_HOST_PORT`, startup, status, diagnostics and updates check that
+  address and port, including a binding like `127.0.0.1:8000`. An explicit
+  `API_URL` still takes priority.
+- After `docker compose restart`, Observatory waits up to a minute for the
+  database to start. A wrong password still gives an error right away.
+
+Your saved readings and database tables stay as they are.
+
+## [1.9.10] - 2026-12-26
+
+This version stops calls to the internet that nobody turned on, and it repairs the bundled
+message broker for Home Assistant. No reading and no table changes.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.10`. On TrueNAS, update the app when the
+  catalogue offers 1.9.10.
+- The update restarts the database container once.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.9 at any time: `git checkout v1.9.9`, then `healthsave up`. The
+  numbers stay as they are there.
+
+### Fixed: calls to the internet
+
+- **The database no longer sends usage reports to its maker.** Observatory stores your data in
+  TimescaleDB. Up to 1.9.9 it sent reports to `telemetry.timescale.com`: every hour in the first
+  12 hours, then once a day, for our database and for the server's own database `postgres`. We had
+  not switched that off, and our privacy pages said that no such call was made. That was wrong.
+  - In the report: a random number for the database, the versions of the database and of the
+    operating system, the type of processor, when the database was made, how big it is, how many
+    tables and rows it has, which built-in functions were used, how often its own background
+    jobs ran, and the error codes they ended with. As with every connection, the receiver sees the internet address it comes from.
+  - Not in the report: readings, dates of readings, names, passwords or keys.
+  - It stops with this update. Each start and update of Observatory also turns it off in a
+    restored or new database, and on a database server of your own.
+  - If you cannot update now, run this once in the server's folder:
+
+    ```bash
+    docker compose exec db psql -U healthsave -d healthsave -c "ALTER SYSTEM SET timescaledb.telemetry_level = 'off'" -c "SELECT pg_reload_conf()"
+    ```
+
+- **The bundled Grafana no longer calls out by itself.** It fetched plugin keys from
+  `grafana.com`, asked `gravatar.com` for a profile picture, and its front page loaded the blog
+  of its maker in your browser. All three are off, and Grafana now opens on the Overview
+  dashboard.
+
+### Fixed: Home Assistant and the bundled broker
+
+- **The bundled broker comes back after a restart or a power cut.** With a login set, it stopped
+  with "Permission denied" at its second start, and Home Assistant got nothing more.
+- `HA_MQTT_BROKER=... healthsave up --home-assistant` keeps the address for the next start.
+- `healthsave down` also stops the optional services, such as the broker and the bridge. Your
+  data stays. A plain `healthsave up` does not start them again, so `down` prints the line that
+  does, for example `healthsave up --mqtt --home-assistant`.
+- The log of the bridge says "publishing" only when it is connected to the broker.
+
+### Known limits
+
+- A new installation on TrueNAS can still send two of these reports in its first seconds. There
+  the database starts before Observatory can switch them off. It is empty at that time.
+- The other limits of 1.9.9 and 1.9.8 below still hold.
+
 ## [1.9.9] - 2026-12-25
 
 This version is for people who send from HealthSave for Android, above all from two or more
