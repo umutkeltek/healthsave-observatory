@@ -119,6 +119,46 @@ async def test_deleted_reading_leaves_an_hour_that_is_saved(person: _Person, mon
         await hours.close()
 
 
+async def test_hours_that_were_never_saved(person: _Person, monkeypatch):  # noqa: F811
+    """An import of old readings. The job does not save them, and the readers must show all."""
+    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    first, second, third = [datetime(2017, 7, 10 + n, 12, tzinfo=UTC) for n in range(3)]
+    hours = _Hours(person, first - timedelta(days=1), third + timedelta(days=1))
+    await person.android(
+        "heart_rate",
+        [
+            _reading(first, 70, "one-a"),
+            _reading(first + timedelta(minutes=5), 74, "one-b"),
+            _reading(second, 60, "two-a"),
+            _reading(second + timedelta(minutes=1), 144, "two-wrong"),
+            _reading(third, 80, "three-a"),
+            _reading(third + timedelta(minutes=1), 150, "three-wrong"),
+        ],
+    )
+    try:
+        assert await hours.saved() == []
+        assert await hours.read() == ([(first, 72.0), (second, 102.0), (third, 115.0)], [])
+        assert await _delete(person, "heart_rate", "two-wrong", only_from=first) == _answer(1)
+        # Not one hour alone. No day either: the trend then counts the days from the readings.
+        assert await hours.read() == ([(first, 72.0), (second, 60.0), (third, 115.0)], [])
+
+        # One of the three is saved. The deletion in another one adds nothing to it.
+        await person.rows(
+            "CALL refresh_continuous_aggregate('hr_hourly', $1::timestamptz, $2::timestamptz)",
+            third,
+            third + timedelta(hours=1),
+        )
+        saved = await hours.saved()
+        assert [row[2:] for row in saved] == [(115, 80, 150, 2)]
+        assert await hours.read() == ([(third, 115.0)], [(third.date(), 115.0, 2)])
+        # A deletion in the saved hour is still counted.
+        assert await _delete(person, "heart_rate", "three-wrong", only_from=first) == _answer(1)
+        assert await hours.read() == ([(third, 80.0)], [(third.date(), 80.0, 1)])
+        assert await hours.saved() == saved
+    finally:
+        await hours.close()
+
+
 async def test_hour_whose_readings_left_by_age(person: _Person, monkeypatch):  # noqa: F811
     monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
     start = datetime(2017, 4, 3, tzinfo=UTC)
@@ -317,6 +357,9 @@ async def test_far_weeks_are_not_opened_for_each_changed_hour(person: _Person, m
             _reading(at + timedelta(minutes=1), 61, f"k{n}"),
         ]
     await person.android("heart_rate", samples)
+    saver = _Hours(person, start, end)
+    assert len(await saver.save()) == 2
+    await saver.close()
     assert await _delete(person, "heart_rate", "wrong0", "wrong1", only_from=far) == _answer(2)
     weeks = {}
     for table, column in (("heart_rate", "time"), ("canonical_observations", "interval_start")):

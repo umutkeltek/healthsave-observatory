@@ -495,7 +495,8 @@ _HOURS_WITHOUT_REPLACED = """(
 # counts the last three days again. Such an hour is read from the rows that are left, and
 # from the phone's own record where the row has left by age. Nothing is written: a saved
 # hour can hold readings that are in no other place. Every lookup names its hour and the
-# window, or the database opens each week of the history once for each hour.
+# window, or the database opens each week of the history once for each hour. An hour that
+# was never saved stays out: with no saved hour, both readers ask the single readings.
 _HOURS_WITHOUT_DELETED = """(
     WITH changed AS (
         SELECT DISTINCT time_bucket('1 hour', o.interval_start) AS bucket,
@@ -547,6 +548,10 @@ _HOURS_WITHOUT_DELETED = """(
                  AND r.time < CAST(:end AS timestamptz) + interval '1 hour')
          ORDER BY o.interval_start, o.created_at DESC, o.id)
     ) AS left_there
+    WHERE EXISTS (
+        SELECT FROM hr_hourly h
+        WHERE h.bucket = c.bucket AND h.device_id = c.device_id
+          AND h.bucket >= :start AND h.bucket < :end)
     GROUP BY c.bucket, c.device_id
 ) AS hours_without_deleted"""
 
