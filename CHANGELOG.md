@@ -7,6 +7,47 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.14] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.14`. On TrueNAS, update the app when the
+  catalogue offers 1.9.14.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.13 at any time: `git checkout v1.9.13`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+- **Can your web page be reached from the internet? Update soon.** The web pages now use
+  Next.js 16.5.3. The older one in 1.9.13 has published security holes, and some are rated
+  critical.
+
+### Buttons that stayed on "Working…"
+
+- After a press, a button on a page could stay grey or on "Working…" although the server had
+  saved the change. Only a reload helped. In our test of "I did not manage it today" and
+  "Take it back", this happened to 24 of 120 quick presses on a small server. With the new
+  Next.js it was 0 of 120.
+
+### Test a habit
+
+- The form now says what is missing next to the grey "Start the test" button.
+- A field that is full now says so. Before, the end of a long text was cut without a word.
+- If the server does not answer, the page says that in words. Before, it showed an internal
+  address. This applies to the other buttons that save something, too.
+- The difference in an answer now agrees with the two averages beside it. Before, 60.7 and
+  55.3 could stand next to 5.5. The calculation and the stored answers are the same.
+- One very long word no longer pushes Today out of the screen.
+
+### More than one person
+
+- When you view another person, Experiments, Test a habit, Findings and Blood tests now say
+  that they belong to the primary person. Before, they said the server could not be reached.
+
+### Known limits
+
+- The known limits of 1.9.13 below still apply.
+
 ## [1.9.13] - 2026-12-27
 
 ### Upgrade

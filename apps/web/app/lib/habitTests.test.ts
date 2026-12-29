@@ -60,6 +60,18 @@ describe("the answer", () => {
     expect(text).toContain("less than 1 time in 1,000");
   });
 
+  test("the difference is the one a reader gets from the two averages on the page", () => {
+    const heart = finishedTest({}, { mean_with: 55.2727, mean_without: 60.7273, difference: -5.4545 });
+    expect(answerText(heart)[0]).toContain("was 5.4 bpm lower than");
+    const sleep = finishedTest({ outcome_metric_id: "sleep.duration" }, { mean_with: 430.4, mean_without: 409.6, difference: 20.8 });
+    expect(answerText(sleep)[0]).toContain("was 20 minutes longer than");
+  });
+
+  test("two averages that look the same on the page do not hide the difference", () => {
+    const close = finishedTest({}, { mean_with: 56.14, mean_without: 56.06, difference: 0.08 });
+    expect(answerText(close)[0]).toContain("was 0.1 bpm higher than");
+  });
+
   test("no clear difference: what the test could have shown", () => {
     const same = finishedTest({ answer: "no_clear_difference" }, { difference: -0.6, one_in: 3, detectable: 2.64 });
     expect(answerTitle(same)).toBe("No clear difference");

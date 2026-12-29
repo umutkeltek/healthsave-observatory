@@ -4046,7 +4046,9 @@ label.field-label {
 }
 .habit-today p {
   flex: 1 1 260px;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .habit-today a,
 .habit-back {

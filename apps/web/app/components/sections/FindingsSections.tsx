@@ -9,7 +9,7 @@ import { WeeklyBriefCard } from "../WeeklyBriefCard";
 import { checksLine } from "../../lib/checks";
 import { catalogMetricId, findingGroups, warningsFirst } from "../../lib/findingGroups";
 import { cardMetricIsPlottable } from "../../lib/findingPresentation";
-import { safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany, safeTimeBasis } from "../../lib/load";
+import { safeFindings, safeLatest, safePrivacy, safeSeries, safeSeriesMany, safeTimeBasis, viewingParticipant } from "../../lib/load";
 import { narratorState } from "../../lib/narrator";
 
 export async function BriefSection() {
@@ -39,7 +39,7 @@ export async function FindingsEvidenceSection({
   if (findings === null) {
     return (
       <section className="lead">
-        <EvidenceCard tr={tr} findings={null} />
+        <EvidenceCard tr={tr} findings={null} otherPerson={await viewingParticipant()} />
       </section>
     );
   }
