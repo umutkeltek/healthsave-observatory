@@ -178,6 +178,12 @@ may have taken it but gave no answer in time, when only some of several places t
 it, and when your server was stopped while it was sending. If the server was off at
 the hour of the note, the note goes out when it starts again, up to a day later.
 
+The answer of a habit test does not get lost with a note. If it comes after the
+hour of the note, or if no note could deliver it, the next weekly note tells it,
+up to 30 days after the test ended. An answer that a note delivered is not told
+again. Only when a note may have arrived and the service did not confirm it, the
+next note tells the answer once more.
+
 ## Turn it off
 
 - **One kind of message:** switch it off in Settings → Messages and press

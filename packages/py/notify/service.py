@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from analysis.statistical.finding_events import finding_events
 from storage.defaults import message_repository, saved_analytical_time
 from storage.timescale.messages import (
+    ANSWER_KEYS,
     MessageLogRow,
     MessageSettings,
     SavedDestinationUnreadable,
@@ -27,7 +28,7 @@ from storage.timescale.messages import (
 
 from .channels import Sent
 from .channels import send as send_now
-from .habit import HabitTest, habit_test, side_change
+from .habit import ANSWER_WAITS, HabitTest, habit_test, in_window, last_answer, side_change
 from .message import Message
 from .record import LOOKS_BACK, WEEK, week_record
 from .reminders import feed_message, feed_stop
@@ -47,6 +48,8 @@ log = logging.getLogger("notify")
 
 TEST_EVERY = timedelta(seconds=10)
 PROBLEM_SHOWN = timedelta(days=8)
+# A note written while an answer is being saved goes out without it.
+SAVING_AT_MOST = timedelta(minutes=2)
 UNREADABLE = "This server's key cannot open the saved destination. Set it up again in Settings."
 TEST_MESSAGE = Message(
     "A test from HealthSave Observatory", ("This is where your messages will arrive.",)
@@ -62,6 +65,7 @@ class Due:
     due_at: datetime
     message: Message
     no_try_after: datetime | None = None
+    answer_of: UUID | None = None  # the finished test whose answer the message tells
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +113,7 @@ async def write_weekly_note(
     note_day: date,
     sent_on: date,
     since: datetime,
+    answer: HabitTest | None,
     include_numbers: bool,
     dashboard_url: str | None,
 ) -> Message:
@@ -130,6 +135,7 @@ async def write_weekly_note(
         events=new_events(finding_events(stored, zone.key), since=since, note_day=note_day),
         range_checked=checked_at is not None and checked_at >= at_hour(note_day - WEEK, 0, zone),
         habit=await _habit(session, sent_on),
+        answer=answer,
         sent_on=sent_on,
     )
     return weekly_note(facts, include_numbers=include_numbers, dashboard_url=dashboard_url)
@@ -145,6 +151,9 @@ async def preview(
 ) -> Message:
     """The note as it would go out today."""
     present = await clock(session, owner_id=owner_id, now=now)
+    answer = await _habit(session, present.today, last_answer)
+    if answer and not in_window(answer, note_day=present.today, sent_on=present.today):
+        answer = await _untold_answer(session, owner_id=owner_id, present=present)
     return await write_weekly_note(
         session,
         owner_id=owner_id,
@@ -152,19 +161,46 @@ async def preview(
         note_day=present.today,
         sent_on=present.today,
         since=present.now - WEEK,
+        answer=answer,
         include_numbers=include_numbers,
         dashboard_url=dashboard_url,
     )
 
 
-async def _habit(session: Any, today: date) -> HabitTest | None:
+async def _habit(session: Any, today: date, read=habit_test) -> HabitTest | None:
     """A test that cannot be read takes its own line away, not the whole note."""
     try:
-        return await habit_test(session, today)
+        return await read(session, today)
     except Exception:
         log.exception("could not read the habit test; the message goes without it")
         await session.rollback()
         return None
+
+
+async def _untold_answer(session: Any, *, owner_id: UUID, present: Clock) -> HabitTest | None:
+    """The answer that no delivered note has told yet.
+
+    A note that tells one is stored together with a mark for that test. Versions
+    before 1.9.16 left no mark: there, a note told every answer of its own week.
+    """
+    test = await _habit(session, present.today, last_answer)
+    if test is None or test.finished_on is None or test.ended_at is None:
+        return None
+    if present.today - test.finished_on > ANSWER_WAITS:
+        return None
+    repository = message_repository()
+    if await repository.logged(session, key=_mark(test.experiment_id), owner_id=owner_id):
+        return None
+    after = test.ended_at + SAVING_AT_MOST
+    for note in await repository.notes_delivered(session, after=after, owner_id=owner_id):
+        sent_on = note.delivered_at.astimezone(present.zone).date()
+        if in_window(test, note_day=note_day_of(note.message_key), sent_on=sent_on):
+            return None
+    return test
+
+
+def _mark(test_id: UUID) -> str:
+    return f"{ANSWER_KEYS}{test_id}"
 
 
 def _can_try(row: MessageLogRow | None, now: datetime) -> bool:
@@ -201,6 +237,7 @@ async def _weekly_due(session: Any, person: MessageSettings, present: Clock) -> 
     since = now - WEEK
     if told is not None and told.delivered_at is not None:
         since = max(told.delivered_at, now - OLDEST_EVENT)
+    answer = await _untold_answer(session, owner_id=owner_id, present=present)
     message = await write_weekly_note(
         session,
         owner_id=owner_id,
@@ -208,10 +245,11 @@ async def _weekly_due(session: Any, person: MessageSettings, present: Clock) -> 
         note_day=note_day,
         sent_on=present.today,
         since=since,
+        answer=answer,
         include_numbers=person.include_numbers,
         dashboard_url=person.dashboard_url,
     )
-    return Due("weekly", key, due_at, message)
+    return Due("weekly", key, due_at, message, answer_of=answer.experiment_id if answer else None)
 
 
 async def _gap_due(session: Any, person: MessageSettings, present: Clock) -> Due | None:
@@ -305,6 +343,10 @@ async def _run(sessions: Any, person: MessageSettings, find, *, now: datetime, s
     async with sessions() as session:
         if sent.delivered:
             await repository.delivered(session, log_id=row.id, now=now)
+            if due.answer_of is not None:
+                await repository.answer_told(
+                    session, key=_mark(due.answer_of), now=now, owner_id=owner_id
+                )
         else:
             following = next_attempt(
                 attempts=row.attempts, first_attempt_at=row.first_attempt_at, now=now

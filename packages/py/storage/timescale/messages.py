@@ -25,6 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Longer than any send can take, so a running one is never closed.
 SENDING_AT_MOST = timedelta(minutes=10)
+# A row with such a key is a mark, not a message: a delivered note told the answer
+# of that habit test.
+ANSWER_KEYS = "answer:"
 INTERRUPTED = "The server stopped while it was sending. The message may have arrived."
 
 
@@ -354,6 +357,38 @@ class TimescaleMessageRepository:
             {"id": log_id, "now": now},
         )
 
+    async def answer_told(
+        self, session: AsyncSession, *, key: str, now: datetime, owner_id: UUID = DEFAULT_OWNER_ID
+    ) -> None:
+        """Remember that a note told an answer. Same transaction as ``delivered``."""
+        await session.execute(
+            text(
+                """
+                INSERT INTO message_log (
+                    owner_id, kind, message_key, state, attempts,
+                    due_at, first_attempt_at, last_attempt_at, delivered_at
+                ) VALUES (:owner_id, 'habit', :key, 'delivered', 1, :now, :now, :now, :now)
+                ON CONFLICT (owner_id, message_key) DO NOTHING
+                """
+            ),
+            {"owner_id": str(owner_id), "key": key, "now": now},
+        )
+
+    async def notes_delivered(
+        self, session: AsyncSession, *, after: datetime, owner_id: UUID = DEFAULT_OWNER_ID
+    ) -> list[MessageLogRow]:
+        result = await session.execute(
+            text(
+                f"""
+                SELECT {_LOG} FROM message_log
+                WHERE owner_id = :owner_id AND kind = 'weekly' AND state = 'delivered'
+                  AND delivered_at >= :after
+                """
+            ),
+            {"owner_id": str(owner_id), "after": after},
+        )
+        return [_log(row) for row in result.fetchall()]
+
     async def failed(
         self, session: AsyncSession, *, log_id: int, error: str, next_attempt_at: datetime | None
     ) -> None:
@@ -405,14 +440,14 @@ class TimescaleMessageRepository:
             text(
                 f"""
                 SELECT {_LOG} FROM message_log
-                WHERE owner_id = :owner_id
+                WHERE owner_id = :owner_id AND NOT starts_with(message_key, :marks)
                   AND (CAST(:kind AS TEXT) IS NULL OR kind = :kind)
                   AND (CAST(:state AS TEXT) IS NULL OR state = :state)
                 ORDER BY last_attempt_at DESC, id DESC
                 LIMIT 1
                 """
             ),
-            {"owner_id": str(owner_id), "kind": kind, "state": state},
+            {"owner_id": str(owner_id), "kind": kind, "state": state, "marks": ANSWER_KEYS},
         )
         row = result.first()
         return None if row is None else _log(row)

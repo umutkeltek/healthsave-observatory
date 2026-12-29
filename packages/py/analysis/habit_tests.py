@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -423,8 +424,22 @@ PLAIN_ANSWERS = {
 }
 
 
-def _amount(size: float, result: Result) -> str:
-    text = f"{size:,.{result.decimals}f}"
+def _rounded(value: float, result: Result) -> Decimal:
+    """As the page rounds it: a half goes up, where Python's own rounding goes to the even digit."""
+    return Decimal(value).quantize(Decimal(1).scaleb(-result.decimals), ROUND_HALF_UP)
+
+
+def _shown_difference(found: dict[str, Any], result: Result) -> float | Decimal:
+    """The difference of the two averages as the page shows them, so that note and page agree."""
+    difference, on, off = found["difference"], found.get("mean_with"), found.get("mean_without")
+    if on is None or off is None:
+        return difference
+    shown = _rounded(on, result) - _rounded(off, result)
+    return shown if shown * Decimal(difference) > 0 else difference
+
+
+def _amount(size: float | Decimal, result: Result) -> str:
+    text = f"{_rounded(size, result):,}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
     return f"{text} {result.unit}".strip()
@@ -449,9 +464,10 @@ def answer_with_numbers(row: HabitTestRow) -> str | None:
     difference = found["difference"]
     if row.answer == CHANGED:
         word = result.more if difference > 0 else result.less
+        size = _amount(abs(_shown_difference(found, result)), result)
         return (
             f"On days with “{row.label_with}” your {result.name} was "
-            f"{_amount(abs(difference), result)} {word}. Chance alone would give a "
+            f"{size} {word}. Chance alone would give a "
             f"difference this large about 1 time in {one_in(found['chance']):,}."
         )
     could = found["detectable"]
@@ -480,6 +496,7 @@ class HabitTestStatus:
     answer_with_numbers: str | None
     label_today: str | None = None  # the person's words for today's side
     missed_today: bool = False
+    ended_at: datetime | None = None
 
 
 def status_of(row: HabitTestRow, today: date) -> HabitTestStatus:
@@ -495,6 +512,7 @@ def status_of(row: HabitTestRow, today: date) -> HabitTestStatus:
         answer_with_numbers=answer_with_numbers(row),
         label_today=(row.label_with if side.side == WITH else row.label_without) if side else None,
         missed_today=today in row.missed_days,
+        ended_at=row.ended_at,
     )
 
 
@@ -504,4 +522,13 @@ async def habit_test_status(session: Any, today: date) -> HabitTestStatus | None
 
     rows = await habit_test_repository().list(session)
     row = next((r for r in rows if r.running), None) or next((r for r in rows if r.answer), None)
+    return status_of(row, today) if row is not None else None
+
+
+async def last_answer(session: Any, today: date) -> HabitTestStatus | None:
+    """The last test that got an answer, also while a newer one runs."""
+    from storage.defaults import habit_test_repository
+
+    rows = await habit_test_repository().list(session)
+    row = next((r for r in rows if r.answer), None)
     return status_of(row, today) if row is not None else None
