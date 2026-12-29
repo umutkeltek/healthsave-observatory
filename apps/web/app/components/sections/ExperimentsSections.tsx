@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { getPageText } from "../../lib/i18n.server";
-import { safeCandidates, safeExperiments, safeHabitTestChoices, safeHabitTests } from "../../lib/load";
+import { safeCandidates, safeExperiments, safeHabitTestChoices, safeHabitTests, viewingParticipant } from "../../lib/load";
 import { ExperimentsCard } from "../ExperimentsCard";
 import { HabitTestForm } from "../HabitTestForm";
 import { HabitTestsCard } from "../HabitTests";
@@ -18,16 +18,16 @@ export async function HabitTestsSection() {
 
 export async function ExperimentsListSection() {
   const tr = await getPageText();
-  const [experiments, candidates] = await Promise.all([safeExperiments(), safeCandidates()]);
+  const [experiments, candidates, otherPerson] = await Promise.all([safeExperiments(), safeCandidates(), viewingParticipant()]);
   return (
     <section className="lead">
-      <ExperimentsCard tr={tr} experiments={experiments} candidates={candidates} />
+      <ExperimentsCard tr={tr} experiments={experiments} candidates={candidates} otherPerson={otherPerson} />
     </section>
   );
 }
 
 export async function HabitTestFormSection({ preset }: { preset: string | null }) {
-  const [tr, tests, options] = await Promise.all([getPageText(), safeHabitTests(), safeHabitTestChoices()]);
+  const [tr, tests, options, otherPerson] = await Promise.all([getPageText(), safeHabitTests(), safeHabitTestChoices(), viewingParticipant()]);
   const running = tests?.some((test) => test.status === "running");
   return (
     <section className="lead">
@@ -38,6 +38,8 @@ export async function HabitTestFormSection({ preset }: { preset: string | null }
           <p className="empty">{tr("A test is running. Finish or stop it first: two tests at once would mix their effects.")}</p>
         ) : options ? (
           <HabitTestForm options={options} preset={preset} />
+        ) : otherPerson ? (
+          <p className="empty">{tr("Switch to the primary person to test a habit.")}</p>
         ) : (
           <p className="empty">{tr("The Observatory API did not answer, so a test cannot be started right now.")}</p>
         )}

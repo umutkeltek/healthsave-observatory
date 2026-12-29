@@ -20,7 +20,7 @@ import {
   specimenDate,
   streakSentence,
 } from "../lib/labs";
-import { safeLabMarker, safeLabs, safeTimeBasis } from "../lib/load";
+import { safeLabMarker, safeLabs, safeTimeBasis, viewingParticipant } from "../lib/load";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tr = await getPageText();
@@ -265,7 +265,9 @@ export default async function LabsPage({ searchParams }: { searchParams: Promise
     return (
       <>
         {intro}
-        <p className="card labs-empty">{tr("The Observatory API did not answer, so lab results cannot be shown right now.")}</p>
+        <p className="card labs-empty">{await viewingParticipant()
+          ? tr("Switch to the primary person to view lab results.")
+          : tr("The Observatory API did not answer, so lab results cannot be shown right now.")}</p>
       </>
     );
   }

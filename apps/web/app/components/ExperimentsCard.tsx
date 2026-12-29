@@ -192,15 +192,20 @@ function NotTestableRow({ tr = english, candidate }: { candidate: Candidate } & 
 export function ExperimentsCard({ tr = english,
   experiments,
   candidates,
+  otherPerson = false,
 }: {
   experiments: ExperimentList | null;
   candidates: Candidates | null;
+  // A participant is being viewed: experiments are withheld, the server is fine.
+  otherPerson?: boolean;
 } & { tr?: typeof english }) {
   if (experiments === null && candidates === null) {
     return (
       <article className="card experiments">
         <h2>{tr("What to Try Next")}</h2>
-        <p className="empty">{tr("Backend unreachable - start HealthSave Observatory and sync from the app.")}</p>
+        <p className="empty">{otherPerson
+          ? tr("Switch to the primary person to view experiments.")
+          : tr("Backend unreachable - start HealthSave Observatory and sync from the app.")}</p>
       </article>
     );
   }

@@ -124,6 +124,40 @@ test("a refusal is shown and the words stay", async () => {
   }
 });
 
+test("while the start is off, the line beside it says what is missing", async () => {
+  await show();
+  const line = () => host.querySelector("#habit-missing")?.textContent ?? null;
+  expect(line()).toBe("Write your habit and choose one result.");
+  expect(button().getAttribute("aria-describedby")).toBe("habit-missing");
+  await type("habit", "tea");
+  expect(line()).toBe("Choose one result.");
+  await type("without", " ");
+  expect(line()).toBe("Write the words for both kinds of days.");
+  await type("without", "TEA");
+  expect(line()).toBe("Use different words for the two kinds of days.");
+  await type("without", "coffee");
+  await click(radio("sleep.duration"));
+  expect(line()).toBeNull();
+  expect(button().getAttribute("aria-describedby")).toBeNull();
+  await type("habit", "");
+  await type("with", "tea");
+  expect(line()).toBe("Write your habit.");
+});
+
+test("a field that is full says so, so a long paste is not cut in silence", async () => {
+  await show();
+  const full = () => [...host.querySelectorAll(".habit-full")].map((line) => line.textContent);
+  await type("habit", "a".repeat(119));
+  expect(full()).toEqual([]);
+  await type("habit", "a".repeat(120));
+  expect(full()).toEqual(["This field is full: 120 characters at most."]);
+  await type("without", "b".repeat(160));
+  expect(full()).toEqual([
+    "This field is full: 120 characters at most.",
+    "This field is full: 160 characters at most.",
+  ]);
+});
+
 test("both sides with the same words cannot start", async () => {
   await show(OPTIONS, "sleep.duration");
   await type("habit", "tea");

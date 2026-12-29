@@ -83,8 +83,14 @@ async function interfaceDictionary(): Promise<Dictionary> {
   );
 }
 
-function failure(error: unknown, fallback: string, pt: boolean): ActionResult {
-  return { ok: false, error: !pt && error instanceof Error ? error.message : fallback };
+// Why an action failed, in words: the sentence the server or this file wrote,
+// else the fallback. A path, an error name or a list of refused fields is for programs.
+function failure(error: unknown, fallback: string, tr: PageText): ActionResult {
+  if (error instanceof ApiError && error.status === null) {
+    return { ok: false, error: `${fallback} ${tr("The server did not answer. Try again in a minute.")}` };
+  }
+  const said = error instanceof ApiError ? error.detail : error instanceof Error ? error.message : null;
+  return { ok: false, error: !tr.pt && said && !/^(\/api\/|[[{])/.test(said) ? said : fallback };
 }
 
 export async function analyzeExperimentAction(id: string): Promise<ActionResult> {
@@ -95,7 +101,7 @@ export async function analyzeExperimentAction(id: string): Promise<ActionResult>
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not analyze the experiment."), tr.pt);
+    return failure(error, tr("Could not analyze the experiment."), tr);
   }
 }
 
@@ -107,7 +113,7 @@ export async function abandonExperimentAction(id: string): Promise<ActionResult>
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not stop the experiment."), tr.pt);
+    return failure(error, tr("Could not stop the experiment."), tr);
   }
 }
 
@@ -126,7 +132,7 @@ export async function applyIntelligenceAction(
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not save Intelligence settings."), tr.pt);
+    return failure(error, tr("Could not save Intelligence settings."), tr);
   }
 }
 
@@ -139,7 +145,7 @@ export async function consentAction(payload: ConsentPayload): Promise<ActionResu
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not update consent."), tr.pt);
+    return failure(error, tr("Could not update consent."), tr);
   }
 }
 
@@ -154,7 +160,7 @@ export async function testConnectionAction(
     const result = await postTestConnection(payload);
     return { ok: true, result };
   } catch (error) {
-    return failure(error, tr("Could not reach the provider."), tr.pt);
+    return failure(error, tr("Could not reach the provider."), tr);
   }
 }
 
@@ -167,7 +173,7 @@ export async function detectLocalAction(): Promise<DetectActionResult> {
     const { candidates } = await fetchDetectLocal();
     return { ok: true, candidates };
   } catch (error) {
-    return failure(error, tr("Could not probe for a local model."), tr.pt);
+    return failure(error, tr("Could not probe for a local model."), tr);
   }
 }
 
@@ -182,7 +188,7 @@ export async function updateAnalyticalTimeAction(
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not save analytical time settings."), tr.pt);
+    return failure(error, tr("Could not save analytical time settings."), tr);
   }
 }
 
@@ -207,12 +213,12 @@ export async function saveFirstTimeZoneAction(timeZone: string): Promise<void> {
 
 // ── Habit test actions ──────────────────────────────────────────────
 
-async function changeHabitTest(change: () => Promise<unknown>, fallback: string, pt: boolean): Promise<ActionResult> {
+async function changeHabitTest(change: () => Promise<unknown>, fallback: string, tr: PageText): Promise<ActionResult> {
   await assertWebSession();
   try {
     await change();
   } catch (error) {
-    return failure(error, fallback, pt);
+    return failure(error, fallback, tr);
   }
   revalidatePath("/");
   revalidatePath("/experiments");
@@ -221,17 +227,17 @@ async function changeHabitTest(change: () => Promise<unknown>, fallback: string,
 
 export async function startHabitTestAction(payload: StartHabitTestPayload): Promise<ActionResult> {
   const tr = await getPageText();
-  return changeHabitTest(() => startHabitTest(payload), tr("Could not start the test."), tr.pt);
+  return changeHabitTest(() => startHabitTest(payload), tr("Could not start the test."), tr);
 }
 
 export async function stopHabitTestAction(id: string): Promise<ActionResult> {
   const tr = await getPageText();
-  return changeHabitTest(() => stopHabitTest(id), tr("Could not stop the test."), tr.pt);
+  return changeHabitTest(() => stopHabitTest(id), tr("Could not stop the test."), tr);
 }
 
 export async function markHabitDayAction(id: string, day: string, missed: boolean): Promise<ActionResult> {
   const tr = await getPageText();
-  return changeHabitTest(() => markHabitDay(id, day, missed), tr("Could not save this."), tr.pt);
+  return changeHabitTest(() => markHabitDay(id, day, missed), tr("Could not save this."), tr);
 }
 
 // ── Moment actions ──────────────────────────────────────────────────
@@ -247,7 +253,7 @@ export async function createMomentAction(
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not add this moment."), tr.pt);
+    return failure(error, tr("Could not add this moment."), tr);
   }
 }
 
@@ -274,7 +280,7 @@ export async function togglePinAction(metricId: string): Promise<ActionResult> {
     revalidatePath("/library");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not update pinned signals."), tr.pt);
+    return failure(error, tr("Could not update pinned signals."), tr);
   }
 }
 
@@ -295,7 +301,7 @@ export async function setDensityAction(mode: Density): Promise<ActionResult> {
     // the toggle feel sluggish. The nav itself is optimistic client state.
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not switch the view mode."), tr.pt);
+    return failure(error, tr("Could not switch the view mode."), tr);
   }
 }
 
@@ -368,7 +374,7 @@ export async function setFocusGoalAction(goal: FocusGoal): Promise<ActionResult>
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not set the focus goal."), tr.pt);
+    return failure(error, tr("Could not set the focus goal."), tr);
   }
 }
 
@@ -381,7 +387,7 @@ export async function clearFocusGoalAction(): Promise<ActionResult> {
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not clear the focus goal."), tr.pt);
+    return failure(error, tr("Could not clear the focus goal."), tr);
   }
 }
 
@@ -403,7 +409,7 @@ export async function applyTemplateAction(templateId: TemplateId): Promise<Actio
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not apply the dashboard template."), tr.pt);
+    return failure(error, tr("Could not apply the dashboard template."), tr);
   }
 }
 
@@ -424,7 +430,7 @@ export async function toggleSectionAction(section: string): Promise<ActionResult
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not toggle the dashboard section."), tr.pt);
+    return failure(error, tr("Could not toggle the dashboard section."), tr);
   }
 }
 
@@ -437,7 +443,7 @@ export async function resetSectionsAction(): Promise<ActionResult> {
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not reset dashboard sections."), tr.pt);
+    return failure(error, tr("Could not reset dashboard sections."), tr);
   }
 }
 
@@ -475,7 +481,7 @@ export async function saveExplorePanelAction(
     revalidatePath("/");
     return { ok: true, removed };
   } catch (error) {
-    return failure(error, tr("Could not save this panel to Today."), tr.pt);
+    return failure(error, tr("Could not save this panel to Today."), tr);
   }
 }
 
@@ -498,7 +504,7 @@ export async function removeSavedPanelAction(id: string): Promise<ActionResult> 
     revalidatePath("/");
     return { ok: true };
   } catch (error) {
-    return failure(error, tr("Could not remove the saved panel."), tr.pt);
+    return failure(error, tr("Could not remove the saved panel."), tr);
   }
 }
 
@@ -524,7 +530,7 @@ export async function triggerAnalysisAction(
     revalidatePath("/relationships");
     return { ok: true, status: result.status, outcome: result.status === "completed" ? "completed" : "skipped" };
   } catch (error) {
-    return { ...failure(error, tr("Could not run the analysis."), tr.pt), outcome: outcomeOfError(error) };
+    return { ...failure(error, tr("Could not run the analysis."), tr), outcome: outcomeOfError(error) };
   }
 }
 
