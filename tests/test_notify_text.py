@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
 from uuid import UUID, uuid4
@@ -263,6 +263,21 @@ def test_a_finished_test_gives_its_answer_once() -> None:
         "Your test is finished. There was a clear difference between the two sides."
     )
     assert week_line(done, today=SUNDAY + timedelta(days=7), include_numbers=True) is None
+
+
+def test_a_note_sent_a_day_late_tells_the_side_of_the_day_it_is_sent() -> None:
+    monday = SUNDAY + timedelta(days=1)
+    test = Habit(uuid4(), habit="late coffee", side_today="with", side_until=monday)
+    late = replace(facts(habit=test), sent_on=monday)
+    said = note(late, include_numbers=True).lines[-1]
+    assert said == "Your test: with late coffee until tonight."
+
+
+def test_a_note_sent_a_day_late_still_tells_an_answer_from_the_monday_before() -> None:
+    answered = SUNDAY - timedelta(days=6)
+    done = Habit(uuid4(), side_today=None, finished_on=answered, answer="No clear difference.")
+    late = replace(facts(habit=done), sent_on=SUNDAY + timedelta(days=1))
+    assert note(late).lines[-1] == "Your test is finished. No clear difference."
 
 
 def test_the_habit_is_not_named_in_an_answer_without_numbers() -> None:
