@@ -65,12 +65,18 @@ def _last_day(day: date, today: date) -> str:
     return "tonight" if day == today else near_day(day, today)
 
 
-def week_line(test: HabitTest | None, *, today: date, include_numbers: bool) -> str | None:
-    """The test's line in the weekly note, or None when it has nothing to say."""
+def week_line(
+    test: HabitTest | None, *, today: date, include_numbers: bool, note_day: date | None = None
+) -> str | None:
+    """The test's line in the weekly note, or None when it has nothing to say.
+
+    A late note is sent the day after ``note_day``. Its line is about ``today``,
+    but it still tells an answer that is new since the note a week before.
+    """
     if test is None:
         return None
     if test.finished_on is not None:
-        if not today - ANSWER_STAYS < test.finished_on <= today:
+        if not (note_day or today) - ANSWER_STAYS < test.finished_on <= today:
             return None
         return _answer(test, include_numbers=include_numbers)
     if test.side_today is None:

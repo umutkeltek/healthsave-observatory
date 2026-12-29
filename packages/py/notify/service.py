@@ -107,6 +107,7 @@ async def write_weekly_note(
     owner_id: UUID,
     zone: ZoneInfo,
     note_day: date,
+    sent_on: date,
     since: datetime,
     include_numbers: bool,
     dashboard_url: str | None,
@@ -128,7 +129,8 @@ async def write_weekly_note(
         ),
         events=new_events(finding_events(stored, zone.key), since=since, note_day=note_day),
         range_checked=checked_at is not None and checked_at >= at_hour(note_day - WEEK, 0, zone),
-        habit=await _habit(session, note_day),
+        habit=await _habit(session, sent_on),
+        sent_on=sent_on,
     )
     return weekly_note(facts, include_numbers=include_numbers, dashboard_url=dashboard_url)
 
@@ -148,6 +150,7 @@ async def preview(
         owner_id=owner_id,
         zone=present.zone,
         note_day=present.today,
+        sent_on=present.today,
         since=present.now - WEEK,
         include_numbers=include_numbers,
         dashboard_url=dashboard_url,
@@ -203,6 +206,7 @@ async def _weekly_due(session: Any, person: MessageSettings, present: Clock) -> 
         owner_id=owner_id,
         zone=present.zone,
         note_day=note_day,
+        sent_on=present.today,
         since=since,
         include_numbers=person.include_numbers,
         dashboard_url=person.dashboard_url,

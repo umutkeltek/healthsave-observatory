@@ -444,6 +444,36 @@ async def test_the_line_on_the_day_a_test_changes_sides(sessions, monkeypatch) -
     assert post.sent == [(at(15, 8), "From today: “as usual”, until Friday.")]
 
 
+async def test_a_late_note_and_the_line_of_that_morning_name_the_same_side(
+    sessions, monkeypatch
+) -> None:
+    """The server was off on Sunday at 18:00 and the test changes sides on Monday."""
+    monday = date(2026, 12, 21)
+
+    async def running(session, today):
+        return SimpleNamespace(
+            experiment_id="e",
+            habit="late coffee",
+            side_today="with" if today >= monday else "without",
+            label_today="no late coffee" if today >= monday else "as usual",
+            side_until=date(2026, 12, 22) if today >= monday else date(2026, 12, 20),
+            changes_today=today == monday,
+            finished_on=None,
+            answer=None,
+            answer_with_numbers=None,
+        )
+
+    _habit_module(monkeypatch, running)
+    await _set_up(sessions, since=at(14, 9), include_numbers=True)
+    post = Post()
+    await _ticks(sessions, post, at(20, 12), at(20, 17, 45))
+    await _ticks(sessions, post, at(21, 8, 15), at(21, 10))
+    note, line = (text for _, text in post.sent)
+    assert "Your test: “no late coffee” until" in note
+    assert "as usual" not in note
+    assert line.startswith("From today: “no late coffee”, until")
+
+
 async def test_a_real_habit_test_is_told_in_the_persons_words(sessions) -> None:
     """The module, the table and the messages together, with nothing stood in."""
     from analysis import habit_tests
