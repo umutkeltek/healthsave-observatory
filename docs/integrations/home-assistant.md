@@ -87,7 +87,9 @@ Per-source sub-devices:
 - Discovery topics: `homeassistant/sensor/observatory_<slug>/<metric>/config`
 - Metrics: `heart_rate`, `hrv_latest_ms`, `steps_today`, `last_sleep_hours`
 
-Sub-devices link to the parent HealthSave Observatory device through Home Assistant `via_device`, so Apple Watch, Whoop, iPhone, and other sources can appear as separate devices under the Observatory.
+Sub-devices link to the parent HealthSave Observatory device through Home Assistant `via_device`, so they appear as separate devices under the Observatory.
+
+A source has only the metrics that are stored under its name. For data from Apple Health, heart rate, HRV and steps of every watch and app are together under `apple-health-healthsave` (slug `apple_health_healthsave`). Last night's sleep is under the name of the watch or app that recorded it, for example Apple Watch (slug `apple_watch`).
 
 ## Defaults
 
@@ -109,8 +111,10 @@ Set `HA_MQTT_READINESS_ENTITIES=true` only when you want per-metric readiness di
 Set `HA_MQTT_SOURCE_SLUGS` to a comma-separated allowlist when Home Assistant should expose only selected source devices:
 
 ```bash
-HA_MQTT_SOURCE_SLUGS=apple_watch,whoop
+HA_MQTT_SOURCE_SLUGS=apple_health_healthsave,apple_watch
 ```
+
+With `apple_watch` alone you get its sleep, but no heart rate, HRV or steps.
 
 ## Older Installs: Change To The Current Names
 
@@ -124,7 +128,7 @@ To change a running bridge:
    docker compose --profile home-assistant stop homeassistant-mqtt
    ```
 
-2. In Home Assistant, open **Settings → Devices & services → MQTT**, open the device **HealthSave** and delete it. Do the same with the devices of your sources, for example **Apple Watch**. This also removes their old messages from the broker. If you leave a device there, its new entities get names that end in `_2`.
+2. In Home Assistant, open **Settings → Devices & services → MQTT**, open the device **HealthSave** and delete it. Do the same with the devices of your sources, for example **Apple Watch** and **apple-health-healthsave**. This also removes their old messages from the broker. If you leave a device there, its new entities get names that end in `_2`.
 3. Set these three lines in `.env`:
 
    ```bash

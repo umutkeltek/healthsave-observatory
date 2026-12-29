@@ -62,7 +62,7 @@ time,bpm,context,source_id
 | `/api/v2/metrics/{id}/series?range=7d` | Each reading |
 | `/api/v2/metrics/{id}/daily?range=30d` | One line a day for each source, with mean, lowest, highest and latest value. `time_zone` in the answer says where the days are cut |
 | `/api/v2/series?ids=…&range=30d` | Several kinds in one answer |
-| `/api/v2/export/metrics` | The names for the CSV export, and how much you have of each |
+| `/api/v2/export/metrics` | The names for the CSV export, and how much each file holds |
 | `/api/v2/export?metric=…&format=csv` | A CSV file |
 | `/api/v2/changes` | Whether something new arrived |
 
@@ -75,6 +75,28 @@ From another computer, use the server's network address instead of `localhost`. 
 An AI assistant can read the same data through [MCP](../mcp.md).
 
 All routes: [API reference](../../API_REFERENCE.md). The `/api/v2/` routes can still change between releases; `GET /api/v2/meta` tells you which release you talk to.
+
+### Which CSV file has it
+
+Many kinds share one file, so `metric=steps` does not exist:
+
+| You want | `metric=` |
+|---|---|
+| Steps, distance, floors, active and resting calories, exercise minutes, for each day | `daily_activity` |
+| Heart rate, HRV, blood oxygen, temperature, workouts | `heart_rate`, `hrv`, `blood_oxygen`, `body_temperature`, `workouts` |
+| Sleep, one line a night, or one line for each phase | `sleep_sessions`, `sleep_stages` |
+| All other kinds, such as resting heart rate, weight, blood pressure and food | `quantity_samples`. The column `metric_name` says which kind a line is |
+
+```bash
+# steps of each day, the last 30 days
+curl -s -H "X-API-Key: $KEY" "$API/api/v2/export?metric=daily_activity&format=csv&days=30" -o days.csv
+
+# one kind out of the shared file
+curl -s -H "X-API-Key: $KEY" "$API/api/v2/export?metric=quantity_samples&format=csv&days=30" \
+  | grep -E '^time|,resting_heart_rate,' > resting_heart_rate.csv
+```
+
+In `daily_activity` a day can have two lines. The one with steps is the day's total. The other holds your Activity rings, so do not add the two together. `total_calories` holds the resting calories only. One file holds at most the 100,000 newest lines. For older ones, ask for a part with `from=2026-01-01&to=2026-03-31` instead of `days`.
 
 ## Be sent the data: your own receiver
 
@@ -179,7 +201,7 @@ The names of all kinds of data and the shape of sleep and workouts are in [API.m
 
 ## A spreadsheet
 
-Google Sheets cannot reach a server in your home, so it cannot fetch the data itself. The [example receiver](../../examples/webhook-receiver/README.md) can send it there, one row a day. Or import the file that the CSV line above gives you. For a file now and then you need no server at all: the HealthSave app exports CSV by itself, up to 7 days at a time without Pro.
+Google Sheets cannot reach a server in your home, so it cannot fetch the data itself. The [example receiver](../../examples/webhook-receiver/README.md) can send it there, one row a day. Or import a CSV file from [the list above](#which-csv-file-has-it); the one for steps is `daily_activity`. For a file now and then you need no server at all: the HealthSave app exports CSV by itself, up to 7 days at a time without Pro.
 
 ## If it does not work
 
@@ -187,6 +209,7 @@ Google Sheets cannot reach a server in your home, so it cannot fetch the data it
 |---|---|
 | `{"detail":"Invalid API key"}`, status 401 | Send the header `X-API-Key` with the value of `API_KEY` in `.env` |
 | `{"detail":"unknown metric: heart_rate"}`, status 404 | The series addresses use the ids from `/api/v2/metrics`, such as `vital.heart_rate`. The export uses the short names, such as `heart_rate` |
+| `{"detail":"unknown metric: steps"}`, status 404 | Steps have no file of their own. Ask for `daily_activity`, or see [which CSV file has it](#which-csv-file-has-it) |
 | `points` is empty | Nothing in that range. A first free sync holds the last 7 days |
 | The app cannot reach your receiver | Use the computer's network address, not `localhost`. The phone must be in the same network, and the firewall must let port 8000 in |
 | It works at home but not outside | Use a VPN such as [Tailscale](../operations/remote-access.md). The connection is plain HTTP, so do not open the port to the internet |
