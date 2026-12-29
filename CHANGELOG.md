@@ -7,6 +7,25 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.15] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.15`. On TrueNAS, update the app when the
+  catalogue offers 1.9.15.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.14 at any time: `git checkout v1.9.14`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Messages
+
+- When the server was off at the hour of the weekly note, the note goes out up to a day
+  later. Its line about a running habit test now names the side of the day it is sent.
+  Before, it could say "until tonight" about the evening before, next to a message that
+  named the other side.
+
 ## [1.9.14] - 2026-12-29
 
 ### Upgrade
