@@ -7,6 +7,29 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.16] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.16`. On TrueNAS, update the app when the
+  catalogue offers 1.9.16.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.15 at any time: `git checkout v1.9.15`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Messages
+
+- The weekly note now tells the answer of a habit test once. Before, an answer that came on
+  Sunday after the hour of the note was never told, because the next note thought it was a
+  week too old. If a note went out late on Monday, the same answer could also stand in two
+  notes; that came with 1.9.15.
+- If a weekly note could not be delivered, the next one tells the answer, up to 30 days after
+  the test ended. If a new test already runs, the note has a line for each.
+- With **Include numbers** switched on, the note now names the same difference as the page.
+  Before, the page could say 5.4 bpm and the note 5.5.
+
 ## [1.9.15] - 2026-12-29
 
 ### Upgrade

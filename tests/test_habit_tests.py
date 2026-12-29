@@ -86,6 +86,28 @@ def test_it_changed_is_said_with_size_and_chance() -> None:
     assert "your sleep was 1,022 minutes longer" in habit_tests.answer_with_numbers(sleep)
 
 
+@pytest.mark.parametrize(
+    ("metric", "with_habit", "without", "difference", "words"),
+    [
+        ("vital.resting_heart_rate", 55.2727, 60.7273, -5.4545, "was 5.4 bpm lower"),
+        ("sleep.duration", 430.4, 409.6, 20.8, "was 20 minutes longer"),
+        # The page rounds a half up: 56.3 and 54.0 stand there.
+        ("vital.resting_heart_rate", 56.25, 54.0, 2.25, "was 2.3 bpm higher"),
+        ("sleep.duration", 412.5, 400.0, 12.5, "was 13 minutes longer"),
+        # Two averages that look the same do not hide the difference.
+        ("vital.resting_heart_rate", 56.14, 56.06, 0.08, "was 0.1 bpm higher"),
+    ],
+)
+def test_the_note_names_the_same_difference_as_the_page(
+    metric: str, with_habit: float, without: float, difference: float, words: str
+) -> None:
+    found = finished(
+        rule.CHANGED, mean_with=with_habit, mean_without=without, difference=difference
+    )
+    said = habit_tests.answer_with_numbers(replace(found, outcome_metric_id=metric))
+    assert words in said
+
+
 def test_no_clear_difference_says_what_could_have_been_seen() -> None:
     assert habit_tests.answer_with_numbers(finished(rule.NO_CLEAR_DIFFERENCE)) == (
         "No clear difference in your resting heart rate, on 12 days with and 13 days without. "

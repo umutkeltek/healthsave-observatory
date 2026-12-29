@@ -452,6 +452,14 @@ class MessageRepository(Protocol):
 
     async def delivered(self, session: AsyncSession, *, log_id: int, now: datetime) -> None: ...
 
+    async def answer_told(
+        self, session: AsyncSession, *, key: str, now: datetime, owner_id: UUID
+    ) -> None: ...
+
+    async def notes_delivered(
+        self, session: AsyncSession, *, after: datetime, owner_id: UUID
+    ) -> list[MessageLogRow]: ...
+
     async def failed(
         self, session: AsyncSession, *, log_id: int, error: str, next_attempt_at: datetime | None
     ) -> None: ...
