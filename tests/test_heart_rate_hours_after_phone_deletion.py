@@ -60,7 +60,7 @@ async def test_without_an_accepted_deletion_the_saved_hours_are_read_as_before()
     assert await analysis.fetch_hr_observations(session, START, END) == [(START, 61.0)]
     sql, params = session.calls[-1]
     assert "FROM hr_hourly WHERE bucket >= :start" in sql
-    assert params == {"start": START, "end": END}
+    assert params == {"start": START, "end": END, "owner_id": str(DEFAULT_OWNER_ID)}
     assert not _asked(session, "FROM devices")
     assert not _asked(session, "plan_cache_mode")
 
@@ -71,7 +71,7 @@ async def test_only_a_name_with_one_device_row_is_counted_again() -> None:
         devices=[(1, "PIXEL 9"), (2, "Pixel 9"), (3, " pixel  9"), (4, "Galaxy Watch7"), (5, "W")],
     )
     hours, needs = await analysis._hours_of(session, DEFAULT_OWNER_ID, START, END)
-    assert hours == analysis._HOURS_WITHOUT_DELETED
+    assert hours == analysis._with_late_hours(analysis._HOURS_WITHOUT_DELETED)
     assert session.calls[-1][0] == "SET LOCAL plan_cache_mode = force_custom_plan"
     watch, other = (
         str(identity.resolve_apple_origin(DEFAULT_OWNER_ID, name).stream_id)
@@ -90,7 +90,7 @@ async def test_a_name_in_two_spellings_reads_the_saved_hours_as_before() -> None
     sql, params = session.calls[-1]
     assert "FROM hr_hourly WHERE bucket >= :start" in sql
     assert "phone_deleted_records" not in sql
-    assert set(params) == {"start", "end", "time_zone", "day_boundary_minutes"}
+    assert set(params) == {"start", "end", "time_zone", "day_boundary_minutes", "owner_id"}
     assert not _asked(session, "plan_cache_mode")
 
 

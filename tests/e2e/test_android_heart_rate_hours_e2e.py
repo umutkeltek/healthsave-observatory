@@ -5,13 +5,14 @@ out of ``heart_rate``, and an older saved hour keeps the reading. The trend and 
 for an unusual rate read those hours. These tests send whole uploads and deletions over
 HTTP and then ask both readers.
 
-All tests share one database and ``hr_hourly`` knows no person. So each test has a week
-of its own in 2017, and the readers are told that the person is alone.
+All tests share one database and ``hr_hourly`` knows no person. Each test has its own
+dates in 2017, and the readers are told that the person is alone.
 """
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale import analysis
@@ -74,7 +75,7 @@ class _Hours:
 
 
 async def test_deleted_reading_leaves_an_hour_that_is_saved(person: _Person, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     hour = datetime(2017, 3, 8, 12, tzinfo=UTC)
     other = hour - timedelta(days=1)
     hours = _Hours(person, hour - timedelta(days=2), hour + timedelta(days=1))
@@ -121,7 +122,7 @@ async def test_deleted_reading_leaves_an_hour_that_is_saved(person: _Person, mon
 
 async def test_hours_that_were_never_saved(person: _Person, monkeypatch):  # noqa: F811
     """An import of old readings. The job does not save them, and the readers must show all."""
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     first, second, third = [datetime(2017, 7, 10 + n, 12, tzinfo=UTC) for n in range(3)]
     hours = _Hours(person, first - timedelta(days=1), third + timedelta(days=1))
     await person.android(
@@ -142,7 +143,7 @@ async def test_hours_that_were_never_saved(person: _Person, monkeypatch):  # noq
         # Not one hour alone. No day either: the trend then counts the days from the readings.
         assert await hours.read() == ([(first, 72.0), (second, 60.0), (third, 115.0)], [])
 
-        # One of the three is saved. The deletion in another one adds nothing to it.
+        # Once one hour is saved the other two must still appear exactly once.
         await person.rows(
             "CALL refresh_continuous_aggregate('hr_hourly', $1::timestamptz, $2::timestamptz)",
             third,
@@ -150,17 +151,19 @@ async def test_hours_that_were_never_saved(person: _Person, monkeypatch):  # noq
         )
         saved = await hours.saved()
         assert [row[2:] for row in saved] == [(115, 80, 150, 2)]
-        assert await hours.read() == ([(third, 115.0)], [(third.date(), 115.0, 2)])
+        earlier = [(first, 72.0), (second, 60.0)]
+        days = [(first.date(), 72.0, 2), (second.date(), 60.0, 1)]
+        assert await hours.read() == (earlier + [(third, 115.0)], days + [(third.date(), 115.0, 2)])
         # A deletion in the saved hour is still counted.
         assert await _delete(person, "heart_rate", "three-wrong", only_from=first) == _answer(1)
-        assert await hours.read() == ([(third, 80.0)], [(third.date(), 80.0, 1)])
+        assert await hours.read() == (earlier + [(third, 80.0)], days + [(third.date(), 80.0, 1)])
         assert await hours.saved() == saved
     finally:
         await hours.close()
 
 
 async def test_hour_whose_readings_left_by_age(person: _Person, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     start = datetime(2017, 4, 3, tzinfo=UTC)
     part, mixed, gone, old = [start + timedelta(days=n, hours=12) for n in range(4)]
     hours = _Hours(person, start, start + timedelta(days=5))
@@ -239,7 +242,7 @@ async def test_hour_whose_readings_left_by_age(person: _Person, monkeypatch):  #
 
 async def test_name_in_two_spellings_stays_as_saved(person: _Person, monkeypatch):  # noqa: F811
     """A known limit. The phone's numbers here are what the server showed before as well."""
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     first, second, third = [datetime(2017, 5, 8 + n, 12, tzinfo=UTC) for n in range(3)]
     hours = _Hours(person, first - timedelta(days=1), third + timedelta(days=1))
     capitals = {"source": person.phone.upper()}
@@ -332,12 +335,11 @@ async def test_two_people_under_one_device_name(person: _Person, monkeypatch):  
         assert await _delete(person, "heart_rate", "mine-wrong", only_from=hour) == _answer(1)
         assert (await hours.read())[0] == [(hour, 61.0)]
         assert (await hours.read(guest))[0] == [(hour, 122.0)]
-        # A reader that takes the saved hours counts the hour again for the person who
-        # deleted, from that person's readings only. The guest's own 144 at the same minute
-        # is not theirs. The guest deleted nothing and gets the saved hour, as before.
+        # Even if the preflight check predates the second upload, the saved
+        # query must still reject the mixed hour, with and without a deletion.
         monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
-        assert await hours.read() == ([(hour, 61.0)], [(hour.date(), 61.0, 2)])
-        assert await hours.read(guest) == ([(hour, 102.0)], [(hour.date(), 102.0, 5)])
+        assert await hours.read() == ([(hour, 61.0)], [])
+        assert await hours.read(guest) == ([(hour, 122.0)], [])
         assert await hours.saved() == saved
     finally:
         await hours.close()
@@ -345,7 +347,7 @@ async def test_two_people_under_one_device_name(person: _Person, monkeypatch):  
 
 
 async def test_far_weeks_are_not_opened_for_each_changed_hour(person: _Person, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     start = datetime(2017, 9, 4, 12, tzinfo=UTC)
     end = start + timedelta(hours=2)
     far = start - timedelta(weeks=20)
@@ -373,7 +375,7 @@ async def test_far_weeks_are_not_opened_for_each_changed_hour(person: _Person, m
     try:
         async with AsyncSession(engine) as session:
             hours, needs = await analysis._hours_of(session, person.owner, far, end)
-            assert hours == analysis._HOURS_WITHOUT_DELETED
+            assert hours == analysis._with_late_hours(analysis._HOURS_WITHOUT_DELETED)
             # The plan is made for this window. One kept for any window reads a year of
             # the phone's records one by one.
             assert await session.scalar(text("SHOW plan_cache_mode")) == "force_custom_plan"
@@ -403,3 +405,115 @@ async def test_far_weeks_are_not_opened_for_each_changed_hour(person: _Person, m
         assert visits[weeks["canonical_observations"]] <= 1
     finally:
         await engine.dispose()
+
+
+async def test_late_hours_beside_a_saved_device(person: _Person, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
+    at = datetime(2017, 10, 3, 18, tzinfo=UTC)
+    later = at + timedelta(hours=1)
+    hours = _Hours(person, at - timedelta(minutes=30), later + timedelta(minutes=30))
+    await person.android("heart_rate", [_reading(at, 60, "saved")])
+    try:
+        saved = await hours.save()
+        assert len(saved) == 1
+        await person.android(
+            "heart_rate",
+            [
+                _reading(at + timedelta(minutes=1), 160, "same-device"),
+                {**_reading(at, 80, "watch"), "source": f"Watch {person.owner}"},
+                _reading(later, 61, "one"),
+                _reading(later + timedelta(minutes=42), 62, "two"),
+            ],
+        )
+        assert await hours.read() == (
+            [(at, 60.0), (at, 80.0), (later, 62.0)],
+            [(at.date(), 202 / 3, 4)],
+        )
+        async with AsyncSession(hours.engine) as session:
+            days = await analysis.fetch_heart_rate_daily_from_hourly(
+                session, hours.start, hours.end, owner_id=person.owner, time_zone="Asia/Kolkata"
+            )
+        assert [(r.day, r.value, r.sample_count) for r in days] == [
+            (at.date(), 70.0, 2),
+            (at.date() + timedelta(days=1), 62.0, 2),
+        ]
+        assert await hours.saved() == saved
+    finally:
+        await hours.close()
+
+
+@pytest.mark.parametrize(("record", "day"), [("move", 6), ("new", 13)])
+async def test_deleted_reading_returns_in_a_late_hour(person: _Person, monkeypatch, record, day):  # noqa: F811
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
+    at = datetime(2017, 11, day, 12, tzinfo=UTC)
+    later = at + timedelta(hours=2)
+    hours = _Hours(person, at, later + timedelta(hours=1))
+    await person.android(
+        "heart_rate",
+        [_reading(at, 62, "keep"), _reading(at + timedelta(minutes=1), 180, "move")],
+    )
+    try:
+        saved = await hours.save()
+        assert await _delete(person, "heart_rate", "move", only_from=at) == _answer(1)
+        await person.android("heart_rate", [_reading(later, 91, record)])
+        assert await hours.read() == (
+            [(at, 62.0), (later, 91.0)],
+            [(at.date(), 76.5, 2)],
+        )
+        assert await hours.saved() == saved
+    finally:
+        await hours.close()
+
+
+async def test_late_baseline_and_trend(person: _Person, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
+    end = datetime(2017, 2, 1, tzinfo=UTC)
+    samples = [
+        (end - timedelta(days=d) + timedelta(hours=h), 110 if d == 1 and h == 12 else 60 + d % 3)
+        for d in range(31, 0, -1)
+        for h in (9, 12)
+    ]
+    hours = _Hours(person, end - timedelta(days=31), end)
+    try:
+        await person.android(
+            "heart_rate", [_reading(at, bpm, str(n)) for n, (at, bpm) in enumerate(samples)]
+        )
+        await person.rows(
+            "CALL refresh_continuous_aggregate('hr_hourly', $1::timestamptz, $2::timestamptz)",
+            end - timedelta(days=3),
+            end,
+        )
+        saved = await hours.saved()
+        assert len(saved) == 6
+        points, days = await hours.read()
+        assert points == samples
+        assert days == [
+            (a.date(), (first + second) / 2, 2)
+            for (a, first), (_, second) in zip(samples[::2], samples[1::2], strict=True)
+        ]
+        assert await hours.saved() == saved
+    finally:
+        await hours.close()
+
+
+async def test_late_reading_does_not_mix_with_a_former_owners_hour(person: _Person, monkeypatch):  # noqa: F811
+    hour = datetime(2017, 12, 4, 12, tzinfo=UTC)
+    guest = _Person()
+    await guest.add()
+    hours = _Hours(person, hour, hour + timedelta(hours=1))
+    try:
+        await guest.android("heart_rate", [_reading(hour, 121, "guest")])
+        saved = await hours.save()
+        await person.android("heart_rate", [_reading(hour, 62, "owner")])
+        assert (await hours.read())[0] == [(hour, 62.0)]
+        assert (await hours.read(guest))[0] == [(hour, 121.0)]
+        assert await _delete(guest, "heart_rate", "guest", only_from=hour) == _answer(1)
+        assert await hours.read() == ([(hour, 62.0)], [])
+        assert await hours.read(guest) == ([], [])
+        monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", _alone)
+        assert await hours.read() == ([(hour, 62.0)], [])
+        assert await hours.read(guest) == ([], [])
+        assert await hours.saved() == saved
+    finally:
+        await hours.close()
+        await guest.leave()

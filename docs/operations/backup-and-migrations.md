@@ -75,3 +75,35 @@ WITH NO DATA;
 
 - [Deployment](deployment.md) — placing the volume on a disk you back up
 - [Reverse proxy](reverse-proxy.md) — production posture, including deliberate image upgrades
+
+## Heart-rate history on shared servers
+
+Migration 049 records the IDs of people who have contributed heart rate. The IDs
+stay after their readings expire. The hourly job groups devices across people.
+Once two people have contributed, trends, unusual-rate checks and briefings use
+only the requested person's active readings. History outside retention can
+therefore have gaps. Do not use `hr_hourly` directly for a person's dashboard.
+
+During upgrade the database scans heart-rate history and can briefly delay
+uploads. It leaves the saved hours intact. For a sole contributor, an old hour
+must match the count, average and extremes of the readings or original records
+for that hour. If neither store accounts for it, the readers omit its saved
+values and can still use surviving readings. To check the number of such hours,
+run `SELECT count(*) FROM unattributed_heart_rate_hours;`.
+
+For rollback, stop the services that write and read the database. The previous
+version can use the database with the new tables and trigger in place. Keeping
+them preserves ownership history. **Older readers can mix people again.** Keep
+analysis off on shared servers until the fixed reader is back. If the trigger
+itself must be removed, run this while stopped and before starting the old version.
+
+```sql
+BEGIN;
+DROP TRIGGER IF EXISTS remember_heart_rate_owner ON heart_rate;
+DROP FUNCTION IF EXISTS remember_heart_rate_owner();
+DELETE FROM schema_migrations WHERE filename = '049_heart_rate_owners.sql';
+COMMIT;
+```
+
+Leave both tables in place. Run the normal migration service before returning
+to the new version. This takes inventory again and reinstalls the trigger.
