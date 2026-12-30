@@ -7,6 +7,26 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.17] - 2026-12-30
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.17`. On TrueNAS, update the app when the
+  catalogue offers 1.9.17.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.16 at any time: `git checkout v1.9.16`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Heart rate from Android
+
+- A heart-rate reading that you delete on your Android phone now also leaves the hourly
+  averages the server had already saved. The unusual-heart-rate check, the daily briefing and
+  the trend no longer count it.
+- Known limit, as before: a reading that is more than 3 days old when it reaches the server is
+  still missing from the trend and the check.
+
 ## [1.9.16] - 2026-12-29
 
 ### Upgrade
