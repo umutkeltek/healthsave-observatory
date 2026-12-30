@@ -361,20 +361,24 @@ async def fetch_recent_anomaly_findings(session, since: datetime) -> list[tuple[
 # ──────────────────────────────────────────────────────────────────
 
 
-async def hr_summary_from_hourly(session, start: datetime, end: datetime) -> dict[str, Any]:
+async def hr_summary_from_hourly(
+    session, start: datetime, end: datetime, *, owner_id: UUID = DEFAULT_OWNER_ID
+) -> dict[str, Any]:
     """Aggregate ``hr_hourly`` over ``[start, end)`` into avg/min/max/count."""
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT avg(avg_bpm)::float AS avg_v,
                    min(min_bpm) AS min_v,
                    max(max_bpm) AS max_v,
                    sum(samples) AS count_v
             FROM hr_hourly
             WHERE bucket >= :start AND bucket < :end
+              AND {_SINGLE_HEART_RATE_OWNER}
+              AND bucket NOT IN (SELECT bucket FROM unattributed_heart_rate_hours)
             """
         ),
-        {"start": start, "end": end},
+        {"start": start, "end": end, "owner_id": str(owner_id)},
     )
     row = result.fetchone()
     if row is None:
@@ -387,7 +391,9 @@ async def hr_summary_from_hourly(session, start: datetime, end: datetime) -> dic
     }
 
 
-async def hr_summary_from_raw(session, start: datetime, end: datetime) -> dict[str, Any]:
+async def hr_summary_from_raw(
+    session, start: datetime, end: datetime, *, owner_id: UUID = DEFAULT_OWNER_ID
+) -> dict[str, Any]:
     """Aggregate raw ``heart_rate`` rows when ``hr_hourly`` has not refreshed."""
     result = await session.execute(
         text(
@@ -399,9 +405,10 @@ async def hr_summary_from_raw(session, start: datetime, end: datetime) -> dict[s
             FROM heart_rate
             WHERE time >= :start AND time < :end
               AND status = 'active'
+              AND owner_id = CAST(:owner_id AS UUID)
             """
         ),
-        {"start": start, "end": end},
+        {"start": start, "end": end, "owner_id": str(owner_id)},
     )
     row = result.fetchone()
     if row is None:
@@ -451,29 +458,22 @@ async def hrv_summary(session, start: datetime, end: datetime) -> dict[str, Any]
 # ──────────────────────────────────────────────────────────────────
 
 
-async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
-    """True when every ``heart_rate`` row belongs to ``owner_id``.
+# Recheck in the snapshot that supplies the saved rows. A second owner can
+# upload and the hourly job can finish after the initial fast-path check.
+_SINGLE_HEART_RATE_OWNER = """
+    EXISTS (SELECT FROM heart_rate_owners WHERE owner_id = CAST(:owner_id AS UUID))
+    AND NOT EXISTS (SELECT FROM heart_rate_owners WHERE owner_id <> CAST(:owner_id AS UUID))
+"""
 
-    ``hr_hourly`` groups by ``(bucket, device_id)`` only and ``devices`` is
-    global, so once a second person (a participant key, or an
-    ``ALLOW_MULTI_USER`` household) has heart-rate rows the aggregate mixes
-    them. Readers use it only while this holds; otherwise they bucket the raw
-    table filtered by owner. Two index range probes on migration 025's
-    ``(owner_id, time DESC)`` index — no scan of a single-owner table.
-    """
+
+async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
+    """Only a sole contributor can use the device-only aggregate, even after retention."""
     result = await session.execute(
-        text(
-            """
-            SELECT NOT (
-                EXISTS (SELECT 1 FROM heart_rate WHERE owner_id < CAST(:owner_id AS UUID))
-                OR EXISTS (SELECT 1 FROM heart_rate WHERE owner_id > CAST(:owner_id AS UUID))
-            ) AS single_owner
-            """
-        ),
+        text(f"SELECT {_SINGLE_HEART_RATE_OWNER} AS single_owner"),
         {"owner_id": str(owner_id)},
     )
     row = result.fetchone()
-    return bool(row.single_owner) if row is not None else True
+    return row is not None and bool(row.single_owner)
 
 
 # What ``hr_hourly`` holds, counted again without the readings that are switched off (deleted
@@ -494,13 +494,13 @@ def _with_late_hours(source: str) -> str:
     """Fill missing device-hours in the same snapshot as the saved rows.
 
     With no saved result, leave the exact raw fallback to the caller.
-    After another person's last reading is removed, their saved hour
-    can remain. Do not combine that window with newly found hours.
     """
     return f"""(
         WITH saved AS (
             SELECT bucket, device_id, avg_bpm, samples FROM {source}
             WHERE bucket >= :start AND bucket < :end
+              AND {_SINGLE_HEART_RATE_OWNER}
+              AND bucket NOT IN (SELECT bucket FROM unattributed_heart_rate_hours)
         )
         SELECT bucket, avg_bpm, samples FROM saved
         UNION ALL
@@ -510,13 +510,6 @@ def _with_late_hours(source: str) -> str:
           AND r.time >= :start AND r.time < CAST(:end AS timestamptz) + interval '1 hour'
           AND r.time < date_trunc('hour', now())
           AND EXISTS (SELECT FROM saved)
-          AND NOT EXISTS (
-              SELECT FROM canonical_observations o
-              WHERE (o.owner_id < CAST(:owner_id AS uuid) OR o.owner_id > CAST(:owner_id AS uuid))
-                AND o.metric_id = 'vital.heart_rate'
-                AND o.interval_start >= :start
-                AND o.interval_start < CAST(:end AS timestamptz) + interval '1 hour'
-                AND time_bucket('1 hour', o.interval_start) IN (SELECT bucket FROM saved))
           AND NOT EXISTS (
               SELECT FROM saved s
               WHERE s.bucket = time_bucket('1 hour', r.time)
