@@ -490,13 +490,48 @@ _HOURS_WITHOUT_REPLACED = """(
             ) AS active_hours"""
 
 
+def _with_late_hours(source: str) -> str:
+    """Fill missing device-hours in the same snapshot as the saved rows.
+
+    With no saved result, leave the exact raw fallback to the caller.
+    After another person's last reading is removed, their saved hour
+    can remain. Do not combine that window with newly found hours.
+    """
+    return f"""(
+        WITH saved AS (
+            SELECT bucket, device_id, avg_bpm, samples FROM {source}
+            WHERE bucket >= :start AND bucket < :end
+        )
+        SELECT bucket, avg_bpm, samples FROM saved
+        UNION ALL
+        SELECT time_bucket('1 hour', r.time), avg(r.bpm)::int, count(*)
+        FROM heart_rate r
+        WHERE r.owner_id = CAST(:owner_id AS UUID) AND r.status = 'active'
+          AND r.time >= :start AND r.time < CAST(:end AS timestamptz) + interval '1 hour'
+          AND r.time < date_trunc('hour', now())
+          AND EXISTS (SELECT FROM saved)
+          AND NOT EXISTS (
+              SELECT FROM canonical_observations o
+              WHERE (o.owner_id < CAST(:owner_id AS uuid) OR o.owner_id > CAST(:owner_id AS uuid))
+                AND o.metric_id = 'vital.heart_rate'
+                AND o.interval_start >= :start
+                AND o.interval_start < CAST(:end AS timestamptz) + interval '1 hour'
+                AND time_bucket('1 hour', o.interval_start) IN (SELECT bucket FROM saved))
+          AND NOT EXISTS (
+              SELECT FROM saved s
+              WHERE s.bucket = time_bucket('1 hour', r.time)
+                AND s.device_id IS NOT DISTINCT FROM r.device_id)
+        GROUP BY time_bucket('1 hour', r.time), r.device_id
+    ) AS complete_hours"""
+
+
 # What ``hr_hourly`` holds, with the hours that lost a reading to a deletion on an Android
 # phone counted again. That deletion takes the row out of ``heart_rate``, and the job only
 # counts the last three days again. Such an hour is read from the rows that are left, and
 # from the phone's own record where the row has left by age. Nothing is written: a saved
 # hour can hold readings that are in no other place. Every lookup names its hour and the
-# window, or the database opens each week of the history once for each hour. An hour that
-# was never saved stays out: with no saved hour, both readers ask the single readings.
+# window, or the database opens each week of the history once for each hour. Missing hours
+# are filled separately, from active readings only.
 _HOURS_WITHOUT_DELETED = """(
     WITH changed AS (
         SELECT DISTINCT time_bucket('1 hour', o.interval_start) AS bucket,
@@ -516,11 +551,11 @@ _HOURS_WITHOUT_DELETED = """(
                 AND d.record_id
                     = regexp_replace(o.provenance->>'phone_record_id', '#[0-9]+$', ''))
     )
-    SELECT h.bucket, h.avg_bpm, h.samples FROM hr_hourly h
+    SELECT h.bucket, h.device_id, h.avg_bpm, h.samples FROM hr_hourly h
     WHERE NOT EXISTS (
         SELECT FROM changed c WHERE c.bucket = h.bucket AND c.device_id = h.device_id)
     UNION ALL
-    SELECT c.bucket, avg(left_there.bpm)::int, count(*)
+    SELECT c.bucket, c.device_id, avg(left_there.bpm)::int, count(*)
     FROM changed c
     CROSS JOIN LATERAL (
         SELECT r.bpm::int AS bpm FROM heart_rate r
@@ -609,12 +644,12 @@ async def _hours_of(
             # A plan kept for any window reads the phone's records one by one, in the order
             # of their time. With the window known, whole weeks are read at once.
             await session.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
-            return _HOURS_WITHOUT_DELETED, {
+            return _with_late_hours(_HOURS_WITHOUT_DELETED), {
                 **who,
                 "workspace_id": str(DEFAULT_WORKSPACE_ID),
                 "devices": json.dumps(devices),
             }
-    return "hr_hourly", {}
+    return _with_late_hours("hr_hourly"), who
 
 
 async def fetch_hr_observations(
