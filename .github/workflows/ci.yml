@@ -162,7 +162,7 @@ jobs:
           files=$(python tests/e2e/shard_files.py ${{ matrix.shard }} ${{ strategy.job-total }})
           E2E_BASE_URL=http://localhost:8000 \
           E2E_DATABASE_URL=postgresql://healthsave:${DB_PASSWORD}@localhost:5432/healthsave \
-          pytest -m e2e -q --durations=0 --durations-min=0.5 $files
+          pytest -m e2e -q --durations=0 --durations-min=0.05 $files
 
       - name: Replay 30 daily syncs under the API memory budget
         if: matrix.shard == 1
