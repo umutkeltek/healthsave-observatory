@@ -98,7 +98,7 @@ export function outcomeOfError(error: unknown): TriggerOutcome {
 // A server path or the action's own "could not run" adds nothing to "did not finish".
 function reasonOf(result: TriggerAnalysisResult, tr = english): string | null {
   const error = result.error;
-  return !error || error.startsWith("/") || error === tr("Could not run the analysis.") ? null : error;
+  return !error || error.startsWith("/") || error.startsWith(tr("Could not run the analysis.")) ? null : error;
 }
 
 /** What a refresh did, check by check, decided from each outcome and never from the wording of an error. */

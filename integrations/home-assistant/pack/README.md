@@ -62,7 +62,7 @@ settings you get these:
 | `sensor.healthsave_observatory_hrv` | Latest HRV reading, ms | Morning, dashboard |
 | `sensor.healthsave_observatory_hrv_7d_avg` | Average of all HRV readings in the last 7 days, ms | Morning, dashboard |
 | `sensor.healthsave_observatory_steps_synced_at` | When Observatory last processed a step sync that carried new records (timestamp) | All three blueprints, dashboard |
-| `sensor.healthsave_observatory_source_model` | Up to three most recent sources, for example "Apple Watch" | Low-data warning, dashboard |
+| `sensor.healthsave_observatory_source_model` | Up to three most recent sources, for example "apple-health-healthsave + Apple Watch" | Low-data warning, dashboard |
 | `sensor.healthsave_observatory_sleep_duration` | Same value as last sleep, with Home Assistant's duration device class | No |
 | `sensor.healthsave_observatory_sleep_efficiency` | Asleep time as a share of the last sleep session, % | No |
 | `sensor.healthsave_observatory_heart_rate` | Latest heart rate, if one arrived in the last 6 hours | No |
@@ -77,10 +77,15 @@ settings you get these:
 The bridge publishes recovery score and strain only when a source provides them. The pack uses
 neither: it reports readings, not scores.
 
-Each source also gets its own device, nested under HealthSave Observatory, named after the source.
-For a source called "Apple Watch" the ids are `sensor.apple_watch_heart_rate`, `sensor.apple_watch_hrv`,
-`sensor.apple_watch_steps_today` and `sensor.apple_watch_last_sleep_hours`. The pack does not use
-them, because their names depend on your sources.
+More devices are nested under HealthSave Observatory. For data from Apple Health they are:
+
+| Device | Entity ids |
+|---|---|
+| `apple-health-healthsave`: every watch and app together | `sensor.apple_health_healthsave_heart_rate`, `sensor.apple_health_healthsave_hrv`, `sensor.apple_health_healthsave_steps_today` |
+| One for each watch or app that sent sleep, for example "Apple Watch" | `sensor.apple_watch_last_sleep_hours` |
+
+So the device of a watch holds its sleep, not its heart rate. The pack does not use these devices,
+because their names depend on your sources.
 
 **If your ids differ.** If you installed Observatory before v1.8.0, your ids can start with
 `sensor.healthsave_` and nothing after it. Either

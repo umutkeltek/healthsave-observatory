@@ -7,6 +7,165 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.9.18] - 2026-12-30
+
+**Does more than one person send data to your server? Update now.** On a shared server, the
+heart-rate trend, the unusual-heart-rate check and the daily briefing could show or count hourly
+averages of another person. This version closes that fault.
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.18`. On TrueNAS, update the app when the
+  catalogue offers 1.9.18.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- The update adds two small tables and reads your heart-rate history once. It changes and
+  deletes no stored reading and no saved hour. In our test with one year of readings, one a
+  minute, this step took less than a second.
+- You can go back to 1.9.17: `git checkout v1.9.17`, then `healthsave up`. The new tables can
+  stay, and no reading is lost. After going back, 1.9.17 can mix people again on a shared
+  server, so switch analysis off there until you are on 1.9.18 again. Late readings are missing
+  again, and hours that 1.9.18 holds back are shown again.
+  [More about the way back](docs/operations/backup-and-migrations.md#heart-rate-history-on-shared-servers).
+
+### Heart rate on a server that several people use
+
+- The server saves an average for each hour, and these saved hours do not name the person. After
+  single readings had been deleted or removed by age, a saved hour could count for the wrong
+  person. Now, once two people have sent heart rate to a server, each person's trend, check and
+  briefing use only that person's own single readings.
+- On such a server, saved hours whose single readings are gone are no longer shown to anyone,
+  because nobody can tell whose they are. The saved rows stay in the database. The page does not
+  tell you that hours are missing.
+- **One person, and you removed old readings yourself?** Then some of those old hours can also
+  leave your trend. The saved rows stay. This command, run in the Observatory folder, counts the
+  hours that are held back:
+
+  ```bash
+  docker compose exec db psql -U healthsave -d healthsave -c "SELECT count(*) FROM unattributed_heart_rate_hours;"
+  ```
+
+  On a server that already had readings from two people before the update, it can say 0 although
+  old hours are held back.
+- Do you have a dashboard of your own that reads the table `hr_hourly`? That table still mixes
+  people. Read `heart_rate` with `owner_id` instead.
+
+### Readings that arrive late
+
+- A heart-rate reading that is more than 3 days old when it reaches the server now counts in
+  the trend, the check and the briefing. Before, its hour was missing.
+- Known limit: if that hour already had a saved average, for example because half of its
+  readings came earlier, the saved average stays as it was.
+
+### Speed
+
+- Scripts that write straight into the table `heart_rate` take about 1.9 times as long. Uploads
+  from a phone take about 3 to 5 % longer.
+- A view of one whole year can take about 1.5 times as long to load.
+
+## [1.9.17] - 2026-12-30
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.17`. On TrueNAS, update the app when the
+  catalogue offers 1.9.17.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.16 at any time: `git checkout v1.9.16`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Heart rate from Android
+
+- A heart-rate reading that you delete on your Android phone now also leaves the hourly
+  averages the server had already saved. The unusual-heart-rate check, the daily briefing and
+  the trend no longer count it.
+- Known limit, as before: a reading that is more than 3 days old when it reaches the server is
+  still missing from the trend and the check.
+
+## [1.9.16] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.16`. On TrueNAS, update the app when the
+  catalogue offers 1.9.16.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.15 at any time: `git checkout v1.9.15`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Messages
+
+- The weekly note now tells the answer of a habit test once. Before, an answer that came on
+  Sunday after the hour of the note was never told, because the next note thought it was a
+  week too old. If a note went out late on Monday, the same answer could also stand in two
+  notes; that came with 1.9.15.
+- If a weekly note could not be delivered, the next one tells the answer, up to 30 days after
+  the test ended. If a new test already runs, the note has a line for each.
+- With **Include numbers** switched on, the note now names the same difference as the page.
+  Before, the page could say 5.4 bpm and the note 5.5.
+
+## [1.9.15] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.15`. On TrueNAS, update the app when the
+  catalogue offers 1.9.15.
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+- You can go back to 1.9.14 at any time: `git checkout v1.9.14`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+
+### Messages
+
+- When the server was off at the hour of the weekly note, the note goes out up to a day
+  later. Its line about a running habit test now names the side of the day it is sent.
+  Before, it could say "until tonight" about the evening before, next to a message that
+  named the other side.
+
+## [1.9.14] - 2026-12-29
+
+### Upgrade
+
+- Run `healthsave update --to v1.9.14`. On TrueNAS, update the app when the
+  catalogue offers 1.9.14.
+- **Do you come from a version before 1.9.8?** Read the upgrade parts below first, back to
+  your version.
+- You can go back to 1.9.13 at any time: `git checkout v1.9.13`, then `healthsave up`.
+  Nothing that is stored changes.
+- No table changes, so the update does not work through your history.
+- **Can your web page be reached from the internet? Update soon.** The web pages now use
+  Next.js 16.5.3. The older one in 1.9.13 has published security holes, and some are rated
+  critical.
+
+### Buttons that stayed on "Working…"
+
+- After a press, a button on a page could stay grey or on "Working…" although the server had
+  saved the change. Only a reload helped. In our test of "I did not manage it today" and
+  "Take it back", this happened to 24 of 120 quick presses on a small server. With the new
+  Next.js it was 0 of 120.
+
+### Test a habit
+
+- The form now says what is missing next to the grey "Start the test" button.
+- A field that is full now says so. Before, the end of a long text was cut without a word.
+- If the server does not answer, the page says that in words. Before, it showed an internal
+  address. This applies to the other buttons that save something, too.
+- The difference in an answer now agrees with the two averages beside it. Before, 60.7 and
+  55.3 could stand next to 5.5. The calculation and the stored answers are the same.
+- One very long word no longer pushes Today out of the screen.
+
+### More than one person
+
+- When you view another person, Experiments, Test a habit, Findings and Blood tests now say
+  that they belong to the primary person. Before, they said the server could not be reached.
+
+### Known limits
+
+- The known limits of 1.9.13 below still apply.
+
 ## [1.9.13] - 2026-12-27
 
 ### Upgrade

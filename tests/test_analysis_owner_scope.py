@@ -79,12 +79,16 @@ async def test_mixed_owner_install_reads_owner_filtered_raw_rows() -> None:
     assert raw_params["owner_id"] == str(DEFAULT_OWNER_ID)
 
 
-async def test_guard_probes_both_sides_of_the_owner_index() -> None:
+async def test_saved_query_rechecks_the_only_contributor() -> None:
     session = _Session(single_owner=True)
     await analysis.fetch_hr_observations(session, START, END, owner_id=PARTICIPANT)
     guard_sql, guard_params = session.calls[0]
-    assert "owner_id < CAST(:owner_id AS UUID)" in guard_sql
-    assert "owner_id > CAST(:owner_id AS UUID)" in guard_sql
+    saved_sql, saved_params = next(call for call in session.calls if "FROM hr_hourly" in call[0])
+    for sql in (guard_sql, saved_sql):
+        assert "FROM heart_rate_owners WHERE owner_id = CAST(:owner_id AS UUID)" in sql
+        assert "FROM heart_rate_owners WHERE owner_id <> CAST(:owner_id AS UUID)" in sql
+    assert "FROM unattributed_heart_rate_hours" in saved_sql
+    assert saved_params["owner_id"] == str(PARTICIPANT)
     assert guard_params == {"owner_id": str(PARTICIPANT)}
 
 

@@ -25,6 +25,7 @@ import {
   safeSeriesMany,
   safeStreams,
   safeTimeBasis,
+  viewingParticipant,
 } from "../../lib/load";
 import { metricBasis, timeBasisLabel } from "../../lib/analyticalTime";
 import { recoveryEvidence } from "../../lib/findingPresentation";
@@ -386,7 +387,7 @@ export function briefSummaryLabel(state: NarratorState, tr = english): string {
 export async function TodayStorySection() {
   const tr = await getPageText();
   if (!(await hasAnyData())) return null;
-  const [latest, findings, privacy, narratives, candidates, experiments, trends, basis] =
+  const [latest, findings, privacy, narratives, candidates, experiments, trends, basis, otherPerson] =
     await Promise.all([
       safeLatest(),
       safeFindings(),
@@ -396,6 +397,7 @@ export async function TodayStorySection() {
       safeExperiments(),
       trendOptions(),
       safeTimeBasis(),
+      viewingParticipant(),
     ]);
   // A failed privacy read is "unknown": briefs are not reported as off.
   const narrator = narratorState(privacy);
@@ -407,7 +409,7 @@ export async function TodayStorySection() {
         aria-label={tr("Trends and recent changes")}
       >
         <TodayTrend options={trends} />
-        <TodayFindings tr={tr} findings={findings} basis={basis} />
+        <TodayFindings tr={tr} findings={findings} basis={basis} otherPerson={otherPerson} />
       </section>
       <div className="today-secondary">
         {hasBrief ? (
@@ -437,7 +439,7 @@ export async function TodayStorySection() {
           <summary>
             {tr("Experiments")}<span>{tr("Ideas & progress")}</span>
           </summary>
-          <ExperimentsCard tr={tr} experiments={experiments} candidates={candidates} />
+          <ExperimentsCard tr={tr} experiments={experiments} candidates={candidates} otherPerson={otherPerson} />
         </details>
       </div>
     </>

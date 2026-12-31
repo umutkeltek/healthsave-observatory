@@ -10,7 +10,7 @@ SQLite file and passes every change on to where you want it:
 
 It needs Python 3.9 or newer and nothing else. Use it and change it as you like. Start it with:
 
-  API_KEY=choose-a-long-key python3 healthsave-receiver.py
+  API_KEY=your-long-key python3 healthsave-receiver.py
 
 Then in HealthSave open Settings, Server Sync. Server URL: http://<this computer>:8000.
 API key: the same key. https://healthsave.app/guides/apple-health-webhook/
@@ -254,7 +254,7 @@ class Receiver(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if not API_KEY:
-        raise SystemExit("Choose a key first: API_KEY=choose-a-long-key python3 healthsave-receiver.py")
+        raise SystemExit("Choose a key first: API_KEY=your-long-key python3 healthsave-receiver.py")
     for place in ((WEBHOOK_URL, to_webhook, 500), (SHEET_URL, to_sheet, 20000), (INFLUX_URL, to_influx, 5000)):
         if place[0]:
             threading.Thread(target=pass_on, args=place, daemon=True).start()

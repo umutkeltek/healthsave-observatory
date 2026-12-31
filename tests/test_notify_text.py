@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from notify.habit import habit_test, side_change, week_line
+from notify.habit import answer_line, habit_test, last_answer, side_change, side_line
 from notify.record import record_lines, source_name, week_record
 from notify.reminders import feed_message, feed_stop
 from notify.weekly_note import WeekFacts, new_events, weekly_note
@@ -185,7 +185,8 @@ def test_one_thing_is_one_thing() -> None:
 
 @pytest.mark.parametrize("count", [1, 4, 5, 6, 30])
 @pytest.mark.parametrize("devices", [1, 9])
-def test_never_more_than_twelve_lines(count: int, devices: int) -> None:
+@pytest.mark.parametrize("answered", [False, True])
+def test_never_more_than_twelve_lines(count: int, devices: int, answered: bool) -> None:
     held = [*every_day("iPhone")]
     for index in range(devices):
         held += every_day(f"Sensor {index}", without=(WEEK[index % 7], WEEK[(index + 2) % 7]))
@@ -195,12 +196,16 @@ def test_never_more_than_twelve_lines(count: int, devices: int) -> None:
         events=[Event(f"Event {index}.") for index in range(count)],
         range_checked=True,
         habit=Habit(uuid4()),
+        answer=Habit(uuid4(), side_today=None, finished_on=SUNDAY, answer="It changed.")
+        if answered
+        else None,
     )
     message = note(week, include_numbers=True, url="https://health.example")
     assert len(message.lines) + 1 <= 12
     shown = [line for line in message.lines if line.startswith("• Event")]
     rest = [line for line in message.lines if line.startswith("• And ")]
-    assert len(shown) >= min(count, 3)
+    assert len(shown) >= min(count, 2 if answered else 3)
+    assert any("It changed." in line for line in message.lines) == answered
     assert rest == (
         [f"• And {count - len(shown)} more, on the Findings page."] if len(shown) < count else []
     )
@@ -247,7 +252,7 @@ def test_the_line_on_the_day_a_test_changes_sides() -> None:
     )
 
 
-def test_a_finished_test_gives_its_answer_once() -> None:
+def test_a_finished_test_gives_its_answer() -> None:
     done = Habit(
         uuid4(),
         side_today=None,
@@ -256,32 +261,56 @@ def test_a_finished_test_gives_its_answer_once() -> None:
         answer="There was a clear difference between the two sides.",
         answer_with_numbers="Without late coffee you slept 22 minutes longer.",
     )
-    assert week_line(done, today=SUNDAY, include_numbers=True) == (
+    assert answer_line(done, include_numbers=True) == (
         "Your test is finished. Without late coffee you slept 22 minutes longer."
     )
-    assert week_line(done, today=SUNDAY, include_numbers=False) == (
+    assert answer_line(done, include_numbers=False) == (
         "Your test is finished. There was a clear difference between the two sides."
     )
-    assert week_line(done, today=SUNDAY + timedelta(days=7), include_numbers=True) is None
+    assert note(facts(habit=done)).lines == note(facts()).lines
+    assert note(replace(facts(habit=done), answer=done)).lines[-1] == (
+        "Your test is finished. There was a clear difference between the two sides."
+    )
+
+
+def test_an_answer_and_the_test_that_runs_now_are_two_lines() -> None:
+    done = Habit(uuid4(), side_today=None, finished_on=SUNDAY, answer="No clear difference.")
+    week = replace(facts(habit=Habit(uuid4(), side_until=SUNDAY)), answer=done)
+    assert note(week).lines[-2:] == (
+        "Your test is finished. No clear difference.",
+        "Your new test is running. This part lasts until tonight.",
+    )
+    assert note(week, include_numbers=True).lines[-1] == (
+        "Your new test: without late coffee until tonight."
+    )
+
+
+def test_a_note_sent_a_day_late_tells_the_side_of_the_day_it_is_sent() -> None:
+    monday = SUNDAY + timedelta(days=1)
+    test = Habit(uuid4(), habit="late coffee", side_today="with", side_until=monday)
+    late = replace(facts(habit=test), sent_on=monday)
+    said = note(late, include_numbers=True).lines[-1]
+    assert said == "Your test: with late coffee until tonight."
 
 
 def test_the_habit_is_not_named_in_an_answer_without_numbers() -> None:
     named = Habit(
         uuid4(), side_today=None, finished_on=SUNDAY, answer="Late coffee made a difference."
     )
-    assert week_line(named, today=SUNDAY, include_numbers=False) == (
+    assert answer_line(named, include_numbers=False) == (
         "Your test is finished. The answer is on your dashboard."
     )
 
 
 def test_a_test_that_has_not_started_says_nothing() -> None:
-    assert week_line(Habit(uuid4(), side_today=None), today=SUNDAY, include_numbers=True) is None
-    assert week_line(None, today=SUNDAY, include_numbers=True) is None
+    assert side_line(Habit(uuid4(), side_today=None), today=SUNDAY, include_numbers=True) is None
+    assert side_line(None, today=SUNDAY, include_numbers=True) is None
 
 
 async def test_a_server_without_habit_tests_has_none(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "analysis.habit_tests", None)
     assert await habit_test(None, SUNDAY) is None  # type: ignore[arg-type]
+    assert await last_answer(None, SUNDAY) is None  # type: ignore[arg-type]
 
     asked = []
 
@@ -386,12 +415,12 @@ def test_a_side_is_told_in_the_persons_own_words_for_it() -> None:
     )
     numbers = side_change(test, today=SUNDAY, include_numbers=True)
     assert numbers.lines[0].startswith("From today: “Coffee as usual”, until ")
-    line = week_line(test, today=SUNDAY, include_numbers=True)
+    line = side_line(test, today=SUNDAY, include_numbers=True)
     assert line is not None and line.startswith("Your test: “Coffee as usual” until ")
 
     plain = side_change(test, today=SUNDAY, include_numbers=False)
     assert plain.lines == ("Your test changes sides today.",)
-    assert "coffee" not in (week_line(test, today=SUNDAY, include_numbers=False) or "").lower()
+    assert "coffee" not in (side_line(test, today=SUNDAY, include_numbers=False) or "").lower()
 
 
 @pytest.mark.parametrize(
@@ -406,12 +435,12 @@ def test_a_side_is_told_in_the_persons_own_words_for_it() -> None:
 )
 def test_an_answer_says_only_once_that_the_test_is_over(answer: str, line: str) -> None:
     done = Habit(uuid4(), side_today=None, finished_on=SUNDAY, answer=answer)
-    assert week_line(done, today=SUNDAY, include_numbers=False) == line
+    assert answer_line(done, include_numbers=False) == line
 
 
 def test_a_part_that_ends_today_says_tonight_not_the_name_of_today() -> None:
     last = Habit(uuid4(), side_until=SUNDAY)
-    named = week_line(last, today=SUNDAY, include_numbers=True)
-    plain = week_line(last, today=SUNDAY, include_numbers=False)
+    named = side_line(last, today=SUNDAY, include_numbers=True)
+    plain = side_line(last, today=SUNDAY, include_numbers=False)
     assert named == "Your test: without late coffee until tonight."
     assert plain == "Your test is running. This part lasts until tonight."

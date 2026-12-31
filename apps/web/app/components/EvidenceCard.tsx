@@ -53,12 +53,15 @@ export function EvidenceCard({ tr = english,
   findings,
   basis = UTC_TIME_BASIS,
   compact = false,
+  otherPerson = false,
   title = "What changed",
   subtitle = "Important signals first. Calculations stay available when you need proof.",
 }: {
   findings: Finding[] | null;
   basis?: AnalyticalTimeBasis;
   compact?: boolean;
+  // A participant is being viewed: findings are withheld, the server is fine.
+  otherPerson?: boolean;
   // Overridable so the findings page can frame legacy (schema-v0, pre-card)
   // findings honestly as "Earlier findings" beneath the evidence cards.
   title?: string;
@@ -68,7 +71,9 @@ export function EvidenceCard({ tr = english,
     return (
       <article className="card evidence">
         <h2>{tr("Findings")}</h2>
-        <p className="empty">{tr("Backend unreachable. Start HealthSave Observatory and sync the app.")}</p>
+        <p className="empty">{otherPerson
+          ? tr("Switch to the primary person to view findings.")
+          : tr("Backend unreachable. Start HealthSave Observatory and sync the app.")}</p>
       </article>
     );
   }

@@ -95,18 +95,36 @@ def _bridge_entity_ids() -> set[str]:
 
 
 def _example_source_entity_ids() -> set[str]:
-    """Entity ids for a per-source device named "Apple Watch", the docs' example."""
+    """Entity ids of the two kinds of source device that Apple Health data makes.
 
-    snapshot = SourceHealthSnapshot(
-        collected_at=datetime(2026, 11, 2, tzinfo=UTC),
-        source_id="Apple Watch",
-        heart_rate=60,
-        hrv_latest_ms=50.0,
-        steps_today=1000,
-        last_sleep_hours=7.0,
-    )
-    messages = build_source_discovery_messages(HomeAssistantMQTTConfig(), snapshot)
-    return {_ha_entity_id(topic, payload) for topic, payload, _retain in messages}
+    The server stores heart rate, HRV and steps under the plugin's name and sleep
+    under the name of the watch or app, so the docs may promise no more than this.
+    """
+
+    collected_at = datetime(2026, 11, 2, tzinfo=UTC)
+    snapshots = [
+        SourceHealthSnapshot(
+            collected_at=collected_at,
+            source_id="apple-health-healthsave",
+            heart_rate=60,
+            hrv_latest_ms=50.0,
+            steps_today=1000,
+        ),
+        SourceHealthSnapshot(
+            collected_at=collected_at,
+            source_id="Apple Watch",
+            heart_rate=None,
+            hrv_latest_ms=None,
+            last_sleep_hours=7.0,
+        ),
+    ]
+    return {
+        _ha_entity_id(topic, payload)
+        for snapshot in snapshots
+        for topic, payload, _retain in build_source_discovery_messages(
+            HomeAssistantMQTTConfig(), snapshot
+        )
+    }
 
 
 def _inputs_used(node: Any) -> set[str]:

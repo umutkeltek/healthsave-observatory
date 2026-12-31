@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 from contracts._base import DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID
 from contracts.analytical_time import CALENDAR_DAY_METRICS, day_boundary_for
+from normalization import identity
 from normalization.fusion import (
     AggregationScope,
     daily_total_metric_ids,
@@ -360,20 +361,24 @@ async def fetch_recent_anomaly_findings(session, since: datetime) -> list[tuple[
 # ──────────────────────────────────────────────────────────────────
 
 
-async def hr_summary_from_hourly(session, start: datetime, end: datetime) -> dict[str, Any]:
+async def hr_summary_from_hourly(
+    session, start: datetime, end: datetime, *, owner_id: UUID = DEFAULT_OWNER_ID
+) -> dict[str, Any]:
     """Aggregate ``hr_hourly`` over ``[start, end)`` into avg/min/max/count."""
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT avg(avg_bpm)::float AS avg_v,
                    min(min_bpm) AS min_v,
                    max(max_bpm) AS max_v,
                    sum(samples) AS count_v
             FROM hr_hourly
             WHERE bucket >= :start AND bucket < :end
+              AND {_SINGLE_HEART_RATE_OWNER}
+              AND bucket NOT IN (SELECT bucket FROM unattributed_heart_rate_hours)
             """
         ),
-        {"start": start, "end": end},
+        {"start": start, "end": end, "owner_id": str(owner_id)},
     )
     row = result.fetchone()
     if row is None:
@@ -386,7 +391,9 @@ async def hr_summary_from_hourly(session, start: datetime, end: datetime) -> dic
     }
 
 
-async def hr_summary_from_raw(session, start: datetime, end: datetime) -> dict[str, Any]:
+async def hr_summary_from_raw(
+    session, start: datetime, end: datetime, *, owner_id: UUID = DEFAULT_OWNER_ID
+) -> dict[str, Any]:
     """Aggregate raw ``heart_rate`` rows when ``hr_hourly`` has not refreshed."""
     result = await session.execute(
         text(
@@ -398,9 +405,10 @@ async def hr_summary_from_raw(session, start: datetime, end: datetime) -> dict[s
             FROM heart_rate
             WHERE time >= :start AND time < :end
               AND status = 'active'
+              AND owner_id = CAST(:owner_id AS UUID)
             """
         ),
-        {"start": start, "end": end},
+        {"start": start, "end": end, "owner_id": str(owner_id)},
     )
     row = result.fetchone()
     if row is None:
@@ -450,29 +458,22 @@ async def hrv_summary(session, start: datetime, end: datetime) -> dict[str, Any]
 # ──────────────────────────────────────────────────────────────────
 
 
-async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
-    """True when every ``heart_rate`` row belongs to ``owner_id``.
+# Recheck in the snapshot that supplies the saved rows. A second owner can
+# upload and the hourly job can finish after the initial fast-path check.
+_SINGLE_HEART_RATE_OWNER = """
+    EXISTS (SELECT FROM heart_rate_owners WHERE owner_id = CAST(:owner_id AS UUID))
+    AND NOT EXISTS (SELECT FROM heart_rate_owners WHERE owner_id <> CAST(:owner_id AS UUID))
+"""
 
-    ``hr_hourly`` groups by ``(bucket, device_id)`` only and ``devices`` is
-    global, so once a second person (a participant key, or an
-    ``ALLOW_MULTI_USER`` household) has heart-rate rows the aggregate mixes
-    them. Readers use it only while this holds; otherwise they bucket the raw
-    table filtered by owner. Two index range probes on migration 025's
-    ``(owner_id, time DESC)`` index — no scan of a single-owner table.
-    """
+
+async def _heart_rate_is_single_owner(session, owner_id: UUID) -> bool:
+    """Only a sole contributor can use the device-only aggregate, even after retention."""
     result = await session.execute(
-        text(
-            """
-            SELECT NOT (
-                EXISTS (SELECT 1 FROM heart_rate WHERE owner_id < CAST(:owner_id AS UUID))
-                OR EXISTS (SELECT 1 FROM heart_rate WHERE owner_id > CAST(:owner_id AS UUID))
-            ) AS single_owner
-            """
-        ),
+        text(f"SELECT {_SINGLE_HEART_RATE_OWNER} AS single_owner"),
         {"owner_id": str(owner_id)},
     )
     row = result.fetchone()
-    return bool(row.single_owner) if row is not None else True
+    return row is not None and bool(row.single_owner)
 
 
 # What ``hr_hourly`` holds, counted again without the readings that are switched off (deleted
@@ -489,10 +490,129 @@ _HOURS_WITHOUT_REPLACED = """(
             ) AS active_hours"""
 
 
-async def _hours_of(session, owner_id: UUID, start: datetime, end: datetime) -> str | None:
-    """Where one person's heart rate by the hour is read, or None when only raw rows can say."""
+def _with_late_hours(source: str) -> str:
+    """Fill missing device-hours in the same snapshot as the saved rows.
+
+    With no saved result, leave the exact raw fallback to the caller.
+    """
+    return f"""(
+        WITH saved AS (
+            SELECT bucket, device_id, avg_bpm, samples FROM {source}
+            WHERE bucket >= :start AND bucket < :end
+              AND {_SINGLE_HEART_RATE_OWNER}
+              AND bucket NOT IN (SELECT bucket FROM unattributed_heart_rate_hours)
+        )
+        SELECT bucket, avg_bpm, samples FROM saved
+        UNION ALL
+        SELECT time_bucket('1 hour', r.time), avg(r.bpm)::int, count(*)
+        FROM heart_rate r
+        WHERE r.owner_id = CAST(:owner_id AS UUID) AND r.status = 'active'
+          AND r.time >= :start AND r.time < CAST(:end AS timestamptz) + interval '1 hour'
+          AND r.time < date_trunc('hour', now())
+          AND EXISTS (SELECT FROM saved)
+          AND NOT EXISTS (
+              SELECT FROM saved s
+              WHERE s.bucket = time_bucket('1 hour', r.time)
+                AND s.device_id IS NOT DISTINCT FROM r.device_id)
+        GROUP BY time_bucket('1 hour', r.time), r.device_id
+    ) AS complete_hours"""
+
+
+# What ``hr_hourly`` holds, with the hours that lost a reading to a deletion on an Android
+# phone counted again. That deletion takes the row out of ``heart_rate``, and the job only
+# counts the last three days again. Such an hour is read from the rows that are left, and
+# from the phone's own record where the row has left by age. Nothing is written: a saved
+# hour can hold readings that are in no other place. Every lookup names its hour and the
+# window, or the database opens each week of the history once for each hour. Missing hours
+# are filled separately, from active readings only.
+_HOURS_WITHOUT_DELETED = """(
+    WITH changed AS (
+        SELECT DISTINCT time_bucket('1 hour', o.interval_start) AS bucket,
+               one.stream_id, one.device_id
+        FROM canonical_observations o
+        JOIN jsonb_to_recordset(CAST(:devices AS jsonb)) AS one(stream_id uuid, device_id int)
+          ON one.stream_id = o.stream_id
+        WHERE o.owner_id = CAST(:owner_id AS uuid)
+          AND o.workspace_id = CAST(:workspace_id AS uuid)
+          AND o.metric_id = 'vital.heart_rate'
+          AND o.interval_start >= :start
+          AND o.interval_start < CAST(:end AS timestamptz) + interval '1 hour'
+          AND o.interval_start < date_trunc('hour', now())
+          AND EXISTS (
+              SELECT FROM phone_deleted_records d
+              WHERE d.owner_id = o.owner_id AND d.metric = 'heart_rate' AND d.removed
+                AND d.record_id
+                    = regexp_replace(o.provenance->>'phone_record_id', '#[0-9]+$', ''))
+    )
+    SELECT h.bucket, h.device_id, h.avg_bpm, h.samples FROM hr_hourly h
+    WHERE NOT EXISTS (
+        SELECT FROM changed c WHERE c.bucket = h.bucket AND c.device_id = h.device_id)
+    UNION ALL
+    SELECT c.bucket, c.device_id, avg(left_there.bpm)::int, count(*)
+    FROM changed c
+    CROSS JOIN LATERAL (
+        SELECT r.bpm::int AS bpm FROM heart_rate r
+        WHERE r.owner_id = CAST(:owner_id AS uuid) AND r.device_id = c.device_id
+          AND r.status = 'active'
+          AND r.time >= c.bucket AND r.time < c.bucket + interval '1 hour'
+          AND r.time >= :start AND r.time < CAST(:end AS timestamptz) + interval '1 hour'
+        UNION ALL
+        (SELECT DISTINCT ON (o.interval_start) trunc(o.numeric_value)::int
+         FROM canonical_observations o
+         WHERE o.owner_id = CAST(:owner_id AS uuid)
+           AND o.workspace_id = CAST(:workspace_id AS uuid)
+           AND o.stream_id = c.stream_id AND o.metric_id = 'vital.heart_rate'
+           AND o.status = 'active' AND o.numeric_value IS NOT NULL
+           AND o.provenance->>'phone_record_id' IS NOT NULL
+           AND o.interval_start >= c.bucket AND o.interval_start < c.bucket + interval '1 hour'
+           AND o.interval_start >= :start
+           AND o.interval_start < CAST(:end AS timestamptz) + interval '1 hour'
+           AND NOT EXISTS (
+               SELECT FROM heart_rate r
+               WHERE r.owner_id = o.owner_id AND r.device_id = c.device_id
+                 AND r.time = o.interval_start
+                 AND r.time >= c.bucket AND r.time < c.bucket + interval '1 hour'
+                 AND r.time >= :start
+                 AND r.time < CAST(:end AS timestamptz) + interval '1 hour')
+         ORDER BY o.interval_start, o.created_at DESC, o.id)
+    ) AS left_there
+    WHERE EXISTS (
+        SELECT FROM hr_hourly h
+        WHERE h.bucket = c.bucket AND h.device_id = c.device_id
+          AND h.bucket >= :start AND h.bucket < :end)
+    GROUP BY c.bucket, c.device_id
+) AS hours_without_deleted"""
+
+
+async def _only_device_rows(session, owner_id: UUID) -> list[dict[str, Any]]:
+    """Each phone name of this person that has one row in ``devices``, with that row.
+
+    A name in two spellings has two rows, and a deletion takes a reading out under the
+    lower one only. Which readings under the other are still true, the tables do not say.
+    Those hours stay as they are saved.
+    """
+    rows = await session.execute(text("SELECT id, device_type FROM devices"))
+    found: dict[str, list[int]] = {}
+    for device_id, name in rows.all():
+        stream_id = str(identity.resolve_apple_origin(owner_id, name).stream_id)
+        found.setdefault(stream_id, []).append(device_id)
+    return [
+        {"stream_id": stream_id, "device_id": ids[0]}
+        for stream_id, ids in found.items()
+        if len(ids) == 1
+    ]
+
+
+async def _hours_of(
+    session, owner_id: UUID, start: datetime, end: datetime
+) -> tuple[str | None, dict[str, Any]]:
+    """Where one person's heart rate by the hour is read, and what that query needs.
+
+    The place is None when only raw rows can say.
+    """
     if not await _heart_rate_is_single_owner(session, owner_id):
-        return None
+        return None, {}
+    who = {"owner_id": str(owner_id)}
     result = await session.execute(
         text(
             """
@@ -500,13 +620,29 @@ async def _hours_of(session, owner_id: UUID, start: datetime, end: datetime) -> 
                 SELECT 1 FROM heart_rate
                 WHERE status <> 'active'
                   AND time >= :start AND time < CAST(:end AS timestamptz) + interval '1 hour'
-            ) AS replaced
+            ) AS replaced, EXISTS (
+                SELECT 1 FROM phone_deleted_records
+                WHERE owner_id = CAST(:owner_id AS UUID) AND metric = 'heart_rate' AND removed
+            ) AS deleted
             """
         ),
-        {"start": start, "end": end},
+        {"start": start, "end": end, **who},
     )
     row = result.fetchone()
-    return _HOURS_WITHOUT_REPLACED if row is not None and row.replaced else "hr_hourly"
+    if row is not None and row.replaced:
+        return _HOURS_WITHOUT_REPLACED, who
+    if row is not None and row.deleted:
+        devices = await _only_device_rows(session, owner_id)
+        if devices:
+            # A plan kept for any window reads the phone's records one by one, in the order
+            # of their time. With the window known, whole weeks are read at once.
+            await session.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
+            return _with_late_hours(_HOURS_WITHOUT_DELETED), {
+                **who,
+                "workspace_id": str(DEFAULT_WORKSPACE_ID),
+                "devices": json.dumps(devices),
+            }
+    return _with_late_hours("hr_hourly"), who
 
 
 async def fetch_hr_observations(
@@ -523,7 +659,7 @@ async def fetch_hr_observations(
     With more than one owner the hourly aggregate would mix people, so the
     owner-filtered raw buckets are the only source.
     """
-    hours = await _hours_of(session, owner_id, start, end)
+    hours, needs = await _hours_of(session, owner_id, start, end)
     if hours is not None:
         result = await session.execute(
             text(
@@ -535,8 +671,7 @@ async def fetch_hr_observations(
                 ORDER BY bucket ASC
                 """
             ),
-            {"start": start, "end": end}
-            | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
+            {"start": start, "end": end} | needs,
         )
         rows = _fetchall(result)
         if rows:
@@ -690,7 +825,7 @@ async def fetch_heart_rate_daily_from_hourly(
     on an empty answer, so returning nothing is how a multi-owner install
     reaches the owner-filtered path.
     """
-    hours = await _hours_of(session, owner_id, start, end)
+    hours, needs = await _hours_of(session, owner_id, start, end)
     if hours is None:
         return []
     result = await session.execute(
@@ -713,7 +848,7 @@ async def fetch_heart_rate_daily_from_hourly(
             "time_zone": time_zone,
             "day_boundary_minutes": day_boundary_minutes,
         }
-        | ({} if hours == "hr_hourly" else {"owner_id": str(owner_id)}),
+        | needs,
     )
     return _fetchall(result)
 

@@ -6,7 +6,7 @@ import { findingGroupId, userFindingTitle } from "../lib/findingPresentation";
 import { formatAgo } from "../lib/format";
 import { findingEvidenceHref, todayFindings } from "../lib/todayPresentation";
 
-export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS }: { findings: Finding[] | null; basis?: AnalyticalTimeBasis } & { tr?: typeof english }) {
+export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS, otherPerson = false }: { findings: Finding[] | null; basis?: AnalyticalTimeBasis; otherPerson?: boolean } & { tr?: typeof english }) {
   const selected = todayFindings(findings ?? [], basis, tr);
   return (
     <article className="card today-findings">
@@ -52,7 +52,9 @@ export function TodayFindings({ tr = english, findings, basis = UTC_TIME_BASIS }
       ) : (
         <p className="empty">
           {findings === null
-            ? tr("Findings could not load. Try again shortly.")
+            ? otherPerson
+              ? tr("Switch to the primary person to view findings.")
+              : tr("Findings could not load. Try again shortly.")
             : tr("No new changes to highlight. Your readings will help build a clearer picture.")}
         </p>
       )}

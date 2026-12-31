@@ -12,6 +12,7 @@ from uuid import UUID
 import yaml
 from contracts._base import Provenance
 from normalization import normalize_apple_batch
+from storage.timescale.export import METRIC_EXPORTS
 from storage.timescale.measurements import sleep_session_rows
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -309,3 +310,16 @@ def test_documented_sleep_stage_names_are_the_ones_the_server_counts():
         for part in ("deep", "rem", "light", "awake"):
             shown = meaning.lower().startswith(part)
             assert bool(totals and totals[0][part]) is shown, (name, part)
+
+
+def test_api_guide_names_csv_files_that_exist():
+    guide = (ROOT / "docs" / "guides" / "apple-health-api-webhook.md").read_text()
+    section = guide.split("### Which CSV file has it")[1].split("\n## ")[0]
+    rows = re.findall(r"^\| [^|`]+ \| (`.*?) \|$", section, re.M)
+    named = {name for row in rows for name in re.findall(r"`([a-z0-9_]+)`", row)}
+    named.discard("metric_name")
+
+    assert named <= set(METRIC_EXPORTS)
+    assert {"daily_activity", "quantity_samples", "heart_rate", "sleep_sessions"} <= named
+    assert "metric_name" in METRIC_EXPORTS["quantity_samples"].columns
+    assert "steps" not in METRIC_EXPORTS

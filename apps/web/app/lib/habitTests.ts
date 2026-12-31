@@ -167,12 +167,21 @@ function changed(test: HabitTest, difference: number, tr: typeof english): strin
     : tr("On days with “{0}” your {1} was {2} lower than on days with “{3}”.", ...words);
 }
 
+/** The difference of the two averages as the page shows them, so that both agree. */
+function shownDifference(test: HabitTest, difference: number): number {
+  const { mean_with: on, mean_without: off } = test.result ?? {};
+  if (on == null || off == null) return difference;
+  const decimals = OUTCOMES[test.outcome_metric_id]?.decimals ?? 0;
+  const shown = Number((Number(on.toFixed(decimals)) - Number(off.toFixed(decimals))).toFixed(decimals));
+  return Math.sign(shown) === Math.sign(difference) ? shown : difference;
+}
+
 /** The answer in sentences, one paragraph each. */
 export function answerText(test: HabitTest, tr = english): string[] {
   const { answer, result, outcome_metric_id: metric } = test;
   if (!answer || !result) return [];
   if (answer === "changed" && result.difference !== null) {
-    return [`${changed(test, result.difference, tr)} ${result.one_in === null ? "" : chance(result.one_in, tr)}`.trim()];
+    return [`${changed(test, shownDifference(test, result.difference), tr)} ${result.one_in === null ? "" : chance(result.one_in, tr)}`.trim()];
   }
   if (answer === "no_clear_difference") {
     const same = tr("The difference in your {0} between days with “{1}” and days with “{2}” is small enough to be chance.", inSentence(metric, tr), test.label_with, test.label_without);

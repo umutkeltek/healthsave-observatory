@@ -7,7 +7,7 @@ It does not send workouts, the history already on your phone, or every single re
 | Way | What you get in Home Assistant | What it costs |
 |---|---|---|
 | **1. Home Assistant's own iPhone app** | 33 sensors with the latest value: steps, heart rate, HRV, sleep, weight and more | Free |
-| **2. Observatory over MQTT** (this repository) | 16 sensors with a 7-day HRV average, one device for each watch or app that sent data, a ready-made dashboard, three automations. Your readings also stay in a database on your server | The server is free. In the HealthSave app, sending the last 7 days by hand is free; automatic sending needs Pro |
+| **2. Observatory over MQTT** (this repository) | 16 sensors with a 7-day HRV average, last night's sleep from each watch or app on a device of its own, a ready-made dashboard, three automations. Your readings also stay in a database on your server | The server is free. In the HealthSave app, sending the last 7 days by hand is free; automatic sending needs Pro |
 | **3. The HealthSave app writes sensors directly**, no server | A small set of sensors named `sensor.healthsave_…` | Needs Pro |
 
 HealthSave Pro is one payment, [$24.99 in the US](https://healthsave.app/pricing/?utm_source=github-observatory), with no subscription.
@@ -52,7 +52,9 @@ You need a computer that stays on, with Docker, and Home Assistant 2024.10 or la
 
    Already have a broker, such as the Mosquitto add-on? Use [your own broker](../integrations/home-assistant.md#existing-mqtt-broker) instead.
 
-4. In Home Assistant, open **Settings → Devices & services → Add integration → MQTT**. Enter the address of the Observatory computer, port `1883`, and the login from step 3. Leave the rest as it is. Within a minute a device called **HealthSave Observatory** appears.
+4. In Home Assistant, open **Settings → Devices & services → Add integration → MQTT**. Enter the address of the Observatory computer, port `1883`, and the login from step 3. Leave the rest as it is. Within a minute a device called **HealthSave Observatory** appears. All 16 sensors are on it.
+
+   Below it you see more devices. **Apple Watch**, and any other app that sends your sleep, holds only its own `last_sleep_hours`. Heart rate, HRV and steps from Apple Health are together on one device, called `apple-health-healthsave`, whichever watch or app measured them.
 
 5. Add the dashboard and the automations from the [Home Assistant pack](../../integrations/home-assistant/pack/README.md). They use plain Home Assistant, without HACS or custom cards.
 

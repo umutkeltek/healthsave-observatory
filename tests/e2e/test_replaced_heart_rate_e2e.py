@@ -48,10 +48,7 @@ async def _refresh(engine) -> None:
 async def person(engine, monkeypatch):
     """The only person with a heart rate, as in most homes: three readings an hour."""
 
-    async def alone(session, owner_id):
-        return True
-
-    monkeypatch.setattr(analysis, "_heart_rate_is_single_owner", alone)
+    monkeypatch.setattr(analysis, "_SINGLE_HEART_RATE_OWNER", "TRUE")
     owner = uuid4()
     async with engine.begin() as conn:
         device = await conn.scalar(

@@ -27,6 +27,7 @@
   "test_fusion_lifecycle_e2e.py": 0.5,
   "test_genetic_evidence_e2e.py": 0.5,
   "test_grafana_percent_e2e.py": 0.5,
+  "test_habit_answer_once_e2e.py": 48.0,
   "test_habit_tests_e2e.py": 3.0,
   "test_health_age_e2e.py": 26.1,
   "test_health_auto_export_e2e.py": 2.2,
