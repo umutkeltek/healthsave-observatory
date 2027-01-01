@@ -2,6 +2,7 @@ import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { ReplaySection } from "./ReplaySection";
 import { MomentForm } from "../components/MomentForm";
 import { TimelineView } from "../components/TimelineView";
 import { CardSkeleton } from "../components/Skeletons";
@@ -14,10 +15,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: tr("Timeline · HealthSave Observatory") };
 }
 
-async function TimelineSection() {
+async function TimelineSection({ events }: { events: ReturnType<typeof safeMoments> }) {
   const tr = await getPageText();
   const [moments, findings, analyticalTime] = await Promise.all([
-    safeMoments(),
+    events,
     safeFindings(),
     safeAnalyticalTime(),
   ]);
@@ -32,8 +33,14 @@ async function TimelineSection() {
 }
 
 export default function TimelinePage() {
+  const events = safeMoments();
   return (
     <>
+      <Suspense fallback={<CardSkeleton />}>
+        <section className="lead">
+          <ReplaySection moments={events} />
+        </section>
+      </Suspense>
       <Suspense fallback={<CardSkeleton />}>
         <section className="lead">
           <MomentForm />
@@ -41,7 +48,7 @@ export default function TimelinePage() {
       </Suspense>
       <Suspense fallback={<CardSkeleton />}>
         <section className="lead">
-          <TimelineSection />
+          <TimelineSection events={events} />
         </section>
       </Suspense>
     </>

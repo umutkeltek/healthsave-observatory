@@ -1,6 +1,7 @@
 import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
+import { ReplayDemo } from "./ReplayDemo";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { LocalVaultReceipt, type VaultStep } from "../components/LocalVaultReceipt";
 import { ConsistencyGauge, Hypnogram, StageBreakdown } from "../components/SleepVisuals";
@@ -183,6 +184,7 @@ export default async function DemoToday() {
           {tr("Return to Today")}
         </a>
       </div>
+      <section className="lead"><ReplayDemo tr={tr} /></section>
       <div className="today-grid">
         <section className="hero col-8">
           <div className="hero-eyebrow">{tr("Today · this morning")}</div>

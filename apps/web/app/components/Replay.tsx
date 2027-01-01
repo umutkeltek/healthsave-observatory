@@ -1,0 +1,349 @@
+"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { buildScrubSeries } from "./chart/dayScrub";
+import { DayRuler, DayScrub, ScrubCursor, useDayScrub } from "./chart/DayRuler";
+import { extent, linearScale } from "./chart/scale";
+import { usePageText } from "./I18nProvider";
+import { localDate, UTC_TIME_BASIS } from "../lib/analyticalTime";
+import { formatValue } from "../lib/format";
+import {
+  MIN_DAYS, WEEK, preferredTracks, replayDates, replayFile, shiftDay,
+  type Aim, type Anchor, type Experience, type Track,
+} from "../lib/replay";
+import type { english } from "../lib/pageText";
+
+type Signal = ReturnType<typeof replayFile>["signals"][number];
+const colors: Record<string, string> = {
+  "vital.resting_heart_rate": "var(--series-5)",
+  "sleep.duration": "var(--series-3)",
+  "activity.steps": "var(--series-1)",
+  "vital.hrv_sdnn": "var(--series-4)",
+  "vital.hrv_rmssd": "var(--series-2)",
+};
+
+const signalNames: Record<string, string> = {
+  "vital.resting_heart_rate": "Resting Heart Rate", "sleep.duration": "Sleep Duration", "sleep.stage": "Sleep stages",
+  "activity.steps": "Steps", "vital.hrv_sdnn": "HRV · SDNN", "vital.hrv_rmssd": "HRV · RMSSD",
+};
+
+function dailyDateLabel(day: string, tr: typeof english) {
+  return localDate(day + "T12:00:00Z", UTC_TIME_BASIS, tr, { month: "short", day: "numeric" });
+}
+
+function label(track: Track, tr: typeof english) {
+  if (track.id === "vital.hrv_sdnn") return tr("HRV · SDNN");
+  if (track.id === "vital.hrv_rmssd") return tr("HRV · RMSSD");
+  return tr.label(track.name);
+}
+
+function unit(track: Track) {
+  return track.id === "activity.steps" && track.unit === "count" ? "steps" : track.unit;
+}
+
+function valueText(n: number | null, tr: typeof english) {
+  if (n === null || Number.isInteger(n)) return formatValue(n, null, {}, tr);
+  return n.toLocaleString(tr.locale, { maximumFractionDigits: 2 });
+}
+
+function headline(track: Track, signal: Signal, tr: typeof english) {
+  const name = label(track, tr);
+  if (signal.status === "in_progress") return tr("The week after is still unfolding");
+  if (signal.change === null) return tr("Too few days to compare {0}", name);
+  const amount = valueText(Math.abs(signal.change), tr);
+  if (signal.change === 0) return tr("{0} had the same median", name);
+  if (track.id === "activity.steps" && track.unit === "count") {
+    return signal.change > 0 ? tr("{0} more steps per day", amount) : tr("{0} fewer steps per day", amount);
+  }
+  if (amount === "0") return tr("{0} changed by less than 0.01 {1}", name, tr.label(unit(track)));
+  return signal.change > 0
+    ? tr("{0} rose by {1} {2}", name, amount, tr.label(unit(track)))
+    : tr("{0} fell by {1} {2}", name, amount, tr.label(unit(track)));
+}
+
+function reflection(aim: Aim, signal: Signal, feeling: Experience, tr: typeof english) {
+  const change = signal.change;
+  if (change === null || aim === "observe" || !change) return null;
+  const matches = (aim === "higher") === (change > 0);
+  if (matches && feeling === "worse") return tr("The number moved your way. You felt worse. Both matter.");
+  if (!matches && feeling === "better") return tr("The number moved away from your aim. You felt better. Both matter.");
+  return matches ? tr("The median moved toward your aim.") : tr("The median moved away from your aim.");
+}
+
+function Trace({ signal }: { signal: Signal }) {
+  const values = signal.values;
+  const [low, high] = extent(values.filter((n): n is number => n !== null));
+  const y = low === high ? () => 50 : linearScale([low, high], [84, 16]);
+  const points = values.map((v, i) => ({ x: i * 100 / (values.length - 1), y: v === null ? null : y(v) }));
+  // A gap ends a stroke. Isolated readings still get their own dot.
+  const stroke = points.map((p, i) => p.y === null ? "" :
+    (points[i - 1]?.y == null ? "M" : "L") + p.x + " " + p.y).join(" ");
+  return (
+    <div className="replay-plot" aria-hidden>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        {points.map((p, i) => (
+          <line key={i} x1={p.x} x2={p.x} y1="0" y2="100" vectorEffect="non-scaling-stroke"
+            stroke={i === WEEK ? "var(--ink)" : "var(--line-soft)"} strokeDasharray={i === WEEK ? "3 3" : undefined} />
+        ))}
+        {[signal.before, signal.after].map(({ median }, i) => median === null ? null : (
+          <line key={i} x1={i ? 50 + 25 / WEEK : 0} x2={i ? 100 : 50 - 25 / WEEK} y1={y(median)} y2={y(median)}
+            stroke="currentColor" strokeWidth="9" opacity=".13" vectorEffect="non-scaling-stroke" />
+        ))}
+        <path d={stroke} vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {points.map((p, i) => (
+        <i key={i} className={p.y === null ? "replay-gap" : "replay-point"}
+          style={{ left: p.x + "%", top: (p.y ?? 50) + "%" }} />
+      ))}
+      <ScrubCursor points={points} />
+    </div>
+  );
+}
+
+function DayValue({ signal, track }: { signal: Signal; track: Track }) {
+  const tr = usePageText();
+  const value = signal.values[useDayScrub().index];
+  return <strong>{value === null ? tr("No reading") : valueText(value, tr) + " " + tr.label(unit(track))}</strong>;
+}
+
+function DateCaption() {
+  const tr = usePageText();
+  const index = useDayScrub().index;
+  return <span>{index === WEEK ? tr("Event day") : index < WEEK
+    ? tr("Day −{0}", WEEK - index) : tr("Day +{0}", index - WEEK)}</span>;
+}
+
+function Playback() {
+  const tr = usePageText();
+  const { select, dragging, index, series } = useDayScrub();
+  const [playing, setPlaying] = useState(false);
+  const [started, setStarted] = useState(false);
+  const last = series.days.length - 1;
+  useEffect(() => {
+    if (!playing) return;
+    if (dragging || index === last) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => select(index + 1), 800);
+    return () => window.clearTimeout(timer);
+  }, [dragging, index, last, playing, select]);
+
+  return (
+    <button className="replay-play" type="button" onClick={() => {
+      if (!playing && (index === last || (!started && index === WEEK))) select(0);
+      setStarted(true);
+      setPlaying(!playing);
+    }}>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden>
+        <path d={playing ? "M3 2h3v10H3zM8 2h3v10H8z" : "M3 1.5v11L12 7z"} />
+      </svg>
+      {playing ? tr("Pause") : tr("Play days")}
+    </button>
+  );
+}
+
+function download(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "healthsave-replay.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type Props = {
+  tracks: Track[];
+  anchors: Anchor[];
+  today: string;
+  zone: string;
+  preferred?: string;
+  participant?: boolean;
+  sample?: boolean;
+  unavailable?: string[];
+};
+
+export function Replay({ tracks, anchors, today, zone, preferred, sample = false, participant = false, unavailable = [] }: Props) {
+  const tr = usePageText();
+  const first = shiftDay(today, sample ? -WEEK - 1 : -90 + WEEK);
+  const latest = shiftDay(today, -WEEK - 1);
+  const recent = anchors.filter(a => a.day >= first && a.day <= today);
+  const [day, setDay] = useState(() => recent.find(a => a.day <= latest)?.day ?? recent[0]?.day ?? latest);
+  const [picked, setFocus] = useState(() => tracks.find(t => t.id === preferred)?.id ?? tracks[0].id);
+  const focus = tracks.find(t => t.id === picked)?.id ?? tracks[0].id;
+  const [goal, setGoal] = useState<{ id: string; aim: Aim }>({ id: focus, aim: "observe" });
+  const aim = goal.id === focus ? goal.aim : "observe";
+  const [feeling, setFeeling] = useState<Experience>(null);
+  const [allSignals, setAllSignals] = useState(false);
+  const dates = replayDates(day);
+  const groups = preferredTracks(tracks).sort((a, b) => Number(b[0].id === focus) - Number(a[0].id === focus));
+  const [sources, setSources] = useState<Record<string, string>>(() =>
+    Object.fromEntries(groups.map(group => [group[0].id, group[0].key])));
+  // Pin a newly arriving signal's first source as well. Existing choices stay
+  // attached to the stream even when new days change the coverage ranking.
+  if (groups.some(group => !sources[group[0].id])) {
+    setSources({ ...Object.fromEntries(groups.map(group => [group[0].id, group[0].key])), ...sources });
+  }
+  const selected = groups.map(group => group.find(t => t.key === sources[t.id]) ?? group[0]);
+  const changed = selected.filter(t => sources[t.id] && sources[t.id] !== t.key);
+  const primary = selected[0];
+  const file = replayFile(dates, selected, participant ? null : aim, participant ? null : feeling, zone, today, sample, tracks);
+  const summary = file.signals[0];
+  const ruler = buildScrubSeries({
+    dates, readings: dates.flatMap(date => primary.values[date] == null ? [] : [{ date, value: primary.values[date] }]),
+    band: null, unit: unit(primary), format: v => valueText(v, tr),
+  }, tr);
+  ruler.initial = WEEK;
+  ruler.days.forEach((d, i) => { d.tick = i % WEEK === 0 ? dailyDateLabel(d.date, tr) : null; });
+  const note = participant ? null : reflection(aim, summary, feeling, tr);
+  const changeDay = (next: string) => {
+    if (next && next >= first && next <= today) {
+      setDay(next);
+      setFeeling(null);
+    }
+  };
+  const titles = new Map<string, string[]>();
+  for (const a of recent) titles.set(a.day, [...(titles.get(a.day) ?? []), a.title ?? tr("Blood draw")]);
+  const sourceName = (t: Track, i: number) => tr("{0} · {1} · {2}", i + 1, t.source,
+    t.rollup === "phone_day_total" || t.rollup === "day_total" ? tr("Daily total") : tr.label(t.rollup));
+  const gaps = file.signals.flatMap((signal, i) => signal.disagreements.map(gap => {
+    const group = groups[i];
+    const track = selected[i];
+    const other = group.find(t => t.key === gap.other_source_key)!;
+    const names = track.source === other.source;
+    return tr("{0} on {1} · {2} recorded {3}, {4} recorded {5}.",
+      label(track, tr), dailyDateLabel(gap.day, tr),
+      names ? sourceName(track, group.indexOf(track)) : track.source, valueText(gap.selected_value, tr) + " " + tr.label(unit(track)),
+      names ? sourceName(other, group.indexOf(other)) : other.source, valueText(gap.other_value, tr) + " " + tr.label(unit(other)));
+  }));
+  const json = JSON.stringify(allSignals ? file : { ...file, signals: [summary] }, null, 2);
+
+  return (
+    <article className="card replay" id="replay" aria-label={tr("Replay")}>
+      <header className="replay-top">
+        <h2>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+            <path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" />
+          </svg>
+          {sample ? tr("Replay · Sample data") : tr("Replay")}
+        </h2>
+        <div className="replay-pick">
+          {recent.length > 0 && (
+            <select aria-label={tr("Saved moment or blood draw")} value={titles.has(day) ? day : ""}
+              onChange={e => changeDay(e.target.value)}>
+              <option value="" disabled>{tr("Saved moment or blood draw")}</option>
+              {[...titles].map(([date, names]) => (
+                <option key={date} value={date}>{names.join(" · ")} · {dailyDateLabel(date, tr)}</option>
+              ))}
+            </select>
+          )}
+          <input type="date" aria-label={tr("Event day")} min={first} max={today} value={day}
+            onChange={e => changeDay(e.target.value)} />
+        </div>
+      </header>
+      <div className="replay-answer" aria-live="polite">
+        <h3>{headline(primary, summary, tr)}</h3>
+        <p>{summary.change === null
+          ? summary.status === "in_progress"
+            ? tr("The week ends on {0}. Today is excluded.", dailyDateLabel(dates[2 * WEEK], tr))
+            : tr("At least {0} days with readings are needed in each week.", MIN_DAYS)
+          : tr("Weekly medians before and after {0}. Days can be partial. Timing alone cannot show cause.", dailyDateLabel(day, tr))}</p>
+      </div>
+      <div className="replay-choices">
+        <label>{tr("Focus")}
+          <select value={focus} onChange={e => { setFocus(e.target.value); setGoal({ id: e.target.value, aim: "observe" }); }}>
+            {tracks.filter((t, i) => tracks.findIndex(s => s.id === t.id) === i).map(t =>
+              <option key={t.id} value={t.id}>{label(t, tr)}</option>)}
+          </select>
+        </label>
+        {!participant && <>
+        <label>{tr("My aim")}
+          <select value={aim} onChange={e => setGoal({ id: focus, aim: e.target.value as Aim })}>
+            <option value="observe">{tr("Just observe")}</option>
+            <option value="higher">{tr("Higher")}</option>
+            <option value="lower">{tr("Lower")}</option>
+          </select>
+        </label>
+        <label>{tr("I felt")}
+          <select value={feeling ?? ""} onChange={e => setFeeling((e.target.value || null) as Experience)}>
+            <option value="">{tr("Unspecified")}</option>
+            <option value="better">{tr("Better")}</option>
+            <option value="same">{tr("The same")}</option>
+            <option value="worse">{tr("Worse")}</option>
+          </select>
+        </label>
+        </>}
+      </div>
+      {picked !== focus && <p role="status">{tr("Your focus is unavailable. Showing {0}.", label(primary, tr))}</p>}
+      {changed.length > 0 && <p role="status">{tr("A previous source is unavailable. Now showing {0}.", changed.map(t => t.source).join(", "))}</p>}
+      {gaps.length > 0 && <div className="replay-disagreement" role="status">
+        <strong>{tr("Sources disagree")}</strong>
+        {gaps.map((gap, i) => <div key={i}>{gap}</div>)}
+      </div>}
+      {note && <p className="replay-note" role="status">{note}</p>}
+      {selected.some(t => t.rollup === "longest_session_by_wake_day") &&
+        <p className="replay-sleep">{tr("Sleep uses the longest session from stages, on the day you woke up.")}</p>}
+      <DayScrub key={day} series={ruler} className="replay-board">
+        <div className="replay-grid replay-key">
+          <DateCaption />
+          <div><span>{tr("Week before")}</span><b>{dailyDateLabel(day, tr)}</b><span>{tr("Week after")}</span></div>
+          <span>{tr("Median")}</span>
+        </div>
+        {selected.map((track, i) => {
+          const signal = file.signals[i];
+          const choices = groups[i];
+          return (
+            <div className="replay-grid replay-line" key={track.id}
+              style={{ "--trace": colors[track.id] } as CSSProperties}>
+              <div className="replay-name">
+                <span>{label(track, tr)}</span>
+                <DayValue signal={signal} track={track} />
+                {choices.length > 1 ? (
+                  <select aria-label={tr("Source for {0}", label(track, tr))} value={track.key}
+                    onChange={e => setSources({ ...sources, [track.id]: e.target.value })}>
+                    {choices.map((t, j) => <option value={t.key} key={t.key}>
+                      {choices.filter(c => c.source === t.source).length > 1 ? sourceName(t, j) : t.source}
+                    </option>)}
+                  </select>
+                ) : <small>{track.source}</small>}
+              </div>
+              <Trace signal={signal} />
+              <div className="replay-stats">
+                <strong>{valueText(signal.before.median, tr)} → {valueText(signal.after.median, tr)}</strong>
+                <small>{tr("{0}/7 → {1}/7 days", signal.before.days, signal.after.days)}</small>
+              </div>
+            </div>
+          );
+        })}
+        <div className="replay-grid replay-ruler">
+          <Playback />
+          <DayRuler label={tr("Explore all signals by day")} />
+        </div>
+      </DayScrub>
+      <div className="replay-bottom">
+        <span>{tr("Drag a trace to read a day. Gaps stay empty.")} · {zone}</span>
+        <details>
+          <summary>{tr("Check the data & export")}</summary>
+          <p>{tr("Each row has its own scale. The bands show weekly medians. The event day is excluded. A dash means fewer than {0} days with readings.", MIN_DAYS)}</p>
+          <p>{tr("Counts show days with a reading. A sync may cover only part of a day. The comparison uses the start date of a saved moment.")}</p>
+          <ul>{selected.map((track, i) => (
+            <li key={track.id}>{label(track, tr)} · {sourceName(track, groups[i].indexOf(track))} · {track.unit} · {tr("Day starts at {0}", new Date(track.boundary * 60000).toISOString().slice(11, 16))}</li>
+          ))}</ul>
+          <p>{tr("The file includes daily values, dates, gaps, time zone and a source code that links replays.")}
+            {gaps.length > 0 && <> {tr("For each included signal, it also includes the conflicting values and source codes shown here.")}</>}
+            {!participant && <> {tr("It includes your aim and how you felt if you chose them.")}</>}{" "}
+            {tr("Names, notes and device IDs stay out. Nothing is sent to an AI.")}</p>
+          {selected.length > 1 && <label className="replay-export">
+            <input type="checkbox" checked={allSignals} onChange={e => setAllSignals(e.target.checked)} />
+            {tr("Include all visible signals")}
+          </label>}
+          <details><summary>{tr("Preview JSON")}</summary><pre>{json}</pre></details>
+          <button type="button" className="btn btn-ghost" onClick={() => download(json)}>{tr("Download replay JSON")}</button>
+        </details>
+      </div>
+      {unavailable.length > 0 && <p className="meta">{tr("Could not load matching daily data for {0}.",
+        unavailable.map(id => tr.label(signalNames[id])).join(", "))}</p>}
+    </article>
+  );
+}

@@ -52,6 +52,13 @@ type Scrub = {
 
 const ScrubContext = createContext<Scrub | null>(null);
 
+// Multiple traces can share one ruler and show the same day's values.
+export function useDayScrub() {
+  const scrub = useContext(ScrubContext);
+  if (!scrub) throw new Error("A linked trace needs a DayScrub");
+  return scrub;
+}
+
 export function DayScrub({
   series,
   className,
