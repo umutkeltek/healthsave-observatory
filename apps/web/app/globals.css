@@ -9371,8 +9371,14 @@ html:lang(pt-BR) :is(button, .btn, .btn-ghost) {
 .replay-choices label { min-width: 0; max-width: 100%; }
 .replay-choices select { background: var(--raise); border-color: transparent; font-weight: 550; }
 .replay-note { font-size: 15px; font-weight: 550; margin: 12px 0 0; }
-.replay-sleep, .replay-disagreement { margin: 12px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-.replay-disagreement { border-left: 3px solid var(--warn); padding-left: 12px; }
+.replay-disagreement {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+}
 .replay-board { margin-top: 24px; }
 .replay-grid {
   display: grid;
@@ -9404,6 +9410,17 @@ html:lang(pt-BR) :is(button, .btn, .btn-ghost) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.replay-name small { white-space: normal; overflow-wrap: anywhere; }
+.replay-name .replay-definition { line-height: 1.4; color: var(--muted); }
+.replay-coverage {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.replay-coverage b { color: var(--ink); font-weight: 550; }
 .replay-name select { width: 100%; min-height: 24px; padding: 0; border: 0; }
 .replay-plot {
   position: relative;

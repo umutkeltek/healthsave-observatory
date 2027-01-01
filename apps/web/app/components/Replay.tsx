@@ -14,12 +14,13 @@ import { usePageText } from "./I18nProvider";
 import { localDate, UTC_TIME_BASIS } from "../lib/analyticalTime";
 import { formatValue } from "../lib/format";
 import {
-  MIN_DAYS, WEEK, preferredTracks, replayDates, replayFile, shiftDay,
+  MIN_DAYS, WEEK, preferredTracks, replayDates, replayReport, shiftDay,
   type Aim, type Anchor, type Experience, type Track,
 } from "../lib/replay";
 import type { english } from "../lib/pageText";
+import { measurement, pairValues, sourceLabel, sourceOption } from "../lib/replayLabels";
 
-type Signal = ReturnType<typeof replayFile>["signals"][number];
+type Signal = ReturnType<typeof replayReport>["file"]["signals"][number];
 const colors: Record<string, string> = {
   "vital.resting_heart_rate": "var(--series-5)",
   "sleep.duration": "var(--series-3)",
@@ -227,10 +228,10 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
   const selected = groups.map(group => group.find(t => t.key === sources[t.id]) ?? group[0]);
   const changed = selected.filter(t => sources[t.id] && sources[t.id] !== t.key);
   const primary = selected[0];
-  const file = replayFile(dates, selected, participant ? null : aim, participant ? null : feeling, zone, today, sample, tracks);
+  const { file, pairs } = replayReport(dates, selected, participant ? null : aim, participant ? null : feeling, zone, today, sample, tracks);
   const summary = file.signals[0];
   const ruler = buildScrubSeries({
-    dates, readings: dates.flatMap(date => primary.values[date] == null ? [] : [{ date, value: primary.values[date] }]),
+    dates, readings: summary.values.flatMap((value, i) => value === null ? [] : [{ date: dates[i], value }]),
     band: null, unit: unit(primary), format: v => valueText(v, tr),
   }, tr);
   ruler.initial = WEEK;
@@ -244,17 +245,15 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
   };
   const titles = new Map<string, string[]>();
   for (const a of recent) titles.set(a.day, [...(titles.get(a.day) ?? []), a.title ?? tr("Blood draw")]);
-  const sourceName = (t: Track, i: number) => tr("{0} · {1} · {2}", i + 1, t.source,
-    t.rollup === "phone_day_total" || t.rollup === "day_total" ? tr("Daily total") : tr.label(t.rollup));
-  const gaps = file.signals.flatMap((signal, i) => signal.disagreements.map(gap => {
-    const group = groups[i];
+  const gaps = pairs.flatMap((peers, i) => peers.flatMap(({ other, gap, shared }) => {
+    if (!gap) return [];
     const track = selected[i];
-    const other = group.find(t => t.key === gap.other_source_key)!;
-    const names = track.source === other.source;
-    return tr("{0} on {1} · {2} recorded {3}, {4} recorded {5}.",
+    const [left, right] = pairValues(gap.left, gap.right, tr);
+    const text = tr("{0} on {1} · {2} recorded {3}, {4} recorded {5}.",
       label(track, tr), dailyDateLabel(gap.day, tr),
-      names ? sourceName(track, group.indexOf(track)) : track.source, valueText(gap.selected_value, tr) + " " + tr.label(unit(track)),
-      names ? sourceName(other, group.indexOf(other)) : other.source, valueText(gap.other_value, tr) + " " + tr.label(unit(other)));
+      sourceLabel(track, tracks), left + " " + tr.label(unit(track)),
+      sourceLabel(other, tracks), right + " " + tr.label(unit(other)));
+    return [text + " " + (shared === 1 ? tr("1 shared date.") : tr("{0} shared dates.", shared))];
   }));
   const json = JSON.stringify(allSignals ? file : { ...file, signals: [summary] }, null, 2);
 
@@ -327,12 +326,11 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
       {picked !== focus && <p role="status">{tr("Your focus is unavailable. Showing {0}.", label(primary, tr))}</p>}
       {changed.length > 0 && <p role="status">{tr("A previous source is unavailable. Now showing {0}.", changed.map(t => t.source).join(", "))}</p>}
       {gaps.length > 0 && <div className="replay-disagreement" role="status">
-        <strong>{tr("Sources disagree")}</strong>
+        <strong>{tr("Differences between comparable readings")}</strong>
+        <div>{tr("Largest difference per source across the dates shown, including event dates. Days can be partial.")}</div>
         {gaps.map((gap, i) => <div key={i}>{gap}</div>)}
       </div>}
       {note && <p className="replay-note" role="status">{note}</p>}
-      {selected.some(t => t.rollup === "longest_session_by_wake_day") &&
-        <p className="replay-sleep">{tr("Sleep uses the longest session from stages, on the day you woke up.")}</p>}
       <DayScrub key={day+lastDay} series={ruler} className="replay-board">
         <div className="replay-grid replay-key">
           <DateCaption />
@@ -351,17 +349,31 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
                 {choices.length > 1 ? (
                   <select aria-label={tr("Source for {0}", label(track, tr))} value={track.key}
                     onChange={e => setSources({ ...sources, [track.id]: e.target.value })}>
-                    {choices.map((t, j) => <option value={t.key} key={t.key}>
-                      {choices.filter(c => c.source === t.source).length > 1 ? sourceName(t, j) : t.source}
+                    {choices.map(t => <option value={t.key} key={t.key}>
+                      {sourceOption(t, choices, tr)}
                     </option>)}
                   </select>
                 ) : <small>{track.source}</small>}
+                <small className="replay-definition">{measurement(track, tr)}</small>
               </div>
               <Trace signal={signal} />
               <div className="replay-stats">
                 <strong>{valueText(signal.before.median, tr)} → {valueText(signal.after.median, tr)}</strong>
                 <small>{tr("{0}/7 → {1}/7 days", signal.before.days, signal.after.days)}</small>
               </div>
+              {pairs[i].some(p => !p.gap) && (
+                <div className="replay-coverage" role="status">
+                  {pairs[i].map(({ other, compatible, shared, gap }) => gap ? null : (
+                    <div key={other.key}>
+                      <b>{compatible ? sourceLabel(other, choices) : sourceOption(other, choices, tr)}</b> · {!compatible
+                        ? tr("Different measurement definitions. Explore these readings separately.")
+                        : !shared ? tr("No shared past dates with readings.")
+                        : shared === 1 ? tr("Same reported value on 1 shared date.")
+                        : tr("Same reported values on {0} shared dates.", shared)}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
@@ -377,11 +389,11 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
           <summary>{tr("Check the data & export")}</summary>
           <p>{tr("Each row has its own scale. The bands show weekly medians. The event day is excluded. A dash means fewer than {0} days with readings.", MIN_DAYS)}</p>
           <p>{tr("Counts show days with readings. A sync may cover only part of a day. Event dates stay out of both weeks.")}</p>
-          <ul>{selected.map((track, i) => (
-            <li key={track.id}>{label(track, tr)} · {sourceName(track, groups[i].indexOf(track))} · {track.unit} · {tr("Day starts at {0}", new Date(track.boundary * 60000).toISOString().slice(11, 16))}</li>
+          <ul>{selected.map(track => (
+            <li key={track.id}>{label(track, tr)} · {sourceLabel(track, tracks)} · {track.unit} · {measurement(track, tr)}</li>
           ))}</ul>
           <p>{tr("The file includes daily values, dates, gaps, time zone and a source code that links replays.")}
-            {gaps.length > 0 && <> {tr("For each included signal, it also includes the conflicting values and source codes shown here.")}</>}
+            {" "}{tr("For each included signal, it counts other sources and includes both values and codes for the largest difference with each comparable source.")}
             {!participant && <> {tr("It includes your aim and how you felt if you chose them.")}</>}{" "}
             {tr("Names, notes and device IDs stay out. Nothing is sent to an AI.")}</p>
           {selected.length > 1 && <label className="replay-export">
@@ -389,6 +401,7 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
             {tr("Include all visible signals")}
           </label>}
           <details><summary>{tr("Preview JSON")}</summary><pre>{json}</pre></details>
+          <p>{tr("Your browser saves the file. Downloading does not send it to anyone.")}</p>
           <button type="button" className="btn btn-ghost" onClick={() => download(json)}>{tr("Download replay JSON")}</button>
         </details>
       </div>

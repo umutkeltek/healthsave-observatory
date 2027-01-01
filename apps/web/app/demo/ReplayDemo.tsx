@@ -17,6 +17,13 @@ export function ReplayDemo({ tr }: { tr: typeof english }) {
       [6830, 7150, 5600, 7420, 5800, 8300, 7120, 4280, 9130, 10120, 7760, 4930, 11550, 9700, 8450]),
     trace("sleep.duration", "Sleep Duration", "min", "sum",
       [488, 520, 492, null, 506, 512, 495, 294, 492, 474, 486, 210, 510, 468, 498]),
+    // A different sleep definition on the same dates, including a split night.
+    // The daily series keeps the most coverage and remains the initial choice.
+    {
+      ...trace("sleep.duration", "Sleep Duration", "min", "longest_session_by_wake_day",
+        [488, 460, 492, null, 506, 512, 495, 210, 360, 474, 486, 210, 450, null, 498]),
+      key: "sample-sleep-stages", scope: "sleep.stage", source: tr("Sample band"),
+    },
     trace("vital.resting_heart_rate", "Resting Heart Rate", "bpm", "latest",
       [58, 55, 57, 58, 55, 54, 56, 61, 64, 62, 57, 65, 61, 59, 58]),
   ];

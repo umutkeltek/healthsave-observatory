@@ -35,7 +35,7 @@ test("same-day duplicate is ambiguous, and different sources, streams, units, ro
     reading(dates[2], NaN), reading(dates[3], null), reading(dates[4], 59),
     reading(dates[0], 40, { source_id: "second" }), reading(dates[0], 41, { stream_id: "second" }),
     reading(dates[0], 42, { unit: "count/min" }), reading(dates[0], 43, { rollup: "mean" }),
-    reading(dates[0], 44, { aggregation_scope: "phone_day_total" }),
+    reading(dates[0], 44, { aggregation_scope: "device_day_total" }),
   ])], [], basis, "2026-11-09");
   expect(tracks.length).toBe(6);
   expect(tracks.map(t => t.values[dates[0]]).sort((a,b)=>a-b)).toEqual([0,40,41,42,43,44]);

@@ -5,7 +5,7 @@ import { getPageText } from "../lib/i18n.server";
 import { safeAnalyticalTime, safeDaily, safeLabs, safeSeries, safeStreams } from "../lib/load";
 import { getFocusGoal } from "../lib/prefs";
 import { replayAnchors } from "../lib/replay";
-import { labPoints, participantBasis, replayTracks, stageTracks } from "../lib/replaySources";
+import { labPoints, participantBasis, matchesDailyBasis, replayTracks, stageTracks } from "../lib/replaySources";
 
 const signals = [
   "vital.resting_heart_rate", "sleep.duration", "activity.steps", "vital.hrv_sdnn", "vital.hrv_rmssd",
@@ -19,7 +19,7 @@ export async function ReplaySection({ moments, range }: { range: "90d" | "1y" | 
   ]);
   const basis = owner === null ? saved : participantBasis(saved, reads);
   const usable = reads.filter((read): read is MetricDaily =>
-    !!read && !!basis && read.time_zone === basis.time_zone && Array.isArray(read.buckets) &&
+    !!read && !!basis && matchesDailyBasis(read, basis) &&
     (owner === null || read.metric.id === "activity.steps" || read.day_boundary_minutes === basis.day_boundary_minutes));
   // The earliest running day is the conservative cutoff when some metrics
   // start at midnight and others follow the person's later day boundary.
