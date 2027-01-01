@@ -92,3 +92,11 @@ describe("ParticipantSelect", () => {
     expect(renderFor({ kind: "primary" }, [PRIMARY_ROW])).toBe("");
   });
 });
+
+test("the person picker warns about losing Replay notes in other tabs before switching", () => {
+  const html = render(DEFAULT_OWNER_ID);
+  const warning = html.match(/<p id="([^"]+)" class="participant-note">([^<]+)<\/p>/);
+  expect(warning?.[2]).toContain("Switching people in any tab");
+  expect(warning?.[2]).toContain("Replay questions and notes");
+  expect(html).toContain('aria-describedby="' + warning?.[1] + '"');
+});

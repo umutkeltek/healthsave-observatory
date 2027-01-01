@@ -32,13 +32,15 @@ async function TimelineSection({ events }: { events: ReturnType<typeof safeMomen
   );
 }
 
-export default function TimelinePage() {
+export default async function TimelinePage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const {range} = await searchParams;
+  const window = range === "1y" || range === "all" ? range : "90d";
   const events = safeMoments();
   return (
     <>
       <Suspense fallback={<CardSkeleton />}>
         <section className="lead">
-          <ReplaySection moments={events} />
+          <ReplaySection range={window} moments={events} />
         </section>
       </Suspense>
       <Suspense fallback={<CardSkeleton />}>

@@ -7,6 +7,27 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## Unreleased
+
+### Replay on the Timeline
+
+- **My question** checks a week against one or two targets that you choose, for example more
+  steps and enough sleep. Predict how many days will meet both, then compare the week with
+  your prediction. Questions and blood draws are available to the primary person only.
+- **One year** and **All history** let you look further back. If you change the last day of
+  a trip, the comparison starts the next day. A return to your chosen range takes two
+  consecutive days with readings in range for every selected measurement.
+- Questions, revisions, notes, feelings and first reviews last only on the page. Leaving,
+  reloading or signing out clears them. To return to a prediction later, choose **Show the
+  evidence** and **Download question JSON**. In **Review a prediction later**, reopen your
+  own file to recalculate the result from your current readings. The file contains health
+  readings and device codes. It omits notes and question text. Feelings are optional.
+- If you used an earlier preview, Replay no longer opens its browser records. Those records
+  remain readable in browser storage after sign-out until you confirm **Remove earlier questions**.
+- You can ask about a week using a model on your device if your browser already has one.
+  The model reads only the question you type. Replay checks the answer against the dates and
+  readings. Try it with sample data at `/demo`.
+
 ## [1.10.0] - 2027-01-01
 
 You can now start the whole server from one downloaded file. New on the Timeline page: Replay shows

@@ -77,3 +77,54 @@ test("a live update with a new day, more readings and a new metric preserves the
     await window.happyDOM.close();
   }
 });
+
+test("a draft keeps its pre-trip baseline and feeling while exploring other dates or correcting a week", async () => {
+  const window = new Window();
+  Object.assign(globalThis, { window, document: window.document, ResizeObserver: window.ResizeObserver, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const trip = { day: "2026-12-01", end: "2026-12-12", title: "Trip" };
+  const values = Object.fromEntries(replayDates(trip.day, trip.end).map(day =>
+    [day, day >= trip.day && day <= trip.end ? 1000 : 9000]));
+  const change = async (element: HTMLInputElement | HTMLSelectElement, value: string) => act(async () => {
+    // React DOM is loaded before happy-dom in this suite. Like HabitTestForm,
+    // invoke React's input handler directly for text and date fields.
+    if (element.tagName === "INPUT") {
+      const key = Object.keys(element).find(name => name.startsWith("__reactProps$"))!;
+      Reflect.get(element, key).onChange({ target: { value, valueAsNumber: Number(value) } });
+    } else {
+      element.value = value;
+      element.dispatchEvent(new window.Event("change", { bubbles: true }));
+    }
+  });
+  try {
+    await act(async () => root.render(<Replay {...props} today="2026-12-21" anchors={[trip]} tracks={[{...track, values}]} />));
+    const selection = host.querySelectorAll(".replay-choices select");
+    await change(selection[1], "higher");
+    await change(selection[2], "better");
+    expect(host.querySelector(".question-rule input")!.value).toBe("9000");
+    expect(host.querySelector(".question-reference input")!.value).toBe("2026-11-30");
+    await change(host.querySelector(".question-rule input")!, "8500");
+    const week = () => host.querySelector('.questions details:last-child input[type="date"]')!;
+    expect(week().value).toBe("2026-12-13");
+    await change(week(), "2026-01-02");
+    expect(host.textContent).toContain("outside the loaded dates");
+    expect(week().value).toBe("2026-01-02");
+    expect(host.querySelector(".question-rule input")!.value).toBe("8500");
+    await change(week(), "2026-12-13");
+    const event = host.querySelector('[aria-label="Event day"]')!;
+    await change(event, "2026-12-04");
+    expect(host.querySelector(".question-reflection")!.textContent).toContain("Better");
+    await change(event, trip.day);
+    expect(host.querySelectorAll(".replay-choices select")[2].value).toBe("better");
+    const save = Array.from(host.querySelectorAll(".questions button")).find(b => b.textContent === "Save question")!;
+    await act(async () => save.click());
+    expect(host.querySelector(".question-reflection")!.textContent).toContain("Better");
+    expect(host.querySelector(".questions")!.textContent).toContain("≥ 8500");
+    expect(window.localStorage.length).toBe(0);
+  } finally {
+    await act(async () => root.unmount());
+    for (const key of ["window", "document", "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, key);
+    await window.happyDOM.close();
+  }
+});
