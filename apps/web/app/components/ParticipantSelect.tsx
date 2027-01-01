@@ -103,7 +103,7 @@ export function ParticipantSelect({
         value={shown}
         disabled={pending}
         aria-busy={pending}
-        aria-describedby={note ? noteId : undefined}
+        aria-describedby={note ? `${noteId}-warning ${noteId}` : `${noteId}-warning`}
         onChange={(event) => {
           const next = event.target.value;
           setError(null);
@@ -130,6 +130,11 @@ export function ParticipantSelect({
           </option>
         ))}
       </select>
+      <p id={`${noteId}-warning`} className="participant-note">
+        {tr(
+          "Switching people in any tab clears Replay questions and notes. Changing the day start or time zone also clears them.",
+        )}
+      </p>
       {note ? (
         <p id={noteId} className="participant-note" role="status" aria-live="polite">
           {note}

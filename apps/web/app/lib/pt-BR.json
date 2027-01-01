@@ -2906,12 +2906,13 @@
   "An earlier version left questions in this browser. Replay no longer opens them. They remain readable in browser storage even after sign-out.": "Uma versão anterior deixou perguntas neste navegador. A reprodução não as abre mais. Elas ainda podem ser lidas no armazenamento do navegador, mesmo após sair da conta.",
   "Remove earlier questions": "Remover perguntas anteriores",
   "Could not remove the earlier questions. Check browser storage.": "Não foi possível remover as perguntas anteriores. Confira o armazenamento do navegador.",
-  "Questions, notes, feelings and reviews last only on this page. Leaving, reloading or signing out clears them.": "Perguntas, notas, sentimentos e avaliações só ficam nesta página. Sair da página ou da conta ou recarregar a página apaga esses dados.",
+  "Questions, notes, feelings and reviews last only on this page. Leaving, reloading, signing out or changing reading history clears them. Switching people in any tab or changing your day start or time zone also clears them.": "Perguntas, notas, sentimentos e avaliações só ficam nesta página. Sair, recarregar a página ou alterar o histórico de medições apaga esses dados. Trocar de pessoa em qualquer aba ou alterar o início do dia ou o fuso horário também os apaga.",
   "Review a prediction later": "Revisar uma previsão depois",
   "Download question JSON under Show the evidence before you leave. Open it here later to check the targets and prediction against your current readings. Only open your own files.": "Antes de sair, baixe o JSON da pergunta em Ver os dados. Abra o arquivo aqui depois para comparar as metas e a previsão com as medições atuais. Abra apenas seus próprios arquivos.",
   "Open question JSON": "Abrir JSON da pergunta",
   "Choose a question JSON file from your own Replay, not the demo.": "Escolha o arquivo JSON de uma pergunta da sua reprodução. Arquivos da demonstração não são aceitos.",
   "Plan from file": "Plano do arquivo",
   "Keep this first review on this page": "Guardar esta primeira avaliação nesta página",
-  "This saves a version on this page. Download question JSON to review your prediction later. Notes and question text stay out of the file.": "Esta versão fica nesta página. Baixe o JSON da pergunta para revisar a previsão depois. O arquivo não inclui as notas nem o texto da pergunta."
+  "Switching people in any tab or changing your reading history, day start or time zone clears saved questions and notes. Download the JSON to review a prediction later. It omits notes and question text.": "Trocar de pessoa em qualquer aba ou alterar o histórico de medições, o início do dia ou o fuso horário apaga as perguntas e notas salvas. Baixe o JSON para revisar a previsão depois. O arquivo não inclui as notas nem o texto da pergunta.",
+  "Switching people in any tab clears Replay questions and notes. Changing the day start or time zone also clears them.": "Trocar de pessoa em qualquer aba apaga as perguntas e notas da reprodução. Alterar o início do dia ou o fuso horário também apaga esses dados."
 }

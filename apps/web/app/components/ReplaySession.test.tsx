@@ -186,3 +186,23 @@ test("a note entered in the demo also disappears on sign-out and before Back", a
     await close();
   }
 });
+
+test("Save explains when changing people, settings or reading history clears a question", async () => {
+  const { host, close } = await mountReplay();
+  try {
+    const editor = host.querySelector(".questions input[maxlength='200']")!.closest("details")!;
+    const warning = editor.querySelector("p")!.textContent;
+    expect(warning).toContain("Switching people in any tab");
+    expect(warning).toContain("day start");
+    expect(warning).toContain("time zone");
+    expect(warning).toContain("reading history");
+    expect(warning).toContain("notes");
+    const links = [...host.querySelectorAll(".question-range a")];
+    expect(links.map((a) => a.textContent)).toEqual(["90 days", "One year", "All history"]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(
+      ["90d", "1y", "all"].map((range) => "/timeline?range=" + range + "#replay"),
+    );
+  } finally {
+    await close();
+  }
+});
