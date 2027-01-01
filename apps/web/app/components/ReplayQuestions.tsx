@@ -344,7 +344,7 @@ export function ReplayQuestions(p: Props) {
           <PreviousQuestions />
           <p>
             {tr(
-              "Questions, notes, feelings and reviews last only on this page. Leaving, reloading, signing out or changing reading history clears them. Switching people in any tab or changing your day start or time zone also clears them.",
+              "Questions, notes, feelings and reviews last only on this page. Leaving, reloading, signing out or changing reading history clears them. Switching people in any tab or changing your day start or time zone also clears them. A failed connection to your server can also clear them.",
             )}
           </p>
           <details>
@@ -797,7 +797,7 @@ function QuestionView(
               {p.sample
                 ? tr("Sample questions last until you leave this page.")
                 : tr(
-                    "Switching people in any tab or changing your reading history, day start or time zone clears saved questions and notes. Download the JSON to review a prediction later. It omits notes and question text.",
+                    "Switching people in any tab or changing your reading history, day start or time zone clears saved questions and notes. A failed connection to your server can also clear them. Download the JSON to review a prediction later. It omits notes and question text.",
                   )}
             </p>
             <button

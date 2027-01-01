@@ -198,6 +198,9 @@ test("Save explains when changing people, settings or reading history clears a q
     expect(warning).toContain("time zone");
     expect(warning).toContain("reading history");
     expect(warning).toContain("notes");
+    const connectionWarning = "A failed connection to your server can also clear them.";
+    expect(host.querySelector(".questions > p")!.textContent).toContain(connectionWarning);
+    expect(warning).toContain(connectionWarning);
     const links = [...host.querySelectorAll(".question-range a")];
     expect(links.map((a) => a.textContent)).toEqual(["90 days", "One year", "All history"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual(
