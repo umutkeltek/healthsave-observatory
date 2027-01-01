@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
+from runtime.secret_files import secret
 from storage.timescale.api_keys import ApiKeyRecord, find_api_key, hash_api_key
 
 from ..db.session import get_session
@@ -14,7 +15,7 @@ from .access import LEGACY_PRINCIPAL, Principal, authorize, remember
 
 log = logging.getLogger("healthsave")
 
-API_KEY = os.getenv("API_KEY", "")
+API_KEY = secret("API_KEY")
 # SECURITY-001 (default-deny): when no API_KEY is configured, the PHI ingest/read
 # surface is REFUSED (503) unless the operator has explicitly acknowledged open
 # mode via ALLOW_NO_AUTH — it no longer fails open silently. The local

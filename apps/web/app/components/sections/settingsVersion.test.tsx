@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { pageText } from "../../lib/pageText";
 import { clearSwrCache } from "../../lib/ttlCache";
 import { VersionInfo } from "./SettingsSections";
 
@@ -56,6 +57,12 @@ describe("the version in Settings", () => {
     for (const [link] of out.matchAll(/<a [^>]*>/g)) expect(link).toContain('rel="noreferrer"');
     expect(out).not.toMatch(/<(script|img|iframe|link)\b/);
     expect(asked).toEqual([]);
+  });
+
+  test("promises a backup only for a running database, in both languages", () => {
+    expect(textOf(page("1.10.0", "v1.10.0"))).toContain("It saves a backup first only if the database is running.");
+    const pt = textOf(renderToStaticMarkup(<VersionInfo api="1.10.0" web="v1.10.0" tr={pageText("pt-BR")} />));
+    expect(pt).toContain("O comando só faz um backup antes se o banco de dados estiver em execução.");
   });
 
   test("says where to write, because the server reports nothing by itself", () => {

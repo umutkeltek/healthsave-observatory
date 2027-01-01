@@ -171,6 +171,11 @@ def problems(version: str, root: Path = REPO_ROOT) -> list[str]:
                 f"{where} names {names}, release is {version} "
                 f"(move it to v{version}: RELEASING.md step 1)"
             )
+    one_file = root / "deploy/one-file/compose.yaml"
+    if one_file.exists():
+        versions = re.findall(r"image: ghcr\.io/\S+:v(\S+)", one_file.read_text())
+        if versions != [version] * 5:
+            found.append(f"deploy/one-file/compose.yaml must pull all five images at v{version}")
     pulled = compose_image_versions(root)
     if pulled != {version}:
         names = ", ".join(sorted(pulled)) or "no ghcr.io release image"

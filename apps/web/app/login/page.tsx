@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 
 import { SignInSubmit } from "../components/SignInSubmit";
 import { getDictionary, LOCALE_COOKIE, type Locale, resolveAvailableLocale, signInBlockedMessage } from "../lib/i18n";
+import { pageText } from "../lib/pageText";
+import { firstVisitChoosesPassword } from "../lib/webAuthStore.server";
 import { safeNextPath } from "../lib/webAuth";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +44,7 @@ export default async function LoginPage({
 }) {
   const [{ next, error, wait }, locale] = await Promise.all([searchParams, interfaceLocale()]);
   const dict = getDictionary(locale);
+  const tr = pageText(locale);
   const loginError = parseLoginError(error, wait);
   return (
     <main className="signin">
@@ -72,13 +75,15 @@ export default async function LoginPage({
             autoFocus
           />
         </label>
-        {/* The same lines for everyone: the server cannot tell how it was
-            installed, and a visitor must not learn where this password was set. */}
+        {firstVisitChoosesPassword() ? (
+          <p className="signin-help" id="signin-help">{tr("Use the dashboard password you chose. If this is a new install and you never chose one, stop and check who set up the server before you connect a phone.")}</p>
+        ) : (
         <ul className="signin-help" id="signin-help">
           <li>{dict.signIn.hintCommand}</li>
           <li>{dict.signIn.hintCatalog}</li>
           <li>{dict.signIn.hintChanged}</li>
         </ul>
+        )}
         <SignInSubmit>{dict.signIn.submit}</SignInSubmit>
       </form>
     </main>

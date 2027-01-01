@@ -1,14 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { SIGN_IN_REQUIRED } from "./app/lib/session";
-import { BARE_LAYOUT_HEADER, isPublicRequest, isValidSessionToken, SESSION_COOKIE } from "./app/lib/webAuth";
+import { BARE_LAYOUT_HEADER, isPublicRequest, isValidSessionToken, SESSION_COOKIE, type WayIn } from "./app/lib/webAuth";
 import { resolveWebAuth } from "./app/lib/webAuthStore.server";
 
 // Every request except hashed build assets passes through here: pages, server
 // actions, route handlers, the /api rewrite, and paths that only 404. Without a
 // valid session cookie a page request goes to /login and anything else gets 401.
 // With sign-in off (no password in Settings or .env), requests pass as before;
-// see app/lib/webAuthStore.server.ts for where the setting comes from.
+// see app/lib/webAuthStore.server.ts for where the setting comes from. A new
+// server that asks for its first password leads there instead of to /login.
 export async function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete(BARE_LAYOUT_HEADER);
@@ -24,8 +25,9 @@ export async function proxy(request: NextRequest) {
     );
   }
   const credential = auth.credential;
-  if (pathname === "/login" && (method === "GET" || method === "HEAD")) headers.set(BARE_LAYOUT_HEADER, "1");
-  if (!credential || isPublicRequest(pathname, method)) {
+  const wayIn: WayIn = auth.mode === "choose" ? "/choose-password" : "/login";
+  if (pathname === wayIn && (method === "GET" || method === "HEAD")) headers.set(BARE_LAYOUT_HEADER, "1");
+  if ((!credential && wayIn === "/login") || isPublicRequest(pathname, method, wayIn)) {
     return NextResponse.next({ request: { headers } });
   }
 
@@ -38,9 +40,9 @@ export async function proxy(request: NextRequest) {
   if (isPageNavigation) {
     // Proxy redirects must be absolute; Next sends a same-origin one to the
     // browser as a relative Location, so the LAN hostname is kept.
-    const login = new URL("/login", request.url);
-    if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(login);
+    const target = new URL(wayIn, request.url);
+    if (wayIn === "/login" && pathname !== "/") target.searchParams.set("next", `${pathname}${search}`);
+    return NextResponse.redirect(target);
   }
   if (request.headers.has("next-action")) {
     // A server action: Next's client rejects the action call with a text/plain

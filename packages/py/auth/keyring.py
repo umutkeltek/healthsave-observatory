@@ -41,7 +41,7 @@ from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
-from .encryption import ENV_KEY, TokenEncryptionError
+from .encryption import ENV_KEY, TokenEncryptionError, configured_key
 
 # Version id assigned to the legacy single key when no explicit ring is set.
 LEGACY_KEY_VERSION = "v0"
@@ -171,8 +171,8 @@ def _keyring_from_env() -> Keyring:
     raw = os.environ.get(KEYRING_ENV)
     if raw:
         entries = _parse_keyring_env(raw)
-        return _build_keyring(_with_legacy_fallback(entries, os.environ.get(ENV_KEY)))
-    legacy = os.environ.get(ENV_KEY)
+        return _build_keyring(_with_legacy_fallback(entries, configured_key()))
+    legacy = configured_key()
     if legacy:
         return _build_keyring([(LEGACY_KEY_VERSION, legacy)])
     raise TokenEncryptionError(

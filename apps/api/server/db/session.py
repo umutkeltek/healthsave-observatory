@@ -6,12 +6,13 @@ analysis engine reuse this engine + sessionmaker.
 
 import os
 
+from runtime.secret_files import checked_database_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql+asyncpg://healthsave:changeme@db:5432/healthsave",
+# Here because the API and the worker both pass through this module as they start.
+DATABASE_URL = (
+    checked_database_url() or "postgresql+asyncpg://healthsave:changeme@db:5432/healthsave"
 )
 
 

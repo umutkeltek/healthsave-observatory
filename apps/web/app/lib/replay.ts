@@ -5,7 +5,7 @@ import type { LabResult, Moment } from "./api";
 
 export type Aim = "observe" | "higher" | "lower";
 export type Experience = "better" | "same" | "worse" | null;
-export type Anchor = { day: string; title: string | null; end?: string };
+export type Anchor = { day: string; title: string | null };
 export type Track = {
   key: string;
   id: string;
@@ -28,21 +28,19 @@ export function shiftDay(day: string, count: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function replayDates(day: string, end = day): string[] {
-  const span = (Date.parse(end) - Date.parse(day)) / 86_400_000;
-  return calendarDays(shiftDay(end, WEEK), 2 * WEEK + 1 + span);
+export function replayDates(day: string): string[] {
+  return calendarDays(shiftDay(day, WEEK), 2 * WEEK + 1);
 }
 
 export function replayAnchors(
-  moments: (Pick<Moment, "title" | "start_at"> & Partial<Pick<Moment, "end_at">>)[],
+  moments: Pick<Moment, "title" | "start_at">[],
   specimens: Pick<LabResult, "specimen_at" | "date_only">[],
   basis: AnalyticalTimeBasis,
 ): Anchor[] {
   const anchors: Anchor[] = [];
   for (const moment of moments) {
     const day = calendarDayKey(moment.start_at, basis);
-    const end = moment.end_at && calendarDayKey(moment.end_at, basis);
-    if (day) anchors.push({ day, title: moment.title, ...(end && end>day ? { end } : {}) });
+    if (day) anchors.push({ day, title: moment.title });
   }
   const draws = new Set(specimens.map(s => calendarDayKey(s.specimen_at, s.date_only ? UTC_TIME_BASIS : basis)));
   for (const day of draws) if (day) anchors.push({ day, title: null });
@@ -56,7 +54,7 @@ function summarize(values: (number | null)[]) {
 
 export function compareWeek(values: (number | null)[]) {
   const before = summarize(values.slice(0, WEEK));
-  const after = summarize(values.slice(-WEEK));
+  const after = summarize(values.slice(WEEK + 1));
   const change = before.median !== null && after.median !== null ? after.median - before.median : null;
   return { before, after, change };
 }
@@ -68,8 +66,7 @@ export function replayFile(
   zone: string, today: string, sample: boolean, alternatives: Track[] = [],
 ) {
   return {
-    schema: dates.length === WEEK*2+1 ? "healthsave.replay.v1" : "healthsave.replay.v2",
-    ...(dates.length > WEEK*2+1 ? { event_end: dates.at(-WEEK-1), exclude_event_span: true } : {}), sample, time_zone: zone, dates,
+    schema: "healthsave.replay.v1", sample, time_zone: zone, dates,
     event_day: dates[WEEK], calendar_cutoff: dates.at(-1)! < today ? dates.at(-1)! : shiftDay(today, -1),
     focus: tracks[0].id, aim, experience,
     method: { days_per_side: WEEK, exclude_event_day: true, minimum_days_per_side: MIN_DAYS,
@@ -112,16 +109,8 @@ export function preferredTracks(tracks: Track[]): Track[][] {
     total(b) - total(a) || Object.keys(b.values).length - Object.keys(a.values).length || a.key.localeCompare(b.key)));
 }
 
-// Flights, appointments and draws can start on the same day. A later
-// record can extend the excluded interval, never shorten it.
-export function eventEnd(anchors: Anchor[], day: string) {
-  return anchors.reduce((end, a) => a.day === day && a.end && a.end > end ? a.end : end, day);
-}
-
 export function largestGap(track: Track, other: Track, dates: string[]) {
-  if (track.unit !== other.unit || track.id !== other.id ||
-      track.boundary !== other.boundary || track.scope !== other.scope ||
-      track.rollup !== other.rollup) return null;
+  if (track.unit !== other.unit || track.id !== other.id) return null;
   let gap = null;
   for (const day of dates) {
     const left = track.values[day];

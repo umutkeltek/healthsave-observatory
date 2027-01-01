@@ -323,3 +323,29 @@ def test_api_guide_names_csv_files_that_exist():
     assert {"daily_activity", "quantity_samples", "heart_rate", "sleep_sessions"} <= named
     assert "metric_name" in METRIC_EXPORTS["quantity_samples"].columns
     assert "steps" not in METRIC_EXPORTS
+
+
+def test_update_texts_promise_a_backup_only_for_a_running_database():
+    """`healthsave update` makes no backup while the database is stopped."""
+    pages = [
+        ROOT / "README.md",
+        ROOT / "UPGRADING.md",
+        ROOT / "docs" / "operations" / "deployment.md",
+        ROOT / "docs" / "operations" / "observatory-care.md",
+        ROOT / "apps" / "web" / "app" / "components" / "sections" / "SettingsSections.tsx",
+    ]
+    backup = re.compile(r"takes? a backup|backup taken first|saves? a backup|backs (?:it )?up")
+    for page in pages:
+        text = page.read_text()
+        for sentence in re.split(r"(?<=[.!?])\s|\n\n|\n(?=[|.])", text):
+            if "update" in sentence and backup.search(sentence) or "saves a backup" in sentence:
+                assert "running" in sentence, (page.name, sentence)
+    assert "With the database stopped, `update` makes no backup." in pages[0].read_text()
+
+
+def test_the_readme_leads_to_the_way_back():
+    assert "(UPGRADING.md#going-back)" in (ROOT / "README.md").read_text()
+    back = (ROOT / "UPGRADING.md").read_text().split("\n## Going back\n")[1].split("\n---\n")[0]
+    release = re.search(r"git checkout v([0-9.]+)\nhealthsave up\n", back)
+    assert release, back
+    assert f"\n## [{release[1]}]" in (ROOT / "CHANGELOG.md").read_text()

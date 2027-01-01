@@ -12,9 +12,9 @@
 export const SESSION_COOKIE = "hs_session";
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-// Set by the proxy on GET /login only, so the root layout renders the page
-// without the Observatory shell (whose status widgets read health data). The
-// proxy strips any copy a client sends.
+// Set by the proxy on GET /login and GET /choose-password only, so the root
+// layout renders the page without the Observatory shell (whose status widgets
+// read health data). The proxy strips any copy a client sends.
 export const BARE_LAYOUT_HEADER = "x-healthsave-bare-layout";
 
 const KEY_LABEL = "healthsave-web-session-v2";
@@ -107,13 +107,17 @@ export function safeNextPath(raw: string | null | undefined): string {
   return path;
 }
 
-// Reachable without a session: the sign-in page (GET only, so its server actions
+// The page a visitor without a session is led to: sign in, or, on a new server
+// that asks for it, choose the first password.
+export type WayIn = "/login" | "/choose-password";
+
+// Reachable without a session: the way in (GET only, so its server actions
 // stay behind the session check), its form target, the container healthcheck (a
 // bare "ok") and the app icon. Static build assets skip the proxy entirely.
-export function isPublicRequest(pathname: string, method: string): boolean {
+export function isPublicRequest(pathname: string, method: string, wayIn: WayIn = "/login"): boolean {
   const read = method === "GET" || method === "HEAD";
-  if (pathname === "/login") return read;
-  if (pathname === "/auth/login") return method === "POST";
+  if (pathname === wayIn) return read;
+  if (pathname === `/auth${wayIn}`) return method === "POST";
   return read && (pathname === "/api/health" || pathname === "/icon.svg");
 }
 

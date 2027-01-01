@@ -7,9 +7,10 @@ healthsave update            # newest vX.Y.Z release; asks before changing anyth
 healthsave update --to v1.2.0
 ```
 
-It backs up the database to `backups/healthsave-pre-update-<time>.tar` first,
-checks out the release tag, and restarts exactly the services that were running
-on that release's images (pulled from `ghcr.io`, or built from your checkout if
+If the database is running, it backs it up first, to
+`backups/healthsave-pre-update-<time>.tar`. With the database stopped there is no
+backup. Then it checks out the release tag, and restarts exactly the services that
+were running on that release's images (pulled from `ghcr.io`, or built from your checkout if
 you use `docker-compose.build.override.yml`). It refuses to run over local edits to tracked files (`.env`,
 `config.yaml` and `backups/` are never touched). If the new release does not
 start, it prints the commands to go back.
@@ -32,6 +33,27 @@ instead, add `docker-compose.build.override.yml`
 Migrations are **always additive** (no table is renamed or dropped), and the
 `migrate` service runs them automatically on every boot before the API comes up,
 so a plain `up -d` is the safe upgrade path.
+
+## Going back
+
+If a new release gives you trouble, return to the one you came from. From
+1.10.0 to 1.9.18 that is:
+
+```bash
+git checkout v1.9.18
+healthsave up
+```
+
+1.10.0 changes no table. What arrived since the update stays, 1.9.18 can read it
+and add to it, and you can update again later. For another release, read its
+part of the [CHANGELOG](CHANGELOG.md) first.
+
+Only if the data itself must be as it was before the update, also restore the
+backup that the update made. This removes what arrived since then:
+
+```bash
+healthsave restore backups/healthsave-pre-update-<time>.tar
+```
 
 ---
 

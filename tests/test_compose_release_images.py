@@ -214,3 +214,17 @@ def test_e2e_stacks_build_the_code_under_test():
         ci["jobs"]["e2e"]["env"]["COMPOSE_FILE"]
         == "docker-compose.yml:docker-compose.build.override.yml"
     )
+
+
+def test_one_file_install_pulls_this_release_without_a_checkout() -> None:
+    services = _services(ROOT / "deploy/one-file/compose.yaml")
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    images = _release_images()
+    assert set(services) == {"init", "db", "migrate", "api", "web", "worker"}
+    assert "ports" not in services["db"]
+    for name, service in services.items():
+        assert not ({"build", "env_file"} & service.keys())
+        assert all(not mount.startswith((".", "/")) for mount in service["volumes"])
+        if name != "db":
+            image = images["web" if name == "web" else "api"]
+            assert service["image"] == f"ghcr.io/umutkeltek/{image}:v{version}"

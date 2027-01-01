@@ -17,6 +17,7 @@ import {
 } from "./webAuth";
 import {
   checkNewWebPassword,
+  firstVisitChoosesPassword,
   passwordAttempts,
   resolveWebAuth,
   storeWebPassword,
@@ -89,6 +90,7 @@ export async function turnOffWebSignInAction(input: { current: string }): Promis
   if (blocked) return { ok: false, error: blocked };
   const currentError = await checkCurrentPassword(input.current ?? "");
   if (currentError) return { ok: false, error: currentError };
+  if (firstVisitChoosesPassword()) return { ok: false, error: tr("This installation requires a password.") };
   try {
     await storeWebSignInOff();
     return { ok: true };

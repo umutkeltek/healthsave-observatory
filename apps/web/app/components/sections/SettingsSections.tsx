@@ -16,7 +16,7 @@ import { getAvailableLocales, getLocale } from "../../lib/i18n.server";
 import { safeIntelligence, safeMetrics, safePrivacy, safeSources } from "../../lib/load";
 import { narratorState } from "../../lib/narrator";
 import { getDensity, getPinnedMetrics } from "../../lib/prefs";
-import { MIN_WEB_PASSWORD_LENGTH, resolveWebAuth } from "../../lib/webAuthStore.server";
+import { firstVisitChoosesPassword, MIN_WEB_PASSWORD_LENGTH, resolveWebAuth } from "../../lib/webAuthStore.server";
 import { WebSignInSettingsForm } from "../WebSignInSettings";
 
 async function safeMeta() {
@@ -168,6 +168,7 @@ export async function ServicesSection() {
 export async function WebSignInSection() {
   const tr = await getPageText();
   const auth = await resolveWebAuth();
+  if (auth.mode === "choose") return null;
   if (auth.mode === "unreadable") {
     return (
       <section className="lead">
@@ -180,7 +181,7 @@ export async function WebSignInSection() {
   }
   return (
     <section className="lead">
-      <WebSignInSettingsForm mode={auth.mode} source={auth.source} minLength={MIN_WEB_PASSWORD_LENGTH} />
+      <WebSignInSettingsForm oneFile={firstVisitChoosesPassword()} mode={auth.mode} source={auth.source} minLength={MIN_WEB_PASSWORD_LENGTH} />
     </section>
   );
 }
@@ -195,6 +196,19 @@ const TRUENAS_STORAGE_URL = "https://apps.truenas.com/getting-started/app-storag
 // Backups are run on the server, so this card only says how: the free commands
 // first, then one quiet line on the optional Care licence.
 export function BackupsSection({ tr = english }: { tr?: typeof english } = {}) {
+  if (firstVisitChoosesPassword()) {
+    return (
+      <section className="lead">
+        <div className="card">
+          <h2>{tr("Backups")}</h2>
+          <p>{tr("Stop the server and back up all four volumes together. Keep the copy private. It contains your readings and keys.")}</p>
+          <a href="https://github.com/umutkeltek/healthsave-observatory/blob/main/docs/one-file-install.md" target="_blank" rel="noreferrer">
+            {tr("Backup, restore and password recovery ↗")}
+          </a>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="lead">
       <div className="card">
@@ -249,7 +263,7 @@ export function VersionInfo({ tr = english, api, web }: { api?: string; web?: st
         )}
       </p>
       <p>
-        {tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}{" "}
+        {firstVisitChoosesPassword() ? tr("Back up first. Update in your app catalog or replace the Compose file in the same project.") : <>{tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server. It saves a backup first only if the database is running. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}</>}{" "}
         <a href={RELEASES_URL} target="_blank" rel="noreferrer">
           {tr("Releases and what changed ↗")}
         </a>

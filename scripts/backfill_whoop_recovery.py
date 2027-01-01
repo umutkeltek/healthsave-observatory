@@ -33,12 +33,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import uuid
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
+from runtime.secret_files import database_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale.ingest import fetch_whoop_legacy_recovery_rows, rows_tagged_with_run
 from storage.timescale.observations import CanonicalObservationRepository
@@ -86,7 +86,7 @@ def build_observations(
 
 
 async def run(*, dry_run: bool) -> dict[str, Any]:
-    engine = create_async_engine(os.environ["DATABASE_URL"])
+    engine = create_async_engine(database_url())
     repo = CanonicalObservationRepository()
     run_id = uuid.uuid4()
     mode = "DRY-RUN (rollback)" if dry_run else "COMMIT"

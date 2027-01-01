@@ -18,6 +18,7 @@ Key facts for assistants:
 - [Overview](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/overview.md): Product layers, which are required, and how data flows from sources to surfaces.
 - [Zero to Ready](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/zero-to-ready.md): Full clean-machine walkthrough from Docker install to iOS sync, web, Grafana, optional AI and Home Assistant.
 - [Quick Start](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/quick-start.md): Install paths per platform, Basic vs Advanced setup, health checks, non-interactive setup for agents and CI.
+- [One-file installation](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/one-file-install.md) covers first sign-in, iPhone pairing, backups and recovery on a trusted home network.
 - [Connect HealthSave](https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/docs/connect-healthsave.md): Pairing the iOS app, LAN URL rules, and what needs the one-time Pro unlock.
 
 ## Guides

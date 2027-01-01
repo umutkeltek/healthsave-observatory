@@ -11,7 +11,7 @@ Everything else in Observatory is free and stays free, and nothing you can do to
 | Capture, Observatory web, findings and Body Briefs, the v2 API, Grafana, Home Assistant | yes | yes |
 | `healthsave backup`: a plain `.tar` of the database, `.env` and `config.yaml` | yes | yes |
 | `healthsave restore FILE`, including encrypted backups | yes | yes |
-| `healthsave update`, with a backup taken first | yes | yes |
+| `healthsave update`, with a backup of a running database first | yes | yes |
 | `healthsave backup --encrypt`: an encrypted backup file | | yes |
 | `healthsave backup --offsite REMOTE`: an encrypted copy to your own storage, through rclone | | yes |
 | `healthsave backup --schedule daily\|weekly`: encrypted backups on a timer | | yes |
@@ -109,7 +109,7 @@ The drill uses `TIMESCALE_IMAGE` from `.env`, or the image `docker-compose.yml` 
 
 ## Update rollback
 
-Every `healthsave update` records the release it came from, which services were running and where its pre-update backup is. If the new release misbehaves:
+Every `healthsave update` records the release it came from, which services were running and where its pre-update backup is. With the database stopped it makes no backup. If the new release misbehaves:
 
 ```bash
 healthsave update --rollback

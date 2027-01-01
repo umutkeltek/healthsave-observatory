@@ -81,9 +81,12 @@ first: [Participants](../operations/participants.md).
   are true: the app is version 1.2.0 or newer, the server is version 1.9.8 or newer, and
   the same installation of the app has sent the record. If you installed the app again since, it
   stays. If a second phone sent the same record, it stays until you have deleted it on both
-  phones, and that needs server version 1.9.9 or newer. A record that is older than about 85
-  days when you delete it stays too: Health Connect removes old records by itself, and the
-  app cannot tell the two apart.
+  phones, and that needs server version 1.9.9 or newer. A heart-rate reading can stay even
+  then. A record that is older than about 85 days when you delete it stays too: Health Connect
+  removes old records by itself, and the app cannot tell the two apart.
+- **One device under two spellings of its name.** If the server has stored one device under two
+  spellings, for example Pixel 9 and PIXEL 9, a heart-rate reading that you delete on Android
+  can stay in the server's numbers.
 - The other limits are in the [changelog](../../CHANGELOG.md), under 1.9.9, 1.9.8 and 1.9.7.
 
 ## See also

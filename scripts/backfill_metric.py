@@ -39,12 +39,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import uuid
 
 from contracts._base import DEFAULT_OWNER_ID
 from normalization.apple import apple_wire_metric
 from replay.orchestrator import backfill_metric_from_raw, metric_readings
+from runtime.secret_files import database_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale.ingest import (
     fetch_raw_metric_payloads,
@@ -84,7 +84,7 @@ async def run(*, wire_metric: str, dry_run: bool, limit: int) -> dict[str, objec
         )
     metric_id = str(definition.id)
     guard_id = GUARD_METRIC.get(metric_id)
-    engine = create_async_engine(os.environ["DATABASE_URL"])
+    engine = create_async_engine(database_url())
     repo = CanonicalObservationRepository()
     run_id = uuid.uuid4()
     mode = "DRY-RUN (rollback)" if dry_run else "COMMIT"

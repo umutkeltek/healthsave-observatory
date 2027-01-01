@@ -1,6 +1,7 @@
 """Fernet wrapper for at-rest encryption of OAuth tokens.
 
-Key comes from env ``HDH_TOKEN_ENC_KEY``, which MUST be a URL-safe
+Key comes from env ``HDH_TOKEN_ENC_KEY`` (or the file
+``HDH_TOKEN_ENC_KEY_FILE`` names), which MUST be a URL-safe
 base64-encoded 32-byte key — exactly what
 ``cryptography.fernet.Fernet.generate_key()`` produces. We deliberately
 do NOT derive the key from a passphrase: Fernet keys are short, easy
@@ -15,10 +16,10 @@ the head. After rewriting every row, drop the old key.
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
+from runtime.secret_files import SecretFileError, secret
 
 ENV_KEY = "HDH_TOKEN_ENC_KEY"
 
@@ -27,9 +28,17 @@ class TokenEncryptionError(Exception):
     """Raised when encryption or decryption fails (bad key, corrupt ciphertext)."""
 
 
+def configured_key() -> str:
+    """The key this server was given, directly or in a file; "" when there is none."""
+    try:
+        return secret(ENV_KEY)
+    except SecretFileError as e:
+        raise TokenEncryptionError(str(e)) from None
+
+
 @lru_cache(maxsize=1)
 def _fernet_from_env() -> Fernet:
-    raw = os.environ.get(ENV_KEY)
+    raw = configured_key()
     if not raw:
         raise TokenEncryptionError(
             f"{ENV_KEY} not set — required for OAuth token encryption. "

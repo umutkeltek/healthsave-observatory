@@ -11,6 +11,17 @@ function sourceKey(owner: string | null, group: string) {
   return createHash("sha256").update(JSON.stringify(["replay.v1", owner, group])).digest("hex").slice(0, 32);
 }
 
+// The settings route answers for the primary person only. For a participant in the
+// same zone, the daily answers say when that person's day starts. Steps always start
+// at midnight, so they cannot say it. Without it there is no basis to compare on.
+export function participantBasis(
+  saved: AnalyticalTimeBasis | null, reads: (MetricDaily | null)[],
+): AnalyticalTimeBasis | null {
+  const start = reads.find(read => read && read.metric.id !== "activity.steps" &&
+    read.time_zone === saved?.time_zone && typeof read.day_boundary_minutes === "number")?.day_boundary_minutes;
+  return saved && typeof start === "number" ? { ...saved, day_boundary_minutes: start } : null;
+}
+
 // The daily API owns bucketing. Keep the full identity until the split is
 // complete. Only a display label and the daily values need to cross into React.
 export function replayTracks(
@@ -81,19 +92,4 @@ export function stageTracks(
     });
   }
   return result;
-}
-
-export type LabPoint = {
-  day: string; time: string | null; name: string; loinc: string; lab: string;
-  value: number; comparator: string; unit: string; low: number | null; high: number | null; flags: string[];
-};
-
-export function labPoints(markers: import("./api").LabMarker[], basis: AnalyticalTimeBasis): LabPoint[] {
-  return markers.flatMap(marker => marker.results.flatMap(r=>{
-    const day=r.date_only?r.specimen_at.slice(0,10):calendarDayKey(r.specimen_at,basis);
-    if (!day || !Number.isFinite(r.value)) return [];
-    return [{day, time:r.date_only?null:r.specimen_at, name:marker.name, loinc:marker.loinc,
-      lab:r.lab, value:r.value, comparator:r.comparator??"", unit:r.display_unit||r.unit,
-      low:r.reference_low, high:r.reference_high, flags:r.quality_flags??[]}];
-  })).sort((a,b)=>a.day.localeCompare(b.day));
 }

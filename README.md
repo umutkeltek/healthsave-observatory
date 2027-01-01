@@ -77,6 +77,8 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 
 ## Quick start
 
+**Using a home server dashboard?** [Start from one Compose file](docs/one-file-install.md) on a trusted home network. Open the dashboard immediately to choose the first password and pair your iPhone.
+
 You need a computer that stays on, with [Docker](https://docs.docker.com/get-started/get-docker/) running. macOS, Linux and Windows through WSL2 work. Paste this into its terminal:
 
 ```bash
@@ -271,7 +273,7 @@ irm https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/main/ins
 With Node.js and git, for Basic setup without questions:
 
 ```bash
-npx -y healthsave@0.1.5 setup basic --ref v1.9.18 --dir "$HOME/healthsave-observatory" --no-input
+npx -y healthsave@0.1.5 setup basic --ref v1.10.0 --dir "$HOME/healthsave-observatory" --no-input
 ```
 
 From a checkout:
@@ -331,12 +333,14 @@ From your Observatory checkout:
 ```bash
 ./healthsave doctor        # platform, config, services and addresses
 ./healthsave status        # what is running
-./healthsave update        # move to the newest release; takes a backup first
+./healthsave update        # move to the newest release; backs up a running database first
 ./healthsave backup        # database, .env and config.yaml in one file
 ./healthsave restore FILE  # takes a safety backup first
 ```
 
 Everything above is free. [Observatory Care](docs/operations/observatory-care.md), an optional licence, adds encrypted off-site backups, restore drills and one-command rollback.
+
+With the database stopped, `update` makes no backup. To return to the release you came from, see [Going back](UPGRADING.md#going-back).
 
 To reach the dashboard away from home without opening a port on your router, use the Tailscale layer: [Remote access](docs/operations/remote-access.md). Behind your own proxy: [Reverse proxy](docs/operations/reverse-proxy.md).
 
