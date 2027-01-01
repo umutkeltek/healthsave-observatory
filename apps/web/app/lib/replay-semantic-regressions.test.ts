@@ -279,6 +279,14 @@ describe("source definitions", () => {
     expect(display(legacy[0],legacy).signals[0].disagreements).toEqual([]);
   });
 
+  test("older activity totals put raw steps at midnight even without an explicit boundary", () => {
+    const read = daily("activity.steps", [{unit:"count",rollup:"sum"}]);
+    const activity = {...read,day_boundary_minutes:undefined,phone_today:today,day_totals:{}};
+    const [track] = replayTracks([activity],[],{...basis,day_boundary_minutes:240},today);
+    expect(track.boundary).toBe(0);
+    expect(display(track,[]).signals[0].day_start_minutes).toBe(0);
+  });
+
   test("an unsupported stage scope remains inspectable without creating false gaps", () => {
     const [other] = stageTracks([stage("unusual","00","06","device_day_total")],[],basis,today,null);
     expect(other.values[day]).toBe(360);

@@ -22,15 +22,18 @@ export function participantBasis(
   return saved && typeof start === "number" ? { ...saved, day_boundary_minutes: start } : null;
 }
 
-// Older daily responses omit the boundary. On that API raw steps also
-// follow the configured day. Current activity totals explicitly request 00:00.
-type ReplayDaily = MetricDaily & { day_boundary_minutes?: number | null };
+// Before the boundary field was added, only the activity totals response
+// grouped raw steps at midnight. Ordinary daily reads used the saved start.
+function midnightSteps(read: MetricDaily) {
+  return read.metric.id === "activity.steps" && (read.day_boundary_minutes === 0 ||
+    (read.day_boundary_minutes === undefined && read.day_totals != null && !!read.phone_today));
+}
 
-export function matchesDailyBasis(read: ReplayDaily, basis: AnalyticalTimeBasis) {
+export function matchesDailyBasis(read: MetricDaily, basis: AnalyticalTimeBasis) {
   if (read.time_zone !== basis.time_zone || !Array.isArray(read.buckets)) return false;
   const start = read.day_boundary_minutes;
   if (start == null || start === basis.day_boundary_minutes) return true;
-  if (read.metric.id === "activity.steps" && start === 0) return true;
+  if (midnightSteps(read)) return true;
   // Calendar metrics and reported day totals ignore the configured start.
   return metricBasis(read.metric.id, { ...basis, day_boundary_minutes: start }).day_boundary_minutes ===
     metricBasis(read.metric.id, basis).day_boundary_minutes ||
@@ -40,7 +43,7 @@ export function matchesDailyBasis(read: ReplayDaily, basis: AnalyticalTimeBasis)
 // The daily API owns bucketing. Keep the full identity until the split is
 // complete. Only a display label and the daily values need to cross into React.
 export function replayTracks(
-  daily: ReplayDaily[],
+  daily: MetricDaily[],
   streams: Pick<StreamView, "id" | "device_label">[],
   basis: AnalyticalTimeBasis,
   today: string,
@@ -52,8 +55,7 @@ export function replayTracks(
   for (const read of daily) {
     if (!matchesDailyBasis(read, basis)) continue;
     const { metric, buckets } = read;
-    const start = metric.id === "activity.steps" && read.day_boundary_minutes === 0
-      ? 0 : metricBasis(metric.id, basis).day_boundary_minutes;
+    const start = midnightSteps(read) ? 0 : metricBasis(metric.id, basis).day_boundary_minutes;
     for (const bucket of buckets) {
       const { source_id, stream_id, aggregation_scope, unit, day, value, rollup } = bucket;
       if (!unit || value === null || !Number.isFinite(value) || day >= today ||
