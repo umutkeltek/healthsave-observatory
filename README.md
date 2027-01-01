@@ -77,6 +77,8 @@ If you want your backups looked after, **Observatory Care** costs $99 a year or 
 
 ## Quick start
 
+**Using a home server dashboard?** [Start from one Compose file](docs/one-file-install.md) on a trusted home network. Open the dashboard immediately to choose the first password and pair your iPhone.
+
 You need a computer that stays on, with [Docker](https://docs.docker.com/get-started/get-docker/) running. macOS, Linux and Windows through WSL2 work. Paste this into its terminal:
 
 ```bash

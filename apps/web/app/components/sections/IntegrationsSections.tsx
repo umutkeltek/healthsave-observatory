@@ -1,3 +1,4 @@
+import { firstVisitChoosesPassword } from "../../lib/webAuthStore.server";
 import { english } from "../../lib/pageText";
 import { getPageText } from "../../lib/i18n.server";
 // Integrations page section: live source/destination posture from v2 reads.
@@ -83,7 +84,7 @@ export async function IntegrationsSection() {
       kind: "destination · MQTT",
       state: "optional",
       detail: tr("Publishes your readings to your own MQTT broker, once you set it up."),
-      meta: tr("Off until you start it on the server: {0}", "./healthsave up --home-assistant"),
+      meta: firstVisitChoosesPassword() ? tr("Not included in the one-file installation.") : tr("Off until you start it on the server: {0}", "./healthsave up --home-assistant"),
     },
     {
       key: "grafana",
@@ -91,7 +92,7 @@ export async function IntegrationsSection() {
       kind: "destination · dashboards",
       state: "optional",
       detail: tr("Optional power-user dashboards over the same canonical store."),
-      meta: tr("port 3000 in the standard setup, on the server itself only"),
+      meta: firstVisitChoosesPassword() ? tr("Not included in the one-file installation.") : tr("port 3000 in the standard setup, on the server itself only"),
     },
     {
       key: "export",

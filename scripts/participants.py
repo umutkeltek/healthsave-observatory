@@ -28,13 +28,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 from zoneinfo import available_timezones
+
+from runtime.secret_files import database_url
 
 
 def _when(value: Any) -> str:
@@ -46,7 +47,7 @@ def _when(value: Any) -> str:
 async def _with_session(work: Callable[[Any], Awaitable[int]]) -> int:
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-    db_url = os.environ.get("DATABASE_URL")
+    db_url = database_url()
     if not db_url:
         print("error: DATABASE_URL not set", file=sys.stderr)
         return 1

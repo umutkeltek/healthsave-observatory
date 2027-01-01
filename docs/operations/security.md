@@ -20,6 +20,21 @@ It is *not* designed to be published to the open internet as plain HTTP. If you
 need remote access, that is an explicit step you take deliberately — terminate
 HTTPS at a [reverse proxy](reverse-proxy.md) and never expose port 8000 directly.
 
+## First visit with one Compose file
+
+Only the [one-file installation](../one-file-install.md) sets `WEB_FIRST_VISIT_PASSWORD=true`.
+It publishes HTTP ports 4173 and 8000 to the home network. Start it only on a
+trusted network. The first visitor claims an empty server. At that point the
+dashboard has shown no key and no phone has connected. The first password is
+stored as a salted hash. Only one browser can create the file. If you see the
+sign-in screen before choosing a password, do not pair a phone.
+
+A short setup step runs as root to prepare private volumes and generate fresh
+keys. The dashboard and API run as unprivileged users. The key files are mounted
+read-only in the services that use them. An explicit value takes precedence over
+its file setting. Back up all volumes together. Never remove the password file
+on a connected server. See the guide for offline recovery.
+
 ## Auth
 
 The PHI surface (`/api/apple/*` and the v2 read API) is gated by an API key:

@@ -222,3 +222,13 @@ def test_the_gemini_extension_must_name_the_release(tmp_path: Path) -> None:
         "gemini-extension.json names 1.8.0, release is 1.9.0 "
         "(move it to v1.9.0: RELEASING.md step 1)",
     ]
+
+
+def test_wrong_one_file_tag_blocks_release(tmp_path: Path) -> None:
+    root = _fake_repo(
+        tmp_path, pyproject="1.2.0", app="1.2.0", lock="1.2.0", changelog="## [1.2.0]\n"
+    )
+    path = root / "deploy/one-file/compose.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text("image: ghcr.io/o/server:v1.2.0\n" * 4 + "image: ghcr.io/o/web:v1.1.0\n")
+    assert any("one-file" in problem for problem in problems("1.2.0", root))

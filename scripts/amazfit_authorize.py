@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 from pathlib import Path
 from typing import Any, Protocol
@@ -50,6 +49,7 @@ for _path in (ROOT, ROOT / "packages" / "py"):
         sys.path.insert(0, str(_path))
 
 from auth import DEFAULT_OWNER_ID, OAuthToken  # noqa: E402
+from runtime.secret_files import database_url  # noqa: E402
 
 from plugins.sources.amazfit.auth import (  # noqa: E402
     AmazfitAuthError,
@@ -163,7 +163,7 @@ async def _interactive_main(argv: list[str] | None = None) -> int:  # pragma: no
             return 1
         raise
 
-    db_url = os.environ.get("DATABASE_URL")
+    db_url = database_url()
     if not db_url:
         print("error: DATABASE_URL not set", file=sys.stderr)
         return 1

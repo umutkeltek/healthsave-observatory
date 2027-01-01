@@ -66,10 +66,11 @@ function runtimeDetail(
 
 // This page chooses the model. Whether a brief is ever written is decided on the
 // server, so with briefs off it names no model and says where the switch is.
-export function RuntimeCard({ tr = english,
+export function RuntimeCard({ tr = english, oneFile,
   view,
   privacy,
 }: {
+  oneFile?: boolean;
   view: IntelligenceView;
   privacy: Privacy | null;
 } & { tr?: typeof english }) {
@@ -87,7 +88,7 @@ export function RuntimeCard({ tr = english,
               {tr("No AI model is asked for anything. The form below only chooses which model would write the briefs; it does not switch them on.")}
             </p>
             <p className="intel-muted">
-              {tr("To turn briefs on, run {0} on the server and say yes to local AI, or put {1} in its .env file and run {2}.", "./healthsave setup advanced", "ANALYSIS_DAILY_BRIEFING_ENABLED=true", "./healthsave up")}
+              {oneFile ? tr("This installation does not include an AI model. Briefs are off by default.") : tr("To turn briefs on, run {0} on the server and say yes to local AI, or put {1} in its .env file and run {2}.", "./healthsave setup advanced", "ANALYSIS_DAILY_BRIEFING_ENABLED=true", "./healthsave up")}
             </p>
           </>
         ) : (
@@ -106,10 +107,12 @@ export function RuntimeCard({ tr = english,
 // currently effective, initialize the editable mode from the runtime posture so
 // the selected card does not contradict the shell/privacy chips.
 export function IntelligenceSettings({
+  oneFile,
   initial,
   privacy,
   basis,
 }: {
+  oneFile?: boolean;
   initial: IntelligenceView | null;
   privacy: Privacy | null;
   basis: AnalyticalTimeBasis;
@@ -129,7 +132,7 @@ export function IntelligenceSettings({
 
   return (
     <div className="intel">
-      <RuntimeCard tr={tr} view={view} privacy={privacy} />
+      <RuntimeCard oneFile={oneFile} tr={tr} view={view} privacy={privacy} />
 
       <ModeSelector mode={form.mode} onSelect={form.setMode} />
 

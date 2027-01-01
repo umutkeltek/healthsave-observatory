@@ -10,7 +10,7 @@ Exit codes:
   0  every migration applied successfully (or no work to do); an
      applied migration edited since it ran is reported on stderr but
      does not change the exit code
-  1  required env var missing
+  1  required env var missing, or its secret file is empty or unreadable
   2  one migration failed; the transaction was rolled back and
      re-running is safe
 """
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import sys
 from pathlib import Path
 
@@ -41,8 +40,13 @@ def _baseline_path() -> Path:
 
 async def _run() -> int:
     from db.migrate import apply_migrations
+    from runtime.secret_files import SecretFileError, database_url
 
-    db_url = os.environ.get("DATABASE_URL")
+    try:
+        db_url = database_url()
+    except SecretFileError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     if not db_url:
         print("error: DATABASE_URL not set", file=sys.stderr)
         return 1

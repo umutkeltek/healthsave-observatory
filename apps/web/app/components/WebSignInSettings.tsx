@@ -11,11 +11,12 @@ type Props = {
   mode: "password" | "off";
   source: "settings" | "env" | "none";
   minLength: number;
+  oneFile?: boolean;
 };
 
 // Settings -> Web sign-in: set or change the dashboard password, or turn sign-in
 // off. The server does every check; this only collects the fields.
-export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
+export function WebSignInSettingsForm({ mode, source, minLength, oneFile }: Props) {
   const tr = usePageText();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -43,7 +44,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
       {hasPassword ? (
         <p className="set-hint">
           {tr("This dashboard asks for a password.")}{" "}
-          {source === "env"
+          {oneFile ? tr("Use the password you chose for this server.") : source === "env"
             ? tr("It is the one from the installation: WEB_PASSWORD, usually in the .env file, or the app's form if you used an app catalog such as TrueNAS. Saving a new one here replaces it.")
             : tr("It was set here in Settings.")}
         </p>
@@ -103,7 +104,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           <button className="btn" type="submit" disabled={pending}>
             {pending ? tr("Saving…") : hasPassword ? tr("Change password") : tr("Turn on sign-in")}
           </button>
-          {hasPassword && (
+          {hasPassword && !oneFile && (
             <button
               className="btn btn-ghost"
               type="button"
@@ -120,7 +121,7 @@ export function WebSignInSettingsForm({ mode, source, minLength }: Props) {
           )}
         </div>
       </form>
-      <p className="meta">{tr("Forgot it? Run ./healthsave web-password reset on the server. Without that command, as on TrueNAS, delete /app/data/web-auth.json in the web container. The password from the installation then works again.")}</p>
+      <p className="meta">{oneFile ? tr("Forgot it? Follow the password recovery steps in the one-file installation guide on the server.") : tr("Forgot it? Run ./healthsave web-password reset on the server. Without that command, as on TrueNAS, delete /app/data/web-auth.json in the web container. The password from the installation then works again.")}</p>
     </article>
   );
 }

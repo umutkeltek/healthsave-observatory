@@ -15,7 +15,7 @@ function pageRoutes(): string[] {
 }
 
 // Pages reachable by URL that deliberately stay out of the nav.
-const NOT_IN_NAV = new Set(["/demo", "/login", "/auth"]);
+const NOT_IN_NAV = new Set(["/demo", "/login", "/choose-password", "/auth"]);
 
 describe("navigation list", () => {
   test("every top-level page is in the nav, so the sidebar and search both reach it", () => {

@@ -24,11 +24,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import uuid
 
 from contracts._base import DEFAULT_OWNER_ID
 from replay.orchestrator import replay_apple_raw_payloads
+from runtime.secret_files import database_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from storage.timescale.ingest import fetch_raw_payloads, ingest_owner_ids
 from storage.timescale.observations import CanonicalObservationRepository
@@ -38,7 +38,7 @@ APPLE_HEALTHKIT_SOURCE_ID = uuid.UUID("a9b1e7e0-0000-4000-8000-000000000001")
 
 
 async def run(*, dry_run: bool, limit: int, max_pages: int | None) -> None:
-    url = os.environ["DATABASE_URL"]
+    url = database_url()
     engine = create_async_engine(url)
     repo = CanonicalObservationRepository()
 

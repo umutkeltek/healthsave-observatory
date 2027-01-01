@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 
 import { ANDROID_GUIDE_URL } from "../../components/PhoneWays";
 import { isValidSessionToken, SESSION_COOKIE } from "../../lib/webAuth";
-import { resolveWebAuth } from "../../lib/webAuthStore.server";
+import { firstVisitChoosesPassword, resolveWebAuth } from "../../lib/webAuthStore.server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +24,10 @@ p{margin:0 0 12px;overflow-wrap:anywhere}
 img{display:block;width:100%;height:auto;margin:0 0 12px}
 .ways{margin-top:16px}
 a{color:#0066cc}
-.back,.open{display:flex;align-items:center;min-height:44px;font-size:14px}
+.back,.open,.onward{display:flex;align-items:center;min-height:44px;font-size:14px}
 .back{margin:-12px 0 0;width:max-content;text-decoration:none}
 .open{justify-content:center;margin:0;padding:10px 16px;border-radius:12px;background:#0066cc;color:#fff;font-weight:600;text-align:center;text-decoration:none}
+.onward{justify-content:center;margin:8px 0 -12px;text-decoration:none}
 a:focus-visible{outline:2px solid #0066cc;outline-offset:2px}
 `;
 const styleHash = createHash("sha256").update(style).digest("base64");
@@ -37,6 +38,9 @@ const headers = {
   "Referrer-Policy": "no-referrer",
   "Content-Type": "text/html; charset=utf-8",
 };
+
+// Loads nothing: the link only opens on a tap.
+const APP_STORE_URL = "https://apps.apple.com/app/id6759843047";
 
 const isLoopback = (hostname: string) => /^(?:localhost|.+\.localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(hostname);
 
@@ -64,6 +68,9 @@ export async function GET(request: NextRequest) {
     const api = new URL(process.env.API_BASE || "http://localhost:8000");
     const server = new URL(api.protocol + "//" + host);
     if (isLoopback(server.hostname)) {
+      if (firstVisitChoosesPassword()) {
+        return page(`<p>${tr("Open the dashboard at your server’s home network address on port 4173, then open Settings and pair your phone.")}</p>`);
+      }
       return page(`<p>${tr("You opened the dashboard at an address that works only on this computer, so a phone cannot send there.")}</p><p>${tr("Open the dashboard at the server's address in your home network, then come back to this page. If it does not answer there, open it with this command on the server: healthsave lan on")}</p><p class="quiet">${tr("Or run healthsave pair on the server. The TrueNAS app does not include that command.")}</p>`);
     }
     if (onOurTailscale(host)) {
@@ -78,13 +85,16 @@ export async function GET(request: NextRequest) {
     });
     if (result.status !== 0) throw new Error();
     const qr = await QRCode.toDataURL(result.stdout, { width: 640, margin: 2 });
+    const first = firstVisitChoosesPassword() && request.nextUrl.searchParams.has("first");
+    const saved = first ? `<p>${tr("Your password is saved.")} ${tr("Now connect your iPhone. It needs the free HealthSave app.")} <a href="${APP_STORE_URL}" rel="noreferrer">${tr("Get the app ↗")}</a></p>` : "";
+    const onward = first ? `<a class="onward" href="/">${tr("Go to your dashboard")}</a>` : "";
     // The Android app refuses an http:// address, so its owner reads that before the code.
     const http = server.protocol === "http:";
     const scan = http ? tr("Scan with the camera of an iPhone, then confirm this server in HealthSave.") : tr("Scan with the camera of an iPhone or an Android phone, then confirm this server in HealthSave.");
     const android = http ? `<p><a href="${ANDROID_GUIDE_URL}">${tr("Android phone? HealthSave for Android needs an https:// address.")}</a></p>` : "";
-    return page(`<p>${scan}</p>${android}<img width="640" height="640" alt="${tr("Pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this phone")}</a>
+    return page(`${saved}<p>${scan}</p>${android}<img width="640" height="640" alt="${tr("Pairing QR code")}" src="${qr}"><p class="quiet">${server.origin}</p><a class="open" href="${result.stdout.replaceAll("&", "&amp;")}">${tr("Open HealthSave on this phone")}</a>
 <p class="quiet ways"><b>${tr("iPhone")}</b> ${tr("Without Pro, you can send the last 7 days for free. Your whole history and automatic sync need Pro.")}</p>
-<p class="quiet"><b>${tr("Android")}</b> ${tr("Setup and the connection test are free. Sending to a server needs Pro and an https:// address.")} <a href="${ANDROID_GUIDE_URL}">${tr("Android guide ↗")}</a></p>`);
+<p class="quiet"><b>${tr("Android")}</b> ${tr("Setup and the connection test are free. Sending to a server needs Pro and an https:// address.")} <a href="${ANDROID_GUIDE_URL}">${tr("Android guide ↗")}</a></p>${onward}`);
   } catch {
     return page(`<p>${tr("Could not create the pairing code. Check the server address in your installation settings.")}</p>`, 503);
   }

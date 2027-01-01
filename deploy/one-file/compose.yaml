@@ -1,0 +1,109 @@
+# Start on a trusted home network only. Do not forward these ports.
+# Open http://YOUR-SERVER:4173 immediately and choose the first password.
+# Keep all four volumes together. See docs/one-file-install.md for recovery.
+services:
+  init:
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.9.18
+    user: "0:0"
+    command: ["python", "-m", "scripts.first_start"]
+    restart: "no"
+    volumes:
+      - secrets:/secrets
+      - web_data:/app/data
+      - genetics_reference:/app/genetics
+
+  db:
+    image: timescale/timescaledb:2.17.2-pg16
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["postgres", "-c", "max_locks_per_transaction=1024", "-c", "timescaledb.telemetry_level=off"]
+    environment:
+      POSTGRES_DB: healthsave
+      POSTGRES_USER: healthsave
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+    volumes:
+      - secrets:/secrets:ro
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "healthsave"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+  migrate:
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.9.18
+    command: ["python", "-m", "scripts.migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://healthsave@db:5432/healthsave
+      DB_PASSWORD_FILE: /secrets/db_password
+    volumes:
+      - secrets:/secrets:ro
+
+  api:
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.9.18
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://healthsave@db:5432/healthsave
+      DB_PASSWORD_FILE: /secrets/db_password
+      API_KEY_FILE: /secrets/api_key
+      HDH_TOKEN_ENC_KEY_FILE: /secrets/token_encryption_key
+      ALLOW_NO_AUTH: "false"
+      GENETICS_REFERENCE_DIR: /app/genetics
+    volumes:
+      - secrets:/secrets:ro
+      - genetics_reference:/app/genetics
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://api:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.9.18
+    restart: unless-stopped
+    command: ["python", "-m", "worker.main"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://healthsave@db:5432/healthsave
+      DB_PASSWORD_FILE: /secrets/db_password
+      HDH_TOKEN_ENC_KEY_FILE: /secrets/token_encryption_key
+    volumes:
+      - secrets:/secrets:ro
+
+  web:
+    image: ghcr.io/umutkeltek/healthsave-observatory-web:v1.9.18
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_BASE: http://api:8000
+      API_HOST_PORT: "8000"
+      API_KEY_FILE: /secrets/api_key
+      WEB_SESSION_SECRET_FILE: /secrets/web_session_secret
+      WEB_FIRST_VISIT_PASSWORD: "true"
+    volumes:
+      - secrets:/secrets:ro
+      - web_data:/app/data
+    ports:
+      - "4173:4173"
+
+volumes:
+  secrets:
+  web_data:
+  genetics_reference:
+  db_data:
