@@ -36,15 +36,17 @@ the week before and the week after a day you choose.
   after it, with the middle value of each week.
 - It compares only when both weeks have at least four days with readings. Days without a reading stay
   empty. If two devices disagree, it says so. The order of events alone cannot show a cause.
-- On a server that several people use, each person's days start at the hour that person chose. For a
-  person in another time zone than the server's saved one, Replay shows a message and no chart.
+- On a server that several people use, each person's days start at the hour that person chose. Steps
+  and resting heart rate always count from midnight. For a person in another time zone than the
+  server's saved one, Replay shows a message and no chart.
 - It reads what is already on your server. You can save the numbers as a file; names and notes stay
   out of it, and nothing is sent to an AI. `/demo` shows it with sample data.
 
 ### For your own scripts
 
-- `GET /api/v2/metrics/{metric_id}/daily` has a new field, `day_boundary_minutes`: where its days
-  start, in minutes after midnight.
+- `GET /api/v2/metrics/{metric_id}/daily` has a new field, `day_boundary_minutes`: the person's
+  setting for the start of a day, in minutes after midnight. Resting heart rate, walking heart rate
+  average and day totals count from midnight, whatever this field says.
 
 ### Known limits, not new
 
