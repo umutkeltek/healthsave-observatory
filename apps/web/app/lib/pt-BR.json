@@ -2869,7 +2869,7 @@
   "Save question": "Salvar pergunta",
   "Saved question": "Pergunta salva",
   "Saved questions": "Perguntas salvas",
-  "Select events to compare the next seven days. A return means two consecutive days in range for all selected measurements.": "Escolha eventos para comparar os sete dias seguintes. A volta à faixa exige dois dias seguidos dentro dela em todas as medições escolhidas.",
+  "Compare the seven days after each event ends. A return means two consecutive days in range for all selected measurements.": "Compare os sete dias após o fim de cada evento. A volta à faixa exige dois dias seguidos dentro dela em todas as medições escolhidas.",
   "Set a target to compare these days": "Defina uma meta para comparar estes dias",
   "Show the evidence": "Ver os dados",
   "Start tomorrow": "Começar amanhã",

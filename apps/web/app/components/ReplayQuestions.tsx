@@ -29,7 +29,7 @@ type Props = {
   earliest?: string;
   tracks: Track[];
   selected: Track[];
-  start: string;
+  lastDay: string;
   first: string;
   zone: string;
   today: string;
@@ -53,8 +53,8 @@ function draft(p: Props): Question {
     title: "",
     recorded: p.today,
     eventDay: p.eventDay,
-    start: p.start,
-    review: shiftDay(p.start, 7),
+    start: shiftDay(p.lastDay, 1),
+    review: shiftDay(p.lastDay, 8),
     zone: p.zone,
     expected: null,
     reference: null,
@@ -457,7 +457,7 @@ function QuestionView(
     ? q.start === p.entry.question.start
       ? (p.entry.experience ?? null)
       : null
-    : q.start === (origin?.start ?? p.start)
+    : q.start === (origin?.start ?? shiftDay(p.lastDay, 1))
       ? (p.feelings[q.eventDay + "/" + q.start] ?? null)
       : null;
   const feelings = (
@@ -697,6 +697,8 @@ function QuestionView(
             tracks={p.tracks}
             streams={streams}
             anchors={p.anchors}
+            selectedDay={p.eventDay}
+            lastDay={p.lastDay}
             today={p.today}
             first={p.first}
             onPick={p.onPick}

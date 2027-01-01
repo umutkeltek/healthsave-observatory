@@ -237,7 +237,7 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
   ruler.days.forEach((d, i) => { d.tick = i===0 || i===dates.length-1 || i===Math.floor(dates.length/2) ? dailyDateLabel(d.date, tr) : null; });
   const note = participant ? null : reflection(aim, summary, feeling, tr);
   const changeDay = (next: string) => {
-    if (next && next >= first && next <= today) {
+    if (next && next !== day && next >= first && next <= today) {
       setDay(next);
       setSpan(null);
     }
@@ -392,7 +392,7 @@ function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range 
           <button type="button" className="btn btn-ghost" onClick={() => download(json)}>{tr("Download replay JSON")}</button>
         </details>
       </div>
-      {!participant && <ReplayQuestions tracks={tracks} selected={selected} start={shiftDay(lastDay,1)}
+      {!participant && <ReplayQuestions tracks={tracks} selected={selected} lastDay={lastDay}
         earliest={range==="all" ? undefined : shiftDay(first,-WEEK+1)} aim={aim} first={first} zone={zone} today={today} sample={sample} eventDay={day} feelings={feelings} anchors={recent} onPick={changeDay}/>}
       {unavailable.length > 0 && <p className="meta">{tr("Could not load matching daily data for {0}.",
         unavailable.map(id => tr.label(signalNames[id])).join(", "))}</p>}

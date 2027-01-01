@@ -139,3 +139,35 @@ test("navigating away drops even an unsaved note and the Replay feeling before B
     await close();
   }
 });
+
+test("history counts from the selected end, also after shortening it, and keeps other saved ends", async () => {
+  const { host, change, close } = await mountReplay();
+  const episodes = () => host.querySelectorAll(".question-episode");
+  const firstDate = (i: number) => episodes()[i].querySelector(".question-tiles span")!.getAttribute("title");
+  try {
+    await change(".question-span input", "2026-12-03");
+    for (const box of host.querySelectorAll(".question-events input")) await act(async () => box.click());
+    expect(episodes()[0].textContent).toContain("No pair observed");
+    expect(firstDate(0)).toStartWith("2026-12-04");
+    expect(firstDate(1)).toStartWith("2026-12-08");
+    expect(host.querySelector(".question-events")!.textContent).toContain("2026-12-01 – 2026-12-03");
+    await act(async () => episodes()[0].querySelector("button")!.click());
+    expect(firstDate(0)).toStartWith("2026-12-04");
+    await change(".question-span input", trip.day);
+    expect(episodes()[0].textContent).toContain("In range from 2026-12-02");
+    await change(".question-reference input", "2026-11-30");
+    await change('[aria-label="Event day"]', second.day);
+    await change(".question-span input", second.day);
+    expect(firstDate(1)).toStartWith("2026-12-06");
+    await change('[aria-label="Event day"]', "2026-12-02");
+    await change(".question-span input", "2026-12-04");
+    expect(firstDate(1)).toStartWith("2026-12-08");
+    const manual = [...host.querySelectorAll(".question-events label")].find((l) =>
+      l.textContent.includes("2026-12-02"),
+    )!;
+    await act(async () => manual.querySelector("input")!.click());
+    expect(firstDate(2)).toStartWith("2026-12-05");
+  } finally {
+    await close();
+  }
+});

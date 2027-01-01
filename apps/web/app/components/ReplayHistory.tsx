@@ -44,6 +44,8 @@ export function ReferenceWeeks({
   tracks,
   streams,
   anchors,
+  selectedDay,
+  lastDay,
   today,
   first,
   onUse,
@@ -53,6 +55,8 @@ export function ReferenceWeeks({
   tracks: Track[];
   streams: Track[];
   anchors: Anchor[];
+  selectedDay: string;
+  lastDay: string;
   today: string;
   first: string;
   onUse: (reference: string) => void;
@@ -76,6 +80,12 @@ export function ReferenceWeeks({
   for (const date of filter) if (!choices.has(date)) choices.set(date, { day: date, title: null });
   if (extra && extra >= first && extra < today && !choices.has(extra))
     choices.set(extra, { day: extra, title: null });
+  // Only the selected event has a manual end. A draft may be pinned to a
+  // different week, so neither the draft nor its start defines this interval.
+  if (selectedDay >= first && selectedDay < today) {
+    const title = choices.get(selectedDay)?.title ?? null;
+    choices.set(selectedDay, { day: selectedDay, title, end: lastDay });
+  }
   const ranges = streams.map((t) => referenceRange(t, week));
   const effective = ranges.flatMap((r) => (r ? [r] : []));
   const enough = ranges.length === effective.length && week < today && week >= shiftDay(first, -1);
@@ -111,7 +121,7 @@ export function ReferenceWeeks({
       </button>
       <p>
         {tr(
-          "Select events to compare the next seven days. A return means two consecutive days in range for all selected measurements.",
+          "Compare the seven days after each event ends. A return means two consecutive days in range for all selected measurements.",
         )}
       </p>
       <label>
