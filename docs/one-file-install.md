@@ -32,6 +32,8 @@ docker compose up -d
 
 Use the original Compose file and the same database image. Leave the old server stopped. In a **new folder with a different project name**, put the complete `backup` folder from above. Restore before you open the dashboard. Only use your own trusted backup.
 
+**Never restore into a running project.** Stop it first with `docker compose stop`, or use a new folder. Into a running project the restore can look finished while most of your readings are missing.
+
 ```sh
 cp backup/compose.yaml .
 docker compose run --rm --no-deps -T --entrypoint tar db -C /var/lib/postgresql/data -xpf - < backup/database.tar
