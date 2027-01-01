@@ -171,3 +171,18 @@ test("history counts from the selected end, also after shortening it, and keeps 
     await close();
   }
 });
+
+test("a note entered in the demo also disappears on sign-out and before Back", async () => {
+  const { host, root, change, window, close } = await mountReplay();
+  try {
+    for (const event of [SIGNED_OUT_EVENT, "pagehide"]) {
+      await act(async () => root.render(<Replay key={event} {...props} sample />));
+      await change(".questions textarea", "A real note on a sample week");
+      expect(host.querySelector(".questions textarea")!.value).toBe("A real note on a sample week");
+      await act(async () => window.dispatchEvent(new window.Event(event)));
+      expect(host.querySelectorAll(".questions textarea").length).toBe(0);
+    }
+  } finally {
+    await close();
+  }
+});

@@ -178,7 +178,7 @@ export function Replay(props: Props) {
   const tr = usePageText();
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    if (props.sample || closed) return;
+    if (closed) return;
     // Drop all of Replay, including drafts, prompts and interval feelings,
     // before a browser can freeze this document for Back navigation.
     const close = () => flushSync(() => setClosed(true));
@@ -191,7 +191,7 @@ export function Replay(props: Props) {
       window.removeEventListener("pagehide", close);
       window.removeEventListener(SIGNED_OUT_EVENT, close);
     };
-  }, [props.sample, closed]);
+  }, [closed]);
   if (closed) return <button type="button" className="btn" onClick={() => window.location.reload()}>{tr("Reload Replay")}</button>;
   return <ReplayView key={props.sample ? "demo" : props.participant ? "participant" : "primary"} {...props} />;
 }
