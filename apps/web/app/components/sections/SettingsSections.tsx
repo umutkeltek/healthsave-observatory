@@ -263,7 +263,7 @@ export function VersionInfo({ tr = english, api, web }: { api?: string; web?: st
         )}
       </p>
       <p>
-        {firstVisitChoosesPassword() ? tr("Back up first. Update in your app catalog or replace the Compose file in the same project.") : <>{tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server; it saves a backup first. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}</>}{" "}
+        {firstVisitChoosesPassword() ? tr("Back up first. Update in your app catalog or replace the Compose file in the same project.") : <>{tr("To update, run")} <code>{UPDATE_COMMAND}</code> {tr("on the server. It saves a backup first only if the database is running. An install from an app catalog such as TrueNAS updates in that catalog. This server asks nobody for a newer version; the list is here:")}</>}{" "}
         <a href={RELEASES_URL} target="_blank" rel="noreferrer">
           {tr("Releases and what changed ↗")}
         </a>

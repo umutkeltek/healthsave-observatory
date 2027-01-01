@@ -333,12 +333,14 @@ From your Observatory checkout:
 ```bash
 ./healthsave doctor        # platform, config, services and addresses
 ./healthsave status        # what is running
-./healthsave update        # move to the newest release; takes a backup first
+./healthsave update        # move to the newest release; backs up a running database first
 ./healthsave backup        # database, .env and config.yaml in one file
 ./healthsave restore FILE  # takes a safety backup first
 ```
 
 Everything above is free. [Observatory Care](docs/operations/observatory-care.md), an optional licence, adds encrypted off-site backups, restore drills and one-command rollback.
+
+With the database stopped, `update` makes no backup. To return to the release you came from, see [Going back](UPGRADING.md#going-back).
 
 To reach the dashboard away from home without opening a port on your router, use the Tailscale layer: [Remote access](docs/operations/remote-access.md). Behind your own proxy: [Reverse proxy](docs/operations/reverse-proxy.md).
 
