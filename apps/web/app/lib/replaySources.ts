@@ -82,3 +82,18 @@ export function stageTracks(
   }
   return result;
 }
+
+export type LabPoint = {
+  day: string; time: string | null; name: string; loinc: string; lab: string;
+  value: number; comparator: string; unit: string; low: number | null; high: number | null; flags: string[];
+};
+
+export function labPoints(markers: import("./api").LabMarker[], basis: AnalyticalTimeBasis): LabPoint[] {
+  return markers.flatMap(marker => marker.results.flatMap(r=>{
+    const day=r.date_only?r.specimen_at.slice(0,10):calendarDayKey(r.specimen_at,basis);
+    if (!day || !Number.isFinite(r.value)) return [];
+    return [{day, time:r.date_only?null:r.specimen_at, name:marker.name, loinc:marker.loinc,
+      lab:r.lab, value:r.value, comparator:r.comparator??"", unit:r.display_unit||r.unit,
+      low:r.reference_low, high:r.reference_high, flags:r.quality_flags??[]}];
+  })).sort((a,b)=>a.day.localeCompare(b.day));
+}
