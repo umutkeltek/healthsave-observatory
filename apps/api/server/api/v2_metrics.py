@@ -561,6 +561,7 @@ async def metric_daily(
         "end": end.isoformat(),
         "view": "daily",
         "time_zone": None if inherited else config.time_zone,
+        "day_boundary_minutes": None if inherited else config.day_boundary_minutes,
         "row_limit": SERIES_ROW_LIMIT,
         "reading_count": sum(bucket.count for bucket in buckets),
         "buckets": items,

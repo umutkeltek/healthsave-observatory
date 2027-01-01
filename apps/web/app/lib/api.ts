@@ -92,6 +92,8 @@ export type MetricDaily = {
   day_totals?: MetricSeries["day_totals"];
   phone_today?: string;
   time_zone: string | null;
+  // Where these days start, in minutes after midnight. An older server does not say it.
+  day_boundary_minutes?: number | null;
   row_limit: number;
   reading_count: number;
   buckets: DailyBucket[];

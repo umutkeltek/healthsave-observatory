@@ -211,9 +211,10 @@ async def test_the_route_reads_from_local_midnight(fake) -> None:
 @pytest.mark.asyncio
 async def test_the_route_starts_days_where_the_person_starts_them(fake) -> None:
     repo = fake([], time_zone="America/New_York", boundary=240)
-    await v2_metrics.metric_daily("vital.heart_rate", range="90d", session=None)
+    body = await v2_metrics.metric_daily("vital.heart_rate", range="90d", session=None)
     call = repo.calls[0]
     assert call["day_boundary_minutes"] == 240
+    assert body["day_boundary_minutes"] == 240
     assert call["start"].astimezone(ZoneInfo("America/New_York")).hour == 4
 
 
@@ -425,6 +426,7 @@ async def test_only_activity_totals_request_midnight_instead_of_the_saved_bounda
     counted = await v2_metrics.metric_daily("activity.steps", session=None, activity_totals=True)
     measured = await v2_metrics.metric_daily("vital.heart_rate", session=None, activity_totals=True)
     assert [call["day_boundary_minutes"] for call in repo.calls] == [240, 0, 240]
+    assert [body["day_boundary_minutes"] for body in (regular, counted, measured)] == [240, 0, 240]
     assert "day_totals" not in regular and "day_totals" not in measured
     assert counted["day_totals"] == {}
     assert datetime.fromisoformat(counted["start"]).hour == 0

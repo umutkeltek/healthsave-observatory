@@ -189,6 +189,7 @@ async def test_daily_read_key_gets_only_its_own_readings():
             response = await client.get(path)
             assert response.status_code == 200
             assert not response.json().get("time_zone")
+            assert response.json()["day_boundary_minutes"] is None
             assert [b["value"] for b in response.json()["buckets"]] == [1600]
             assert (await client.get(f"{path}&owner={second.owner}")).status_code == 403
             assert (await client.get(path, headers={"X-API-Key": first.key})).status_code == 403

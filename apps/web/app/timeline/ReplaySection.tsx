@@ -5,7 +5,7 @@ import { getPageText } from "../lib/i18n.server";
 import { safeAnalyticalTime, safeDaily, safeLabs, safeSeries, safeStreams } from "../lib/load";
 import { getFocusGoal } from "../lib/prefs";
 import { replayAnchors } from "../lib/replay";
-import { replayTracks, stageTracks } from "../lib/replaySources";
+import { participantBasis, replayTracks, stageTracks } from "../lib/replaySources";
 
 const signals = [
   "vital.resting_heart_rate", "sleep.duration", "activity.steps", "vital.hrv_sdnn", "vital.hrv_rmssd",
@@ -13,12 +13,14 @@ const signals = [
 
 export async function ReplaySection({ moments }: { moments: Promise<Moment[] | null> }) {
   const tr = await getPageText();
-  const [basis, owner, goal, events, labs, streams, reads] = await Promise.all([
+  const [saved, owner, goal, events, labs, streams, reads] = await Promise.all([
     safeAnalyticalTime(), currentOwner(), getFocusGoal(), moments, safeLabs(), safeStreams(),
     Promise.all(signals.map(id => safeDaily(id, "90d", id === "activity.steps"))),
   ]);
+  const basis = owner === null ? saved : participantBasis(saved, reads);
   const usable = reads.filter((read): read is MetricDaily =>
-    !!read && !!basis && read.time_zone === basis.time_zone && Array.isArray(read.buckets));
+    !!read && !!basis && read.time_zone === basis.time_zone && Array.isArray(read.buckets) &&
+    (owner === null || read.metric.id === "activity.steps" || read.day_boundary_minutes === basis.day_boundary_minutes));
   // The earliest running day is the conservative cutoff when some metrics
   // start at midnight and others follow the person's later day boundary.
   const today = basis && isReadableZone(basis.time_zone)
