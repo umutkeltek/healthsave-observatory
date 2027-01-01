@@ -116,7 +116,8 @@ describe("rangeSeriesView", () => {
   });
 });
 
-test("a long range waits as long as the daily view, a short one gives up early", async () => {
+test("short ranges use the configured page timeout and long ranges use the daily timeout", async () => {
+  const pageTimeout = Number(process.env.API_TIMEOUT_MS ?? 5000);
   const realTimeout = AbortSignal.timeout;
   const waits: number[] = [];
   AbortSignal.timeout = (ms: number) => {
@@ -125,13 +126,16 @@ test("a long range waits as long as the daily view, a short one gives up early",
   };
   globalThis.fetch = (async () => Response.json({})) as unknown as typeof fetch;
   try {
-    for (const range of ["24h", "7d", "30d", "90d", "1y", "all"]) {
+    for (const [range, expected] of [
+      ["24h", pageTimeout], ["7d", pageTimeout], ["30d", pageTimeout],
+      ["90d", DAILY_TIMEOUT_MS], ["1y", DAILY_TIMEOUT_MS], ["all", DAILY_TIMEOUT_MS],
+    ] as const) {
+      waits.length = 0;
       await fetchSeries("activity.steps", range);
       await fetchSeriesBatch(["activity.steps"], range);
+      expect(waits).toEqual([expected, expected]);
     }
   } finally {
     AbortSignal.timeout = realTimeout;
   }
-  expect(waits.slice(0, 6).every((ms) => ms < DAILY_TIMEOUT_MS)).toBe(true);
-  expect(waits.slice(6)).toEqual(Array(6).fill(DAILY_TIMEOUT_MS));
 });

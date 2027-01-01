@@ -107,8 +107,8 @@ describe("the card in Settings", () => {
     view = SET_UP;
     const text = await card();
     expect(text).toContain("Telegram ••••7Qx2 Change Remove");
-    expect(text).toContain("Next note: Sunday, Dec 27, 18:00");
-    expect(text).toContain("The service took the last weekly note on Sunday, Dec 20, 18:00.");
+    expect(text).toMatch(/Next note: Sunday, Dec 27(?:, | at )18:00\b/);
+    expect(text).toMatch(/The service took the last weekly note on Sunday, Dec 20(?:, | at )18:00\./);
     expect(text).toContain("Send a test");
   });
 
@@ -117,7 +117,9 @@ describe("the card in Settings", () => {
     const told = "Your weekly note could not be sent on Sunday, December 20. The service answered: Bad Request: chat not found";
     expect(await card()).toContain(`${told} The server has stopped trying. Send a test to see whether it works again.`);
     view = { ...FAILED, problem: { ...FAILED.problem!, next_try_at: "2026-12-20T16:10:00Z" } };
-    expect(await card()).toContain(`${told} The server tries again on Sunday, Dec 20, 19:10.`);
+    const retry = await card();
+    expect(retry).toContain(`${told} The server tries again on`);
+    expect(retry).toMatch(/The server tries again on Sunday, Dec 20(?:, | at )19:10\./);
   });
 
   test("a changed key asks for the destination again", async () => {

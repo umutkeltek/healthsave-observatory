@@ -103,8 +103,9 @@ test("the server's own findings are translated, the other service's words are no
 test("days and hours are told in the saved time zone", () => {
   expect([0, 6].map((day) => weekdayName(day))).toEqual(["Monday", "Sunday"]);
   expect(weekdayName(6, pt)).toBe("domingo");
-  expect(deliveredText({ kind: "weekly", delivered_at: "2026-12-20T21:30:00Z" }, "Europe/Istanbul")).toBe(
-    "The service took the last weekly note on Monday, Dec 21, 00:30.",
+  // English Intl patterns join the date and time with either a comma or "at".
+  expect(deliveredText({ kind: "weekly", delivered_at: "2026-12-20T21:30:00Z" }, "Europe/Istanbul")).toMatch(
+    /^The service took the last weekly note on Monday, Dec 21(?:, | at )00:30\.$/,
   );
   expect(chosenMessages({ ...settings, feed_reminder: false })).toEqual([
     "One note a week: Sunday, 18:00",
