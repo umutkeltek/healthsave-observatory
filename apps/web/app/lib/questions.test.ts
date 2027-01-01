@@ -27,7 +27,7 @@ function track(key: string, values: number[]): Track {
     name: key,
     unit: "min",
     boundary: 0,
-    scope: "test",
+    scope: "interval_component",
     rollup: "sum",
     values: Object.fromEntries(values.map((n, i) => [days[i], n])),
   };
@@ -189,7 +189,7 @@ test("only comparable daily readings that cross a target can change the verdict"
   other.values[days[4]] = 7999;
   expect(review([steps, other, sleep]).verdict).toBe("inconclusive");
   for (const data of [
-    { scope: "interval_component" },
+    { scope: "device_day_total" },
     { boundary: 240 },
     { rollup: "longest_session_by_wake_day" },
   ]) {

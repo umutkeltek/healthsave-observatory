@@ -140,7 +140,7 @@ export function evaluate(q: Question, tracks: Track[], today: string, zone: stri
   const dates = daysFor(q.start);
   const rows = dates.map((day) => {
     const values = selected.map((t) =>
-      !t || day >= today || zone !== q.zone ? null : (t.values[day] ?? null),
+      !t || day >= today || zone !== q.zone || !Number.isFinite(t.values[day]) ? null : t.values[day],
     );
     const pass = values.map((v, i) => (v === null ? null : within(v, q.rules[i])));
     return { day, values, pass, met: pass.includes(null) ? null : pass.every(Boolean) };

@@ -22,6 +22,24 @@ export function participantBasis(
   return saved && typeof start === "number" ? { ...saved, day_boundary_minutes: start } : null;
 }
 
+// Before the boundary field was added, only the activity totals response
+// grouped raw steps at midnight. Ordinary daily reads used the saved start.
+function midnightSteps(read: MetricDaily) {
+  return read.metric.id === "activity.steps" && (read.day_boundary_minutes === 0 ||
+    (read.day_boundary_minutes === undefined && read.day_totals != null && !!read.phone_today));
+}
+
+export function matchesDailyBasis(read: MetricDaily, basis: AnalyticalTimeBasis) {
+  if (read.time_zone !== basis.time_zone || !Array.isArray(read.buckets)) return false;
+  const start = read.day_boundary_minutes;
+  if (start == null || start === basis.day_boundary_minutes) return true;
+  if (midnightSteps(read)) return true;
+  // Calendar metrics and reported day totals ignore the configured start.
+  return metricBasis(read.metric.id, { ...basis, day_boundary_minutes: start }).day_boundary_minutes ===
+    metricBasis(read.metric.id, basis).day_boundary_minutes ||
+    !read.buckets.some(b => b.aggregation_scope === "interval_component");
+}
+
 // The daily API owns bucketing. Keep the full identity until the split is
 // complete. Only a display label and the daily values need to cross into React.
 export function replayTracks(
@@ -34,8 +52,10 @@ export function replayTracks(
   const labels = new Map(streams.map(s => [s.id, s.device_label]));
   const groups = new Map<string, Track>();
   const seen = new Set<string>();
-  for (const { metric, time_zone, buckets } of daily) {
-    if (time_zone !== basis.time_zone) continue;
+  for (const read of daily) {
+    if (!matchesDailyBasis(read, basis)) continue;
+    const { metric, buckets } = read;
+    const start = midnightSteps(read) ? 0 : metricBasis(metric.id, basis).day_boundary_minutes;
     for (const bucket of buckets) {
       const { source_id, stream_id, aggregation_scope, unit, day, value, rollup } = bucket;
       if (!unit || value === null || !Number.isFinite(value) || day >= today ||
@@ -46,8 +66,7 @@ export function replayTracks(
         track = {
           key: sourceKey(owner, key), id: metric.id, name: metric.display_name, unit, scope: aggregation_scope, rollup,
           source: (stream_id && labels.get(stream_id)) || source_id,
-          boundary: metric.id === "activity.steps" || aggregation_scope !== "interval_component"
-            ? 0 : metricBasis(metric.id, basis).day_boundary_minutes,
+          boundary: aggregation_scope === "interval_component" && rollup !== "phone_day_total" ? start : 0,
           values: {},
         };
         groups.set(key, track);
@@ -89,6 +108,7 @@ export function stageTracks(
       id: "sleep.duration", name: "Sleep Duration", unit: "min", key: sourceKey(owner, key),
       source: streams.find(s => s.id === point.stream_id)?.device_label || point.source_id,
       boundary: 0, scope: "sleep.stage", rollup: "longest_session_by_wake_day", values,
+      unknownStageScope: point.aggregation_scope !== "interval_component",
     });
   }
   return result;

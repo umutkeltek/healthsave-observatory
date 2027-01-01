@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { measurement, pairValues, sourceLabel, sourceOption } from "../lib/replayLabels";
 import { usePageText } from "./I18nProvider";
 import { QuestionAnswers } from "./QuestionAnswers";
 import { nameFor, QuestionChart } from "./QuestionChart";
@@ -68,12 +69,14 @@ function draft(p: Props): Question {
 function RuleEditor({
   rule,
   stream,
+  tracks,
   edit,
   aim,
 }: {
   aim: Aim;
   rule: Rule;
   stream: Track;
+  tracks: Track[];
   edit: (rule: Rule) => void;
 }) {
   const tr = usePageText();
@@ -108,7 +111,7 @@ function RuleEditor({
       <div>
         <strong>{tr.label(nameFor(stream))}</strong>
         <small>
-          {stream.source} · {stream.unit}
+          {sourceLabel(stream, tracks)} · {stream.unit} · {measurement(stream, tr)}
         </small>
       </div>
       <div>
@@ -583,6 +586,7 @@ function QuestionView(
               key={version + rule.source + (origin?.aim ?? p.aim)}
               aim={i === 0 ? p.aim : "observe"}
               stream={streams[i]}
+              tracks={p.tracks}
               rule={rule}
               edit={(next) => {
                 change({ ...q, reference: null, rules: q.rules.map((r, j) => (i === j ? next : r)) });
@@ -606,7 +610,7 @@ function QuestionView(
                 <option value="">{tr("One target only")}</option>
                 {available.map((t) => (
                   <option key={t.key} value={t.key}>
-                    {tr.label(nameFor(t))} · {t.source}
+                    {tr.label(nameFor(t))} · {sourceOption(t, p.tracks, tr)}
                   </option>
                 ))}
               </select>
@@ -618,7 +622,7 @@ function QuestionView(
           {q.rules.map((r, i) => (
             <div key={r.source} className="question-spread">
               <b>
-                {tr.label(nameFor(streams[i]))} · {streams[i].source}
+                {tr.label(nameFor(streams[i]))} · {sourceLabel(streams[i], p.tracks)} · {measurement(streams[i], tr)}
               </b>
               {line(r)} {r.unit}
             </div>
@@ -655,10 +659,15 @@ function QuestionView(
           )}
           {result.gaps.length > 0 && (
             <p role="status">
-              {tr("Sources disagree")} ·{" "}
-              {result.gaps
-                .map((g) => g.day + " (" + g.left + " / " + g.right + " " + q.rules[g.index].unit + ")")
-                .join(", ")}
+              {tr("Differences between comparable readings")} ·{" "}
+              {result.gaps.map(g => {
+                const selected = streams[g.index];
+                const other = p.tracks.find(t => t.key === g.other_source)!;
+                const [left, right] = pairValues(g.left, g.right, tr);
+                return tr("{0} on {1} · {2} recorded {3}, {4} recorded {5}.",
+                  tr.label(nameFor(selected)), g.day, sourceLabel(selected, p.tracks),
+                  left + " " + tr.label(selected.unit), sourceLabel(other, p.tracks), right + " " + tr.label(other.unit));
+              }).join(" ")}
             </p>
           )}
           <QuestionAnswers result={result} streams={streams} />
@@ -679,7 +688,7 @@ function QuestionView(
             </p>
             <p>
               {tr(
-                "This file includes the seven dates, target readings, device codes, disagreements, time zone and prediction. Question text and notes stay private. No AI receives it automatically.",
+                "This file includes the seven dates, target readings, device codes, differences between comparable readings, time zone and prediction. Question text and notes stay private. No AI receives it automatically.",
               )}
             </p>
             {(human || experience) && (

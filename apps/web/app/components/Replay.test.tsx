@@ -9,7 +9,7 @@ import { replayDates, type Track } from "../lib/replay";
 
 const dates = replayDates("2026-11-01");
 const track: Track = {
-  id: "activity.steps", name: "Steps", unit: "count", source: "First watch", scope: "phone_day_total",
+  id: "activity.steps", name: "Steps", unit: "count", source: "First watch", scope: "device_day_total",
   key: "first", rollup: "day_total", boundary: 0,
   values: Object.fromEntries(dates.map((d, i) => [d, i < 7 ? 200 : 400])),
 };
@@ -21,7 +21,7 @@ const props = {
 
 test("disagreement appears beside the result without opening a menu", () => {
   const html = renderToStaticMarkup(<Replay {...props} />);
-  expect(html).toContain("Sources disagree");
+  expect(html).toContain("Differences between comparable readings");
   expect(html).toContain("First watch recorded 200 steps, Second watch recorded 500 steps");
   expect(html).toContain("200 more steps per day");
   expect(html).toContain("My aim");

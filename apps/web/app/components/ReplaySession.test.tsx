@@ -14,7 +14,7 @@ const steps: Track = {
   name: "Steps",
   unit: "count",
   source: "Watch",
-  scope: "phone_day_total",
+  scope: "device_day_total",
   key: "watch",
   rollup: "day_total",
   boundary: 0,
