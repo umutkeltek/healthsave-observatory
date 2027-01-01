@@ -1,0 +1,141 @@
+import { expect, test } from "bun:test";
+import { Window } from "happy-dom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { replayDates, type Track } from "../lib/replay";
+import { SIGNED_OUT_EVENT } from "../lib/session";
+import { Replay } from "./Replay";
+
+const trip = { day: "2026-12-01", title: "Trip" };
+const second = { day: "2026-12-05", end: "2026-12-07", title: "Another trip" };
+const steps: Track = {
+  id: "activity.steps",
+  name: "Steps",
+  unit: "count",
+  source: "Watch",
+  scope: "phone_day_total",
+  key: "watch",
+  rollup: "day_total",
+  boundary: 0,
+  values: Object.fromEntries(
+    replayDates(trip.day, "2026-12-07").map((day) => [day, day <= "2026-12-03" ? 8000 : 1000]),
+  ),
+};
+const props = { zone: "UTC", today: "2026-12-16", anchors: [trip, second], tracks: [steps] };
+
+async function mountReplay() {
+  const window = new Window();
+  Object.assign(globalThis, {
+    window,
+    document: window.document,
+    ResizeObserver: window.ResizeObserver,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<Replay {...props} />));
+  // React DOM loads before happy-dom. Invoke the controlled input handlers directly.
+  async function change(selector: string, value: string) {
+    const field = host.querySelector(selector)!;
+    const key = Object.keys(field).find((k) => k.startsWith("__reactProps$"))!;
+    await act(async () =>
+      Reflect.get(field, key).onChange({ target: { value, valueAsNumber: Number(value) } }),
+    );
+  }
+  const close = async () => {
+    await act(async () => root.unmount());
+    for (const key of ["window", "document", "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"])
+      Reflect.deleteProperty(globalThis, key);
+    await window.happyDOM.close();
+  };
+  return { window, host, root, change, close };
+}
+
+test("a saved question and its first review stay out of browser storage and a later sign-in", async () => {
+  const { window, host, root, change, close } = await mountReplay();
+  try {
+    await change(".question-rule input", "8000");
+    await change(".questions textarea", "A private note");
+    await change(".questions input[maxlength='200']", "Private question");
+    const feeling = host.querySelector(".questions textarea")!.closest("details")!.querySelector("select")!;
+    await act(async () => {
+      feeling.value = "worse";
+      feeling.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    const save = [...host.querySelectorAll(".questions button")].find(
+      (b) => b.textContent === "Save question",
+    )!;
+    await act(async () => save.click());
+    expect(host.textContent).toContain("First review");
+    expect(host.textContent).toContain("A private note");
+    expect(host.querySelector(".question-reflection")!.textContent).toContain("Worse");
+    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage.length).toBe(0);
+    await act(async () => window.dispatchEvent(new window.Event(SIGNED_OUT_EVENT)));
+    expect(host.textContent).not.toContain("A private note");
+    expect(host.textContent).not.toContain("Private question");
+    await act(async () => root.render(<Replay key="new" {...props} tracks={[{ ...steps, key: "other" }]} />));
+    expect(host.querySelector('[aria-label="Saved questions"]')).toBeNull();
+  } finally {
+    await close();
+  }
+});
+
+test("an old browser record is never restored and removal needs explicit confirmation", async () => {
+  const { host, root, window, close } = await mountReplay();
+  try {
+    const key = "healthsave.replay.question.v1.old";
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        id: "old",
+        checkIn: { day: trip.day, feeling: "worse", note: "Earlier note" },
+        question: {
+          title: "Earlier title",
+          start: "2026-12-02",
+          review: "2026-12-09",
+          recorded: trip.day,
+          reference: null,
+          zone: "UTC",
+          expected: null,
+          rules: [
+            { source: steps.key, metric: steps.id, unit: steps.unit, min: 8000, max: null, boundary: 0 },
+          ],
+        },
+      }),
+    );
+    window.localStorage.setItem("theme", "dark");
+    await act(async () => root.render(<Replay key="new" {...props} />));
+    expect(host.textContent).not.toContain("Earlier title");
+    expect(host.textContent).not.toContain("Earlier note");
+    const remove = host.querySelector(".questions [role=alert] button")!;
+    window.confirm = () => false;
+    await act(async () => remove.click());
+    expect(window.localStorage.getItem(key)).not.toBeNull();
+    window.confirm = () => true;
+    await act(async () => remove.click());
+    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(window.localStorage.getItem("theme")).toBe("dark");
+  } finally {
+    await close();
+  }
+});
+
+test("navigating away drops even an unsaved note and the Replay feeling before Back", async () => {
+  const { host, window, change, close } = await mountReplay();
+  try {
+    await change(".questions textarea", "Private draft");
+    const feeling = host.querySelectorAll(".replay-choices select")[2];
+    await act(async () => {
+      feeling.value = "worse";
+      feeling.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    expect(host.querySelector(".questions textarea")!.value).toBe("Private draft");
+    expect(JSON.parse(host.querySelector("pre")!.textContent).experience).toBe("worse");
+    await act(async () => window.dispatchEvent(new window.Event("pagehide")));
+    expect(host.querySelector(".questions")).toBeNull();
+    expect(host.querySelector("pre")).toBeNull();
+  } finally {
+    await close();
+  }
+});

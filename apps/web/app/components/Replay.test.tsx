@@ -119,9 +119,9 @@ test("a draft keeps its pre-trip baseline and feeling while exploring other date
     expect(host.querySelectorAll(".replay-choices select")[2].value).toBe("better");
     const save = Array.from(host.querySelectorAll(".questions button")).find(b => b.textContent === "Save question")!;
     await act(async () => save.click());
-    const stored = JSON.parse(window.localStorage.getItem(window.localStorage.key(0)!)!);
-    expect(stored.experience).toBe("better");
-    expect(stored.question.rules[0].min).toBe(8500);
+    expect(host.querySelector(".question-reflection")!.textContent).toContain("Better");
+    expect(host.querySelector(".questions")!.textContent).toContain("≥ 8500");
+    expect(window.localStorage.length).toBe(0);
   } finally {
     await act(async () => root.unmount());
     for (const key of ["window", "document", "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, key);

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
+import { SessionEnded } from "./components/SessionEnded";
 import { FirstTimeZone } from "./components/FirstTimeZone";
 import { I18nProvider } from "./components/I18nProvider";
 import { ShellPalette } from "./components/PaletteHost";
@@ -54,6 +55,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         />
       </head>
       <body>
+        {!signedIn && <SessionEnded />}
         {bare ? (
           <I18nProvider locale={locale} availableLocales={availableLocales}>
             {children}

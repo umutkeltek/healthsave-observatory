@@ -35,6 +35,7 @@ export type Entry = {
   checkIn: CheckIn | null;
   experience?: Experience;
   firstReview?: FirstReview;
+  fromFile?: boolean;
 };
 
 export function validDay(day: unknown): day is string {
@@ -101,38 +102,6 @@ export function validQuestion(q: Question): boolean {
     (q.expected === null ||
       (Number.isInteger(q.expected) && q.expected >= 0 && q.expected <= WEEK && q.start > q.recorded))
   );
-}
-
-function validReview(q: Question, review: FirstReview) {
-  if (
-    !review ||
-    !validDay(review.date) ||
-    review.date < q.review ||
-    !Array.isArray(review.hits) ||
-    !Array.isArray(review.unknown)
-  )
-    return false;
-  const days = daysFor(q.start);
-  const entries = [...review.hits, ...review.unknown];
-  return (
-    entries.every((d) => days.includes(d)) &&
-    new Set(entries).size === entries.length &&
-    ["observed", "matched", "missed", "inconclusive"].includes(review.verdict)
-  );
-}
-
-export function parseEntry(text: string): Entry {
-  const item: Entry = JSON.parse(text);
-  if (
-    !item ||
-    typeof item.id !== "string" ||
-    !validQuestion(item.question) ||
-    (item.firstReview !== undefined && !validReview(item.question, item.firstReview)) ||
-    (item.experience != null && !["better", "same", "worse"].includes(item.experience)) ||
-    (item.checkIn !== null && !readCheckIn(item.checkIn))
-  )
-    throw new Error("Invalid saved question");
-  return item;
 }
 
 export function target(track: Track, min: number | null, max: number | null): Rule {

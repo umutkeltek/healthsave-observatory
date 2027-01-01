@@ -54,6 +54,7 @@ export function QuestionAnswers({ result, streams }: { result: Review; streams: 
           </p>
           <div className="question-fields">
             <input
+              autoComplete="off"
               value={prompt}
               maxLength={240}
               aria-label={tr("Ask about this week")}

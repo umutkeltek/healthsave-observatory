@@ -1,42 +1,39 @@
-import { parseEntry, type Entry, type FirstReview } from "./questions";
+import { validQuestion, type Question, type Rule } from "./questions";
 
-// One item per revision. Saving in another tab cannot replace a prior answer.
-// The demo never opens the real journal.
-const prefix = "healthsave.replay.question.v1.";
-export function readBook(store: Storage) {
-  const items: Entry[] = [];
-  let skipped = 0;
+// Restore only the plan. The file cannot attest to its author, forecast date,
+// readings or result. Replay recomputes the week against the current streams.
+export function planFromFile(text: string, today: string): Question {
+  const file = JSON.parse(text);
+  if (file?.schema !== "healthsave.question.v1" || file.sample !== false || !Array.isArray(file.targets))
+    throw new Error("Invalid question file");
+  const question: Question = {
+    title: "",
+    reference: null,
+    start: file.start,
+    review: file.review,
+    recorded: file.recorded,
+    zone: file.time_zone,
+    expected: file.expected_days,
+    rules: file.targets.map(({ metric, source, unit, boundary, min, max }: Rule) => ({
+      metric,
+      source,
+      unit,
+      boundary,
+      min,
+      max,
+    })),
+  };
+  if (!validQuestion(question) || question.recorded > today) throw new Error("Invalid plan");
+  return question;
+}
+
+// An earlier preview stored questions without an unlock. Never read the
+// contents. Only the person at this browser can choose to remove those keys.
+export function previousQuestionKeys(store: Storage) {
+  const keys: string[] = [];
   for (let i = 0; i < store.length; i++) {
     const key = store.key(i);
-    if (!key?.startsWith(prefix)) continue;
-    try {
-      const item = parseEntry(store.getItem(key)!);
-      if (key !== prefix + item.id) throw new Error();
-      items.push(item);
-    } catch {
-      skipped++;
-    }
+    if (key?.startsWith("healthsave.replay.question.v1.")) keys.push(key);
   }
-  return { items: items.sort((a, b) => b.id.localeCompare(a.id)), skipped };
-}
-export function saveEntry(store: Storage, item: Entry) {
-  const text = JSON.stringify(item);
-  parseEntry(text);
-  if (store.getItem(prefix + item.id) !== null) throw new Error("Already saved");
-  store.setItem(prefix + item.id, text);
-}
-export function removeEntry(store: Storage, item: Entry) {
-  store.removeItem(prefix + item.id);
-}
-
-// Only after the owner chooses to keep the result. Never resurrect an entry
-// removed in another tab, or replace the first result with a later one.
-export function keepReview(store: Storage, item: Entry, firstReview: FirstReview) {
-  const key = prefix + item.id;
-  const previous = parseEntry(store.getItem(key)!);
-  if (previous.id !== item.id || previous.firstReview) throw new Error("Question changed");
-  const text = JSON.stringify({ ...previous, firstReview });
-  const next = parseEntry(text);
-  store.setItem(key, text);
-  return next;
+  return keys;
 }

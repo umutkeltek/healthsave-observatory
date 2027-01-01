@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { Window } from "happy-dom";
 import {
   parsePhoneFile,
   validQuestion,
@@ -14,7 +13,7 @@ import {
   type Question,
 } from "./questions";
 import { eventEnd, replayAnchors, replayDates, replayFile, type Track } from "./replay";
-import { keepReview, readBook, removeEntry, saveEntry } from "./questionBook";
+import { planFromFile } from "./questionBook";
 import { cite, findTopic } from "./readEvidence";
 import { labPoints } from "./replaySources";
 import type { LabMarker } from "./api";
@@ -80,21 +79,24 @@ test("a prediction is prospective, held until review and never silently rebound"
   expect(short.rows[6].met).toBeNull();
 });
 
-test("a saved note and a revision survive reload, damaged entries do not suppress them", async () => {
-  const win = new Window();
-  const store = win.localStorage;
-  const item = { question: q, checkIn: { day: days[2], note: "Private", feeling: null }, id: "a" };
-  saveEntry(store, item);
-  saveEntry(store, { ...item, id: "b", question: { ...q, title: "Revised" } });
-  expect(() => saveEntry(store, item)).toThrow();
-  store.setItem("healthsave.replay.question.v1.bad", "{");
-  store.setItem("other", "stays");
-  expect(readBook(store).skipped).toBe(1);
-  expect(readBook(store).items[1]).toEqual(item);
-  removeEntry(store, item);
-  expect(readBook(store).items[0].question.title).toBe("Revised");
-  expect(store.getItem("other")).toBe("stays");
-  await win.happyDOM.close();
+test("a downloaded plan reopens without free text, feelings or file-supplied results", () => {
+  const file = evidence(
+    q,
+    review(),
+    { day: days[2], note: "Private", feeling: "worse" },
+    false,
+    true,
+    "better",
+  );
+  const open = (changes = {}) => planFromFile(JSON.stringify({ ...file, ...changes }), q.review);
+  const plan = open({ title: "Secret", verdict: "missed", hits: [], rows: [], firstReview: {} });
+  expect(plan).toEqual({ ...q, title: "" });
+  expect(review(undefined, plan).verdict).toBe("matched");
+  expect(() => open({ schema: "other" })).toThrow();
+  expect(() => open({ sample: true })).toThrow();
+  expect(() => open({ expected_days: 8 })).toThrow();
+  expect(() => open({ start: "2026-02-30" })).toThrow();
+  expect(() => open({ targets: [] })).toThrow();
 });
 
 test("phone check-in imports one date, private text never enters the evidence file", () => {
@@ -205,21 +207,10 @@ test("a same-day lab draw never shortens a trip in either ordering", () => {
     expect(eventEnd(anchors, lab.day)).toBe(days[4]);
 });
 
-test("an older review stays intact when its week falls outside the window", async () => {
-  const win = new Window();
-  const item = { question: q, checkIn: null, id: "old" };
-  saveEntry(win.localStorage, item);
-  const first = snapshot(review(), q.review)!;
-  expect(first.verdict).toBe("matched");
-  keepReview(win.localStorage, item, first);
-  expect(() => keepReview(win.localStorage, item, { ...first, verdict: "missed" })).toThrow();
+test("a week outside the window cannot produce a first review", () => {
   const outside = evaluate(q, [steps, sleep], "2026-12-01", "UTC", "2026-09-01");
   expect(outside.verdict).toBe("outside");
   expect(snapshot(outside, "2026-12-01")).toBeUndefined();
-  expect(readBook(win.localStorage).items[0].firstReview).toEqual(first);
-  removeEntry(win.localStorage, item);
-  expect(() => keepReview(win.localStorage, item, first)).toThrow();
-  await win.happyDOM.close();
 });
 
 test("the user chooses the direction or leaves the goal unset", () => {

@@ -44,7 +44,13 @@ export function signInPath(next: string): string {
 }
 
 export function announceSignedOut(): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new window.Event(SIGNED_OUT_EVENT));
+  if (window.BroadcastChannel) {
+    const channel = new window.BroadcastChannel(SIGNED_OUT_EVENT);
+    channel.postMessage(null);
+    channel.close();
+  }
 }
 
 /**

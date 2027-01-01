@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePageText } from "./I18nProvider";
 import { QuestionAnswers } from "./QuestionAnswers";
 import { nameFor, QuestionChart } from "./QuestionChart";
@@ -22,7 +22,7 @@ import {
   type Question,
   type Rule,
 } from "../lib/questions";
-import { keepReview, readBook, removeEntry, saveEntry } from "../lib/questionBook";
+import { planFromFile, previousQuestionKeys } from "../lib/questionBook";
 
 type Props = {
   aim: Aim;
@@ -180,6 +180,7 @@ function CheckInEditor({ check, set, today }: { check: CheckIn; set: (c: CheckIn
       <label>
         {tr("Private note")}
         <textarea
+          autoComplete="off"
           rows={2}
           maxLength={2000}
           value={check.note}
@@ -215,9 +216,56 @@ function CheckInEditor({ check, set, today }: { check: CheckIn; set: (c: CheckIn
   );
 }
 
+function PreviousQuestions() {
+  const tr = usePageText();
+  const [found, setFound] = useState(false);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    function check() {
+      try {
+        setFound(previousQuestionKeys(window.localStorage).length > 0);
+      } catch {
+        // New questions work even when browser storage is disabled.
+      }
+    }
+    check();
+    window.addEventListener("storage", check);
+    return () => window.removeEventListener("storage", check);
+  }, []);
+  if (!found) return null;
+  function remove() {
+    if (
+      !window.confirm(
+        tr("Permanently remove all earlier Replay questions, notes and reviews from this browser?"),
+      )
+    )
+      return;
+    try {
+      for (const key of previousQuestionKeys(window.localStorage)) window.localStorage.removeItem(key);
+      setFound(false);
+    } catch {
+      fail(true);
+    }
+  }
+  return (
+    <div role="alert">
+      <p>
+        {tr(
+          "An earlier version left questions in this browser. Replay no longer opens them. They remain readable in browser storage even after sign-out.",
+        )}
+      </p>
+      <button type="button" className="btn btn-ghost" onClick={remove}>
+        {tr("Remove earlier questions")}
+      </button>
+      {failed && <p>{tr("Could not remove the earlier questions. Check browser storage.")}</p>}
+    </div>
+  );
+}
+
 export function ReplayQuestions(p: Props) {
   const tr = usePageText();
   const [book, setBook] = useState<Entry[]>([]);
+  const nextId = useRef(0);
   const [loaded, load] = useState<Entry | null>(null);
   const [dirty, setDirty] = useState(false);
   const [revision, reset] = useState(0);
@@ -238,63 +286,33 @@ export function ReplayQuestions(p: Props) {
   }
   const [error, setError] = useState(false);
   const [confirm, ask] = useState<string | null>(null);
-  useEffect(() => {
-    if (p.sample) return;
-    function read() {
-      try {
-        const data = readBook(window.localStorage);
-        setBook(data.items);
-        setError(data.skipped > 0);
-        load((old) => (old && data.items.find((i) => i.id === old.id)) || old);
-      } catch {
-        setError(true);
-      }
-    }
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, [p.sample]);
-  function save(q: Question, checkIn: CheckIn | null, experience: Experience) {
-    try {
-      const id = Date.now() + "-" + crypto.getRandomValues(new Uint32Array(2)).join("-");
-      const item = {
-        id,
-        question: q,
-        checkIn,
-        experience,
-        firstReview: snapshot(evaluate(q, p.tracks, p.today, p.zone, p.earliest), p.today),
-      };
-      if (!p.sample) saveEntry(window.localStorage, item);
-      setError(false);
-      setBook((old) => [item, ...old]);
-      setDirty(false);
-      load(item);
-      ask(null);
-    } catch {
-      setError(true);
-    }
+  function save(q: Question, checkIn: CheckIn | null, experience: Experience, fromFile = false) {
+    const item: Entry = {
+      id: String(++nextId.current),
+      question: q,
+      checkIn,
+      experience,
+      fromFile,
+      firstReview: snapshot(evaluate(q, p.tracks, p.today, p.zone, p.earliest), p.today),
+    };
+    setError(false);
+    setBook((old) => [item, ...old]);
+    setDirty(false);
+    load(item);
+    ask(null);
   }
   function keep(item: Entry) {
     const firstReview = snapshot(evaluate(item.question, p.tracks, p.today, p.zone, p.earliest), p.today);
     if (!firstReview || item.firstReview) return;
-    try {
-      const next = p.sample ? { ...item, firstReview } : keepReview(window.localStorage, item, firstReview);
-      setBook((old) => old.map((i) => (i.id === next.id ? next : i)));
-      load(next);
-    } catch {
-      setError(true);
-    }
+    const next = { ...item, firstReview };
+    setBook((old) => old.map((i) => (i.id === next.id ? next : i)));
+    load(next);
   }
   function clear(item: Entry) {
-    try {
-      if (!discard()) return;
-      if (!p.sample) removeEntry(window.localStorage, item);
-      setBook((old) => old.filter((e) => e.id !== item.id));
-      if (loaded === item) load(null);
-      ask(null);
-    } catch {
-      setError(true);
-    }
+    if (!discard()) return;
+    setBook((old) => old.filter((e) => e.id !== item.id));
+    load(null);
+    ask(null);
   }
   const key = (loaded?.id ?? "draft") + "/" + revision;
   return (
@@ -321,11 +339,51 @@ export function ReplayQuestions(p: Props) {
           </select>
         )}
       </div>
-      {error && <p role="alert">{tr("Some questions could not be read or saved. Check browser storage.")}</p>}
+      {!p.sample && (
+        <>
+          <PreviousQuestions />
+          <p>
+            {tr(
+              "Questions, notes, feelings and reviews last only on this page. Leaving, reloading or signing out clears them.",
+            )}
+          </p>
+          <details>
+            <summary>{tr("Review a prediction later")}</summary>
+            <p>
+              {tr(
+                "Download question JSON under Show the evidence before you leave. Open it here later to check the targets and prediction against your current readings. Only open your own files.",
+              )}
+            </p>
+            <label>
+              {tr("Open question JSON")}
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  try {
+                    if (file.size > 262144) throw new Error();
+                    const q = planFromFile(await file.text(), p.today);
+                    if (discard()) save(q, null, null, true);
+                  } catch {
+                    setError(true);
+                  }
+                }}
+              />
+            </label>
+            {error && (
+              <p role="alert">{tr("Choose a question JSON file from your own Replay, not the demo.")}</p>
+            )}
+          </details>
+        </>
+      )}
       {loaded && (
         <div className="question-spread">
           <b>
-            {loaded.question.title || tr("Saved question")} · {loaded.question.recorded}
+            {loaded.fromFile ? tr("Plan from file") : loaded.question.title || tr("Saved question")} ·{" "}
+            {loaded.question.recorded}
           </b>
           <button type="button" className="btn btn-ghost" onClick={() => discard() && load(null)}>
             {tr("Follow Replay")}
@@ -584,7 +642,7 @@ function QuestionView(
           </div>
           {!editing && p.entry && !original && result.verdict !== "pending" && (
             <button type="button" className="btn btn-ghost" onClick={() => p.keep(p.entry!)}>
-              {tr("Keep this first review on this browser")}
+              {tr("Keep this first review on this page")}
             </button>
           )}
           {result.gaps.length > 0 && (
@@ -661,6 +719,7 @@ function QuestionView(
             <label>
               {tr("My question")}
               <input
+                autoComplete="off"
                 maxLength={200}
                 placeholder={tr("Can I walk more and still sleep enough?")}
                 value={q.title}
@@ -724,7 +783,7 @@ function QuestionView(
               {p.sample
                 ? tr("Sample questions last until you leave this page.")
                 : tr(
-                    "Saved on this browser only, including your note, check-in and any completed result. Anyone using this browser profile could read them. Clearing browser storage removes them.",
+                    "This saves a version on this page. Download question JSON to review your prediction later. Notes and question text stay out of the file.",
                   )}
             </p>
             <button

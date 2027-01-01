@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { afterPoll, armWatch, type LiveState, type PollMemory, readCacheSignal } from "../lib/liveSignal";
 import type { Dictionary } from "../lib/i18n";
-import { pollState, SIGNED_OUT_EVENT, signInPath } from "../lib/session";
+import { announceSignedOut, pollState, SIGNED_OUT_EVENT, signInPath } from "../lib/session";
 import { useI18n } from "./I18nProvider";
 
 export type { LiveState };
@@ -114,6 +114,7 @@ export function LiveStatus({ renderedSettled = 0 }: { renderedSettled?: number }
         );
         memory.current = step.memory;
         delay = step.delay;
+        if (step.state === "signed-out") announceSignedOut();
         if (step.refresh) router.refresh();
         setState(step.state);
       } catch {

@@ -1,5 +1,7 @@
 "use client";
 
+import { flushSync } from "react-dom";
+import { SIGNED_OUT_EVENT } from "../lib/session";
 import { eventEnd } from "../lib/replay";
 import { ReplayQuestions } from "./ReplayQuestions";
 import { LabDays } from "./ReplayHistory";
@@ -172,7 +174,29 @@ type Props = {
   unavailable?: string[];
 };
 
-export function Replay({ tracks, anchors, labs = [], today, zone, preferred, range = "90d", sample = false, participant = false, unavailable = [] }: Props) {
+export function Replay(props: Props) {
+  const tr = usePageText();
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (props.sample || closed) return;
+    // Drop all of Replay, including drafts, prompts and interval feelings,
+    // before a browser can freeze this document for Back navigation.
+    const close = () => flushSync(() => setClosed(true));
+    const channel = window.BroadcastChannel && new window.BroadcastChannel(SIGNED_OUT_EVENT);
+    channel?.addEventListener("message", close);
+    window.addEventListener("pagehide", close);
+    window.addEventListener(SIGNED_OUT_EVENT, close);
+    return () => {
+      channel?.close();
+      window.removeEventListener("pagehide", close);
+      window.removeEventListener(SIGNED_OUT_EVENT, close);
+    };
+  }, [props.sample, closed]);
+  if (closed) return <button type="button" className="btn" onClick={() => window.location.reload()}>{tr("Reload Replay")}</button>;
+  return <ReplayView key={props.sample ? "demo" : props.participant ? "participant" : "primary"} {...props} />;
+}
+
+function ReplayView({ tracks, anchors, labs = [], today, zone, preferred, range = "90d", sample = false, participant = false, unavailable = [] }: Props) {
   const tr = usePageText();
   const earliest = tracks.map(t=>Object.keys(t.values).sort()[0]).filter(Boolean).sort()[0];
   const first = sample ? shiftDay(today,-WEEK-1) : range==="all" && earliest ? earliest
