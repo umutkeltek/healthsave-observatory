@@ -16,7 +16,7 @@ import {
   referenceRange,
   target,
   validQuestion,
-  validRule,
+  validDay,
   type CheckIn,
   type Entry,
   type Question,
@@ -526,7 +526,11 @@ function QuestionView(
       </>
     );
   const outside = result.verdict === "outside";
-  const ok = !outside && q.rules.every(validRule);
+  // Export the plan as recorded. Saving a revision below uses today's date,
+  // but an older prediction must retain its original forecast date.
+  const ok = !outside && validQuestion(q);
+  const earliestReview = shiftDay(q.start, 7);
+  const invalidReview = !validDay(q.review) || q.review < earliestReview;
   const start = q.start,
     end = shiftDay(start, 6);
   const verdict =
@@ -535,7 +539,9 @@ function QuestionView(
       : result.verdict === "pending"
         ? tr("Review on {0}", q.review)
         : labels[result.verdict];
-  const text = JSON.stringify(evidence(q, result, current, p.sample, include, experience ?? null), null, 2);
+  const text = ok
+    ? JSON.stringify(evidence(q, result, current, p.sample, include, experience ?? null), null, 2)
+    : "";
   const ready =
     !outside &&
     validQuestion({ ...q, recorded: p.today }) &&
@@ -554,7 +560,9 @@ function QuestionView(
               ? result.unknown.length === 7
                 ? tr("No paired readings yet")
                 : comparison
-              : tr("Set a target to compare these days")}
+              : invalidReview
+                ? tr("Check the review date")
+                : tr("Set a target to compare these days")}
         </h4>
         <span>
           {start} – {end}
@@ -760,10 +768,14 @@ function QuestionView(
                 <input
                   type="date"
                   value={q.review}
-                  min={shiftDay(start, 7)}
+                  min={earliestReview}
+                  aria-invalid={invalidReview}
                   onChange={(e) => change({ ...q, review: e.target.value })}
                 />
               </label>
+              {invalidReview && (
+                <p role="alert">{tr("Choose a review date on or after {0}.", earliestReview)}</p>
+              )}
               {q.start > p.today && (
                 <label>
                   {tr("Predicted days meeting all targets")}

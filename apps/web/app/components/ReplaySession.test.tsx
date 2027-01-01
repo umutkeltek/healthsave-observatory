@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { replayDates, type Track } from "../lib/replay";
 import { SIGNED_OUT_EVENT } from "../lib/session";
+import { planFromFile } from "../lib/questionBook";
 import { Replay } from "./Replay";
 
 const trip = { day: "2026-12-01", title: "Trip" };
@@ -202,6 +203,50 @@ test("Save explains when changing people, settings or reading history clears a q
     expect(links.map((a) => a.getAttribute("href"))).toEqual(
       ["90d", "1y", "all"].map((range) => "/timeline?range=" + range + "#replay"),
     );
+  } finally {
+    await close();
+  }
+});
+
+test("only a valid review date can produce evidence, including for a saved past prediction", async () => {
+  const { host, root, window, change, close } = await mountReplay();
+  try {
+    await act(async () => root.render(<Replay {...props} today="2027-01-01" />));
+    await change(".question-rule input", "8000");
+    const button = (name: string) =>
+      [...host.querySelectorAll(".questions button")].find((b) => b.textContent === name);
+    await act(async () => button("Start tomorrow")!.click());
+    const editor = host.querySelector(".questions input[maxlength='200']")!.closest("details")!;
+    const prediction = editor.querySelector("select")!;
+    await act(async () => {
+      prediction.value = "5";
+      prediction.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    const review = '.questions details:last-child input[type="date"][min="2027-01-09"]';
+    for (const day of ["2027-01-03", "", "2027-01-08"]) {
+      await change(review, day);
+      expect(host.textContent).not.toContain("Review on");
+      expect(host.textContent).not.toContain("Prediction missed");
+      expect(editor.textContent).toContain("Choose a review date on or after 2027-01-09.");
+      expect(button("Save question")!.disabled).toBe(true);
+      expect(button("Download question JSON")?.disabled ?? true).toBe(true);
+      expect(host.querySelectorAll(".question-proof code").length).toBe(0);
+    }
+    await change(review, "2027-01-09");
+    expect(host.textContent).toContain("Review on 2027-01-09");
+    expect(button("Download question JSON")!.disabled).toBe(false);
+    const readPlan = () =>
+      planFromFile(host.querySelector(".question-proof code")!.textContent, "2027-01-10");
+    expect(readPlan()).toMatchObject({
+      recorded: "2027-01-01",
+      start: "2027-01-02",
+      review: "2027-01-09",
+      expected: 5,
+    });
+    await act(async () => button("Save question")!.click());
+    await act(async () => root.render(<Replay {...props} today="2027-01-10" />));
+    expect(button("Download question JSON")!.disabled).toBe(false);
+    expect(readPlan()).toMatchObject({ recorded: "2027-01-01", expected: 5 });
   } finally {
     await close();
   }

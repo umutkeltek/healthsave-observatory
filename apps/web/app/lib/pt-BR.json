@@ -2914,5 +2914,7 @@
   "Plan from file": "Plano do arquivo",
   "Keep this first review on this page": "Guardar esta primeira avaliação nesta página",
   "Switching people in any tab or changing your reading history, day start or time zone clears saved questions and notes. Download the JSON to review a prediction later. It omits notes and question text.": "Trocar de pessoa em qualquer aba ou alterar o histórico de medições, o início do dia ou o fuso horário apaga as perguntas e notas salvas. Baixe o JSON para revisar a previsão depois. O arquivo não inclui as notas nem o texto da pergunta.",
-  "Switching people in any tab clears Replay questions and notes. Changing the day start or time zone also clears them.": "Trocar de pessoa em qualquer aba apaga as perguntas e notas da reprodução. Alterar o início do dia ou o fuso horário também apaga esses dados."
+  "Switching people in any tab clears Replay questions and notes. Changing the day start or time zone also clears them.": "Trocar de pessoa em qualquer aba apaga as perguntas e notas da reprodução. Alterar o início do dia ou o fuso horário também apaga esses dados.",
+  "Check the review date": "Confira a data da revisão",
+  "Choose a review date on or after {0}.": "Escolha {0} ou uma data posterior para a revisão."
 }
