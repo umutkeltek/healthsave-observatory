@@ -44,9 +44,10 @@ the week before and the week after a day you choose.
 
 ### For your own scripts
 
-- `GET /api/v2/metrics/{metric_id}/daily` has a new field, `day_boundary_minutes`: the person's
-  setting for the start of a day, in minutes after midnight. Resting heart rate, walking heart rate
-  average and day totals count from midnight, whatever this field says.
+- `GET /api/v2/metrics/{metric_id}/daily` now returns `day_boundary_minutes`, the start of the day
+  in minutes after midnight for this request. Replay requests midnight for steps. Resting heart rate,
+  walking heart rate average and daily totals keep their calendar dates regardless of this setting.
+  For a participant key without its own settings, the field is `null`.
 
 ### Known limits, not new
 
