@@ -57,6 +57,7 @@ export function GoalRibbon({ tr = english,
             </a>
           );
         })}
+        <a className="goal-metric" href="/timeline#replay">{tr("Replay a change")}</a>
       </div>
     </section>
   );
