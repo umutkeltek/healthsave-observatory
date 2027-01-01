@@ -7,6 +7,53 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
+## [1.10.0] - 2027-01-01
+
+You can now start the whole server from one downloaded file. New on the Timeline page: Replay shows
+the week before and the week after a day you choose.
+
+### Upgrade
+
+- Run `healthsave update --to v1.10.0`. It backs up the database first if it is running. On TrueNAS,
+  update the app when the catalogue offers 1.10.0.
+- You can go back to 1.9.18: `git checkout v1.9.18`, then `healthsave up`. This version changes no
+  table, so what your phone sent since the update stays. [More about going back](UPGRADING.md#going-back).
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
+
+### Start from one file
+
+- For a **new, empty server**: copy one Compose file into your server dashboard and start it. There
+  is no checkout, no password to fill in and no second file. Open the dashboard at once, because
+  the first visitor sets the password. Then pair your iPhone. [Guide](docs/one-file-install.md).
+- Do you already run Observatory? Keep your installation as it is. This file is not an update for it.
+- The one file leaves out Grafana and the optional AI model.
+
+### Replay
+
+- Open **Timeline** and choose a saved moment, a blood draw or any day of the last 83 days. Replay
+  shows sleep, steps, resting heart rate and heart rate variability for the seven days before and
+  after it, with the middle value of each week.
+- It compares only when both weeks have at least four days with readings. Days without a reading stay
+  empty. If two devices disagree, it says so. The order of events alone cannot show a cause.
+- On a server that several people use, each person's days start at the hour that person chose. For a
+  person in another time zone than the server's saved one, Replay shows a message and no chart.
+- It reads what is already on your server. You can save the numbers as a file; names and notes stay
+  out of it, and nothing is sent to an AI. `/demo` shows it with sample data.
+
+### For your own scripts
+
+- `GET /api/v2/metrics/{metric_id}/daily` has a new field, `day_boundary_minutes`: where its days
+  start, in minutes after midnight.
+
+### Known limits, not new
+
+- If you rename a medicine on the iPhone and the app then sends the whole history again, its doses
+  are stored a second time, as in 1.9.18. Compare the number with Apple Health before you use it.
+- A heart-rate reading that you delete on Android can stay in the server's numbers in two cases. The
+  server has stored one device under two spellings of its name, for example Pixel 9 and PIXEL 9. Or
+  two phones sent the same reading, even when you delete it on both.
+
 ## [1.9.18] - 2026-12-30
 
 **Does more than one person send data to your server? Update now.** On a shared server, the
