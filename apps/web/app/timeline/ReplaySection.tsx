@@ -5,17 +5,17 @@ import { getPageText } from "../lib/i18n.server";
 import { safeAnalyticalTime, safeDaily, safeLabs, safeSeries, safeStreams } from "../lib/load";
 import { getFocusGoal } from "../lib/prefs";
 import { replayAnchors } from "../lib/replay";
-import { participantBasis, replayTracks, stageTracks } from "../lib/replaySources";
+import { labPoints, participantBasis, replayTracks, stageTracks } from "../lib/replaySources";
 
 const signals = [
   "vital.resting_heart_rate", "sleep.duration", "activity.steps", "vital.hrv_sdnn", "vital.hrv_rmssd",
 ];
 
-export async function ReplaySection({ moments }: { moments: Promise<Moment[] | null> }) {
+export async function ReplaySection({ moments, range }: { range: "90d" | "1y" | "all"; moments: Promise<Moment[] | null> }) {
   const tr = await getPageText();
   const [saved, owner, goal, events, labs, streams, reads] = await Promise.all([
     safeAnalyticalTime(), currentOwner(), getFocusGoal(), moments, safeLabs(), safeStreams(),
-    Promise.all(signals.map(id => safeDaily(id, "90d", id === "activity.steps"))),
+    Promise.all(signals.map(id => safeDaily(id, range, id === "activity.steps"))),
   ]);
   const basis = owner === null ? saved : participantBasis(saved, reads);
   const usable = reads.filter((read): read is MetricDaily =>
@@ -30,8 +30,8 @@ export async function ReplaySection({ moments }: { moments: Promise<Moment[] | n
   }
   const tracks = replayTracks(usable, streams ?? [], basis, today, owner);
   const unavailable = signals.filter((_, i) => !reads[i] || !usable.includes(reads[i]!));
-  if (!tracks.some(t => t.id === "sleep.duration")) {
-    const stages = await safeSeries("sleep.stage", "90d");
+  {
+    const stages = await safeSeries("sleep.stage", range);
     if (stages && stages.points.length < SERIES_ROW_LIMIT) {
       tracks.push(...stageTracks(stages.points, streams ?? [], basis, today, owner));
     } else {
@@ -52,8 +52,10 @@ export async function ReplaySection({ moments }: { moments: Promise<Moment[] | n
     : [];
   return (
     <Replay
-      key={JSON.stringify([owner, basis.time_zone, basis.day_boundary_minutes])}
+      key={JSON.stringify([owner, range, basis.time_zone, basis.day_boundary_minutes])}
+      range={range}
       tracks={tracks}
+      labs={owner === null ? labPoints(labs?.markers ?? [],basis) : []}
       anchors={anchors}
       zone={basis.time_zone}
       today={today}
