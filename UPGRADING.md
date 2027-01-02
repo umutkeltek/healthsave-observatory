@@ -37,14 +37,14 @@ so a plain `up -d` is the safe upgrade path.
 ## Going back
 
 If a new release gives you trouble, return to the one you came from. From
-1.10.0 to 1.9.18 that is:
+1.11.0 to 1.10.0 that is:
 
 ```bash
-git checkout v1.9.18
+git checkout v1.10.0
 healthsave up
 ```
 
-1.10.0 changes no table. What arrived since the update stays, 1.9.18 can read it
+1.11.0 changes no table. What arrived since the update stays, 1.10.0 can read it
 and add to it, and you can update again later. For another release, read its
 part of the [CHANGELOG](CHANGELOG.md) first.
 

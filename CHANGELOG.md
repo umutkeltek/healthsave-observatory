@@ -7,15 +7,22 @@ cut and [UPGRADING.md](UPGRADING.md) for upgrade detail.
 Versions follow [semantic versioning](https://semver.org): tag `vX.Y.Z`.
 Plugins carry their own versions.
 
-## Unreleased
+## [1.11.0] - 2027-01-02
 
-### Sample data
+Replay on the Timeline page can now answer a question about a week. Choose one or two targets, predict
+how many days will meet them, and compare.
 
-- The README and the setup guides now say how to open the demo before you connect an iPhone.
-- The demo's Replay also shows heart rate variability (HRV). On the demo page the HRV finding, the
-  HRV change (24% below the average, it said 18%), the score and the average steps now match its
-  charts. The four bars under the score are visible, and the sleep time stays on one line.
-- The README now gives 5.2 GB as the most disk space the programs take. It said 4.8 GB.
+### Upgrade
+
+- Run `healthsave update --to v1.11.0`. It backs up the database first if it is running. On TrueNAS,
+  update the app when the catalogue offers 1.11.0.
+- Did you start your server from the one file? Back up, then follow
+  [Update](docs/one-file-install.md#update) in its guide.
+- You can go back to 1.10.0: `git checkout v1.10.0`, then `healthsave up`. This version changes no
+  table, so what your phone sent since the update stays. 1.10.0 has no questions, so it cannot open a
+  question file that you downloaded. [More about going back](UPGRADING.md#going-back).
+- **Do you come from a version before 1.9.14?** Read the part for 1.9.14 below, too. It
+  closes published security holes in the web pages.
 
 ### Replay on the Timeline
 
@@ -35,6 +42,25 @@ Plugins carry their own versions.
 - You can ask about a week using a model on your device if your browser already has one.
   The model reads only the question you type. Replay checks the answer against the dates and
   readings. Try it with sample data at `/demo`.
+- Each source now says how it measures a day, for example "Daily sum" or "Longest session". If two
+  sources measure in different ways, Replay says so and does not compare them. If they measure in the
+  same way, it says on how many dates both have a reading. The replay file has new fields for this.
+
+### Sample data
+
+- The README and the setup guides now say how to open the demo before you connect an iPhone.
+- The demo's Replay also shows heart rate variability (HRV). On the demo page the HRV finding, the
+  HRV change (24% below the average, it said 18%), the score and the average steps now match its
+  charts. The four bars under the score are visible, and the sleep time stays on one line.
+- The README now gives 5.2 GB as the most disk space the programs take. It said 4.8 GB.
+
+### Known limits, not new
+
+- If you rename a medicine on the iPhone and the app then sends the whole history again, its doses
+  are stored a second time, as in 1.10.0. Compare the number with Apple Health before you use it.
+- If the server has stored one device under two spellings of its name, for example Pixel 9 and
+  PIXEL 9, a heart-rate reading that you delete on Android can stay in the server's numbers.
+- A heart-rate reading that two Android phones sent can stay even after you delete it on both.
 
 ## [1.10.0] - 2027-01-01
 
