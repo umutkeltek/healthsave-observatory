@@ -1,7 +1,7 @@
 import { getPageText } from "../lib/i18n.server";
 import type { Metadata } from "next";
 
-import { ReplayDemo } from "./ReplayDemo";
+import { HRV_30D, ReplayDemo } from "./ReplayDemo";
 import { BaselineRibbon } from "../components/BaselineRibbon";
 import { LocalVaultReceipt, type VaultStep } from "../components/LocalVaultReceipt";
 import { ConsistencyGauge, Hypnogram, StageBreakdown } from "../components/SleepVisuals";
@@ -29,23 +29,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: tr("Today · demo · HealthSave Observatory") };
 }
 
-// HRV (ms) over 30 days - steady, then a clear multi-day decline at the end.
-const HRV_30D = [
-  64, 61, 66, 63, 68, 62, 65, 67, 60, 63, 66, 64, 69, 62, 65, 63, 67, 61, 64, 66, 62, 60, 58, 55,
-  52, 49, 47, 45, 44, 46,
-];
 const HRV_BAND: [number, number] = [55, 71];
 const HRV_ANOMALIES = [27, 28];
 
+// HRV: last night against the average of the 29 days before it, as the server measures it.
 const CONTRIBUTORS = [
-  { name: "HRV", val: "−18%", pct: 78, dir: "down" as const },
+  { name: "HRV", val: "−24%", pct: 78, dir: "down" as const },
   { name: "Resting HR", val: "+6 bpm", pct: 54, dir: "down" as const },
   { name: "Resp. rate", val: "+6%", pct: 33, dir: "down" as const },
   { name: "Wrist temp", val: "+0.3 °C", pct: 24, dir: "down" as const },
 ];
 
 // What the open formula gives for the four changes above.
-const DEMO_RECOVERY = 22;
+const DEMO_RECOVERY = 19;
 const demoState = recoveryState(DEMO_RECOVERY);
 
 const VAULT: VaultStep[] = [
@@ -59,7 +55,7 @@ const VAULT: VaultStep[] = [
 const EVIDENCE = [
   {
     title: "HRV below your usual range",
-    calc: "42 ms. Your usual range is 55 to 71 ms.",
+    calc: "46 ms. Your usual range is 55 to 71 ms.",
     conf: "confidence high · source: Apple Watch",
   },
   {
@@ -141,7 +137,7 @@ const DEMO_SLEEP_NIGHTS: SleepNight[] = (() => {
 // ─── Activity demo data ─────────────────────────────────────────────────
 
 const DEMO_ACTIVITY = [
-  { title: "Steps", value: 8450, avg: 7200, unit: "steps", icon: "👣" },
+  { title: "Steps", value: 8450, avg: 8806, unit: "steps", icon: "👣" },
   { title: "Exercise", value: 62, avg: 45, unit: "min", icon: "🏃" },
   { title: "Active energy", value: 510, avg: 420, unit: "kcal", icon: "🔥" },
 ];

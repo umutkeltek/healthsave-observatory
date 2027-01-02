@@ -122,8 +122,8 @@ What listens, and what to do about it:
 
 The egress boundary is the core privacy guarantee:
 
-- **Raw observations never leave the host.** No raw health rows are sent to any
-  cloud service, by default or otherwise.
+- **Raw observations never leave the host unless you explicitly send them
+  somewhere.** No raw health rows are sent to any cloud service by default.
 - **Cloud AI is opt-in and derived-only.** If you deliberately point the narrator
   at a cloud model, a default-deny egress gate still guarantees only derived
   findings and the assembled, on-device-redacted prompt cross the boundary —

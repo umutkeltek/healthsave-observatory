@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import UUID
 
 import yaml
+from analysis.statistical.scoring import compute_recovery_score
 from contracts._base import Provenance
 from normalization import normalize_apple_batch
 from storage.timescale.export import METRIC_EXPORTS
@@ -349,3 +350,44 @@ def test_the_readme_leads_to_the_way_back():
     release = re.search(r"git checkout v([0-9.]+)\nhealthsave up\n", back)
     assert release, back
     assert f"\n## [{release[1]}]" in (ROOT / "CHANGELOG.md").read_text()
+
+
+def test_every_install_guide_says_how_to_see_sample_data_first():
+    for page in ("README.md", "docs/quick-start.md", "docs/one-file-install.md"):
+        text = (ROOT / page).read_text()
+        quick = (
+            text.split("\n## Quick start\n")[1].split("\n## ")[0] if page == "README.md" else text
+        )
+        assert "`/demo`" in quick, page
+        assert "adds nothing to your data" in quick, page
+    label = "Explore demo"
+    assert f"**{label}**" in (ROOT / "README.md").read_text()
+    today = ROOT / "apps" / "web" / "app" / "components" / "sections" / "TodaySections.tsx"
+    assert f'<a href="/demo">{{tr("{label}")}}</a>' in today.read_text()
+    assert (ROOT / "apps" / "web" / "app" / "demo" / "page.tsx").exists()
+
+
+def test_disk_space_covers_the_largest_measured_install():
+    measured_gb = 5.2
+    for page in ("README.md", "docs/operations/deployment.md"):
+        found = re.findall(r"([0-9.]+) to ([0-9.]+) GB", (ROOT / page).read_text())
+        assert found, page
+        assert max(float(high) for _, high in found) >= measured_gb, (page, found)
+
+
+def test_the_demo_score_is_what_the_open_formula_gives_for_its_own_numbers():
+    page = (ROOT / "apps" / "web" / "app" / "demo" / "page.tsx").read_text()
+    changes = dict(re.findall(r'name: "([^"]+)", val: "([^"]+)"', page))
+    resting = float(re.search(r"const DEMO_RHR = (\d+)", page)[1])
+
+    def number(name):
+        return float(re.match(r"[+−][0-9.]+", changes[name])[0].replace("−", "-"))
+
+    assert changes["Resting HR"].endswith(" bpm")
+    assert int(re.search(r"const DEMO_RECOVERY = (\d+)", page)[1]) == compute_recovery_score(
+        hrv_vs_baseline=number("HRV"),
+        rhr_vs_baseline=number("Resting HR") / resting * 100,
+        sleep_efficiency=None,
+        temp_deviation=number("Wrist temp"),
+        resp_rate_vs_baseline=number("Resp. rate"),
+    )

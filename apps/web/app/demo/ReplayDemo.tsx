@@ -2,6 +2,13 @@ import { Replay } from "../components/Replay";
 import type { english } from "../lib/pageText";
 import { replayDates, type Track } from "../lib/replay";
 
+// HRV (ms) over 30 days - steady, then a clear multi-day decline at the end.
+// The Today chart draws all of it; Replay shows the last 15 days.
+export const HRV_30D = [
+  64, 61, 66, 63, 68, 62, 65, 67, 60, 63, 66, 64, 69, 62, 65, 63, 67, 61, 64, 66, 62, 60, 58, 55,
+  52, 49, 47, 45, 44, 46,
+];
+
 export function ReplayDemo({ tr }: { tr: typeof english }) {
   const day = "2026-07-19";
   const dates = replayDates(day);
@@ -26,6 +33,7 @@ export function ReplayDemo({ tr }: { tr: typeof english }) {
     },
     trace("vital.resting_heart_rate", "Resting Heart Rate", "bpm", "latest",
       [58, 55, 57, 58, 55, 54, 56, 61, 64, 62, 57, 65, 61, 59, 58]),
+    trace("vital.hrv_sdnn", "Heart Rate Variability (SDNN)", "ms", "latest", HRV_30D.slice(-15)),
   ];
   return <Replay sample tracks={tracks} anchors={[{ day, title: tr("Flight home") }]} zone="UTC" today="2026-07-27" />;
 }

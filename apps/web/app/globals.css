@@ -1495,6 +1495,7 @@ html {
   overflow: hidden;
 }
 .contrib-fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
 }
@@ -7637,6 +7638,11 @@ font-size: 17px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
   gap: 28px;
   align-items: start;
+}
+
+/* The demo puts this block in a card of seven columns, too narrow for two. */
+.card.col-7 > .sleep-hero-main {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sleep-hero-lede h1 {

@@ -86,7 +86,7 @@ These rules keep the architecture honest and are enforced by tests:
 - **The v1 ingest contract is frozen.** Do not change `/api/apple/batch`, `/api/apple/status`, `/api/health`, or the v1 OpenAPI lock. New client-facing surfaces go under `/api/v2/`.
 - **DB access lives only in `packages/py/storage/`.** Nothing else imports `sqlalchemy`.
 - **The two brains stay separate.** The statistical engine computes findings; the LLM narrator only narrates them.
-- **Raw health rows never leave host.** Cloud egress carries only derived findings or aggregates, and only when explicitly enabled.
+- **Raw health rows never leave the host unless the person sends them.** Cloud egress carries only derived findings or aggregates, and only when explicitly enabled.
 
 Adding a `/api/v2/*` route changes OpenAPI snapshots. Regenerate the lock and confirm the diff is v2-only. Full rationale lives in [`CONTRIBUTING.md`](../../CONTRIBUTING.md), repo `AGENTS.md`, and `CLAUDE.md`.
 

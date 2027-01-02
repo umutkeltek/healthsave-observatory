@@ -3,7 +3,7 @@
 # Keep all four volumes together. See docs/one-file-install.md for recovery.
 services:
   init:
-    image: ghcr.io/umutkeltek/healthsave-observatory:v1.10.0
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.11.0
     user: "0:0"
     command: ["python", "-m", "scripts.first_start"]
     restart: "no"
@@ -34,7 +34,7 @@ services:
       start_period: 120s
 
   migrate:
-    image: ghcr.io/umutkeltek/healthsave-observatory:v1.10.0
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.11.0
     command: ["python", "-m", "scripts.migrate"]
     restart: "no"
     depends_on:
@@ -47,7 +47,7 @@ services:
       - secrets:/secrets:ro
 
   api:
-    image: ghcr.io/umutkeltek/healthsave-observatory:v1.10.0
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.11.0
     restart: unless-stopped
     depends_on:
       migrate:
@@ -71,7 +71,7 @@ services:
       retries: 12
 
   worker:
-    image: ghcr.io/umutkeltek/healthsave-observatory:v1.10.0
+    image: ghcr.io/umutkeltek/healthsave-observatory:v1.11.0
     restart: unless-stopped
     command: ["python", "-m", "worker.main"]
     depends_on:
@@ -85,7 +85,7 @@ services:
       - secrets:/secrets:ro
 
   web:
-    image: ghcr.io/umutkeltek/healthsave-observatory-web:v1.10.0
+    image: ghcr.io/umutkeltek/healthsave-observatory-web:v1.11.0
     restart: unless-stopped
     depends_on:
       api:

@@ -37,7 +37,8 @@ Pages today, in the sidebar's three groups:
   Timeline, Year in Health, Health Age.
 - **Manage:** Integrations, Intelligence, Settings.
 
-A Demo page shows a seeded Today before any data has synced. Empty, no-data, and
+The Demo page, `/demo`, shows a sample Today and a sample Replay before any data has
+synced. Choose **Explore demo** on the empty Today screen to open it. Empty, no-data, and
 backend-unreachable states are handled so a fresh install degrades gracefully
 instead of erroring. Every page works at phone width and in light and dark.
 

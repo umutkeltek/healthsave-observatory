@@ -8,6 +8,8 @@ Use this for a **new, empty server** on a trusted home network. You need Docker 
 2. **Open the dashboard immediately.** Use the server’s private address, for example `http://192.168.1.20:4173`. The first visitor sets the password. Enter a new password twice and save it. If you see **Sign in** before you have chosen a password, stop. Someone else may have set it. Keep your phone disconnected and check the installation.
 3. Put your iPhone on the same Wi-Fi. Install [HealthSave](https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&ct=github-observatory&mt=8), scan the code with Camera and confirm the server in HealthSave. On the iPhone itself use **Open HealthSave on this phone**. In HealthSave choose the readings to share and tap **Sync Latest Changes**. Check Today on the dashboard. To see the code again open Settings and choose **Pair a phone with this server**.
 
+**Want to look around first?** Once you have chosen the password, add `/demo` to the dashboard's address, for example `http://192.168.1.20:4173/demo`. It shows made-up readings, needs no iPhone and adds nothing to your data.
+
 The server and manual sends of the last seven days are free. Automatic sync and your whole history need HealthSave Pro, a one-time purchase.
 
 The dashboard uses port 4173 and the phone sends to port 8000. Both use HTTP, so anyone who can watch the traffic could read the password, key or data. Keep both ports private. Do not forward them on your router. The code contains your key. Never share a picture of it. If the phone cannot connect, open the dashboard using the server’s home address instead of `localhost`, and check that both ports are reachable from your phone.
