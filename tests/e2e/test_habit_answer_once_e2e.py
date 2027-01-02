@@ -37,9 +37,16 @@ ENDS = [
 
 @pytest.fixture(autouse=True)
 async def no_tests_left(sessions):
+    from contracts._base import DEFAULT_OWNER_ID
+
     yield
     async with sessions() as session:
         await _forget_tests(session)
+        # The zone that _live_for_habits saves counts for everyone without one of their own.
+        await session.execute(
+            text("DELETE FROM observatory_settings WHERE owner_id = :o"),
+            {"o": str(DEFAULT_OWNER_ID)},
+        )
         await session.commit()
 
 
