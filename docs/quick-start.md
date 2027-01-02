@@ -20,6 +20,8 @@ curl -fsSL https://raw.githubusercontent.com/umutkeltek/healthsave-observatory/m
 
 It installs the newest release in `~/healthsave-observatory`, runs Basic setup without questions, and prints the dashboard's address, its password and a QR code for the iPhone app. `--lan` lets the other devices on your home network open the dashboard, behind the password; without it only the machine itself can. `./healthsave lan on` and `./healthsave lan off` change that later.
 
+To see it with sample data before you connect an iPhone, sign in and choose **Explore demo** on Today, or add `/demo` to the dashboard's address. The demo adds nothing to your data.
+
 To choose for yourself in a menu, leave the options out:
 
 ```bash

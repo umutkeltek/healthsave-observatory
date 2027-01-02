@@ -91,6 +91,8 @@ It installs the newest release in `~/healthsave-observatory`, makes your passwor
 2. **Scan the QR code it prints** with the iPhone Camera. The [HealthSave app](https://apps.apple.com/app/apple-store/id6759843047?pt=127599056&ct=github-observatory&mt=8) (install it first) opens with your server's address and key filled in. `./healthsave pair` in that folder shows the password and the code again.
 3. **Tap Sync Latest Changes** in the app. It sends the last 7 days to your server.
 
+**Want to look around first?** You need no iPhone for that. Sign in and choose **Explore demo** on Today, or add `/demo` to the dashboard's address, for example `http://192.168.1.20:4173/demo`. It shows made-up readings and adds nothing to your data.
+
 `--lan` lets the other devices on your home network open the dashboard, behind the password. Leave it out and only the server itself can; [change it any time](#open-the-dashboard-from-another-device). Leave out both options and you get a menu instead. Other ways to install, and what the machine needs, are under [Setup](#setup).
 
 **What it costs.** Observatory is free, and so is sending your data by hand: open **Settings → Server Sync** in the app and tap **Sync Latest Changes** whenever you like. Each send carries today and the 6 days before it, so if you send at least every 6 days, no day goes missing ([example](docs/connect-healthsave.md#keep-every-day-without-pro)). Your whole history and automatic sync need HealthSave Pro, a one-time purchase in the app: [$24.99 in the US](https://healthsave.app/pricing/?utm_source=github-observatory), no subscription.
@@ -250,7 +252,7 @@ The iPhone app also works without Observatory. Its dashboard, trends, and CSV, J
 - Docker with Compose v2, installed and running. Docker Desktop includes both; on Linux, [Docker Engine](https://docs.docker.com/engine/install/) does.
 - macOS, Linux, or Windows through WSL2. On Windows, install Docker Desktop and turn on WSL integration for your Linux distro.
 - **Memory:** about 620 MB in use after an hour. A machine with 2 CPU cores and 4 GB is comfortable; only a local AI model needs more.
-- **Disk:** plan 10 GB. The programs take 3.3 to 4.8 GB, depending on your Docker version; your data and backups come on top.
+- **Disk:** plan 10 GB. The programs take 3.3 to 5.2 GB, depending on your Docker version; your data and backups come on top.
 - `git`, for `./healthsave update`. The installer works without it.
 - No Node.js and no Python.
 

@@ -97,7 +97,7 @@ Then edit `.env` and `config.yaml` for `OLLAMA_MODEL` and analysis settings. See
 
 ## Proxmox, NAS, Homelab
 
-For a first install, use a small Debian 12 or Ubuntu 22.04+ VM. A reasonable baseline is 2 vCPU, 4 GB RAM and 10 GB of disk for ingest, TimescaleDB, API, web, and Grafana: they use about 620 MB of memory after an hour, and 3.3 to 4.8 GB of disk depending on the Docker version. Add RAM/GPU only if you want local AI briefing.
+For a first install, use a small Debian 12 or Ubuntu 22.04+ VM. A reasonable baseline is 2 vCPU, 4 GB RAM and 10 GB of disk for ingest, TimescaleDB, API, web, and Grafana: they use about 620 MB of memory after an hour, and 3.3 to 5.2 GB of disk depending on the Docker version. Add RAM/GPU only if you want local AI briefing.
 
 Docker-capable LXC can work, but Docker-in-LXC often needs privileged container settings. A VM is simpler for most users.
 

@@ -9,6 +9,14 @@ Plugins carry their own versions.
 
 ## Unreleased
 
+### Sample data
+
+- The README and the setup guides now say how to open the demo before you connect an iPhone.
+- The demo's Replay also shows heart rate variability (HRV). On the demo page the HRV finding, the
+  HRV change (24% below the average, it said 18%), the score and the average steps now match its
+  charts. The four bars under the score are visible, and the sleep time stays on one line.
+- The README now gives 5.2 GB as the most disk space the programs take. It said 4.8 GB.
+
 ### Replay on the Timeline
 
 - **My question** checks a week against one or two targets that you choose, for example more

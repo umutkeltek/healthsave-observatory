@@ -2424,7 +2424,7 @@
   "Which signal moved the score most: heart rate variability, resting heart rate, respiratory rate or temperature?": "Qual indicador mais influenciou a pontuação: variabilidade da frequência cardíaca, frequência cardíaca em repouso, frequência respiratória ou temperatura?",
   "- HRV is down, and resting heart rate and respiratory rate are up.": "— a VFC caiu, e as frequências cardíaca em repouso e respiratória aumentaram.",
   "HRV below your usual range": "VFC abaixo da sua faixa habitual",
-  "42 ms. Your usual range is 55 to 71 ms.": "42 ms. Sua faixa habitual é de 55 a 71 ms.",
+  "46 ms. Your usual range is 55 to 71 ms.": "46 ms. Sua faixa habitual é de 55 a 71 ms.",
   "Heart rate variability": "Variabilidade da frequência cardíaca",
   "at the times set on the server": "nos horários definidos no servidor",
   "every {0} minutes": "a cada {0} minutos",
