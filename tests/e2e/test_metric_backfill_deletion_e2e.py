@@ -23,6 +23,24 @@ pytestmark = [
 ]
 
 
+_people = set()
+
+
+@pytest.fixture(autouse=True)
+def only_the_people_of_this_test(monkeypatch):
+    """The command looks through every stored upload once for each person. All e2e tests share one
+    database, so it did that for the people of all earlier tests too: 6 seconds each time."""
+    from scripts import backfill_metric
+
+    everyone = backfill_metric.ingest_owner_ids
+    _people.clear()
+
+    async def ours(session):
+        return _people & await everyone(session)
+
+    monkeypatch.setattr(backfill_metric, "ingest_owner_ids", ours)
+
+
 async def _query(sql, *args):
     connection = await asyncpg.connect(DATABASE_URL)
     try:
@@ -42,6 +60,7 @@ def _person():
             owner,
         )
     )
+    _people.add(owner)
     return owner, key
 
 

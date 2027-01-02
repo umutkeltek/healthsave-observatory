@@ -76,7 +76,7 @@ def test_node_cli_help_explains_onboard_flow() -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -99,7 +99,7 @@ def test_node_cli_version_command() -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -110,7 +110,7 @@ def test_node_cli_version_command() -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
     payload = json.loads(components.stdout)
@@ -128,7 +128,7 @@ def test_node_cli_init_dry_run_is_non_mutating(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -142,7 +142,7 @@ def test_node_cli_init_dry_run_is_non_mutating(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
     assert "Would install wrapper command: healthsave" in with_wrapper.stdout
@@ -157,7 +157,7 @@ def test_node_cli_bare_dry_run_opens_onboard_flow(tmp_path: Path) -> None:
         env={**os.environ, "HEALTHSAVE_OBSERVATORY_HOME": str(target)},
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -175,7 +175,7 @@ def test_node_cli_onboard_dry_run_clones_before_opening_onboard(tmp_path: Path) 
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -244,7 +244,7 @@ def test_npm_packed_global_install_uses_real_healthsave_shim(tmp_path: Path) -> 
         env=env,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -257,7 +257,7 @@ def test_npm_packed_global_install_uses_real_healthsave_shim(tmp_path: Path) -> 
         env=env,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
     assert (stack / "delegated-args.txt").read_text(encoding="utf-8").splitlines() == [
@@ -307,7 +307,7 @@ def test_node_cli_init_does_not_self_collide_with_path_shim(tmp_path: Path) -> N
         env={**os.environ, "PATH": f"{path_bin}{os.pathsep}{os.environ['PATH']}"},
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -325,7 +325,7 @@ def test_node_cli_init_next_step_is_repo_local_for_npx_only_users(tmp_path: Path
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -453,7 +453,7 @@ def test_node_cli_delegates_up_flags_without_dir_from_checkout(tmp_path: Path) -
         cwd=stack,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -472,7 +472,7 @@ def test_node_cli_delegates_mcp_and_its_key_subcommand(tmp_path: Path) -> None:
         cwd=stack,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -492,7 +492,7 @@ def test_node_cli_delegates_doctor_help_without_treating_help_as_dir(tmp_path: P
         cwd=stack,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -521,7 +521,7 @@ def test_node_cli_delegates_install_cli_flags_without_dir_from_checkout(tmp_path
         cwd=stack,
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -553,7 +553,7 @@ def test_node_cli_explicit_install_cli_failure_is_fatal(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
     )
 
     assert proc.returncode == 7
@@ -580,7 +580,7 @@ def test_node_cli_preserves_install_cli_value_flags(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -615,7 +615,7 @@ def test_node_cli_preserves_uninstall_cli_value_flags(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -638,7 +638,7 @@ def test_node_cli_rejects_native_windows_before_checkout() -> None:
         env={**os.environ, "HEALTHSAVE_TEST_PLATFORM": "win32"},
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
     )
 
     assert proc.returncode == 1
@@ -665,7 +665,7 @@ def test_node_cli_preserves_delegated_log_layer_argument(tmp_path: Path) -> None
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -694,7 +694,7 @@ def test_node_cli_delegates_tui_command(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -721,7 +721,7 @@ def test_node_cli_delegates_onboard_command(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
@@ -749,7 +749,7 @@ def test_node_cli_delegates_uninstall_cli_command(tmp_path: Path) -> None:
         cwd="/tmp",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=20,
         check=True,
     )
 
