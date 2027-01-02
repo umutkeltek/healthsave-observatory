@@ -114,7 +114,7 @@ It installs the newest release in `~/healthsave-observatory`, makes your passwor
       Steps, exercise, energy and walking heart rate next to your 7-day average.<br><br>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/activity-dark.png">
-        <img src="docs/assets/readme/activity-light.png" alt="Activity screen: steps, exercise minutes, active energy, resting and walking heart rate, cardiovascular load and a 30-day steps chart">
+        <img src="docs/assets/readme/activity-light.png" alt="Activity screen: steps, exercise minutes, active energy, resting and walking heart rate, the gap between the two in percent, and a 30-day steps chart">
       </picture>
     </td>
   </tr>

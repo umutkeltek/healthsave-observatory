@@ -54,6 +54,14 @@ how many days will meet them, and compare.
   charts. The four bars under the score are visible, and the sleep time stays on one line.
 - The README now gives 5.2 GB as the most disk space the programs take. It said 4.8 GB.
 
+### Words that said too much
+
+- The Activity page no longer says what your heart rate means for your health. It now says what each
+  number is and how it is computed. "Cardiovascular load" is now called "Walking vs resting heart
+  rate". Its number is computed as before.
+- Three project pictures and three documents said that raw health data never leaves your host. It does
+  when you send it, for example when you download an export. They now say so.
+
 ### Known limits, not new
 
 - If you rename a medicine on the iPhone and the app then sends the whole history again, its doses

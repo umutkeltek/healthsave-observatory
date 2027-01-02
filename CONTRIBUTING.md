@@ -38,8 +38,8 @@ This repo enforces its boundaries with tests — respect them or CI goes red:
 - **DB access lives only in `packages/py/storage/`.** Nothing else imports `sqlalchemy`.
 - **Two brains stay separate:** `analysis/statistical/` computes findings (pure, no DB, no HTTP);
   `analysis/llm/` only narrates them.
-- **Raw health rows never leave the host.** Cloud egress carries only derived findings/aggregates,
-  opt-in.
+- **Raw health rows never leave the host unless the person sends them.** Cloud egress carries only
+  derived findings/aggregates, opt-in.
 - Adding a `/api/v2/*` route changes the OpenAPI snapshot — regenerate the lock and confirm the
   diff is v2-only.
 

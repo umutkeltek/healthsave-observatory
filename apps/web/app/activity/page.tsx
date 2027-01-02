@@ -161,15 +161,12 @@ async function WeeklyStrain() {
   const rhrAvg = rhrVals.length > 0 ? rhrVals.reduce((a, p) => a + p.value, 0) / rhrVals.length : null;
   const walkAvg = walkHrVals.length > 0 ? walkHrVals.reduce((a, p) => a + p.value, 0) / walkHrVals.length : null;
 
-  // ── Cardiovascular load (strain) ────────────────────────────────────────
+  // ── Walking vs resting heart rate ───────────────────────────────────────
   //
   // Formula: strain = (walkingHR − restingHR) / restingHR × 100
   //
-  // This is a simple proxy for cardiovascular strain. A healthy adult at rest
-  // has a narrow gap (10-25%); a wider gap (30-40%+) indicates the heart is
-  // working harder during daily movement. The absolute number matters less than
-  // the week-over-week trend — rising strain with no change in routine can
-  // signal overtraining, stress, or illness onset.
+  // The page says what the number is and how it is computed. It gives the
+  // number no health meaning.
   //
   // Assumptions:
   //  • Walking HR is a representative sub-maximal load. A true strain model
@@ -187,9 +184,9 @@ async function WeeklyStrain() {
   return (
     <section className="lead">
       <article className="card activity-strain-card">
-        <h2>{tr("Cardiovascular load")}</h2>
+        <h2>{tr("Walking vs resting heart rate")}</h2>
         <p className="activity-strain-desc">
-          {tr("The gap between your resting and walking heart rate estimates how hard your cardiovascular system worked this month. A wider gap means higher strain.")}
+          {tr("How much higher your average walking heart rate is than your average resting heart rate, over the last 30 days.")}
         </p>
         {strain !== null ? (
           <div className={`activity-strain-value ${strain > 25 ? "up" : ""}`}>
@@ -197,7 +194,7 @@ async function WeeklyStrain() {
             <span>{tr("walking HR above resting")}</span>
           </div>
         ) : (
-          <p className="empty">{tr("Not enough heart rate data for a strain estimate.")}</p>
+          <p className="empty">{tr("Not enough heart rate data in the last 30 days.")}</p>
         )}
         <div className="activity-strain-meta mono">
           {rhrAvg ? <span>{tr("Resting avg:")} {Math.round(rhrAvg)} bpm</span> : null}
@@ -214,7 +211,7 @@ async function ActivityIntroNote() {
   return (
     <section className="route-note">
       <p>
-        {tr("Steps and exercise minutes come from your phone. Sync from the HealthSave app to see your daily strain.")}{" "}
+        {tr("Steps and exercise minutes come from your phone. Sync from the HealthSave app to see them here.")}{" "}
         <a href="/demo" style={{ color: "var(--accent)", fontWeight: 500 }}>
           {tr("Explore demo →")}
         </a>
@@ -249,19 +246,19 @@ export default async function ActivityPage() {
           <h2>{tr("How to read this")}</h2>
           <div className="activity-notes">
             <div className="activity-note">
-              <strong>{tr("Steps.")}</strong>{" "}{tr("Your daily step count. 7,000–10,000/day is a solid baseline for most adults. The trend ribbon shows whether you're moving more or less than usual.")}
+              <strong>{tr("Steps.")}</strong>{" "}{tr("Your daily step count. The trend ribbon shows whether you're moving more or less than usual.")}
             </div>
             <div className="activity-note">
               <strong>{tr("Exercise minutes.")}</strong> {tr("Apple Watch records this automatically when your heart rate indicates moderate activity. 150 minutes/week is the WHO guideline — the card shows your daily contribution.")}
             </div>
             <div className="activity-note">
-              <strong>{tr("Resting heart rate.")}</strong> {tr("Lower is generally better (a fit heart pumps more blood per beat). A sustained rise can signal overtraining, stress, or illness — the ribbon catches those shifts.")}
+              <strong>{tr("Resting heart rate.")}</strong> {tr("Your heart rate at rest, as your device reports it. The card shows the newest reading and the 7-day average.")}
             </div>
             <div className="activity-note">
-              <strong>{tr("Walking heart rate.")}</strong>{" "}{tr("Your heart rate during a typical walk. A drop over time means you're getting fitter (less effort for the same walk). A sudden rise is worth watching.")}
+              <strong>{tr("Walking heart rate.")}</strong>{" "}{tr("Your average heart rate while walking, as your device reports it. The card shows the newest reading and the 7-day average.")}
             </div>
             <div className="activity-note">
-              <strong>{tr("Cardiovascular load.")}</strong> {tr("The percentage gap between walking HR and resting HR. A wider gap means your heart works harder during daily activity. Trends show fitness changes — the absolute number matters less than the direction over weeks.")}
+              <strong>{tr("Walking vs resting heart rate.")}</strong> {tr("Your average walking heart rate minus your average resting heart rate, divided by the resting average and shown as a percentage. Both averages cover the last 30 days.")}
             </div>
           </div>
         </article>
